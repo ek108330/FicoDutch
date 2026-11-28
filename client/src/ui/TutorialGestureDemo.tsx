@@ -64,6 +64,7 @@ export default function TutorialGestureDemo({ step, table, memoryTarget, duratio
       Object.assign(ghost.style, { left: `${start.left}px`, top: `${start.top}px`,
         width: `${start.width}px`, height: `${start.height}px` });
       pointer.before(ghost);
+      if (!from.matches(".deck-slot")) from.setAttribute("data-demo-moving", "");
       const path = [
         { transform: "translate(0, 0)", offset: 0 },
         { transform: "translate(0, 0)", offset: 0.24 },
@@ -86,6 +87,7 @@ export default function TutorialGestureDemo({ step, table, memoryTarget, duratio
       ghost?.remove();
       pointer.style.visibility = "hidden";
       from.removeAttribute("data-demo-focus");
+      from.removeAttribute("data-demo-moving");
       to?.removeAttribute("data-demo-focus");
     };
   }, [duration, step, table, targetId, targetPosition]);

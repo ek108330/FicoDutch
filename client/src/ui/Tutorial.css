@@ -176,6 +176,7 @@
   outline: 2px solid #ffe39a;
   outline-offset: 2px;
 }
+.tutorial-game [data-demo-moving] { visibility: hidden; }
 .tutorial-exit { min-height: 28px; padding: 3px 8px; background: #21573d; font-size: 0.78rem; }
 .table-options .tutorial-exit { grid-column: 2; }
 
