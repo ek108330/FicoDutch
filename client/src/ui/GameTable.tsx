@@ -47,6 +47,7 @@ type GameTableProps = {
   look?: { target: CardTarget; remaining: number };
   reaction?: { scope: string; play: (position: number, gesture: ReactionGesture) => void };
   guideTarget?: CardTarget;
+  inert?: boolean;
   drawnCard?: CardFace;
   botDrawingId?: string;
   cardMotion?: TurnView["cardMotion"];
@@ -96,6 +97,7 @@ export default function GameTable({
   dealingUntil,
   leaderIds,
   protectedPlayerId,
+  inert,
   tableEmojis,
   onReplace,
   onDiscardDrawn,
@@ -180,7 +182,7 @@ export default function GameTable({
 
   return (
     <div className={`game-table${dealing ? " is-dealing" : ""}${players.length >= 4 ? " is-large-table" : ""}`}
-      ref={table} data-player-count={players.length}>
+      ref={table} data-player-count={players.length} inert={inert}>
       <div className="table-center" ref={center}>
         {controls}
         {piles === undefined ? (
@@ -272,7 +274,7 @@ export default function GameTable({
                       slot={layout.slots[index]}
                       dealOrder={dealSeat === undefined ? undefined : index * players.length + dealSeat}
                       face={revealed}
-                      powerReveal={!!powerFace}
+                      powerReveal={!!powerFace || !!(inert && ownSelection && revealed)}
                       onToggle={cardAction}
                       reaction={react && !viewed ? { scope: react.scope, center, play: (gesture) => react.play(index, gesture), playSound } : undefined}
                       guided={guideTarget && sameTarget(guideTarget, target)}

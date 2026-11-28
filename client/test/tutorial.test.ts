@@ -53,6 +53,11 @@ test("chaque exercice guidé accepte ses gestes et ses transitions dans le moteu
       assert.equal(state.result?.dutchAnnouncerId, learnerId);
       assert.ok(state.result?.winnerIds.includes(learnerId));
     }
+    if (drill.title === "Voir la pénalité d’un Dutch à égalité") {
+      assert.equal(state.result?.dutchAnnouncerId, learnerId);
+      assert.equal(state.players[0].roundScore, 13);
+      assert.deepEqual(state.result?.winnerIds, ["nora"]);
+    }
   }
 });
 

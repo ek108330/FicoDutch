@@ -38,7 +38,8 @@ const tutorialHiddenKey = "ficodutch-tutorial-hidden";
 function readTutorialProgress(): string[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(tutorialProgressKey) ?? "[]");
-    return Array.isArray(saved) ? tutorialChapters.filter(({ id }) => saved.includes(id)).map(({ id }) => id) : [];
+    return Array.isArray(saved) ? tutorialChapters.filter(({ id }) => saved.includes(id) ||
+      (saved.includes("variantes") && (id === "plus-minus-one" || id === "pose-infinie"))).map(({ id }) => id) : [];
   } catch { return []; }
 }
 
