@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Crown, Megaphone, WifiOff } from "lucide-react";
 import { emojis } from "../../../shared/hubSocial.json";
-import type { HubPlayer } from "../../../shared/hubTypes";
+import type { Hub, HubPlayer } from "../../../shared/hubTypes";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { CardFace } from "../game/cards";
 import type { CardTarget, PowerKind } from "../game/gameTypes";
@@ -33,6 +33,7 @@ type GameTableProps = {
   localPlayerId: string;
   players: TablePlayer[];
   members?: ReadonlyMap<string, HubPlayer>;
+  gameAliases?: Hub["gameAliases"];
   controls: ReactNode;
   piles?: ReactNode;
   activePlayerId?: string;
@@ -91,6 +92,7 @@ export default function GameTable({
   localPlayerId,
   players,
   members,
+  gameAliases,
   controls,
   piles,
   activePlayerId,
@@ -207,7 +209,9 @@ export default function GameTable({
           canTargetCard(power.kind, localPlayerId, player.id, protectedPlayerId);
         const member = members?.get(player.id);
         const disconnected = members !== undefined && !member?.connected;
-        const name = tablePlayerName(player.pseudo, member?.accountId);
+        const alias = gameAliases?.[player.id];
+        const pseudo = alias ?? player.pseudo;
+        const name = alias ?? tablePlayerName(pseudo, member?.accountId);
         const announce = position === "bottom" ? dutchControl : undefined;
         const emoji = tableEmojis?.get(player.id);
         const layout = getHandLayout(player.cardCount, player.handLayout);
@@ -222,12 +226,12 @@ export default function GameTable({
                 {disconnected ? <span className="table-disconnected" role="img" aria-label="Déconnecté" title="Déconnecté">
                   <WifiOff size={15} aria-hidden="true" />
                 </span> : (member?.accountId || member?.isBot) && <span className="player-credentials">
-                  <PlayerAvatar id={member.accountId ?? player.id} name={player.pseudo} style={member.avatarStyle}
+                  <PlayerAvatar id={member.accountId ?? player.id} name={pseudo} style={member.avatarStyle}
                     photoId={member.avatarPhotoId} isBot={member.isBot} mini />
                   {member.rating !== undefined && <RatingBadge className="table-rn" rating={member.rating} />}
                 </span>}
                 {active && protectedPlayerId && <span className="dutch-last-turn">Dernier tour</span>}
-                <span className="player-name-label" title={player.pseudo !== name ? player.pseudo : undefined}>
+                <span className="player-name-label" title={pseudo !== name ? pseudo : undefined}>
                   <span className="player-name-text">
                     {name}
                     {leaderIds?.includes(player.id) && (
@@ -237,7 +241,7 @@ export default function GameTable({
                     )}
                   </span>
                   {giveToPlayer && (
-                    <button type="button" className="gift-recipient-name" aria-label={`Donner une carte à ${player.pseudo}`}
+                    <button type="button" className="gift-recipient-name" aria-label={`Donner une carte à ${pseudo}`}
                       onClick={(event) => { if (event.detail === 0) power.choosePlayer(player.id); }} />
                   )}
                   {clock && <PerimeterClock key={clock.turn} remaining={clock.remaining} duration={TURN_DURATION_MS} label="Temps restant" />}
@@ -245,13 +249,13 @@ export default function GameTable({
               </span>
               {announce && <DutchButton {...announce} />}
               {player.id === protectedPlayerId && (
-                <span className="dutch-icon dutch-announced" role="img" aria-label={`${player.pseudo} a annoncé Dutch`}
-                  title={`${player.pseudo} a annoncé Dutch`}>
+                <span className="dutch-icon dutch-announced" role="img" aria-label={`${pseudo} a annoncé Dutch`}
+                  title={`${pseudo} a annoncé Dutch`}>
                   <Megaphone size={15} aria-hidden="true" />
                 </span>
               )}
               {emoji && <span key={emoji.until} className="table-emoji" role="status"
-                aria-label={`${player.pseudo} · ${emojis[emoji.emoji].label}`}>{emojis[emoji.emoji].symbol}</span>}
+                aria-label={`${pseudo} · ${emojis[emoji.emoji].label}`}>{emojis[emoji.emoji].symbol}</span>}
             </div>
             <div className="hand-line">
               <div className="player-cards" style={handStyle}>
@@ -267,8 +271,8 @@ export default function GameTable({
                     : canChoose ? () => power.chooseCard(target)
                     : ownSelection ? () => ownSelection.toggle(index)
                     : replace && (() => replaceCard(index, "tap"));
-                  const actionLabel = viewed && powerFace ? `Retourner la carte ${index + 1} de ${player.pseudo}, ${describeCardFace(powerFace)}`
-                    : canChoose ? `Choisir la carte ${index + 1} de ${player.pseudo}`
+                  const actionLabel = viewed && powerFace ? `Retourner la carte ${index + 1} de ${pseudo}, ${describeCardFace(powerFace)}`
+                    : canChoose ? `Choisir la carte ${index + 1} de ${pseudo}`
                     : replace ? `Remplacer la carte ${index + 1}` : undefined;
                   return (
                     <PlayingCard
@@ -301,7 +305,7 @@ export default function GameTable({
                 <DrawnCard face={drawnCard} center={center} onSlide={() => playSound("slide")}
                   onDrop={onDiscardDrawn && ((target) => target === null ? onDiscardDrawn() : replaceCard(target, "drag"))} />
               )}
-              {opponentDrawingId === player.id && <DrawnCard center={center} playerName={player.pseudo} />}
+              {opponentDrawingId === player.id && <DrawnCard center={center} playerName={pseudo} />}
               {played && slot === undefined && (
                 <span className="drawn-card opponent-drawn-card discard-origin" aria-hidden="true">
                   <CardFaceMark face={played.face} />

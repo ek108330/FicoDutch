@@ -1,10 +1,10 @@
-const { randomBytes, randomUUID } = require("crypto");
+const { randomBytes, randomInt, randomUUID } = require("crypto");
 const { emojis, maxMessageLength } = require("../shared/hubSocial.json");
+const anonymousNames = require("../shared/anonymousNames.json");
 
 const hubs = new Map();
 const departedPlayers = new WeakMap();
 const publishedVariantRounds = new WeakMap();
-const anonymousPlayers = new WeakMap();
 
 function publishRoundVariants(socketId, request) {
   const current = findPlayerHub(socketId);
@@ -85,31 +85,29 @@ function getHubStatus(hub) {
   return hub.gameStarted ? "in-progress" : "waiting";
 }
 
-function publicPlayerName(hub, player) {
-  if (!hub.isAnonymous) return player.pseudo;
-  let aliases = anonymousPlayers.get(hub);
-  if (!aliases) anonymousPlayers.set(hub, aliases = new Map());
-  if (!aliases.has(player.id)) aliases.set(player.id, `Joueur ${aliases.size + 1}`);
-  return aliases.get(player.id);
+function chooseGameAlias(aliases) {
+  const used = new Set(Object.values(aliases));
+  const available = anonymousNames.filter((name) => !used.has(name));
+  if (available.length) return available[randomInt(available.length)];
+  const name = anonymousNames[randomInt(anonymousNames.length)];
+  let suffix = 2;
+  while (used.has(`${name} ${suffix}`)) suffix++;
+  return `${name} ${suffix}`;
 }
 
-function publicHubName(hub) {
-  return hub.isAnonymous ? `Hub anonyme · ${hub.id.slice(0, 4).toUpperCase()}` : hub.name;
+function startGameAliases(hub) {
+  if (!hub.isAnonymous) return;
+  const aliases = {};
+  for (const { id } of hub.players) aliases[id] = chooseGameAlias(aliases);
+  hub.gameAliases = aliases;
 }
 
 function getPublicHub(hub) {
-  const { creatorAvatar, tracked, ...view } = hub;
   return {
-    ...view,
-    name: publicHubName(hub),
-    ...(hub.isAnonymous
-      ? { hostPseudo: publicPlayerName(hub, hub.players.find(({ id }) => id === hub.hostId)) }
-      : { creatorAvatar, ...(tracked && { tracked }) }),
-    players: hub.players.map((player) => {
-      const { id, accountId, avatarStyle, avatarPhotoId, rating, isHost, isBot, connected, connectionVersion } = player;
-      return { id, pseudo: publicPlayerName(hub, player), isHost, connected, connectionVersion,
-        ...(isBot && { isBot }), ...(!hub.isAnonymous && accountId && { accountId, avatarStyle, avatarPhotoId, rating }) };
-    }),
+    ...hub,
+    players: hub.players.map(({ id, pseudo, accountId, avatarStyle, avatarPhotoId, rating, isHost, isBot, connected, connectionVersion }) => ({
+      id, pseudo, isHost, connected, connectionVersion, ...(isBot && { isBot }), ...(accountId && { accountId, avatarStyle, avatarPhotoId, rating }),
+    })),
     status: getHubStatus(hub),
   };
 }
@@ -123,8 +121,7 @@ function membership(hub, player) {
 
 function getAllHubs() {
   return Array.from(hubs.values(), (hub) => hub.isPrivate ? {
-    id: hub.id, name: publicHubName(hub), isPrivate: true, isFriendsOnly: hub.isFriendsOnly, isAnonymous: hub.isAnonymous,
-    ...(!hub.isAnonymous && { creatorAvatar: hub.creatorAvatar }),
+    id: hub.id, name: hub.name, creatorAvatar: hub.creatorAvatar, isPrivate: true, isFriendsOnly: hub.isFriendsOnly,
     gameStarted: hub.gameStarted, gameFinished: hub.gameFinished,
     players: [], status: getHubStatus(hub),
   } : getPublicHub(hub));
@@ -158,18 +155,17 @@ function relayLobbyMessage(socketId, request, now = Date.now()) {
   return {
     status: "ok",
     socketIds: hub.players.map(({ socketId }) => socketId).filter(Boolean),
-    message: { ...content, id: randomUUID(), hubId: hub.id, playerId: player.id, pseudo: publicPlayerName(hub, player) },
+    message: { ...content, id: randomUUID(), hubId: hub.id, playerId: player.id, pseudo: player.pseudo },
   };
 }
 
-function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, avatarPhotoId, rating, isAnonymous = false) {
+function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, avatarPhotoId, rating) {
   if (findPlayerHub(socketId)) return null;
   const host = newPlayer(socketId, pseudo, true, accountId, avatarStyle, avatarPhotoId);
   host.rating = rating;
   const hub = {
     id: randomUUID(),
     ...(tracked && { tracked: true }),
-    ...(isAnonymous && { isAnonymous: true }),
     name: `Hub de ${pseudo}`,
     ...(accountId && { creatorAvatar: { id: accountId, style: avatarStyle, photoId: avatarPhotoId } }),
     hostId: host.id,
@@ -205,6 +201,9 @@ function joinHub(hubId, socketId, pseudo, accountId, avatarStyle, avatarPhotoId,
     : newPlayer(socketId, pseudo, false, accountId, avatarStyle, avatarPhotoId);
   player.rating = rating;
   hub.players.push(player);
+  if (hub.gameAliases && !Object.hasOwn(hub.gameAliases, player.id)) {
+    hub.gameAliases = { ...hub.gameAliases, [player.id]: chooseGameAlias(hub.gameAliases) };
+  }
   if (returning) departedPlayers.get(hub).delete(returning.token);
   return membership(hub, player);
 }
@@ -227,8 +226,8 @@ function updateHubSettings(socketId, settings) {
   if (settings.isPrivate === false) delete hub.isPrivate;
   if (settings.isAnonymous === true) hub.isAnonymous = true;
   if (settings.isAnonymous === false) delete hub.isAnonymous;
-  if (settings.isFriendsOnly === true && current.player.accountId && !hub.isAnonymous) hub.isFriendsOnly = true;
-  if (settings.isFriendsOnly === false || hub.isAnonymous) delete hub.isFriendsOnly;
+  if (settings.isFriendsOnly === true && current.player.accountId) hub.isFriendsOnly = true;
+  if (settings.isFriendsOnly === false) delete hub.isFriendsOnly;
   if (settings.extraBotDiscardDelay === true) hub.extraBotDiscardDelay = true;
   if (settings.extraBotDiscardDelay === false) delete hub.extraBotDiscardDelay;
   return getPublicHub(hub);
@@ -396,6 +395,7 @@ function startHubGame(socketId, request) {
   hub.initialCardCounts = Object.fromEntries(hub.players.map(({ id }) => [id, cardCounts[id]]));
   hub.memorizationEndsAt = Date.now() + dealingMs + memorizationMs;
   hub.gameStarted = true;
+  startGameAliases(hub);
   return { hub: getPublicHub(hub) };
 }
 
@@ -418,6 +418,7 @@ function restartHubGame(socketId, request) {
   publishedVariantRounds.delete(hub);
   hub.gameNumber++;
   hub.clockVersion++;
+  startGameAliases(hub);
   return true;
 }
 

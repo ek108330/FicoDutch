@@ -1,11 +1,19 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SavedMatch } from "../../shared/statistics";
+import anonymousNames from "../../shared/anonymousNames.json" with { type: "json" };
 import { discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, openManagement, openSettings } from "./tableFlow";
 
 const password = "essai";
 const ready = (page: Page) => page.getByRole("heading", { name: "Statistiques de la partie" });
 const game = (page: Page) => page.getByRole("button", { name: "Lancer la partie", exact: true });
 const welcome = (page: Page) => page.getByRole("dialog", { name: "Bienvenue sur FicoDutch" });
+
+async function expectCreateAlongside(page: Page, identity: Locator) {
+  const create = page.getByRole("button", { name: "Créer un Hub", exact: true });
+  const [pseudo, button] = await Promise.all([identity.boundingBox(), create.boundingBox()]);
+  expect(button!.x).toBeGreaterThan(pseudo!.x + pseudo!.width);
+  expect(button!.y + button!.height / 2).toBeCloseTo(pseudo!.y + pseudo!.height / 2, 0);
+}
 
 async function openAsGuest(page: Page) {
   await page.goto("/");
@@ -57,6 +65,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     const podiumNames = await podium.locator(".podium-name").allTextContents();
     for (const [width, height] of [[320, 568], [360, 640], [740, 360], [1280, 800]]) {
       await page.setViewportSize({ width, height });
+      await expectCreateAlongside(page, page.getByRole("textbox", { name: "Pseudo" }));
       await expect(statistics).toBeInViewport({ ratio: 1 });
       const panel = (await hubPanel.boundingBox())!;
       const buttons = (await statistics.boundingBox())!;
@@ -330,39 +339,57 @@ async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
 }
 
-test("une partie anonyme masque les comptes en jeu et ne crée pas de bilan", async ({ page: host, browser, baseURL }) => {
+test("le mode anonyme du Hub attribue des noms de personnalités pendant la partie", async ({ page: host, browser, baseURL }) => {
+  test.setTimeout(45_000);
   const guest = await browser.newPage({ baseURL });
   try {
+    await fixDeckOrder(host);
+    await host.setViewportSize({ width: 320, height: 640 });
     await signIn(host, "hoteAnonyme", true);
     await signIn(guest, "inviteAnonyme", true);
-    await host.getByRole("checkbox", { name: "Partie anonyme" }).check();
+    const anonymous = (page: Page) => page.getByRole("checkbox", { name: "Partie anonyme" });
+    await expect(anonymous(host)).toHaveCount(0);
+    await expectCreateAlongside(host, host.locator(".home-identity"));
     await host.getByRole("button", { name: "Créer un Hub", exact: true }).click();
-    const listing = guest.locator(".hub-item").filter({ hasText: /Hub anonyme/ });
-    await expect(listing).toHaveCount(1);
-    await expect(listing.locator(".player-avatar")).toHaveCount(0);
-    await listing.getByRole("button", { name: "Rejoindre", exact: true }).click();
-    await expect(guest.getByRole("checkbox", { name: "Partie anonyme" })).toBeChecked();
+    const hubName = "Hub de HoteAnonyme";
+    await expect(host.getByRole("heading", { name: hubName })).toBeVisible();
+    await join(guest, "HoteAnonyme");
     const players = guest.getByRole("list", { name: "Joueurs présents" });
-    await expect(players.locator("li > strong")).toHaveText(["Joueur 1", "Joueur 2"]);
-    await expect(players.locator(".player-avatar")).toHaveCount(0);
     const chat = guest.getByRole("textbox", { name: "Message du Hub" });
     await chat.fill("Salut !");
     await chat.press("Enter");
-    await expect(host.getByRole("log")).toContainText("Joueur 2");
+    await expect(host.getByRole("log")).toContainText("InviteAnonyme");
+    await anonymous(host).click();
+    await expect(anonymous(host)).toBeChecked();
+    await expect(anonymous(guest)).toBeChecked();
+    await expect(guest.getByRole("heading", { name: hubName })).toBeVisible();
+    await expect(players.locator("li > strong")).toHaveText(["HoteAnonyme", "InviteAnonyme"]);
+    await expect(host.getByRole("log")).toContainText("InviteAnonyme");
 
     await game(host).click();
-    await expect(host.locator(".position-bottom .player-name-text")).toHaveText("Joueur 1");
-    await expect(guest.locator(".position-bottom .player-name-text")).toHaveText("Joueur 2");
-    const hubId = await host.evaluate(() => JSON.parse(sessionStorage.getItem("ficodutch-hub-session")!).hubId);
+    const ownName = (page: Page) => page.locator(".position-bottom .player-name-text");
+    for (const page of [host, guest]) {
+      await expect.poll(async () => anonymousNames.includes(await ownName(page).innerText())).toBe(true);
+      await expect(page.locator(".game-table .player-avatar-mini")).toHaveCount(2);
+    }
+    const guestAlias = await ownName(guest).innerText();
+    const hostAlias = await ownName(host).innerText();
+    expect(guestAlias).not.toBe(hostAlias);
+    await expect(host.locator(".position-top .player-name-text")).toHaveText(guestAlias);
+    await expect(guest.locator(".position-top .player-name-text")).toHaveText(hostAlias);
+    await expectLocalTurn(guest, 20_000);
+    await drawDeck(guest).click();
+    await expect(host.getByRole("img", { name: `Carte tirée par ${guestAlias}, face cachée` })).toBeVisible();
+
     const management = await openManagement(host);
+    await expect(management.getByRole("button", { name: `Retirer ${guestAlias}` })).toBeVisible();
     await management.getByRole("button", { name: "Interrompre la partie" }).click();
     await management.getByRole("button", { name: "Confirmer l’interruption" }).click();
     for (const page of [host, guest]) {
-      await expect(page.getByRole("button", { name: "Créer un Hub", exact: true })).toBeVisible();
-      expect(new URL(page.url()).pathname).toBe("/");
+      await expect(page).toHaveURL(/\/bilans\//);
+      await expect(ready(page)).toBeVisible();
+      await expect(page.getByRole("group", { name: "Totaux" })).toContainText("2 joueurs");
     }
-    await host.goto(`/parties/${hubId}:1`);
-    await expect(host.getByRole("alert")).toContainText("Ce bilan est introuvable");
   } finally { await guest.close(); }
 });
 

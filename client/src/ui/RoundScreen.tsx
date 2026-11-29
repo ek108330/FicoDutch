@@ -24,6 +24,7 @@ type RoundScreenProps = {
   playerId: string;
   deadline: number;
   members: HubPlayer[];
+  gameAliases?: Hub["gameAliases"];
   extraBotDiscardDelay: boolean;
   roundRating: Hub["roundRating"];
   gameFinished: boolean;
@@ -47,7 +48,7 @@ type Memorization = { roundNumber: number; chosen: number[]; visible: number[] }
 const emptySelection: Memorization = { roundNumber: 0, chosen: [], visible: [] };
 
 export default function RoundScreen({
-  hubId, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundRating, gameFinished, hostRound,
+  hubId, hostId, playerId, deadline: firstDeadline, members, gameAliases, extraBotDiscardDelay, roundRating, gameFinished, hostRound,
   peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, settings, playSound, connected, clockVersion, pause, onTogglePause, practice,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
@@ -98,6 +99,10 @@ export default function RoundScreen({
   const { choose: chooseEmoji, receive: receiveEmoji, visible: tableEmojis } = useTableEmojis({
     playerId, hostId, roundNumber, clockVersion, enabled: emojisEnabled, now, hostRound, members, send, onShow: soundEmoji,
   });
+
+  function displayName(id: string, pseudo: string) {
+    return gameAliases?.[id] ?? tablePlayerName(pseudo, membersById.get(id)?.accountId);
+  }
 
   useEffect(() => {
     const count = canSelect ? revealed.length : 0;
@@ -214,7 +219,8 @@ export default function RoundScreen({
     if (turn.finalMotion) {
       return (
         <main className="game-screen table-screen">
-          <GameTable localPlayerId={playerId} members={membersById} cardMotion={turn.finalMotion} playSound={playSound} leaderIds={scene.leaderIds}
+          <GameTable localPlayerId={playerId} members={membersById} gameAliases={gameAliases} cardMotion={turn.finalMotion}
+            playSound={playSound} leaderIds={scene.leaderIds}
             players={scene.result.players.map(({ id, pseudo, cards, handLayout }) => ({ id, pseudo, cardCount: cards.length, handLayout }))}
             controls={<section className="round-panel"><strong>Manche {roundNumber}</strong></section>} />
           {toolbar}
@@ -224,7 +230,9 @@ export default function RoundScreen({
     return (
       <RoundResults
         key={roundNumber}
-        result={scene.result}
+        result={gameAliases ? { ...scene.result, players: scene.result.players.map((player) => ({
+          ...player, pseudo: gameAliases[player.id] ?? player.pseudo,
+        })) } : scene.result}
         settings={settings}
         roundNumber={roundNumber}
         ratingDeltas={roundRating?.number === roundNumber ? roundRating.deltas : undefined}
@@ -234,7 +242,7 @@ export default function RoundScreen({
         canEditVariants={playerId === hostId && !restarting}
         canStartNext={turn.canStartNext}
         waitingPlayers={hostRound ? members.filter(({ id }) => !hostRound.players.some((player) => player.id === id))
-          .map(({ pseudo }) => pseudo) : []}
+          .map(({ id, pseudo }) => gameAliases?.[id] ?? pseudo) : []}
         toggleVariant={turn.toggleVariant}
         startNext={turn.startNext}
         onRestart={onRestart}
@@ -272,6 +280,7 @@ export default function RoundScreen({
       <GameTable
         localPlayerId={playerId}
         members={membersById}
+        gameAliases={gameAliases}
         playSound={playSound}
         players={scene.phase === "playing" ? scene.turn.players : scene.players}
         memorization={memorization}
@@ -309,8 +318,8 @@ export default function RoundScreen({
           turnControls ? (
             <TurnPanel
               {...turnControls}
-              displayName={(id, name) => tablePlayerName(name, membersById.get(id)?.accountId)}
-              dutchAnnouncement={announcement && tablePlayerName(announcement.pseudo, membersById.get(announcement.id)?.accountId)}
+              displayName={displayName}
+              dutchAnnouncement={announcement && displayName(announcement.id, announcement.pseudo)}
               remaining={turn.remaining}
               piles={<TurnPiles {...turnControls} feedback={feedback} onGiftSlide={() => playSound("slide")} />}
             />

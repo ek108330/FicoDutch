@@ -39,6 +39,7 @@ export type Hub = {
   clockVersion: number;
   roundRating?: { number: number; deltas: Record<string, number> };
   initialCardCounts?: Record<string, number>;
+  gameAliases?: Record<string, string>;
   memorizationEndsAt?: number;
   createdAt: number;
   variants: {
@@ -53,11 +54,10 @@ export type Hub = {
 
 export type CreateHubRequest = {
   pseudo: string;
-  isAnonymous?: boolean;
 };
 
 export type HubListing = Hub | (Pick<Hub, "id" | "name" | "creatorAvatar" | "status" |
-  "gameStarted" | "gameFinished" | "isFriendsOnly" | "isAnonymous"> & { isPrivate: true; players: [] });
+  "gameStarted" | "gameFinished" | "isFriendsOnly"> & { isPrivate: true; players: [] });
 
 export type HubSession = { hubId: string; playerId: string; token: string; isHost: boolean; matchId?: string };
 export type HubMembership = { hub: Hub; session: HubSession };

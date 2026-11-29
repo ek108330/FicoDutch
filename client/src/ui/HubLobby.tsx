@@ -109,14 +109,14 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
                 onChange={(event) => onUpdate(hub.variants, hub.endThreshold, { isPrivate: event.target.checked })} />
               Hub Privé
             </label>
-            <label className="lobby-access-setting" title={isHost && !hub.isAnonymous && !hostHasAccount
+            <label className="lobby-access-setting" title={isHost && !hostHasAccount
               ? "Connecte-toi à un compte pour créer un Hub Amis." : undefined}>
               <input type="checkbox" checked={!!hub.isFriendsOnly}
-                disabled={!isHost || !connected || !hostHasAccount || !!hub.isAnonymous}
+                disabled={!isHost || !connected || !hostHasAccount}
                 onChange={(event) => onUpdate(hub.variants, hub.endThreshold, { isFriendsOnly: event.target.checked })} />
               Hub Amis
             </label>
-            <label className="lobby-access-setting" title="Les joueurs utilisent des alias. La partie ne compte pas dans le classement.">
+            <label className="lobby-access-setting" title="Des noms de personnalités sont attribués au hasard pendant la partie.">
               <input type="checkbox" checked={!!hub.isAnonymous} disabled={!isHost || !connected}
                 onChange={(event) => onUpdate(hub.variants, hub.endThreshold, { isAnonymous: event.target.checked })} />
               Partie anonyme
@@ -174,7 +174,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
           </ul>
         </div>
         {managesAdmission && <AdmissionQueue requests={hub.joinRequests ?? []} connected={connected} onDecision={onDecision} />}
-        <LobbyChat key={hub.isAnonymous ? "anonymous" : "named"} hubId={hub.id} connected={connected} />
+        <LobbyChat hubId={hub.id} connected={connected} />
       </div>
       <footer className="lobby-footer">
         {awaitingPeers && <PlayerConnectionNotice />}

@@ -35,7 +35,7 @@ const io = new Server(httpServer, {
 
 app.get("/healthz", (_request, response) => response.json({ status: "online" }));
 let matchStore;
-const tracksMatches = (hub) => !!matchStore && !!hub?.tracked && !hub.isAnonymous;
+const tracksMatches = (hub) => !!matchStore && !!hub?.tracked;
 let accountDatabase;
 let demoBots = [];
 const closing = new Set();
@@ -70,7 +70,7 @@ function broadcastHubs() {
     const hub = getHub(entry.hubId);
     if (canRequestAdmission(hub)) {
       const queue = queues.get(hub.id) ?? [];
-      queue.push({ id: entry.id, pseudo: hub.isAnonymous ? `Demande ${entry.id.slice(0, 4).toUpperCase()}` : entry.identity.pseudo });
+      queue.push({ id: entry.id, pseudo: entry.identity.pseudo });
       queues.set(hub.id, queue);
     } else {
       privateRequests.delete(socketId);
@@ -319,8 +319,7 @@ io.on("connection", (socket) => {
     void admit(socket, data, async (identity) => {
       const rating = identity.id ? await matchStore?.getRating(identity.id) : undefined;
       if (!socket.connected) return;
-      const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle, identity.avatarPhotoId,
-        rating, data?.isAnonymous === true);
+      const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle, identity.avatarPhotoId, rating);
       if (!membership) return socket.emit("hub:error", "Tu appartiens déjà à un Hub.");
       privateRequests.delete(socket.id);
       socket.emit("hub:created", membership, Date.now());
@@ -612,6 +611,7 @@ io.on("connection", (socket) => {
       hub.gameStarted = false;
       delete hub.initialCardCounts;
       delete hub.memorizationEndsAt;
+      delete hub.gameAliases;
       socketError(socket, error, acknowledge);
     } finally {
       closing.delete(hub.id);

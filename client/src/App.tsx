@@ -68,7 +68,6 @@ function routeId(path: string, prefix: string) {
 
 function App() {
   const [pseudo, setPseudo] = useState(localStorage.getItem("ficodutch-pseudo") || "");
-  const [createAnonymously, setCreateAnonymously] = useState(false);
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const welcomeDialog = useRef<HTMLDialogElement>(null);
   const { sound, toggleSound, playSound } = useGameAudio();
@@ -342,7 +341,7 @@ function App() {
         if (socket.connected) storeReady(true);
         if (!update) recoverMatch(saved);
         if (current.gameStarted) setSessionNotice(update && "hostId" in update && update.hostId !== current.hostId
-          ? `${update.hostPseudo} a repris la table.`
+          ? `${update.gameAliases?.[update.hostId] ?? update.hostPseudo} a repris la table.`
           : current.hostPause ? "La partie est terminée. L’hôte n’est pas revenu à temps." : "Le Hub de la partie a été fermé.");
         return;
       }
@@ -533,7 +532,7 @@ function App() {
       return;
     }
 
-    socket.emit("hub:create", { pseudo: cleanPseudo, isAnonymous: createAnonymously });
+    socket.emit("hub:create", { pseudo: cleanPseudo });
   }
 
   function joinHub(hubId: string) {
@@ -627,7 +626,9 @@ function App() {
     ? () => hostRound?.state.journal ? publishMatch("interrupted") : socket.emit("hub:interrupt", { hubId: currentHub.id }) : undefined;
   const management = currentHub && networkReady && currentHub.hostId === playerId && !currentHub.gameFinished &&
     !hostRound?.state.result?.gameWinnerIds.length ? {
-    members: currentHub.players,
+    members: currentHub.gameAliases ? currentHub.players.map((player) => ({
+      ...player, pseudo: currentHub.gameAliases?.[player.id] ?? player.pseudo,
+    })) : currentHub.players,
     onRemove: (playerId: string) => socket.emit("hub:remove-guest", { hubId: currentHub.id, playerId }),
     onInterrupt: interrupt,
   } : undefined;
@@ -682,6 +683,7 @@ function App() {
           playerId={playerId ?? ""}
           deadline={memorizationDeadline}
           members={currentHub.players}
+          gameAliases={currentHub.gameAliases}
           extraBotDiscardDelay={!!currentHub.extraBotDiscardDelay}
           roundRating={currentHub.roundRating}
           gameFinished={currentHub.gameFinished}
@@ -753,26 +755,20 @@ function App() {
                   createHub();
                 }}>
                   {sessionNotice && <p className="home-notice" role="status">{sessionNotice}</p>}
-                  {accountSession && !account ? <label className="guest-entry">
-                    Jouer sans compte
-                    <input id="pseudo" type="text" aria-label="Pseudo" placeholder="Pseudo"
+                  {accountSession && !account && <label className="guest-entry" htmlFor="pseudo">Jouer sans compte</label>}
+                  <div className="home-create-row">
+                    {accountSession && !account ? <input id="pseudo" type="text" aria-label="Pseudo" placeholder="Pseudo"
                       value={pseudo} maxLength={GAME_CONFIG.player.pseudoMaxLength}
                       onChange={(event) => savePseudo(event.target.value)} />
-                  </label> : !accountSession ? <button type="button" onClick={() => {
-                    void readAccount().then(setAccountSession, () => setSessionNotice("La connexion au compte est indisponible."));
-                  }}>Vérifier la connexion</button> : account && <strong className="home-identity">
-                    <PlayerAvatar id={account.id} name={account.name} style={account.avatarStyle} photoId={account.avatarPhotoId} mini />
-                    {account.name}
-                  </strong>}
-                  <div className="home-create-actions">
+                      : !accountSession ? <button type="button" onClick={() => {
+                        void readAccount().then(setAccountSession, () => setSessionNotice("La connexion au compte est indisponible."));
+                      }}>Vérifier la connexion</button> : account && <strong className="home-identity" title={account.name}>
+                        <PlayerAvatar id={account.id} name={account.name} style={account.avatarStyle} photoId={account.avatarPhotoId} mini />
+                        <span>{account.name}</span>
+                      </strong>}
                     <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission}>
                       <Plus size={19} aria-hidden="true" /> Créer un Hub
                     </button>
-                    <label className="lobby-access-setting">
-                      <input type="checkbox" checked={createAnonymously}
-                        onChange={(event) => setCreateAnonymously(event.target.checked)} />
-                      Partie anonyme
-                    </label>
                   </div>
                   {accountSession?.enabled && !account && <div className="account-links">
                     <a href="/compte" onClick={(event) => { event.preventDefault(); navigate("/compte"); }}>Se connecter ou créer un compte</a>
