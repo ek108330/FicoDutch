@@ -87,9 +87,13 @@ test("le chat reste dans le lobby de son Hub et les emojis de table disparaissen
     await help.tap();
     await expect(help).toHaveAttribute("aria-pressed", "true");
     await expect(guide).toBeInViewport({ ratio: 1 });
-    await expect(guide.getByRole("img")).toHaveCount(4);
+    await expect(guide.getByRole("img")).toHaveCount(5);
+    await expect(guide.getByText("Roi noir = 0 point", { exact: true })).toBeVisible();
     const hand = (await guest.locator(".position-bottom .player-cards").boundingBox())!;
     const guideBox = (await guide.boundingBox())!;
+    const board = await guest.locator(".game-table").evaluate((table) =>
+      table.getBoundingClientRect().left + parseFloat(getComputedStyle(table).borderLeftWidth));
+    expect(guideBox.x - board).toBeCloseTo(4, 0);
     expect(guideBox.x + guideBox.width).toBeLessThan(hand.x);
     expect(guideBox.y + guideBox.height).toBeGreaterThan(hand.y);
     await guest.screenshot({ path: testInfo.outputPath("09-aide-cartes-portrait.png") });

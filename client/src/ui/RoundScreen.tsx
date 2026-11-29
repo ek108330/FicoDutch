@@ -257,8 +257,7 @@ export default function RoundScreen({
   const power = turnControls?.view.power;
   const localHand = turnControls?.view.players.find(({ id }) => id === playerId);
   const reaction = turnControls && localHand && turn.canReact ? {
-    scope: [roundNumber, clockVersion, turnControls.view.number, turnControls.view.reaction.reference,
-      localHand.handVersion, turnControls.view.hasDrawn, power?.kind].join(":"),
+    scope: [roundNumber, clockVersion, turnControls.view.reaction.reference, localHand.handVersion].join(":"),
     play: turn.react,
   } : undefined;
   const powerControls = turnControls?.canPlay && power?.selection

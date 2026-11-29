@@ -20,18 +20,19 @@ export function ActiveVariants({ variants }: { variants: GameVariants }) {
   </div>;
 }
 
-const actionCards: { face: CardFace; action: string }[] = [
+const actionCards: { face: CardFace; action: string; label?: string }[] = [
   { face: { rank: "8", suit: "hearts" }, action: "Voir une de tes cartes" },
   { face: { rank: "9", suit: "spades" }, action: "Voir une carte adverse" },
   { face: { rank: "10", suit: "diamonds" }, action: "Échanger à l’aveugle" },
-  { face: { rank: "J", suit: "clubs" }, action: "Voir puis échanger" },
+  { face: { rank: "J", suit: "clubs" }, action: "Voir puis échanger", label: "Valet" },
+  { face: { rank: "K", suit: "spades" }, action: "Roi noir = 0 point", label: "Roi noir" },
 ];
 
 export function ActionCardGuide({ id }: { id: string }) {
   return <aside id={id} className="action-card-guide" aria-label="Aide des cartes action">
     <ul>
-      {actionCards.map(({ face, action }) => <li key={face.rank}>
-        <span className="action-card-guide-face" role="img" aria-label={face.rank === "J" ? "Valet" : face.rank}>
+      {actionCards.map(({ face, action, label }) => <li key={face.rank}>
+        <span className="action-card-guide-face" role="img" aria-label={label ?? face.rank}>
           <CardFaceMark face={face} />
         </span>
         <span>{action}</span>

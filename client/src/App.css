@@ -1965,6 +1965,22 @@ input {
 
 .turn-layout .table-piles { grid-area: piles; }
 
+.turn-layout:has(.dutch-last-turn) {
+  --last-turn-size: clamp(0.87rem, 3.9dvh, 1.08rem);
+  padding-block-start: calc(var(--last-turn-size) + 4px);
+}
+
+.dutch-last-turn {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  color: #ffebae;
+  text-shadow: 0 1px 2px #0b3926;
+  font: 800 var(--last-turn-size)/1 var(--sans);
+  white-space: nowrap;
+}
+
 .turn-player {
   display: block;
   overflow-wrap: anywhere;
@@ -2264,14 +2280,15 @@ button[data-look-card] { cursor: pointer; touch-action: manipulation; }
   margin-inline: auto;
 }
 
-.hand-line:has(.action-card-guide) { --action-guide-width: clamp(72px, 26vw, 112px); }
-.game-table .position-bottom .hand-line:has(.action-card-guide) .player-cards {
-  --hand-width: min(900px, calc(100vw - 2 * max(var(--drawn-width) + var(--drawn-gap) + 16px, var(--action-guide-width) + 18px)));
+.game-table:has(.action-card-guide) { --action-guide-width: clamp(72px, 26vw, 112px); }
+.game-screen .game-table:has(.action-card-guide) .position-bottom .hand-line .player-cards {
+  --hand-width: min(900px, calc(100vw - 2 * max(var(--drawn-width) + var(--drawn-gap) + 16px, var(--action-guide-width) + 30px)));
 }
 .action-card-guide {
   position: absolute;
-  inset-block-end: 0;
-  inset-inline-end: calc(100% + 5px);
+  z-index: 3;
+  inset-block-end: 4px;
+  inset-inline-start: 4px;
   box-sizing: border-box;
   width: var(--action-guide-width);
   padding: 3px;
@@ -2279,6 +2296,7 @@ button[data-look-card] { cursor: pointer; touch-action: manipulation; }
   border-radius: 6px;
   background: #123b2a;
   color: #fff8e7;
+  pointer-events: none;
   text-align: left;
   font: 600 clamp(0.58rem, 2.7vw, 0.72rem)/1.1 var(--sans);
 }
@@ -2294,6 +2312,11 @@ button[data-look-card] { cursor: pointer; touch-action: manipulation; }
   color: #24190c;
 }
 .game-table .action-card-guide-face .card-face:not(.joker-face) { font-size: 9px; line-height: 0.95; }
+
+@media (max-height: 600px) {
+  .action-card-guide-face { height: 17px; }
+  .action-card-guide ul { gap: 2px; }
+}
 
 .drawn-card {
   position: absolute;
@@ -2503,14 +2526,6 @@ button.pile-slot:not(:disabled) .pile-card,
 .player-identity { display: inline-grid; justify-items: center; max-width: 100%; }
 .player-credentials { display: flex; gap: 3px; align-items: center; }
 .table-disconnected { display: inline-flex; color: #ffb3a8; }
-
-.dutch-last-turn {
-  margin-block-end: 3px;
-  color: #ffebae;
-  text-shadow: 0 1px 2px #0b3926;
-  font: 800 clamp(0.87rem, 3.9dvh, 1.08rem)/1 var(--sans);
-  white-space: nowrap;
-}
 
 .player-name-label {
   position: relative;
@@ -3342,11 +3357,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   }
 
   .game-screen .game-table.is-large-table[data-player-count="6"] {
-    grid-template-rows: minmax(min-content, 1fr) repeat(3, auto) minmax(var(--own-row-min, 0), 1fr);
-  }
-
-  .game-screen .game-table.is-large-table[data-player-count="6"]:has(.position-bottom .dutch-last-turn) {
-    --own-row-min: min-content;
+    grid-template-rows: minmax(min-content, 1fr) repeat(3, auto) minmax(0, 1fr);
   }
 
   .game-screen .game-table.is-large-table:is([data-player-count="4"], [data-player-count="5"]) {
@@ -3375,7 +3386,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   }
 
   .game-screen .game-table.is-large-table[data-player-count="6"] {
-    grid-template-rows: repeat(4, auto) minmax(var(--own-row-min, 0), 1fr);
+    grid-template-rows: repeat(4, auto) minmax(0, 1fr);
     row-gap: 4px;
   }
 
@@ -3499,7 +3510,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 @media (orientation: portrait) and (max-height: 760px) {
   .game-screen.table-screen .game-table.is-large-table { padding-top: 23px; }
 
-  .game-screen.table-screen .game-table.is-large-table[data-player-count="6"]:has(.position-bottom .dutch-last-turn) {
+  .game-screen.table-screen .game-table.is-large-table[data-player-count="6"]:has(.dutch-last-turn) {
     padding-block: 2px 5px;
     row-gap: 1px;
   }
@@ -3525,12 +3536,8 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
     height: calc(32px / var(--card-ratio));
   }
 
-  .table-screen .game-table[data-player-count="6"]:has(.position-bottom .dutch-last-turn) .turn-layout {
-    grid-template-rows: auto 26px;
-  }
-
-  .table-screen .game-table[data-player-count="6"]:has(.position-bottom .dutch-last-turn) .turn-layout:has(.turn-panel[data-power]) {
-    translate: 0 -10px;
+  .table-screen .game-table[data-player-count="6"] .turn-layout:has(.dutch-last-turn) {
+    grid-template-rows: auto 32px;
   }
 }
 
@@ -3540,7 +3547,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
     row-gap: 3px;
   }
 
-  .game-screen.table-screen .game-table.is-large-table:has(.position-bottom .dutch-last-turn) {
+  .game-screen.table-screen .game-table.is-large-table:has(.dutch-last-turn) {
     padding-block: 24px 4px;
   }
 
@@ -3579,8 +3586,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   .table-screen .game-table.is-large-table .table-center { translate: 0 -18px; }
   .table-screen .game-table.is-large-table .position-top { translate: 0 -30px; }
 
-  .table-screen .game-table.is-large-table:has(.position-bottom .dutch-last-turn) .table-center { translate: 0 -22px; }
-  .table-screen .game-table.is-large-table:has(.position-bottom .dutch-last-turn) .position-top { translate: 0 -23px; }
+  .table-screen .game-table.is-large-table:has(.dutch-last-turn) .position-top { translate: 0 -23px; }
 }
 .archive-screen {
   width: min(100%, 930px);

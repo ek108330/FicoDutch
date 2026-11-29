@@ -47,7 +47,9 @@ export function useCardGestures(card: RefObject<HTMLButtonElement | null>, react
       returning.current?.cancel();
       tapFeedback.current?.cancel();
     };
-  }, [card, reaction?.scope, actionLabel]);
+  }, [card, reaction?.scope]);
+
+  useLayoutEffect(() => () => window.clearTimeout(taps.current.timer), [actionLabel]);
 
   function playReaction(element: HTMLButtonElement, gesture: ReactionGesture) {
     if (!reaction) return;

@@ -371,12 +371,17 @@ test("le mode anonyme du Hub attribue des noms de personnalités pendant la part
     for (const page of [host, guest]) {
       await expect.poll(async () => anonymousNames.includes(await ownName(page).innerText())).toBe(true);
       await expect(page.locator(".game-table .player-avatar-mini")).toHaveCount(2);
+      await expect(page.locator(".game-table .table-rn")).toHaveText(["50", "50"]);
     }
     const guestAlias = await ownName(guest).innerText();
     const hostAlias = await ownName(host).innerText();
     expect(guestAlias).not.toBe(hostAlias);
     await expect(host.locator(".position-top .player-name-text")).toHaveText(guestAlias);
     await expect(guest.locator(".position-top .player-name-text")).toHaveText(hostAlias);
+    const avatarStyle = await host.locator(".position-bottom .player-avatar-mini").getAttribute("style");
+    await expect(guest.locator(".position-top .player-avatar-mini")).toHaveAttribute("style", avatarStyle!);
+    const avatarMark = await host.locator(".position-bottom [data-avatar-mark]").getAttribute("data-avatar-mark");
+    await expect(guest.locator(".position-top [data-avatar-mark]")).toHaveAttribute("data-avatar-mark", avatarMark!);
     await expectLocalTurn(guest, 20_000);
     await drawDeck(guest).click();
     await expect(host.getByRole("img", { name: `Carte tirée par ${guestAlias}, face cachée` })).toBeVisible();

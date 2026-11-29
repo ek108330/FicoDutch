@@ -121,6 +121,7 @@ export default function GameTable({
   const table = useRef<HTMLDivElement>(null);
   const lastMotion = useRef(0);
   const lastDealSound = useRef(-1);
+  const anonymous = gameAliases !== undefined;
   const dealing = dealingUntil !== undefined;
   const dealCardCount = dealing ? players.reduce((count, player) => count + player.cardCount, 0) : 0;
   const publicMove = cardMotion?.move.kind === "reaction" && cardMotion.move.playerId === localPlayerId ? undefined : cardMotion;
@@ -212,6 +213,11 @@ export default function GameTable({
         const alias = gameAliases?.[player.id];
         const pseudo = alias ?? player.pseudo;
         const name = alias ?? tablePlayerName(pseudo, member?.accountId);
+        const rating = anonymous ? 50 : member?.rating;
+        const showCredentials = anonymous || !disconnected && (member?.accountId || member?.isBot);
+        const connectionNotice = disconnected && <span className="table-disconnected" role="img" aria-label="Déconnecté" title="Déconnecté">
+          <WifiOff size={15} aria-hidden="true" />
+        </span>;
         const announce = position === "bottom" ? dutchControl : undefined;
         const emoji = tableEmojis?.get(player.id);
         const layout = getHandLayout(player.cardCount, player.handLayout);
@@ -223,18 +229,17 @@ export default function GameTable({
             data-gift-recipient={giveToPlayer ? player.id : undefined}>
             <div className="player-name">
               <span className="player-identity">
-                {disconnected ? <span className="table-disconnected" role="img" aria-label="Déconnecté" title="Déconnecté">
-                  <WifiOff size={15} aria-hidden="true" />
-                </span> : (member?.accountId || member?.isBot) && <span className="player-credentials">
-                  <PlayerAvatar id={member.accountId ?? player.id} name={pseudo} style={member.avatarStyle}
-                    photoId={member.avatarPhotoId} isBot={member.isBot} mini />
-                  {member.rating !== undefined && <RatingBadge className="table-rn" rating={member.rating} />}
-                </span>}
-                {active && protectedPlayerId && <span className="dutch-last-turn">Dernier tour</span>}
+                {showCredentials ? <span className="player-credentials">
+                  <PlayerAvatar id={anonymous ? `${player.id}:${pseudo}` : member?.accountId ?? player.id} name={pseudo}
+                    style={anonymous ? undefined : member?.avatarStyle} photoId={anonymous ? undefined : member?.avatarPhotoId}
+                    isBot={!anonymous && member?.isBot} mini />
+                  {rating !== undefined && <RatingBadge className="table-rn" rating={rating} />}
+                  {connectionNotice}
+                </span> : connectionNotice}
                 <span className="player-name-label" title={pseudo !== name ? pseudo : undefined}>
                   <span className="player-name-text">
                     {name}
-                    {!gameAliases && leaderIds?.includes(player.id) && (
+                    {!anonymous && leaderIds?.includes(player.id) && (
                       <span className="leader-crown" role="img" aria-label="En tête du classement" title="En tête du classement">
                         <Crown size={13} aria-hidden="true" />
                       </span>
@@ -311,11 +316,11 @@ export default function GameTable({
                   <CardFaceMark face={played.face} />
                 </span>
               )}
-              {position === "bottom" && handGuide}
             </div>
           </div>
         );
       })}
+      {handGuide}
     </div>
   );
 }

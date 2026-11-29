@@ -152,11 +152,16 @@ for (const count of [4, 5, 6]) {
         await host.screenshot({ path: testInfo.outputPath("joker-consigne-centree-320.png") });
         await host.setViewportSize({ width: 740, height: 360 });
         await expectCenteredTurnPanel(host);
+        const notice = host.getByText("Dernier tour", { exact: true });
+        const noticePosition = await notice.boundingBox();
         await host.screenshot({ path: testInfo.outputPath("joker-consigne-centree-740.png") });
         await host.getByRole("button", { name: "Carte de la pioche à donner" }).press("Enter");
         await expect(host.getByRole("button", { name: `Donner une carte à ${guestNames.at(-1)}`, exact: true })).toHaveCount(0);
         await host.getByRole("button", { name: `Donner une carte à ${guestNames[0]}`, exact: true }).press("Enter");
         const recipient = guests[0];
+        await expectLocalTurn(recipient);
+        await expect(activeTurn(host)).toHaveText(`${guestNames[0]} joue`);
+        expect(await notice.boundingBox()).toEqual(noticePosition);
         for (const { name, width, height } of seatsViewports) {
           await recipient.setViewportSize({ width, height });
           await checkSeats(recipient, 6, 7);

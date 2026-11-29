@@ -83,6 +83,7 @@ export function TurnPanel({
   }[notice.outcome] : null;
   return (
     <section className="turn-layout" aria-label="Tour de jeu">
+      {view.dutch && <span className="dutch-last-turn">Dernier tour</span>}
       {dutchAnnouncement && <div className="dutch-banner" role="alert">
         <Megaphone aria-hidden="true" />
         <strong>Dutch !</strong>

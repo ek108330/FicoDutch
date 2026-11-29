@@ -109,3 +109,43 @@ test("le délai de réaction du bot part de la défausse et survit à une autre 
   await expect(page.locator(".position-top .playing-card")).toHaveCount(3);
   await page.screenshot({ path: testInfo.outputPath("04-bot-apres-reaction.png") });
 });
+
+test("la pioche et l’attente du bot laissent le joueur terminer son geste de réaction", async ({ page }) => {
+  test.setTimeout(40_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fixDeckOrder(page);
+  await openLobby(page, "ReactionBot");
+  await page.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+  await page.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Partie anonyme" }).click();
+  await expect(page.getByRole("checkbox", { name: "Partie anonyme" })).toBeChecked();
+  await page.getByRole("checkbox", { name: "Bot +1s" }).click();
+  await expect(page.getByRole("checkbox", { name: "Bot +1s" })).toBeChecked();
+  await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
+  await expectLocalTurn(page, 24_000);
+  await expect(page.locator(".game-table .table-rn")).toHaveText(["50", "50"]);
+  await expect(page.locator(".game-table .avatar-symbol")).toHaveCount(2);
+  await expect(page.locator(".game-table [data-avatar-mark=robot]")).toHaveCount(0);
+
+  const bot = await page.locator(".position-top .player-name-text").innerText();
+  await drawDeck(page).click();
+  await page.getByRole("button", { name: "Remplacer la carte 1", exact: true }).press("Enter");
+  await expect(discard(page)).toHaveAccessibleName("Défausse, Roi de pique");
+  const hand = page.locator(".position-bottom .playing-card");
+  const card = hand.first();
+  const [from, to] = await Promise.all([card.boundingBox(), page.locator(".discard-slot").boundingBox()]);
+  const x = from!.x + from!.width / 2;
+  const y = from!.y + from!.height / 2;
+  const endX = to!.x + to!.width / 2;
+  const endY = to!.y + to!.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move((x + endX) / 2, (y + endY) / 2);
+  await expect(card).toHaveClass(/is-dragging/);
+  await expect(page.getByRole("img", { name: `Carte tirée par ${bot}, face cachée` })).toBeVisible();
+  await expect(card).toHaveClass(/is-dragging/);
+  await page.mouse.move(endX, endY);
+  await page.mouse.up();
+  await expect(hand).toHaveCount(5);
+  await expect(discard(page)).toHaveAccessibleName("Défausse, Roi de pique");
+});

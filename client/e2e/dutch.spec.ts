@@ -36,12 +36,12 @@ test("annonce Dutch, protection du Valet et scores", async ({ page: host, browse
     for (const [page, fontSize] of [[host, "17.28px"], [guest, "19.44px"]] as const) {
       await expect(page.getByRole("alert").filter({ hasText: "Dutch !" })).toHaveText("Dutch !BobDutch");
       await expect(page.locator(".player-name").getByRole("img", { name: "BobDutch a annoncé Dutch" })).toBeVisible();
-      const activePlayer = page.locator(".is-active-player .player-name");
-      const lastTurn = activePlayer.getByText("Dernier tour", { exact: true });
+      const lastTurn = page.getByRole("region", { name: "Tour de jeu" }).getByText("Dernier tour", { exact: true });
       await expect(lastTurn).toBeInViewport({ ratio: 1 });
       await expect(lastTurn).toHaveCSS("font-size", fontSize);
-      const [label, name] = await Promise.all([lastTurn.boundingBox(), activePlayer.locator(".player-name-text").boundingBox()]);
-      expect(label!.y + label!.height).toBeLessThan(name!.y);
+      const [label, piles] = await Promise.all([lastTurn.boundingBox(), page.locator(".table-piles").boundingBox()]);
+      expect(label!.y + label!.height).toBeLessThan(piles!.y);
+      expect(label!.x + label!.width / 2).toBeCloseTo(piles!.x + piles!.width / 2, 0);
       await expect(announce(page)).toHaveCount(0);
     }
     await expectLocalTurn(host);
