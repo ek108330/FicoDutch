@@ -1,7 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { dealingMs, memorizationMs } = require("../shared/roundTiming.json");
-const anonymousNames = require("../shared/anonymousNames.json");
 const {
   addHubBot, completeHostResume, createHub, disconnectPlayer, expireHostPause, finishHubGame, getAllHubs, interruptHub, joinHub,
   relayLobbyMessage, removeHubGuest, removePlayer, resolveEncryptedRelay, resolvePeerRelay, restartHubGame, resumeHub, startHubGame, updateHubSettings,
@@ -28,7 +27,7 @@ function signal(hubId, recipient, type, senderVersion = 1, recipientVersion = 1)
   };
 }
 
-test("le mode anonyme attribue des noms pour la partie et garde les pseudos du Hub", (t) => {
+test("le Hub garde le mode anonyme et les vrais pseudos lors des lancements et reconnexions", (t) => {
   const host = "anonymous-host";
   const guest = "anonymous-guest";
   const { hub, session } = createHub(host, "NomHote", "compte-hote", true, 3, "photo-hote", 50);
@@ -40,34 +39,30 @@ test("le mode anonyme attribue des noms pour la partie et garde les pseudos du H
   assert.equal(listing.name, "Hub de NomHote");
   assert.equal(listing.isFriendsOnly, true);
   assert.equal(listing.tracked, true);
-  assert.equal(listing.gameAliases, undefined);
+  assert.equal(listing.isAnonymous, true);
   assert.deepEqual(listing.players, joined.hub.players);
   assert.equal(relayLobbyMessage(guest, { hubId: hub.id, kind: "text", text: "Salut" }).message.pseudo, "NomInvite");
 
   const request = { ...settings, hubId: hub.id, cardCounts: Object.fromEntries(listing.players.map(({ id }) => [id, 4])) };
   assert.ok(startHubGame(host, request).error);
   const started = startHubGame(host, { ...request, isAnonymous: true }).hub;
+  assert.equal(started.isAnonymous, true);
   assert.equal(started.name, hub.name);
   assert.deepEqual(started.players, listing.players);
-  const aliases = Object.values(started.gameAliases);
-  assert.equal(new Set(aliases).size, 2);
-  assert.ok(aliases.every((alias) => anonymousNames.includes(alias)));
   disconnectPlayer(guest);
   assert.equal(resumeHub("anonymous-resumed", joined.session, Date.now(), "compte-hote"), null);
   const resumed = resumeHub("anonymous-resumed", joined.session, Date.now(), "compte-invite");
-  assert.deepEqual(resumed.hub.gameAliases, started.gameAliases);
+  assert.equal(resumed.hub.isAnonymous, true);
+  assert.equal(resumed.hub.players.find(({ id }) => id === joined.session.playerId).pseudo, "NomInvite");
   const late = joinHub(hub.id, "anonymous-late", "NouvelInvite", "compte-late", undefined, undefined, undefined,
     false, undefined, session.playerId);
-  const lateAlias = late.hub.gameAliases[late.session.playerId];
-  assert.ok(anonymousNames.includes(lateAlias));
-  assert.ok(!aliases.includes(lateAlias));
-  assert.equal(late.hub.gameAliases[joined.session.playerId], started.gameAliases[joined.session.playerId]);
+  assert.equal(late.hub.players.find(({ id }) => id === late.session.playerId).pseudo, "NouvelInvite");
 
   assert.ok(finishHubGame(host, 1));
   assert.ok(restartHubGame(host, { hubId: hub.id, gameNumber: 1, variants: hub.variants }));
   const restarted = getAllHubs().find(({ id }) => id === hub.id);
-  assert.notStrictEqual(restarted.gameAliases, late.hub.gameAliases);
-  assert.equal(new Set(Object.values(restarted.gameAliases)).size, 3);
+  assert.equal(restarted.isAnonymous, true);
+  assert.equal(restarted.gameNumber, 2);
 });
 
 test("le Hub privé rend sa place au joueur qui est parti et publie les variantes actives", (t) => {

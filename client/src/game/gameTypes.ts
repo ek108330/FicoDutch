@@ -58,6 +58,8 @@ export type Turn = {
   finalReaction?: true;
 };
 
+export type AnonymousProfiles = Record<string, { pseudo: string; avatarStyle: number; rating: number }>;
+
 export type GameState = {
   matchId?: string;
   journal?: MatchJournal;
@@ -66,6 +68,7 @@ export type GameState = {
   phaseDeadline: number | null;
   openingPlayerId: string | null;
   players: GamePlayer[];
+  anonymousProfiles?: AnonymousProfiles;
   departedScores?: Record<string, Pick<GamePlayer, "totalScore" | "scoreHistory">>;
   drawPile: Card[];
   discardPile: Card[];

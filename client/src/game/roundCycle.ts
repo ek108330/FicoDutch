@@ -5,6 +5,7 @@ import type { GameVariants } from "./variants";
 import type { HubPlayer } from "../../../shared/hubTypes";
 import { rankPlayers } from "./hands.ts";
 import { logDeal } from "./matchJournal.ts";
+import { dealAnonymousProfiles } from "./anonymousProfiles.ts";
 
 type RoundMember = Pick<HubPlayer, "id" | "pseudo" | "connected" | "accountId">;
 
@@ -61,6 +62,7 @@ export function startNextRound(
   const next = createRound(participants, result.nextVariants, state.endThreshold, roundNumber + 1);
   return {
     ...(state.journal ? logDeal({ ...next, matchId: state.matchId, journal: state.journal }, now) : next),
+    ...(state.anonymousProfiles && { anonymousProfiles: dealAnonymousProfiles(participants, state.anonymousProfiles) }),
     phase: "dealing",
     phaseDeadline: now + GAME_CONFIG.round.dealingMs,
     departedScores,

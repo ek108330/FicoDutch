@@ -2,6 +2,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Megaphone, Trophy } from "lucide-react";
 import type { Hub } from "../../../shared/hubTypes";
 import { GAME_CONFIG } from "../config/gameConfig";
+import type { AnonymousProfiles } from "../game/gameTypes";
 import { rankPlayers, type RoundResultView } from "../game/hands";
 import { VARIANT_LABELS, type GameVariants } from "../game/variants";
 import PlayingCard from "./PlayingCard";
@@ -12,7 +13,7 @@ import EndThresholdSetting from "./EndThresholdSetting";
 
 type Props = {
   result: RoundResultView;
-  gameAliases?: Hub["gameAliases"];
+  anonymousProfiles?: AnonymousProfiles;
   settings: ReactNode;
   roundNumber: number;
   ratingDeltas?: Record<string, number>;
@@ -120,7 +121,7 @@ function Ranking({ result, ratingDeltas }: Pick<Props, "result" | "ratingDeltas"
 }
 
 export default function RoundResults({
-  result, gameAliases, settings, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants, canStartNext, waitingPlayers, toggleVariant, startNext,
+  result, anonymousProfiles, settings, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants, canStartNext, waitingPlayers, toggleVariant, startNext,
   onRestart, onInterrupt, canRestart, gameFinished,
 }: Props) {
   const interruptDialog = useRef<HTMLDialogElement>(null);
@@ -129,7 +130,7 @@ export default function RoundResults({
   const gameWinners = result.players.filter(({ id }) => result.gameWinnerIds.includes(id));
   const isFinal = gameWinners.length > 0;
   const seconds = Math.ceil(remaining / 1_000);
-  const winnerNames = new Intl.ListFormat("fr").format(gameWinners.map(({ id, pseudo }) => gameAliases?.[id] ?? pseudo));
+  const winnerNames = new Intl.ListFormat("fr").format(gameWinners.map(({ id, pseudo }) => anonymousProfiles?.[id]?.pseudo ?? pseudo));
 
   return (
     <main className="game-screen result-screen" data-final={isFinal || undefined}>

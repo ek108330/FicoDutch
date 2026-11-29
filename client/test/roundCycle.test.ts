@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GAME_CONFIG } from "../src/config/gameConfig.ts";
+import { dealAnonymousProfiles } from "../src/game/anonymousProfiles.ts";
 import type { CardRank } from "../src/game/cards.ts";
 import { createRound } from "../src/game/createRound.ts";
 import { resumeGameClock } from "../src/game/gameClock.ts";
@@ -54,6 +55,25 @@ test("les couronnes distinguent tous les joueurs à égalité en tête à partir
   const withDeparture = { ...next, players: next.players.map((player) =>
     player.id === "alice" ? { ...player, hasLeft: true } : player) };
   assert.deepEqual(getRoundLeaders(withDeparture), ["charlie"]);
+});
+
+test("chaque nouvelle manche anonyme renouvelle les trois éléments du profil de chaque joueur", () => {
+  const result = completedRound([5, 5, 0], ["2", "2", "6"], 100);
+  const previousProfiles = dealAnonymousProfiles(result.players);
+  const next = startNextRound({ ...result, anonymousProfiles: previousProfiles }, 1, onlineMembers(...ids, "dave"), 1_100);
+  const profiles = next.anonymousProfiles;
+
+  assert.ok(profiles);
+  assert.deepEqual(Object.keys(profiles).sort(), [...ids, "dave"].sort());
+  assert.equal(new Set(Object.values(profiles).map(({ pseudo }) => pseudo)).size, 4);
+  assert.equal(new Set(Object.values(profiles).map(({ avatarStyle }) => avatarStyle)).size, 4);
+  assert.ok(Object.values(profiles).every(({ rating }) => Number.isInteger(rating) && rating >= 40 && rating <= 60));
+  for (const id of ids) {
+    assert.notEqual(profiles[id].pseudo, previousProfiles[id].pseudo);
+    assert.notEqual(profiles[id].avatarStyle, previousProfiles[id].avatarStyle);
+    assert.notEqual(profiles[id].rating, previousProfiles[id].rating);
+  }
+  assert.ok(next.players.every(({ id, pseudo }) => pseudo === id));
 });
 
 test("en illimité les résultats durent soixante secondes et les variantes s'appliquent à la manche suivante", () => {

@@ -611,7 +611,6 @@ io.on("connection", (socket) => {
       hub.gameStarted = false;
       delete hub.initialCardCounts;
       delete hub.memorizationEndsAt;
-      delete hub.gameAliases;
       socketError(socket, error, acknowledge);
     } finally {
       closing.delete(hub.id);

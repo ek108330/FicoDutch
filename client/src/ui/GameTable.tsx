@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Crown, Megaphone, WifiOff } from "lucide-react";
 import { emojis } from "../../../shared/hubSocial.json";
-import type { Hub, HubPlayer } from "../../../shared/hubTypes";
+import type { HubPlayer } from "../../../shared/hubTypes";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { CardFace } from "../game/cards";
-import type { CardTarget, PowerKind } from "../game/gameTypes";
+import type { AnonymousProfiles, CardTarget, PowerKind } from "../game/gameTypes";
 import { getHandLayout, type HandLayout } from "../game/handLayout";
 import type { MemorizedCard } from "../game/memorization";
 import { canTargetCard, sameTarget, type PowerView } from "../game/powers";
@@ -20,7 +20,7 @@ import type { ReactionGesture } from "./useCardGestures";
 import PerimeterClock from "./PerimeterClock";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
-import { anonymousRoundRating, tablePlayerName } from "./playerAvatarConfig";
+import { tablePlayerName } from "./playerAvatarConfig";
 
 export type TablePlayer = {
   id: string;
@@ -33,7 +33,7 @@ type GameTableProps = {
   localPlayerId: string;
   players: TablePlayer[];
   members?: ReadonlyMap<string, HubPlayer>;
-  anonymousRound?: { aliases: NonNullable<Hub["gameAliases"]>; gameNumber: number; roundNumber: number };
+  anonymousProfiles?: AnonymousProfiles;
   controls: ReactNode;
   piles?: ReactNode;
   activePlayerId?: string;
@@ -92,7 +92,7 @@ export default function GameTable({
   localPlayerId,
   players,
   members,
-  anonymousRound,
+  anonymousProfiles,
   controls,
   piles,
   activePlayerId,
@@ -121,7 +121,7 @@ export default function GameTable({
   const table = useRef<HTMLDivElement>(null);
   const lastMotion = useRef(0);
   const lastDealSound = useRef(-1);
-  const anonymous = anonymousRound !== undefined;
+  const anonymous = anonymousProfiles !== undefined;
   const dealing = dealingUntil !== undefined;
   const dealCardCount = dealing ? players.reduce((count, player) => count + player.cardCount, 0) : 0;
   const publicMove = cardMotion?.move.kind === "reaction" && cardMotion.move.playerId === localPlayerId ? undefined : cardMotion;
@@ -210,10 +210,10 @@ export default function GameTable({
           canTargetCard(power.kind, localPlayerId, player.id, protectedPlayerId);
         const member = members?.get(player.id);
         const disconnected = members !== undefined && !member?.connected;
-        const alias = anonymousRound?.aliases[player.id];
-        const pseudo = alias ?? player.pseudo;
-        const name = alias ?? tablePlayerName(pseudo, member?.accountId);
-        const rating = anonymousRound ? anonymousRoundRating(player.id, anonymousRound.gameNumber, anonymousRound.roundNumber) : member?.rating;
+        const profile = anonymousProfiles?.[player.id];
+        const pseudo = profile?.pseudo ?? player.pseudo;
+        const name = profile?.pseudo ?? tablePlayerName(pseudo, member?.accountId);
+        const rating = anonymous ? profile?.rating : member?.rating;
         const showCredentials = anonymous || !disconnected && (member?.accountId || member?.isBot);
         const connectionNotice = disconnected && <span className="table-disconnected" role="img" aria-label="Déconnecté" title="Déconnecté">
           <WifiOff size={15} aria-hidden="true" />
@@ -230,8 +230,8 @@ export default function GameTable({
             <div className="player-name">
               <span className="player-identity">
                 {showCredentials ? <span className="player-credentials">
-                  <PlayerAvatar id={anonymous ? `${player.id}:${pseudo}` : member?.accountId ?? player.id} name={pseudo}
-                    style={anonymous ? undefined : member?.avatarStyle} photoId={anonymous ? undefined : member?.avatarPhotoId}
+                  <PlayerAvatar id={anonymous ? player.id : member?.accountId ?? player.id} name={pseudo}
+                    style={anonymous ? profile?.avatarStyle : member?.avatarStyle} photoId={anonymous ? undefined : member?.avatarPhotoId}
                     isBot={!anonymous && member?.isBot} mini />
                   {rating !== undefined && <RatingBadge className="table-rn" rating={rating} />}
                   {connectionNotice}

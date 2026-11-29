@@ -339,7 +339,7 @@ async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
 }
 
-test("le mode anonyme du Hub attribue des noms de personnalités pendant la partie", async ({ page: host, browser, baseURL }) => {
+test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque manche", async ({ page: host, browser, baseURL }) => {
   test.setTimeout(55_000);
   const guest = await browser.newPage({ baseURL });
   try {
@@ -367,26 +367,31 @@ test("le mode anonyme du Hub attribue des noms de personnalités pendant la part
     await expect(host.getByRole("log")).toContainText("InviteAnonyme");
 
     await game(host).click();
-    const ownName = (page: Page) => page.locator(".position-bottom .player-name-text");
+    const playerName = (page: Page, position = "bottom") => page.locator(`.position-${position} .player-name-text`);
+    const avatar = (page: Page, position = "bottom") => {
+      const seat = page.locator(`.position-${position}`);
+      return Promise.all([
+        seat.locator(".player-avatar-mini").getAttribute("style"),
+        seat.locator("[data-avatar-mark]").getAttribute("data-avatar-mark"),
+      ]);
+    };
     const anonymousRating = /^(?:[45]\d|60)$/;
     const hostRating = host.locator(".position-bottom .table-rn");
     const guestViewOfHostRating = guest.locator(".position-top .table-rn");
     for (const page of [host, guest]) {
-      await expect.poll(async () => anonymousNames.includes(await ownName(page).innerText())).toBe(true);
+      await expect.poll(async () => anonymousNames.includes(await playerName(page).innerText())).toBe(true);
       await expect(page.locator(".game-table .player-avatar-mini")).toHaveCount(2);
       await expect(page.locator(".game-table .table-rn")).toHaveText([anonymousRating, anonymousRating]);
     }
     const firstRoundRating = await hostRating.innerText();
     await expect(guestViewOfHostRating).toHaveText(firstRoundRating);
-    const guestAlias = await ownName(guest).innerText();
-    const hostAlias = await ownName(host).innerText();
+    const guestAlias = await playerName(guest).innerText();
+    const hostAlias = await playerName(host).innerText();
     expect(guestAlias).not.toBe(hostAlias);
-    await expect(host.locator(".position-top .player-name-text")).toHaveText(guestAlias);
-    await expect(guest.locator(".position-top .player-name-text")).toHaveText(hostAlias);
-    const avatarStyle = await host.locator(".position-bottom .player-avatar-mini").getAttribute("style");
-    await expect(guest.locator(".position-top .player-avatar-mini")).toHaveAttribute("style", avatarStyle!);
-    const avatarMark = await host.locator(".position-bottom [data-avatar-mark]").getAttribute("data-avatar-mark");
-    await expect(guest.locator(".position-top [data-avatar-mark]")).toHaveAttribute("data-avatar-mark", avatarMark!);
+    await expect(playerName(host, "top")).toHaveText(guestAlias);
+    await expect(playerName(guest, "top")).toHaveText(hostAlias);
+    const firstAvatar = await avatar(host);
+    expect(await avatar(guest, "top")).toEqual(firstAvatar);
     await expectLocalTurn(guest, 20_000);
     await drawDeck(guest).click();
     await expect(host.getByRole("img", { name: `Carte tirée par ${guestAlias}, face cachée` })).toBeVisible();
@@ -411,6 +416,24 @@ test("le mode anonyme du Hub attribue des noms de personnalités pendant la part
     const secondRoundRating = await hostRating.innerText();
     expect(secondRoundRating).not.toBe(firstRoundRating);
     await expect(guestViewOfHostRating).toHaveText(secondRoundRating);
+    const nextHostAlias = await playerName(host).innerText();
+    const nextGuestAlias = await playerName(guest).innerText();
+    expect(anonymousNames).toContain(nextHostAlias);
+    expect(anonymousNames).toContain(nextGuestAlias);
+    expect(nextHostAlias).not.toBe(hostAlias);
+    expect(nextGuestAlias).not.toBe(guestAlias);
+    expect(nextGuestAlias).not.toBe(nextHostAlias);
+    await expect(playerName(host, "top")).toHaveText(nextGuestAlias);
+    await expect(playerName(guest, "top")).toHaveText(nextHostAlias);
+    const secondAvatar = await avatar(host);
+    expect(secondAvatar).not.toEqual(firstAvatar);
+    expect(await avatar(guest, "top")).toEqual(secondAvatar);
+
+    await guest.reload();
+    await expect(playerName(guest)).toHaveText(nextGuestAlias);
+    await expect(playerName(guest, "top")).toHaveText(nextHostAlias);
+    await expect(guestViewOfHostRating).toHaveText(secondRoundRating);
+    expect(await avatar(guest, "top")).toEqual(secondAvatar);
 
     const guestSettings = await openSettings(guest);
     await expect(guestSettings.getByRole("button", { name: "Quitter la table" })).toBeVisible();
@@ -429,7 +452,7 @@ test("le mode anonyme du Hub attribue des noms de personnalités pendant la part
 
     await manage.click();
     const management = host.getByRole("dialog", { name: "Gérer la table" });
-    await expect(management.getByRole("button", { name: `Retirer ${guestAlias}` })).toBeVisible();
+    await expect(management.getByRole("button", { name: `Retirer ${nextGuestAlias}` })).toBeVisible();
     await management.getByRole("button", { name: "Retour aux paramètres" }).click();
     await endGame.click();
     const confirmation = host.getByRole("dialog", { name: "Terminer la partie ?" });

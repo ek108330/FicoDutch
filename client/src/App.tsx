@@ -9,6 +9,7 @@ import { useHostTransfer } from "./network/useHostTransfer";
 import { readHubReturnToken, readHubSession, saveHubSession } from "./network/hubSession";
 import type { Hub, HubAdmission, HubEnd, HubListing, HubMembership, HubSession, RestartHubRequest, StartHubRequest } from "../../shared/hubTypes";
 import { createRound } from "./game/createRound";
+import { dealAnonymousProfiles } from "./game/anonymousProfiles";
 import { resumeGameClock } from "./game/gameClock";
 import { applyDepartures } from "./game/turn";
 import type { UpdateHostRound } from "./game/useRoundTurn";
@@ -44,8 +45,9 @@ function readTutorialProgress(): string[] {
 }
 
 function prepareGame(hub: Hub) {
-  const state = createRound(hub.players.map(({ id, pseudo, accountId, isBot }) => ({ id, pseudo, accountId, isBot, totalScore: 0 })),
+  const initial = createRound(hub.players.map(({ id, pseudo, accountId, isBot }) => ({ id, pseudo, accountId, isBot, totalScore: 0 })),
     hub.variants, hub.endThreshold);
+  const state = hub.isAnonymous ? { ...initial, anonymousProfiles: dealAnonymousProfiles(initial.players) } : initial;
   return hub.tracked
     ? logDeal({ ...state, matchId: `${hub.id}:${hub.gameNumber}` }, performance.now()) : state;
 }
@@ -211,9 +213,11 @@ function App() {
         hub.hostId !== sessionRef.current?.playerId || hostRoundRef.current?.hubId === hub.id) return;
     const now = performance.now();
     pausedAt.current = now;
-    const setup = round.state.phase === "memorization" && round.state.phaseDeadline === null && hub.memorizationDeadline !== undefined
-      ? { ...round.state, phase: "dealing" as const, phaseDeadline: hub.memorizationDeadline - GAME_CONFIG.round.memorizationMs }
-      : round.state;
+    const saved = hub.isAnonymous && !round.state.anonymousProfiles
+      ? { ...round.state, anonymousProfiles: dealAnonymousProfiles(round.state.players) } : round.state;
+    const setup = saved.phase === "memorization" && saved.phaseDeadline === null && hub.memorizationDeadline !== undefined
+      ? { ...saved, phase: "dealing" as const, phaseDeadline: hub.memorizationDeadline - GAME_CONFIG.round.memorizationMs }
+      : saved;
     const state = applyDepartures(setup, new Set(hub.players.map(({ id }) => id)), now);
     storeHostRound({ ...round, state });
   }, [storeHostRound]);
@@ -341,7 +345,7 @@ function App() {
         if (socket.connected) storeReady(true);
         if (!update) recoverMatch(saved);
         if (current.gameStarted) setSessionNotice(update && "hostId" in update && update.hostId !== current.hostId
-          ? `${update.gameAliases?.[update.hostId] ?? update.hostPseudo} a repris la table.`
+          ? `${update.isAnonymous ? "Le nouvel hôte" : update.hostPseudo} a repris la table.`
           : current.hostPause ? "La partie est terminée. L’hôte n’est pas revenu à temps." : "Le Hub de la partie a été fermé.");
         return;
       }
@@ -624,10 +628,11 @@ function App() {
 
   const interrupt = currentHub?.gameStarted && networkReady && currentHub.hostId === playerId
     ? () => hostRound?.state.journal ? publishMatch("interrupted") : socket.emit("hub:interrupt", { hubId: currentHub.id }) : undefined;
+  const anonymousProfiles = hostRound?.state.anonymousProfiles;
   const management = currentHub && networkReady && currentHub.hostId === playerId && !currentHub.gameFinished &&
     !hostRound?.state.result?.gameWinnerIds.length ? {
-    members: currentHub.gameAliases ? currentHub.players.map((player) => ({
-      ...player, pseudo: currentHub.gameAliases?.[player.id] ?? player.pseudo,
+    members: anonymousProfiles ? currentHub.players.map((player) => ({
+      ...player, pseudo: anonymousProfiles[player.id]?.pseudo ?? player.pseudo,
     })) : currentHub.players,
     onRemove: (playerId: string) => socket.emit("hub:remove-guest", { hubId: currentHub.id, playerId }),
     onInterrupt: interrupt,
@@ -679,12 +684,10 @@ function App() {
         <RoundScreen
           key={`${currentHub.id}:${currentHub.gameNumber}`}
           hubId={currentHub.id}
-          gameNumber={currentHub.gameNumber}
           hostId={currentHub.hostId}
           playerId={playerId ?? ""}
           deadline={memorizationDeadline}
           members={currentHub.players}
-          gameAliases={currentHub.gameAliases}
           extraBotDiscardDelay={!!currentHub.extraBotDiscardDelay}
           roundRating={currentHub.roundRating}
           gameFinished={currentHub.gameFinished}

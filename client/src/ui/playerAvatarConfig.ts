@@ -20,10 +20,6 @@ function hashSeed(seed: string) {
   return hash >>> 0;
 }
 
-export function anonymousRoundRating(playerId: string, gameNumber: number, roundNumber: number) {
-  return 40 + hashSeed(`${playerId}:${gameNumber}:${roundNumber}`) % 21;
-}
-
 function styleIndex(id: string, style?: number | null) {
   if (style != null && Number.isInteger(style) && style >= 0 && style < legacyStyleCount + combinations) {
     if (style >= legacyStyleCount) return style - legacyStyleCount;

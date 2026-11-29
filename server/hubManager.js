@@ -1,6 +1,5 @@
-const { randomBytes, randomInt, randomUUID } = require("crypto");
+const { randomBytes, randomUUID } = require("crypto");
 const { emojis, maxMessageLength } = require("../shared/hubSocial.json");
-const anonymousNames = require("../shared/anonymousNames.json");
 const endThresholds = require("../shared/endThresholds.json");
 
 const hubs = new Map();
@@ -84,23 +83,6 @@ function getHubStatus(hub) {
   if (hub.gameFinished) return "finished";
   if (hub.players.length >= hub.maxPlayers) return "full";
   return hub.gameStarted ? "in-progress" : "waiting";
-}
-
-function chooseGameAlias(aliases) {
-  const used = new Set(Object.values(aliases));
-  const available = anonymousNames.filter((name) => !used.has(name));
-  if (available.length) return available[randomInt(available.length)];
-  const name = anonymousNames[randomInt(anonymousNames.length)];
-  let suffix = 2;
-  while (used.has(`${name} ${suffix}`)) suffix++;
-  return `${name} ${suffix}`;
-}
-
-function startGameAliases(hub) {
-  if (!hub.isAnonymous) return;
-  const aliases = {};
-  for (const { id } of hub.players) aliases[id] = chooseGameAlias(aliases);
-  hub.gameAliases = aliases;
 }
 
 function getPublicHub(hub) {
@@ -202,9 +184,6 @@ function joinHub(hubId, socketId, pseudo, accountId, avatarStyle, avatarPhotoId,
     : newPlayer(socketId, pseudo, false, accountId, avatarStyle, avatarPhotoId);
   player.rating = rating;
   hub.players.push(player);
-  if (hub.gameAliases && !Object.hasOwn(hub.gameAliases, player.id)) {
-    hub.gameAliases = { ...hub.gameAliases, [player.id]: chooseGameAlias(hub.gameAliases) };
-  }
   if (returning) departedPlayers.get(hub).delete(returning.token);
   return membership(hub, player);
 }
@@ -396,7 +375,6 @@ function startHubGame(socketId, request) {
   hub.initialCardCounts = Object.fromEntries(hub.players.map(({ id }) => [id, cardCounts[id]]));
   hub.memorizationEndsAt = Date.now() + dealingMs + memorizationMs;
   hub.gameStarted = true;
-  startGameAliases(hub);
   return { hub: getPublicHub(hub) };
 }
 
@@ -421,7 +399,6 @@ function restartHubGame(socketId, request) {
   publishedVariantRounds.delete(hub);
   hub.gameNumber++;
   hub.clockVersion++;
-  startGameAliases(hub);
   return true;
 }
 

@@ -39,7 +39,6 @@ export type Hub = {
   clockVersion: number;
   roundRating?: { number: number; deltas: Record<string, number> };
   initialCardCounts?: Record<string, number>;
-  gameAliases?: Record<string, string>;
   memorizationEndsAt?: number;
   createdAt: number;
   variants: {
