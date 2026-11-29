@@ -234,7 +234,7 @@ export default function GameTable({
                 <span className="player-name-label" title={pseudo !== name ? pseudo : undefined}>
                   <span className="player-name-text">
                     {name}
-                    {leaderIds?.includes(player.id) && (
+                    {!gameAliases && leaderIds?.includes(player.id) && (
                       <span className="leader-crown" role="img" aria-label="En tête du classement" title="En tête du classement">
                         <Crown size={13} aria-hidden="true" />
                       </span>

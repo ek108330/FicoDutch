@@ -1,5 +1,6 @@
 import { useId, useRef, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Megaphone, Trophy } from "lucide-react";
+import type { Hub } from "../../../shared/hubTypes";
 import { GAME_CONFIG } from "../config/gameConfig";
 import { rankPlayers, type RoundResultView } from "../game/hands";
 import { VARIANT_LABELS, type GameVariants } from "../game/variants";
@@ -10,6 +11,7 @@ import RatingChange from "./RatingChange";
 
 type Props = {
   result: RoundResultView;
+  gameAliases?: Hub["gameAliases"];
   settings: ReactNode;
   roundNumber: number;
   ratingDeltas?: Record<string, number>;
@@ -117,12 +119,15 @@ function Ranking({ result, ratingDeltas }: Pick<Props, "result" | "ratingDeltas"
 }
 
 export default function RoundResults({
-  result, settings, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants, canStartNext, waitingPlayers, toggleVariant, startNext,
+  result, gameAliases, settings, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants, canStartNext, waitingPlayers, toggleVariant, startNext,
   onRestart, onInterrupt, canRestart, gameFinished,
 }: Props) {
   const interruptDialog = useRef<HTMLDialogElement>(null);
   const interruptTitle = useId();
-  const gameWinners = result.players.filter(({ id }) => result.gameWinnerIds.includes(id));
+  const roundDetail = gameAliases ? { ...result, players: result.players.map((player) => ({
+    ...player, pseudo: gameAliases[player.id] ?? player.pseudo,
+  })) } : result;
+  const gameWinners = roundDetail.players.filter(({ id }) => result.gameWinnerIds.includes(id));
   const isFinal = gameWinners.length > 0;
   const seconds = Math.ceil(remaining / 1_000);
   const winnerNames = new Intl.ListFormat("fr").format(gameWinners.map(({ pseudo }) => pseudo));
@@ -147,7 +152,7 @@ export default function RoundResults({
           <p>En attente de la prochaine manche · {new Intl.ListFormat("fr").format(waitingPlayers)}</p>
         )}
         <div className="result-details">
-          {!waitingForNextRound && <ResultHands result={result} />}
+          {!waitingForNextRound && <ResultHands result={roundDetail} />}
           <Ranking result={result} ratingDeltas={ratingDeltas} />
         </div>
         <div className="result-footer">

@@ -230,9 +230,8 @@ export default function RoundScreen({
     return (
       <RoundResults
         key={roundNumber}
-        result={gameAliases ? { ...scene.result, players: scene.result.players.map((player) => ({
-          ...player, pseudo: gameAliases[player.id] ?? player.pseudo,
-        })) } : scene.result}
+        result={scene.result}
+        gameAliases={gameAliases}
         settings={settings}
         roundNumber={roundNumber}
         ratingDeltas={roundRating?.number === roundNumber ? roundRating.deltas : undefined}

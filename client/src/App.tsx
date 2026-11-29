@@ -842,7 +842,7 @@ function App() {
         onTutorial={() => navigate(tutorialPath)}
         onLeave={currentHub?.gameStarted && networkReady ? leaveHub : undefined}
         onAccount={accountSession?.enabled ? () => navigate("/compte") : undefined}
-        onSignOut={account ? async () => {
+        onSignOut={account && !currentHub?.gameStarted ? async () => {
           changeAccount(await signOut());
           navigate("/");
         } : undefined} />

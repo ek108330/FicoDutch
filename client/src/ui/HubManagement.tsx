@@ -11,19 +11,23 @@ export type HubManagementOptions = {
 type Props = HubManagementOptions & { titleId: string; onBack: () => void; onClose: () => void };
 type Confirmation = { kind: "remove"; playerId: string } | { kind: "interrupt" };
 
-export function InterruptConfirmation({ titleId, onCancel, onConfirm }: {
+export function InterruptConfirmation({ titleId, onCancel, onConfirm,
+  heading = "Interrompre la partie ?", confirmLabel = "Confirmer l’interruption",
+}: {
   titleId: string;
   onCancel: () => void;
   onConfirm: () => void;
+  heading?: string;
+  confirmLabel?: string;
 }) {
   const description = useId();
   return (
     <section aria-labelledby={titleId} aria-describedby={description}>
-      <h2 id={titleId}>Interrompre la partie ?</h2>
+      <h2 id={titleId}>{heading}</h2>
       <p id={description}>Le Hub sera fermé pour tous les joueurs.</p>
       <div className="hub-management-actions">
         <button type="button" autoFocus onClick={onCancel}>Annuler</button>
-        <button type="button" className="hub-danger" onClick={onConfirm}>Confirmer l’interruption</button>
+        <button type="button" className="hub-danger" onClick={onConfirm}>{confirmLabel}</button>
       </div>
     </section>
   );

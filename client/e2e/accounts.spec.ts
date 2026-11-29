@@ -340,7 +340,7 @@ async function join(page: Page, name: string) {
 }
 
 test("le mode anonyme du Hub attribue des noms de personnalités pendant la partie", async ({ page: host, browser, baseURL }) => {
-  test.setTimeout(45_000);
+  test.setTimeout(55_000);
   const guest = await browser.newPage({ baseURL });
   try {
     await fixDeckOrder(host);
@@ -380,11 +380,49 @@ test("le mode anonyme du Hub attribue des noms de personnalités pendant la part
     await expectLocalTurn(guest, 20_000);
     await drawDeck(guest).click();
     await expect(host.getByRole("img", { name: `Carte tirée par ${guestAlias}, face cachée` })).toBeVisible();
+    await guest.getByRole("button", { name: "Annoncer Dutch en fin de tour" }).click();
+    await discardDrawn(guest);
+    await expectLocalTurn(host);
+    await drawDeck(host).click();
+    await host.getByRole("button", { name: "Remplacer la carte 1", exact: true }).click();
+    for (const page of [host, guest]) {
+      const ranking = page.getByRole("table", { name: "Classement cumulé" });
+      await expect(ranking.getByRole("rowheader", { name: /HoteAnonyme/ })).toBeVisible();
+      await expect(ranking.getByRole("rowheader", { name: /InviteAnonyme/ })).toBeVisible();
+      await expect(page.getByRole("region", { name: `Main de ${hostAlias}` })).toBeVisible();
+      await expect(page.getByRole("region", { name: `Main de ${guestAlias}` })).toBeVisible();
+    }
+    await host.getByRole("button", { name: "Lancer la manche suivante" }).click();
+    for (const page of [host, guest]) {
+      await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible();
+      await expect(page.getByRole("img", { name: "En tête du classement" })).toHaveCount(0);
+    }
 
-    const management = await openManagement(host);
+    const guestSettings = await openSettings(guest);
+    await expect(guestSettings.getByRole("button", { name: "Quitter la table" })).toBeVisible();
+    await expect(guestSettings.getByRole("button", { name: /Gérer la table|Terminer la partie|Se déconnecter/ })).toHaveCount(0);
+    await guestSettings.getByRole("button", { name: "Fermer les paramètres" }).click();
+
+    const settings = await openSettings(host);
+    const manage = settings.getByRole("button", { name: "Gérer la table" });
+    const leave = settings.getByRole("button", { name: "Quitter la table" });
+    const endGame = settings.getByRole("button", { name: "Terminer la partie" });
+    await expect(settings.getByRole("button", { name: "Se déconnecter" })).toHaveCount(0);
+    const [manageBox, leaveBox, endBox] = await Promise.all([manage.boundingBox(), leave.boundingBox(), endGame.boundingBox()]);
+    expect(manageBox!.y + manageBox!.height).toBeLessThan(leaveBox!.y);
+    expect(leaveBox!.y).toBe(endBox!.y);
+    expect(leaveBox!.x).toBeLessThan(endBox!.x);
+
+    await manage.click();
+    const management = host.getByRole("dialog", { name: "Gérer la table" });
     await expect(management.getByRole("button", { name: `Retirer ${guestAlias}` })).toBeVisible();
-    await management.getByRole("button", { name: "Interrompre la partie" }).click();
-    await management.getByRole("button", { name: "Confirmer l’interruption" }).click();
+    await management.getByRole("button", { name: "Retour aux paramètres" }).click();
+    await endGame.click();
+    const confirmation = host.getByRole("dialog", { name: "Terminer la partie ?" });
+    await confirmation.getByRole("button", { name: "Annuler", exact: true }).click();
+    await expect(guest.locator(".game-table")).toBeVisible();
+    await endGame.click();
+    await confirmation.getByRole("button", { name: "Confirmer la fin de la partie" }).click();
     for (const page of [host, guest]) {
       await expect(page).toHaveURL(/\/bilans\//);
       await expect(ready(page)).toBeVisible();

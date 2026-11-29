@@ -1,6 +1,6 @@
 import { useId, useState, type RefObject } from "react";
 import { BookOpen, GraduationCap, LogOut, UserRound, Users, Volume2, VolumeX, X } from "lucide-react";
-import HubManagement, { type HubManagementOptions } from "./HubManagement";
+import HubManagement, { InterruptConfirmation, type HubManagementOptions } from "./HubManagement";
 import Rules from "./Rules";
 
 type Props = {
@@ -16,8 +16,9 @@ type Props = {
 
 export default function GameSettings({ dialog, sound, toggleSound, management, onAccount, onTutorial, onSignOut, onLeave }: Props) {
   const title = useId();
-  const [panel, setPanel] = useState<"settings" | "rules" | "table">("settings");
+  const [panel, setPanel] = useState<"settings" | "rules" | "table" | "end">("settings");
   const showRules = panel === "rules";
+  const endGame = management?.onInterrupt;
   const SoundIcon = sound ? Volume2 : VolumeX;
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
@@ -42,6 +43,9 @@ export default function GameSettings({ dialog, sound, toggleSound, management, o
       {showRules ? <Rules titleId={title} onBack={() => setPanel("settings")} />
         : panel === "table" && management ? (
           <HubManagement {...management} titleId={title} onBack={() => setPanel("settings")} onClose={() => dialog.current?.close()} />
+        ) : panel === "end" && endGame ? (
+          <InterruptConfirmation titleId={title} heading="Terminer la partie ?" confirmLabel="Confirmer la fin de la partie"
+            onCancel={() => setPanel("settings")} onConfirm={() => { dialog.current?.close(); endGame(); }} />
         ) : (
         <>
           <header className="settings-heading">
@@ -72,6 +76,9 @@ export default function GameSettings({ dialog, sound, toggleSound, management, o
             )}
             {onLeave && <button type="button" onClick={() => { dialog.current?.close(); onLeave(); }}>
               <LogOut size={19} aria-hidden="true" /> Quitter la table
+            </button>}
+            {endGame && <button type="button" className="hub-danger" onClick={() => setPanel("end")}>
+              <X size={19} aria-hidden="true" /> Terminer la partie
             </button>}
           </div>
           {signOutError && <p role="alert">{signOutError}</p>}
