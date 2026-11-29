@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Check, Lightbulb, Play, RotateCcw } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Check, Lightbulb, Play, RotateCcw } from "lucide-react";
 import type { HubPlayer } from "../../../shared/hubTypes";
+import { GAME_CONFIG } from "../config/gameConfig";
 import { createRound } from "../game/createRound";
 import { getRoundResultView } from "../game/hands";
 import { getMemorizedCards, memorizationLimit, memorizeCard, setMemorizationReady } from "../game/memorization";
-import { beginPlay, getTurnView, playTurn, type TurnAction } from "../game/turn";
+import { beginPlay, getCardMotionView, getTurnView, playTurn, SWAP_SETTLE_MS, type TurnAction } from "../game/turn";
 import { allTutorialDrills, chapterByDrill, isExpectedAction, learnerId, practicePlayers, setupDrill, tickDrill, tutorialChapters, tutorialGroups, type Prompt, type TutorialGesture } from "../game/tutorial";
 import type { UpdateHostRound } from "../game/useRoundTurn";
 import { DEFAULT_VARIANTS, VARIANT_LABELS, type GameVariants } from "../game/variants";
 import GameTable from "./GameTable";
+import { CardBackMark } from "./PlayingCard";
 import RoundScreen from "./RoundScreen";
 import { TurnPanel, TurnPiles } from "./TurnControls";
 import { useCardFeedback, type PlayGameSound } from "./useCardFeedback";
 import TutorialGestureDemo from "./TutorialGestureDemo";
+import { flyCard, flyToDiscard } from "./cardAnimations";
 import "./Tutorial.css";
 
 export const tutorialPath = "/didacticiel";
@@ -26,6 +29,7 @@ type Run = {
   clock: number;
   entered: number;
   visible: number[];
+  dealingUntil?: number;
   notice?: string;
   recaps: { title: string; text: string }[];
 };
@@ -37,11 +41,17 @@ const localPeers = {
   hostConnected: false, connectedPeers: [], relayedPeers: [], send: () => false,
   subscribe: () => () => {},
 };
-const silent: PlayGameSound = () => {};
 const variantKeys = Object.keys(VARIANT_LABELS) as (keyof GameVariants)[];
+const scoreReviewMs = 5_500;
+type DemoPhase = "gesture" | "settling" | "ready";
 
-function startDrill(drills: Drill[], drill: number, recaps: Run["recaps"] = []): Run {
-  return { drill, step: 0, state: setupDrill(drills[drill]), clock: 0, entered: performance.now(), visible: [], recaps };
+function startDrill(drill: number, recaps: Run["recaps"] = []): Run {
+  const exercise = allTutorialDrills[drill];
+  const entered = performance.now();
+  return {
+    drill, step: 0, state: setupDrill(exercise), clock: 0, entered, visible: [], recaps,
+    dealingUntil: exercise.memory ? entered + GAME_CONFIG.round.dealingMs : undefined,
+  };
 }
 
 function nextStep(current: Run, state: Run["state"], clock: number, visible = current.visible): Run {
@@ -73,7 +83,9 @@ function playMemoryStep(run: Run, drill: Drill, step: Prompt, position: number) 
   return state === run.state ? run : nextStep(run, state, clock, [...run.visible, position]);
 }
 
-function demoTurnAction(run: Run, { action, target }: Prompt): TurnAction | undefined {
+function demoTurnAction(run: Run, prompt: Prompt): TurnAction | undefined {
+  const { action } = prompt;
+  const target = prompt.demoTarget ?? prompt.target;
   const handVersion = run.state.players.find(({ id }) => id === (target?.playerId ?? learnerId))?.handVersion ?? 0;
   switch (action) {
     case "draw": return { kind: action, source: "deck" };
@@ -88,6 +100,22 @@ function demoTurnAction(run: Run, { action, target }: Prompt): TurnAction | unde
     case "power-swap": return { kind: action };
     default: return undefined;
   }
+}
+
+function animateTutorialAction(root: HTMLElement | null, action: TurnAction, dragged: boolean) {
+  if (action.kind !== "replace" && (action.kind !== "discard" || dragged)) return;
+  const drawn = root?.querySelector(".position-bottom .drawn-card");
+  const discard = root?.querySelector(".discard-slot");
+  if (!drawn || !discard) return;
+  if (action.kind === "discard") {
+    flyToDiscard(drawn.getBoundingClientRect(), discard, "discard", drawn.querySelector(".card-face"));
+    return;
+  }
+  const replaced = root?.querySelector(`.position-bottom [data-card-position="${action.position}"]`);
+  if (!replaced) return;
+  const slot = replaced.getBoundingClientRect();
+  flyToDiscard(slot, discard, "discard");
+  if (!dragged) flyCard(drawn.getBoundingClientRect(), slot, "discard");
 }
 
 function TutorialMenu({ navigate, completed, unknown }: Pick<Props, "navigate" | "completed"> & { unknown?: boolean }) {
@@ -121,13 +149,13 @@ function TutorialMenu({ navigate, completed, unknown }: Pick<Props, "navigate" |
         <span>Joue une vraie manche d’entraînement contre deux bots.</span>
       </button>
     </div>
-    <details className="tutorial-practice-options">
-      <summary>Variantes de l’entraînement</summary>
+    <fieldset className="tutorial-practice-options">
+      <legend>Variantes de l’entraînement</legend>
       <div>{variantKeys.map((name) => <label key={name}>
         <input type="checkbox" checked={variants[name]} onChange={(event) => setVariants({ ...variants, [name]: event.target.checked })} />
         {VARIANT_LABELS[name]}
       </label>)}</div>
-    </details>
+    </fieldset>
   </main>;
 }
 
@@ -156,25 +184,29 @@ function PracticeRound({ navigate, playSound, variants }: Pick<Props, "navigate"
     }} /></div>;
 }
 
-function GuidedRound({ drills, navigate, playSound, onChapterComplete }: Pick<Props, "navigate" | "playSound" | "onChapterComplete"> & { drills: Drill[] }) {
-  const [run, setRun] = useState(() => startDrill(drills, 0));
+function GuidedRound({ firstDrill, navigate, playSound, onChapterComplete }: Pick<Props, "navigate" | "playSound" | "onChapterComplete"> & { firstDrill: number }) {
+  const [run, setRun] = useState(() => startDrill(firstDrill));
   const [presenting, setPresenting] = useState(true);
+  const [demoPhase, setDemoPhase] = useState<DemoPhase>("gesture");
   const [hint, setHint] = useState(false);
-  const [reading, setReading] = useState(false);
-  const explanations = useRef<HTMLDialogElement>(null);
   const table = useRef<HTMLElement>(null);
-  const playedDutch = useRef<number>(-1);
-  const drill = drills[run.drill];
+  const [attempt, setAttempt] = useState(0);
+  const playedDutch = useRef(false);
+  const drill = allTutorialDrills[run.drill];
   const step = drill.steps[run.step];
   const chapter = chapterByDrill.get(drill)!;
-  const chapterDone = !presenting && !step && chapter.drills.at(-1) === drill;
-  const showRecap = !presenting && (chapterDone || !!run.state.result);
+  const exerciseDone = !presenting && !step;
+  const chapterDone = exerciseDone && chapter.drills.at(-1) === drill;
+  const hasNextExercise = run.drill < allTutorialDrills.length - 1;
+  const hasResult = !!run.state.result;
+  const showRecap = exerciseDone && (!hasNextExercise || hasResult);
   const view = getTurnView(run.state, learnerId, run.clock);
   const result = getRoundResultView(run.state);
-  const announcement = !!view?.dutch?.announcementMs;
-  const feedback = useCardFeedback(view, run.drill * 2 + Number(!presenting), 0, presenting ? silent : playSound);
+  const announcementMs = view?.dutch?.announcementMs ?? 0;
+  const announcement = announcementMs > 0;
+  const feedback = useCardFeedback(view, attempt, 0, playSound);
   const canPlay = !!view && view.playerId === learnerId && !view.ending && !view.finalReaction && !announcement;
-  const showGuide = hint && step?.kind === "prompt";
+  const showGuide = hint && step?.kind === "prompt" && run.dealingUntil === undefined;
   const learner = view?.players.find(({ id }) => id === learnerId);
   const isMemory = run.state.phase === "memorization";
   const remembered = getMemorizedCards(run.state, learnerId);
@@ -183,7 +215,7 @@ function GuidedRound({ drills, navigate, playSound, onChapterComplete }: Pick<Pr
   } : undefined;
   const demoDuration = step?.kind === "prompt" &&
     (step.gesture === "drag" || step.gesture === "triple-tap" || step.action === "reaction") ? 1350 : 900;
-  const memorization = isMemory ? {
+  const memorization = isMemory && run.dealingUntil === undefined ? {
     chosen: remembered.map(({ position }) => position),
     revealed: remembered.filter(({ position }) => run.visible.includes(position)),
     limit: memorizationLimit(run.state.variants.sixCards),
@@ -195,40 +227,81 @@ function GuidedRound({ drills, navigate, playSound, onChapterComplete }: Pick<Pr
   }, [chapter.id, chapterDone, onChapterComplete]);
 
   useEffect(() => {
-    if (presenting || !announcement || playedDutch.current === run.drill) return;
-    playedDutch.current = run.drill;
+    if (!announcement || playedDutch.current) return;
+    playedDutch.current = true;
     playSound("dutch");
-  }, [announcement, playSound, presenting, run.drill]);
+  }, [announcement, playSound, attempt]);
 
   useEffect(() => {
-    if (reading || !step || (step.kind === "prompt" && !presenting)) return;
-    const delay = step.kind === "prompt" ? demoDuration : step.delay;
+    if (run.dealingUntil === undefined) return;
     const timer = window.setTimeout(() => {
-      if (step.kind === "prompt") {
-        const position = isMemory ? memoryPosition(run, step) : undefined;
+      setRun((current) => ({ ...current, dealingUntil: undefined }));
+    }, Math.max(0, run.dealingUntil - performance.now()));
+    return () => window.clearTimeout(timer);
+  }, [run.dealingUntil]);
+
+  useEffect(() => {
+    if (!presenting || !step || run.dealingUntil !== undefined || demoPhase === "ready") return;
+    if (demoPhase === "settling") {
+      const motion = run.state.cardMotion;
+      const moveDelay = motion?.move.kind === "swap" && motion.at === run.clock ? SWAP_SETTLE_MS : 720;
+      const delay = Math.max(announcementMs, moveDelay);
+      const timer = window.setTimeout(() => setDemoPhase("ready"), delay);
+      return () => window.clearTimeout(timer);
+    }
+    const delay = step.kind === "prompt" ? demoDuration : step.operation ? step.delay : 0;
+    const timer = window.setTimeout(() => {
+      if (step.kind === "wait") {
+        const clock = run.clock + step.delay;
+        setRun({ ...run, clock, state: tickDrill(run.state, step, clock) });
+      } else if (isMemory) {
+        const position = memoryPosition(run, step);
         if (position !== undefined) {
-          setRun(playMemoryStep(run, drill, step, position));
-          return;
+          setRun({ ...playMemoryStep(run, drill, step, position), step: run.step });
+          playSound("flip");
         }
+      } else {
         const action = demoTurnAction(run, step);
-        const clock = run.clock + 1;
-        if (action) setRun(nextStep(run, playTurn(run.state, learnerId, run.state.turn?.number, action, clock), clock));
-        return;
+        if (action) {
+          const clock = run.clock + 1;
+          const state = playTurn(run.state, learnerId, run.state.turn?.number, action, clock);
+          if (state !== run.state) {
+            animateTutorialAction(table.current, action, step.gesture === "drag");
+            setRun({ ...run, state, clock });
+          }
+        }
       }
+      setDemoPhase(step.kind === "wait" && !step.operation ? "ready" : "settling");
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [announcementMs, demoDuration, demoPhase, drill, isMemory, playSound, presenting, run, step]);
+
+  useEffect(() => {
+    if (presenting || step?.kind !== "wait") return;
+    const timer = window.setTimeout(() => {
       const clock = run.clock + step.delay;
       const state = tickDrill(run.state, step, clock);
-      const completed = run.step + 1 === drill.steps.length;
-      const recaps = completed && !presenting ? [...run.recaps, { title: drill.title, text: step.text }] : run.recaps;
-      if (completed && !presenting && !state.result && chapter.drills.at(-1) !== drill) {
-        setPresenting(true);
-        setRun(startDrill(drills, run.drill + 1, recaps));
-      } else setRun(nextStep({ ...run, recaps }, state, clock));
-    }, presenting ? delay : Math.max(0, delay - (performance.now() - run.entered)));
+      const recaps = run.step + 1 === drill.steps.length
+        ? [...run.recaps, { title: drill.title, text: step.text }] : run.recaps;
+      setRun(nextStep({ ...run, recaps }, state, clock));
+    }, Math.max(0, step.delay - (performance.now() - run.entered)));
     return () => window.clearTimeout(timer);
-  }, [chapter, demoDuration, drill, drills, isMemory, presenting, reading, run, step]);
+  }, [drill, presenting, run, step]);
+
+  useEffect(() => {
+    if (!exerciseDone || !hasNextExercise) return;
+    const timer = window.setTimeout(() => {
+      setPresenting(true);
+      setDemoPhase("gesture");
+      playedDutch.current = false;
+      setAttempt((previous) => previous + 1);
+      setRun(startDrill(run.drill + 1, run.recaps));
+    }, hasResult ? scoreReviewMs : 0);
+    return () => window.clearTimeout(timer);
+  }, [exerciseDone, hasNextExercise, hasResult, run.drill, run.recaps]);
 
   function changeMemory(position: number) {
-    if (presenting || step?.kind !== "prompt") return;
+    if (presenting || run.dealingUntil !== undefined || step?.kind !== "prompt") return;
     const next = playMemoryStep(run, drill, step, position);
     if (next === run) return;
     setRun(next);
@@ -245,33 +318,35 @@ function GuidedRound({ drills, navigate, playSound, onChapterComplete }: Pick<Pr
     const clock = run.clock + 1;
     const state = playTurn(run.state, learnerId, run.state.turn?.number, action, clock);
     if (state === run.state) return;
+    if (gesture === "tap" && action.kind === "discard") animateTutorialAction(table.current, action, false);
     setHint(false);
     setRun(nextStep(run, state, clock));
   }
 
-  function restart(presentation: boolean, index = run.drill) {
+  function restart(presentation: boolean) {
     setHint(false);
-    playedDutch.current = -1;
+    playedDutch.current = false;
+    setAttempt((previous) => previous + 1);
+    setDemoPhase("gesture");
     setPresenting(presentation);
-    setRun(startDrill(drills, index, index === run.drill && showRecap ? run.recaps.slice(0, -1) : run.recaps));
+    setRun(startDrill(run.drill, exerciseDone ? run.recaps.slice(0, -1) : run.recaps));
   }
 
   if (showRecap) {
-    const complete = run.drill + 1 === drills.length;
     return <main className="archive-screen tutorial-menu">
-      <h1>{complete ? "Exercices terminés" : "Manche terminée"}</h1>
-      <TutorialRecaps recaps={run.recaps} />
+      <h1>{hasNextExercise ? "Manche terminée" : "Exercices terminés"}</h1>
+      <TutorialRecaps recaps={hasNextExercise ? run.recaps.slice(-1) : run.recaps} />
       {result && <section className="tutorial-score" aria-label="Résultat de la manche d’entraînement">
         <h2>Le score le plus bas gagne</h2>
         <ul>{result.players.map(({ id, pseudo, roundScore }) =>
           <li key={id}><strong>{pseudo}</strong> <span>{roundScore} points</span></li>)}</ul>
         <p>Si tu poses ta dernière carte, la manche se termine immédiatement. Si un autre joueur a aussi 0 point, tu prends 10 points de pénalité. À la fin de la partie, le plus petit total cumulé gagne.</p>
       </section>}
-      {complete ? <p>Tu peux refaire un exercice ou essayer les gestes dans une partie libre.</p> : null}
+      {hasNextExercise ? <p role="status">L’exercice suivant va commencer.</p>
+        : <p>Tu peux refaire un exercice ou essayer les gestes dans une partie libre.</p>}
       <div className="tutorial-end-actions">
-        {!complete && <button className="tutorial-primary" type="button" onClick={() => restart(true, run.drill + 1)}>Continuer</button>}
-        <button type="button" onClick={() => restart(true)}>Rejouer</button>
-        <button className="tutorial-primary" type="button" onClick={() => navigate(`${tutorialPath}/libre`)}>Jouer une partie libre</button>
+        {!hasNextExercise && <button type="button" onClick={() => restart(true)}>Rejouer</button>}
+        {!hasNextExercise && <button className="tutorial-primary" type="button" onClick={() => navigate(`${tutorialPath}/libre`)}>Jouer une partie libre</button>}
         <button type="button" onClick={() => navigate(tutorialPath)}>Choisir un exercice</button>
       </div>
     </main>;
@@ -281,12 +356,14 @@ function GuidedRound({ drills, navigate, playSound, onChapterComplete }: Pick<Pr
   const canTry = step?.kind === "prompt" && canPlay;
   const players = view?.players ?? run.state.players.map(({ id, pseudo, cards }) => ({ id, pseudo, cardCount: cards.length }));
   const reaction = view && learner && step?.kind === "prompt" && step.action === "reaction"
-    ? { scope: `${run.drill}:${view.reaction.reference}:${learner.handVersion}`, play: (position: number, gesture: TutorialGesture) => {
+    ? { scope: `${run.drill}:${view.reaction.reference}:${learner.handVersion}`, keyboardShortcut: false as const, play: (position: number, gesture: TutorialGesture) => {
       const action = { kind: "reaction", position, reference: view.reaction.reference, handVersion: learner.handVersion } as const;
       act(action, gesture);
     } } : undefined;
-  const control = view ? { view, canPlay: canTry, act } : null;
-  const guideTarget = showGuide ? step.target ?? memoryTarget : undefined;
+  const controlsEnabled = canPlay && (presenting || canTry || !!power);
+  const guideTarget = showGuide ? step.target ?? power?.lookTarget ?? memoryTarget : undefined;
+  const gestureTarget = step?.kind === "prompt" && step.action === "power-hide" ? power?.lookTarget : memoryTarget;
+  const lastDemoStep = run.step === drill.steps.length - 1;
 
   return <main className="game-screen table-screen tutorial-game" ref={table} data-hint={showGuide ? step.hint : undefined}>
     <section className="tutorial-coach" aria-label="Consigne du didacticiel">
@@ -294,34 +371,34 @@ function GuidedRound({ drills, navigate, playSound, onChapterComplete }: Pick<Pr
         <button type="button" aria-label="Choisir un exercice" title="Choisir un exercice" onClick={() => navigate(tutorialPath)}>
           <ArrowLeft size={18} aria-hidden="true" />
         </button>
-        <h1>{chapter.title} <small>· {chapter.drills.indexOf(drill) + 1}/{chapter.drills.length}</small></h1>
-        <button type="button" aria-label="Relire les explications" title="Relire les explications"
-          disabled={presenting} onClick={() => { explanations.current?.showModal(); setReading(true); }}><BookOpen size={17} aria-hidden="true" /></button>
+        <h1>{chapter.title}</h1>
         <button type="button" aria-label={presenting ? "Revoir la démonstration" : "Recommencer cet exercice"}
           title={presenting ? "Revoir la démonstration" : "Recommencer cet exercice"}
           onClick={() => restart(true)}><RotateCcw size={17} aria-hidden="true" /></button>
-        <button type="button" aria-label="Indice" title="Indice" aria-pressed={hint} onClick={() => setHint(!hint)}
-          disabled={presenting || step?.kind !== "prompt"}><Lightbulb size={18} aria-hidden="true" /></button>
+        {!presenting && <button type="button" aria-label="Indice" title="Indice" aria-pressed={hint} onClick={() => setHint(!hint)}
+          disabled={step?.kind !== "prompt" || run.dealingUntil !== undefined}><Lightbulb size={18} aria-hidden="true" /></button>}
       </header>
       <strong>{drill.title}</strong>
-      {presenting && <div className="tutorial-intro">
-        <button className="tutorial-read" type="button" onClick={() => { explanations.current?.showModal(); setReading(true); }}>Présentation du chapitre</button>
-        <button className="tutorial-try" type="button" onClick={() => restart(false)}><Play size={13} aria-hidden="true" /> Essayer</button>
-      </div>}
-      <p className="tutorial-instruction" role={presenting ? undefined : "status"}>{step?.text ?? drill.steps.at(-1)?.text}{run.notice && <span className="tutorial-notice">{run.notice}</span>}</p>
+      {presenting && run.step === 0 && chapter.drills[0] === drill && <p className="tutorial-introduction">{chapter.introduction}</p>}
+      <div className="tutorial-instruction">
+        <p role="status">{run.dealingUntil !== undefined ? "Les cartes sont distribuées face cachée." : step?.text ?? drill.steps.at(-1)?.text}
+          {run.notice && <span className="tutorial-notice">{run.notice}</span>}
+        </p>
+        {presenting && (lastDemoStep
+          ? <button className="tutorial-next" type="button" disabled={demoPhase !== "ready"} onClick={() => restart(false)}>
+            <Play size={16} aria-hidden="true" /> Essayer
+          </button>
+          : <button className="tutorial-next" type="button" aria-label="Action suivante" title="Action suivante"
+            disabled={demoPhase !== "ready"} onClick={() => {
+              setDemoPhase("gesture");
+              setRun({ ...run, step: run.step + 1 });
+            }}><ArrowRight size={20} aria-hidden="true" /></button>)}
+      </div>
     </section>
-    <dialog ref={explanations} className="hub-management tutorial-explanations" aria-labelledby="tutorial-explanations-title"
-      onClose={() => setReading(false)}>
-      <h2 id="tutorial-explanations-title">Explications du didacticiel</h2>
-      <p>{chapter.introduction}</p>
-      {drill.steps[0] !== step && <p>{drill.steps[0].text}</p>}
-      <p>{step?.text}</p>
-      <TutorialRecaps recaps={run.recaps} />
-      <form method="dialog"><button type="submit">{presenting ? "Revenir à la démonstration" : "Reprendre l’exercice"}</button></form>
-    </dialog>
-    <GameTable key={`${run.drill}:${presenting}`} localPlayerId={learnerId} players={players} members={memberById} memorization={memorization}
-      activePlayerId={view?.playerId} playSound={presenting ? silent : playSound} guideTarget={guideTarget} reaction={reaction} inert={presenting}
-      cardMotion={view?.cardMotion} drawnCard={view?.drawnCard ?? undefined}
+    <GameTable key={`table-${attempt}`} localPlayerId={learnerId} players={players} members={memberById} memorization={memorization}
+      dealingUntil={run.dealingUntil}
+      activePlayerId={view?.playerId} playSound={playSound} guideTarget={guideTarget} reaction={reaction} inert={presenting}
+      cardMotion={view?.cardMotion ?? (result ? getCardMotionView(run.state, run.clock) : undefined)} drawnCard={view?.drawnCard ?? undefined}
       opponentDrawingId={view?.hasDrawn && view.playerId !== learnerId ? view.playerId : undefined}
       protectedPlayerId={view?.dutch?.announcerId} exchangeTargets={power?.exchangeTargets}
       dutchControl={view?.canAnnounceDutch && !announcement && step?.kind === "prompt" ? {
@@ -331,7 +408,7 @@ function GuidedRound({ drills, navigate, playSound, onChapterComplete }: Pick<Pr
         act({ kind: "replace", position, handVersion: learner.handVersion }, gesture) : undefined}
       onDiscardDrawn={canTry && view?.hasDrawn ? () => act({ kind: "discard" }, "drag") : undefined}
       look={power?.lookTarget ? { target: power.lookTarget, remaining: view?.remainingMs ?? 0 } : undefined}
-      power={power?.selection && canTry ? {
+      power={power?.selection && controlsEnabled ? {
         kind: power.kind, selection: power.selection,
         chooseCard: (target) => {
           const hand = view?.players.find(({ id }) => id === target.playerId);
@@ -340,28 +417,27 @@ function GuidedRound({ drills, navigate, playSound, onChapterComplete }: Pick<Pr
         choosePlayer: (id) => act({ kind: "power-player", playerId: id }, "keyboard"),
         hideCard: () => act({ kind: "power-hide" }),
       } : undefined}
-      piles={control ? null : undefined}
-      controls={control ? <TurnPanel {...control} remaining={view?.remainingMs ?? 0}
+      piles={view ? null : run.dealingUntil !== undefined ? (
+        <section className="table-piles" aria-label="Distribution des cartes">
+          <span className="pile-card deck-slot pile-backed deal-deck" data-stacked="true" aria-hidden="true"><CardBackMark /></span>
+        </section>
+      ) : undefined}
+      controls={view ? <TurnPanel view={view} canPlay={controlsEnabled} act={act} remaining={view.remainingMs}
         displayName={(_id, name) => name} dutchAnnouncement={announcement ? "Toi" : undefined}
-        piles={<TurnPiles {...control} act={(action) => act(action, action.kind === "power-player" ? "drag" : "tap")}
+        piles={<TurnPiles view={view} canPlay={controlsEnabled} act={(action) => act(action, action.kind === "power-player" ? "drag" : "tap")}
           feedback={feedback} onGiftSlide={() => playSound("slide")} />} />
-        : <strong className="round-panel">Mémorisation</strong>}
+        : run.dealingUntil !== undefined ? null
+        : <strong className="round-panel">{isMemory ? "Mémorisation" : result ? "Manche terminée" : "Début de la manche"}</strong>}
     />
-    {presenting && !reading && step?.kind === "prompt" &&
-      <TutorialGestureDemo key={`${run.drill}:${run.step}`} table={table} step={step} memoryTarget={memoryTarget} duration={demoDuration} />}
+    {presenting && demoPhase === "gesture" && run.dealingUntil === undefined && step?.kind === "prompt" &&
+      <TutorialGestureDemo key={`gesture-${run.step}`} table={table} step={step} gestureTarget={gestureTarget} duration={demoDuration} />}
   </main>;
 }
 
 function TutorialRecaps({ recaps }: { recaps: Run["recaps"] }) {
   if (!recaps.length) return null;
-  const latest = recaps.at(-1)!;
   return <section className="tutorial-recaps" aria-label="Récapitulatif des exercices">
-    <h2>{latest.title}</h2>
-    <p>{latest.text}</p>
-    {recaps.length > 1 && <details>
-      <summary>Relire les exercices précédents</summary>
-      {recaps.slice(0, -1).map(({ title, text }, index) => <p key={`${index}:${title}`}><strong>{title}. </strong>{text}</p>)}
-    </details>}
+    {recaps.map(({ title, text }) => <div key={title}><h2>{title}</h2><p>{text}</p></div>)}
   </section>;
 }
 
@@ -373,7 +449,7 @@ export default function TutorialScreen({ section, navigate, playSound, completed
     return <PracticeRound navigate={navigate} playSound={playSound} variants={variants} />;
   }
   const chapter = tutorialChapters.find(({ id }) => id === (section === "variantes" ? "plus-minus-one" : section));
-  const drills = section === "complet" ? allTutorialDrills : chapter?.drills;
-  return drills ? <GuidedRound key={section} drills={drills} navigate={navigate} playSound={playSound}
+  const firstDrill = section === "complet" ? 0 : chapter ? allTutorialDrills.indexOf(chapter.drills[0]) : -1;
+  return firstDrill >= 0 ? <GuidedRound key={section} firstDrill={firstDrill} navigate={navigate} playSound={playSound}
     onChapterComplete={onChapterComplete} /> : <TutorialMenu navigate={navigate} completed={completed} unknown={!!section} />;
 }

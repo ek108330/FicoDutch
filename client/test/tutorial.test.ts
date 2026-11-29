@@ -28,7 +28,7 @@ test("chaque exercice guidé accepte ses gestes et ses transitions dans le moteu
           reactions++;
           break;
         case "power-card": {
-          const target = step.target!;
+          const target = step.demoTarget!;
           const handVersion = state.players.find(({ id }) => id === target.playerId)!.handVersion;
           action = { kind: step.action, target, handVersion };
           break;
@@ -73,4 +73,33 @@ test("les indices de tutoriel s’appuient sur le geste demandé et gardent le V
   const both = playTurn(selected, learnerId, 1, { kind: "power-card", target: other, handVersion: 0 }, 4);
   assert.equal(getTurnView(both, learnerId, 4)?.power?.selection?.revealed.length, 2);
   assert.equal(getTurnView(both, "nora", 4)?.power?.selection, null);
+});
+
+test("le didacticiel accepte n’importe quelle carte autorisée pour le 8, le 9, le 10 et le Valet", () => {
+  const lessons = tutorialChapters.filter(({ id }) => id === "visions" || id === "echanges");
+  for (const chapter of lessons) {
+    for (const drill of chapter.drills) {
+      const selections = drill.steps.filter((step) => step.kind === "prompt" && step.action === "power-card");
+      if (!selections.length) continue;
+      let state = setupDrill(drill);
+      state = playTurn(state, learnerId, 1, { kind: "draw", source: "deck" }, 1);
+      state = playTurn(state, learnerId, 1, { kind: "discard" }, 2);
+
+      const playerId = drill.deck?.[0] === "8" ? learnerId : "milo";
+      const select = (target: { playerId: string; position: number }, time: number) =>
+        playTurn(state, learnerId, 1, { kind: "power-card", target, handVersion: 0 }, time);
+      const target = { playerId, position: 2 };
+      assert.ok(isExpectedAction(selections[0], { kind: "power-card", target, handVersion: 0 }));
+      if (chapter.id === "visions") {
+        assert.equal(select({ ...target, playerId: playerId === learnerId ? "nora" : learnerId }, 3), state);
+      }
+      const selected = select(target, 3);
+      assert.notEqual(selected, state);
+      state = selected;
+      if (selections.length === 2) {
+        assert.equal(select(target, 4), state);
+        assert.notEqual(select({ ...target, position: 3 }, 4), state);
+      }
+    }
+  }
 });

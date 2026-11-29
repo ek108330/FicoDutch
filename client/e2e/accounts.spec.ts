@@ -619,6 +619,12 @@ test("les amis se valident sur demande, voient leur présence et peuvent se reti
     await expect(podium).toBeInViewport({ ratio: 1 });
     expect((await friends(alice).boundingBox())!.y).toBeLessThan((await podium.boundingBox())!.y);
     expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    await expect(list).toHaveCSS("overflow-y", "scroll");
+    await expect(list).toHaveCSS("scrollbar-width", "thin");
+    await list.hover();
+    await alice.mouse.wheel(0, 80);
+    await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await list.evaluate((element) => { element.scrollTop = 0; });
     await alice.screenshot({ path: testInfo.outputPath("amis-accueil-320.png") });
 
     await friend(alice, "BobbyAmis").getByRole("link").click();

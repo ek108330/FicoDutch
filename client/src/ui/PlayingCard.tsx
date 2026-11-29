@@ -78,9 +78,11 @@ export default function PlayingCard({ index, slot, face, onToggle, disabled, act
   );
 
   if (reaction) {
+    const hasShortcut = reaction.keyboardShortcut !== false;
     return (
-      <button {...shared} ref={card} type="button" data-reactable="true" data-react-only={onToggle ? undefined : "true"} aria-keyshortcuts="R"
-        aria-description="Au clavier, appuyez sur R pour réagir."
+      <button {...shared} ref={card} type="button" data-reactable="true" data-react-only={onToggle ? undefined : "true"}
+        aria-keyshortcuts={hasShortcut ? "R" : undefined}
+        aria-description={hasShortcut ? "Au clavier, appuyez sur R pour réagir." : undefined}
         onPointerDown={gestures.pointerDown} onPointerMove={gestures.pointerMove} onPointerUp={gestures.pointerUp}
         onPointerCancel={gestures.cancelPointer} onLostPointerCapture={gestures.cancelPointer}
         onClick={(event) => {
@@ -89,11 +91,11 @@ export default function PlayingCard({ index, slot, face, onToggle, disabled, act
             else gestures.playReaction(event.currentTarget, "keyboard");
           }
         }}
-        onKeyDown={(event) => {
+        onKeyDown={hasShortcut ? (event) => {
           if (event.key.toLowerCase() !== "r" || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
           event.preventDefault();
           gestures.playReaction(event.currentTarget, "keyboard");
-        }}>
+        } : undefined}>
         {content}
         {clock}
       </button>

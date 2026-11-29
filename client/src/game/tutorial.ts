@@ -20,6 +20,7 @@ export type Prompt = {
   action: TurnAction["kind"] | "memorize" | "hide" | "review";
   hint?: "draw" | "drawn" | "discard" | "discard-drag" | "dutch" | "swap" | "pass" | "gift";
   target?: CardTarget;
+  demoTarget?: CardTarget;
   gesture?: TutorialGesture;
 };
 type Automatic = {
@@ -47,15 +48,15 @@ const prompt = (text: string, action: Prompt["action"], options: Omit<Prompt, "k
   ({ kind: "prompt", text, action, ...options });
 const wait = (text: string, delay: number, operation?: Automatic["operation"]): Automatic =>
   ({ kind: "wait", text, delay, operation });
-const draw = (text = "Touche la pioche pour prendre une carte."): Prompt => prompt(text, "draw", { hint: "draw" });
+const draw = (text = "Touche la pioche. La carte apparaît face visible à côté de ta main."): Prompt => prompt(text, "draw", { hint: "draw" });
 const discard = (text: string, gesture?: TutorialGesture) => prompt(text, "discard", {
   hint: gesture === "drag" ? "discard-drag" : "discard", gesture,
 });
-const select = (text: string, target: CardTarget) => prompt(text, "power-card", { target });
+const select = (text: string, demoTarget: CardTarget) => prompt(text, "power-card", { demoTarget });
 const finish = (text: string, delay = 800) => wait(text, Math.max(delay, Math.min(3_500, 550 + text.split(/\s+/).length * 130)));
 const introducePower = (rank: string): Step[] => [
-  wait(`Défausser ${rank} pendant ton tour active son pouvoir.`, 850, "draw"),
-  wait(`La partie reprend au moment où tu poses ${rank}.`, 650, "discard"),
+  draw(`Touche la pioche. Tu tires ${rank}, qui apparaît face visible à côté de ta main.`),
+  discard(`Défausse ${rank} pendant ton tour pour activer son pouvoir.`),
 ];
 const reaction = (text: string, position: number, gesture?: TutorialGesture) =>
   prompt(text, "reaction", { target: own(position), gesture });
@@ -73,7 +74,7 @@ const goodReaction = (gesture: TutorialGesture): Drill => ({
     reaction(gesture === "drag"
       ? "Nora a posé un 6. Glisse ton 6 (carte 1) vers le centre."
       : "Nora a posé un 6. Touche ta carte 1 trois fois rapidement. C’est aussi un 6.", 0, gesture),
-    finish("Ta carte rejoint la défausse. Au clavier, sélectionne ta carte puis appuie sur R.", 1_200),
+    finish("Ta carte rejoint la défausse. Les autres joueurs reprennent le cours de leur tour.", 1_200),
   ],
 });
 const look = (rank: "8" | "9", target: CardTarget): Drill => ({
@@ -81,8 +82,8 @@ const look = (rank: "8" | "9", target: CardTarget): Drill => ({
   deck: [rank],
   steps: [
     ...introducePower(rank === "8" ? "le 8" : "le 9"),
-    select(rank === "8" ? "Touche ta carte 1 pour la regarder." : "Touche la carte 1 de Nora pour la regarder.", target),
-    prompt("Toi seul vois la valeur. Touche la carte retournée pour la cacher et terminer le pouvoir.", "power-hide", { target }),
+    select(rank === "8" ? "Choisis une de tes cartes pour la regarder." : "Choisis une carte de Nora ou de Milo pour la regarder.", target),
+    prompt("Toi seul vois la valeur. Touche la carte retournée pour la cacher et terminer le pouvoir.", "power-hide"),
     finish("En partie, une carte consultée avec le 8 ou le 9 se cache au bout de 10 secondes."),
   ],
 });
@@ -91,8 +92,8 @@ const valet = (swap: boolean): Drill => ({
   deck: ["J"],
   steps: [
     ...introducePower("le Valet"),
-    select("Choisis d’abord ta carte 1.", own(0)),
-    select("Choisis la carte 1 de Nora. La valeur des deux cartes est révélée pour toi.", noraCard),
+    select("Choisis une première carte sur la table.", own(0)),
+    select("Choisis une autre carte. La valeur des deux cartes est révélée pour toi.", noraCard),
     swap ? prompt("Touche les flèches pour échanger les deux cartes.", "power-swap", { hint: "swap" })
       : prompt("Touche la croix pour laisser les deux cartes en place.", "power-pass", { hint: "pass" }),
     finish(swap ? "Les cartes voyagent face cachée. Les autres voient les deux emplacements." : "Les cartes se retournent et restent à leur place.", swap ? 1_200 : 650),
@@ -148,12 +149,12 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
         introduction: "À ton tour, prends une carte dans la pioche. Pour la garder, glisse-la sur une de tes cartes ou touche la carte à remplacer. L’ancienne carte part à la défausse. Pour jeter la carte piochée, glisse-la sur la défausse ou touche directement la défausse. Un As vaut 1 point, un Roi noir 0 et un Roi rouge 13.",
         drills: [
           { title: "Remplacer en glissant", deck: ["A"], steps: [
-            draw(), prompt("Glisse l’As pioché sur ta carte 1. La carte remplacée va dans la défausse.", "replace",
+            draw("Touche la pioche. L’As apparaît face visible à côté de ta main."), prompt("Glisse l’As pioché sur ta carte 1. La carte remplacée va dans la défausse.", "replace",
               { target: own(0), hint: "drawn", gesture: "drag" }),
             finish("Tu gardes l’As, qui vaut 1 point."),
           ] },
           { title: "Remplacer en touchant", deck: ["2"], steps: [
-            draw(), prompt("Touche directement ta carte 1. Le 2 pioché prendra sa place.", "replace", { target: own(0), gesture: "tap" }),
+            draw("Touche la pioche. Le 2 apparaît face visible à côté de ta main."), prompt("Touche directement ta carte 1. Le 2 pioché prendra sa place et l’ancienne carte ira à la défausse.", "replace", { target: own(0), gesture: "tap" }),
             finish("Toucher la carte à remplacer produit le même résultat que glisser la carte piochée."),
           ] },
           { title: "Défausser en glissant", deck: ["Q"], steps: [
@@ -197,8 +198,8 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
         introduction: "Avec le 10, choisis deux cartes. Elles s’échangent automatiquement, face cachée. Avec le Valet, choisis deux cartes et regarde leurs valeurs. Touche les flèches pour les échanger ou la croix pour les laisser en place. Tu peux choisir deux cartes d’un même jeu ou de deux jeux différents.",
         drills: [
           { title: "10 · Échanger face cachée", deck: ["10"], steps: [
-            ...introducePower("le 10"), select("Choisis ta carte 1. Les autres voient le surlignage.", own(0)),
-            select("Choisis la carte 1 de Nora. Le 10 échange les deux cartes sans les montrer.", noraCard),
+            ...introducePower("le 10"), select("Choisis une première carte sur la table. Les autres voient le surlignage.", own(0)),
+            select("Choisis une autre carte. Le 10 échange les deux cartes face cachée.", noraCard),
             wait("Les deux cartes sont sélectionnées.", 500, "expire"), finish("Les autres voient l’échange. Tu peux aussi échanger deux cartes d’une même main.", 1_250),
           ] },
           valet(true), valet(false),

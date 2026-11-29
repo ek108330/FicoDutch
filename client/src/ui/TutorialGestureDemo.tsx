@@ -6,8 +6,8 @@ import type { Prompt } from "../game/tutorial";
 const handCard = ({ playerId, position }: CardTarget) =>
   `[data-hand-player="${playerId}"] [data-card-position="${position}"]`;
 
-function points({ action, gesture, hint, target }: Prompt, memoryTarget?: CardTarget) {
-  const card = target ?? memoryTarget;
+function points({ action, gesture, hint, target, demoTarget }: Prompt, gestureTarget?: CardTarget) {
+  const card = demoTarget ?? target ?? gestureTarget;
   const hand = card ? handCard(card) : "";
   switch (action) {
     case "draw": return [".deck-slot"];
@@ -22,15 +22,15 @@ function points({ action, gesture, hint, target }: Prompt, memoryTarget?: CardTa
   }
 }
 
-export default function TutorialGestureDemo({ step, table, memoryTarget, duration }: {
+export default function TutorialGestureDemo({ step, table, gestureTarget, duration }: {
   step: Prompt;
   table: RefObject<HTMLElement | null>;
-  memoryTarget?: CardTarget;
+  gestureTarget?: CardTarget;
   duration: number;
 }) {
   const finger = useRef<HTMLSpanElement>(null);
-  const targetId = memoryTarget?.playerId;
-  const targetPosition = memoryTarget?.position;
+  const targetId = gestureTarget?.playerId;
+  const targetPosition = gestureTarget?.position;
 
   useLayoutEffect(() => {
     const pointer = finger.current;
@@ -57,14 +57,6 @@ export default function TutorialGestureDemo({ step, table, memoryTarget, duratio
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let ghost: HTMLElement | undefined;
     if (!reduced && to) {
-      ghost = from.cloneNode(true) as HTMLElement;
-      ghost.classList.add("tutorial-demo-card");
-      ghost.setAttribute("aria-hidden", "true");
-      ghost.inert = true;
-      Object.assign(ghost.style, { left: `${start.left}px`, top: `${start.top}px`,
-        width: `${start.width}px`, height: `${start.height}px` });
-      pointer.before(ghost);
-      if (!from.matches(".deck-slot")) from.setAttribute("data-demo-moving", "");
       const path = [
         { transform: "translate(0, 0)", offset: 0 },
         { transform: "translate(0, 0)", offset: 0.24 },
@@ -72,7 +64,18 @@ export default function TutorialGestureDemo({ step, table, memoryTarget, duratio
         { transform: `translate(${dx}px, ${dy}px)`, offset: 1 },
       ];
       animations.push(pointer.animate(path, { duration, easing: "ease-in-out", fill: "both" }));
-      animations.push(ghost.animate(path, { duration, easing: "ease-in-out", fill: "both" }));
+      if (step.action === "replace" || step.action === "discard") {
+        ghost = from.cloneNode(true) as HTMLElement;
+        ghost.classList.add("tutorial-demo-card");
+        ghost.removeAttribute("data-animated");
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.inert = true;
+        Object.assign(ghost.style, { left: `${start.left}px`, top: `${start.top}px`,
+          width: `${start.width}px`, height: `${start.height}px` });
+        pointer.before(ghost);
+        from.setAttribute("data-demo-moving", "");
+        animations.push(ghost.animate(path, { duration, easing: "ease-in-out", fill: "both" }));
+      }
     } else if (!reduced) {
       animations.push(pointer.animate([
         { transform: "scale(1.18)" },

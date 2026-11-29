@@ -47,7 +47,7 @@ type GameTableProps = {
   onDiscardDrawn?: () => void;
   dutchControl?: { armed: boolean; toggle: () => void };
   look?: { target: CardTarget; remaining: number };
-  reaction?: { scope: string; play: (position: number, gesture: ReactionGesture) => void };
+  reaction?: { scope: string; play: (position: number, gesture: ReactionGesture) => void; keyboardShortcut?: false };
   guideTarget?: CardTarget;
   inert?: boolean;
   drawnCard?: CardFace;
@@ -124,7 +124,7 @@ export default function GameTable({
   const anonymous = anonymousProfiles !== undefined;
   const dealing = dealingUntil !== undefined;
   const dealCardCount = dealing ? players.reduce((count, player) => count + player.cardCount, 0) : 0;
-  const publicMove = cardMotion?.move.kind === "reaction" && cardMotion.move.playerId === localPlayerId ? undefined : cardMotion;
+  const publicMove = !inert && cardMotion?.move.kind === "reaction" && cardMotion.move.playerId === localPlayerId ? undefined : cardMotion;
   const move = publicMove?.move;
   useLayoutEffect(() => {
     const board = table.current;
@@ -288,7 +288,8 @@ export default function GameTable({
                       face={revealed}
                       powerReveal={!!powerFace || !!(inert && ownSelection && revealed)}
                       onToggle={cardAction}
-                      reaction={react && !viewed ? { scope: react.scope, center, play: (gesture) => react.play(index, gesture), playSound } : undefined}
+                      reaction={react && !viewed ? { scope: react.scope, keyboardShortcut: react.keyboardShortcut, center,
+                        play: (gesture) => react.play(index, gesture), playSound } : undefined}
                       guided={guideTarget && sameTarget(guideTarget, target)}
                       actionLabel={actionLabel}
                       selected={selected || !!(ownSelection && revealed)}

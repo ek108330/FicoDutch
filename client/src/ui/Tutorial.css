@@ -66,15 +66,15 @@
 .tutorial-chapters span { font-size: 0.88rem; line-height: 1.3; }
 .tutorial-chapters strong:has(.tutorial-completed) { display: flex; align-items: center; gap: 6px; }
 .tutorial-completed { color: #abe3b8; }
-.tutorial-practice-options { margin-block: 8px 16px; font-size: .9rem; }
-.tutorial-practice-options summary { cursor: pointer; text-decoration: underline; }
+.tutorial-practice-options { margin: 12px 0 16px; padding: 0; border: 0; font-size: .9rem; }
+.tutorial-practice-options legend { padding: 0; color: #f3de9a; font-weight: 700; }
 .tutorial-practice-options > div { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-block: 8px; }
 .tutorial-practice-options label { display: inline-flex; align-items: center; gap: 4px; }
 
 .tutorial-recaps { margin-block: 10px; }
 .tutorial-recaps h2 { margin-block: 0 4px; color: #f3de9a; font-size: 1rem; }
 .tutorial-recaps p { margin-block: 5px; }
-.tutorial-recaps summary { cursor: pointer; text-decoration: underline; }
+.tutorial-recaps > div + div { margin-top: 12px; }
 
 .tutorial-end-actions {
   display: flex;
@@ -93,15 +93,15 @@
 
 .tutorial-coach {
   position: relative;
-  width: min(100%, 1400px);
+  width: min(100%, 660px);
   box-sizing: border-box;
   align-self: start;
   border: 1px solid #a9925a;
   border-radius: 10px;
   background: #14382b;
-  padding: 5px 9px 7px;
-  text-align: start;
-  line-height: 1.2;
+  padding: 6px 10px 8px;
+  text-align: center;
+  line-height: 1.3;
 }
 
 .tutorial-coach header {
@@ -120,27 +120,35 @@
   letter-spacing: -0.015em;
 }
 
-.tutorial-coach h1 small { font-weight: 600; white-space: nowrap; }
-.tutorial-coach strong { color: #f3de9a; font-size: 0.84rem; }
-.tutorial-coach p { margin: 2px 0 0; font-size: 0.84rem; }
+.tutorial-coach strong { color: #f3de9a; font-size: 0.9rem; }
+.tutorial-coach p { margin: 0; font-size: 0.85rem; }
+.tutorial-coach .tutorial-introduction { margin: 4px 0 7px; color: #d3e6da; }
 .tutorial-notice { display: block; margin-top: 3px; color: #ffcf98; }
 .tutorial-coach button {
   display: grid;
   place-items: center;
-  width: 33px;
+  flex: none;
+  width: 34px;
   height: 32px;
   padding: 0;
 }
 .tutorial-coach button:disabled { opacity: 0.5; cursor: default; }
 .tutorial-coach button[aria-pressed="true"] { color: #332616; background: #f3de9a; }
-.tutorial-intro { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-block: 5px; }
-.tutorial-intro .tutorial-read { display: inline-flex; align-items: center; padding-inline: 6px; width: auto; font-size: .8rem; }
-.tutorial-intro .tutorial-try {
+.tutorial-instruction {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 34px;
+  margin-top: 4px;
+}
+.tutorial-instruction:has(.tutorial-next) { justify-content: space-between; text-align: start; }
+.tutorial-instruction .tutorial-next {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 3px 10px;
+  padding: 3px 9px;
   width: auto;
   color: #332616;
   background: #f3de9a;
@@ -148,7 +156,6 @@
   font-weight: 750;
   font-size: .86rem;
 }
-.tutorial-instruction { min-block-size: 2.4em; }
 .tutorial-demo-finger,
 .tutorial-game .tutorial-demo-card {
   position: fixed;
@@ -197,26 +204,39 @@
 .tutorial-game .perimeter-clock, .tutorial-practice .perimeter-clock { display: none; }
 .tutorial-game .turn-panel[data-local-turn]:not([data-power]) { visibility: hidden; }
 
-@media (orientation: portrait) and (max-height: 650px) {
+.game-screen.table-screen.tutorial-game > .game-table {
+  container-type: size;
+}
+
+.tutorial-game .position-bottom .hand-line {
+  --drawn-width: clamp(27px, 9.3cqh, 74px);
+}
+
+@media (orientation: portrait) {
   .game-screen.table-screen.tutorial-game > .game-table[data-player-count="3"] {
-    grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
-    row-gap: 5px;
-    padding-block: 12px 9px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    row-gap: 6px;
+    padding-block: 10px;
   }
 
   .tutorial-game .game-table[data-player-count="3"] .position-bottom .player-cards {
-    --card-height: clamp(38px, 8.4dvh, 52px);
-  }
-}
-
-@media (orientation: landscape) and (max-height: 500px) {
-  .game-screen.table-screen.tutorial-game {
-    grid-template: minmax(0, 1fr) / minmax(145px, 24%) minmax(0, 1fr);
-    align-items: center;
+    --card-height: clamp(32px, 12.5cqh, 86px);
   }
 
-  .tutorial-coach { align-self: center; }
-  .tutorial-coach:has(.tutorial-intro) { max-block-size: calc(100dvh - 12px); overflow-y: auto; }
-  .tutorial-coach header { flex-wrap: wrap; }
-  .tutorial-coach h1 { flex: 1 0 65%; }
+  .tutorial-game .game-table[data-player-count="3"] :is(.position-left, .position-right) .player-cards {
+    --card-height: clamp(28px, 10.8cqh, 68px);
+  }
+
+  .tutorial-game .turn-layout {
+    grid-template-rows: auto 27px;
+    row-gap: 4px;
+  }
+
+  .tutorial-game .turn-layout:not(:has(.turn-panel[data-power])) {
+    grid-template-rows: auto 0;
+  }
+
+  .tutorial-game .game-table .table-piles :is(.deck-placeholder, .discard-placeholder, .pile-card) {
+    width: clamp(29px, 9.8cqh, 62px);
+  }
 }

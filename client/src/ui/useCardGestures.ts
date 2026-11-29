@@ -11,6 +11,7 @@ export type CardReaction = {
   center: RefObject<HTMLDivElement | null>;
   play: (gesture: ReactionGesture) => void;
   playSound: PlayGameSound;
+  keyboardShortcut?: false;
 };
 
 const tapWindow = 280;
