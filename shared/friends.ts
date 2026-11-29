@@ -8,7 +8,10 @@ export type FriendPlayer = {
   avatarPhotoId: string | null;
 };
 
-export type FriendPresence = { id: string; online: boolean };
+export type FriendPresence = { id: string; online: boolean; playing: boolean };
+
+export type FriendHubInvitation = { id: string; hostName: string };
+export type FriendHubResponse = { error?: string };
 
 export type FriendsList = {
   friends: (FriendPlayer & FriendPresence)[];

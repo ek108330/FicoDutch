@@ -5,8 +5,8 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { Server } = require("socket.io");
 const { openDatabase } = require("./database");
-const { mountAccounts } = require("./accounts");
-const { mountFriends, acceptedFriends } = require("./friends");
+const { mountAccounts, uuidPattern } = require("./accounts");
+const { mountFriends, acceptedFriends, profileRoom } = require("./friends");
 const { createMatchStore, mountMatchRoutes, matchId } = require("./matchStore");
 const {
   getAllHubs, createHub, joinHub, updateHubSettings, startHubGame, resolvePeerRelay, removePlayer,
@@ -14,6 +14,7 @@ const {
   changeManualPause, finishManualResume,
   addHubBot, removeHubGuest, interruptHub, relayLobbyMessage, resolveEncryptedRelay, findPlayerHub, getHub, getActiveMatchIds,
   guestNameInUse, withPlayerName, applyRoundRating, nextHumanHost, promoteHost, privateHubMembers, returningPlayer, publishRoundVariants,
+  findAccountHub, getPlayingAccounts,
 } = require("./hubManager");
 
 const app = express();
@@ -44,6 +45,10 @@ const roundBackups = new WeakMap();
 const backupHolders = new WeakMap();
 // Requests are tied to the connected socket and never included in the public directory.
 const privateRequests = new Map();
+const friendInvitations = new Map();
+const friendInvitationMs = 120_000;
+let playingAccounts = new Set();
+let publishFriendPresence = () => {};
 
 if (process.env.SERVE_CLIENT === "1") {
   const clientFiles = path.resolve(__dirname, "../client/dist");
@@ -65,6 +70,15 @@ app.get("/", (req, res) => {
 });
 
 function broadcastHubs() {
+  const previouslyPlaying = playingAccounts;
+  playingAccounts = getPlayingAccounts();
+  for (const id of previouslyPlaying) if (!playingAccounts.has(id)) void publishFriendPresence(id);
+  for (const id of playingAccounts) if (!previouslyPlaying.has(id)) void publishFriendPresence(id);
+  for (const [id, invite] of friendInvitations) {
+    const hub = availableInvitationHub(invite);
+    if (!hub || playingAccounts.has(invite.recipientId) ||
+        hub.players.some(({ accountId }) => accountId === invite.recipientId)) closeInvitation(id);
+  }
   const queues = new Map();
   for (const [socketId, entry] of privateRequests) {
     const hub = getHub(entry.hubId);
@@ -225,6 +239,93 @@ function accountIdentity(socket) {
       avatarPhotoId: session.account.avatarPhotoId } : null;
 }
 
+function invitationSockets(id) {
+  const member = findAccountHub(id)?.player;
+  const connections = io.sockets.adapter.rooms.get(profileRoom(id));
+  if (member?.connected && connections?.has(member.socketId)) return [member.socketId];
+  return [...(connections ?? [])];
+}
+
+function availableInvitationHub(invite) {
+  const hub = getHub(invite.hubId);
+  return hub && !hub.gameStarted && !closing.has(hub.id) && hub.hostId === invite.hostId &&
+    hub.players.some(({ isHost, connected }) => isHost && connected) &&
+    hub.players.length < hub.maxPlayers ? hub : null;
+}
+
+function closeInvitation(id) {
+  const invite = friendInvitations.get(id);
+  if (!invite) return;
+  friendInvitations.delete(id);
+  clearTimeout(invite.expiry);
+  io.to(profileRoom(invite.recipientId)).emit("hub:friend-invitation-closed", id);
+}
+
+async function inviteFriends(socket, ids) {
+  const host = accountIdentity(socket);
+  if (!host) return { error: "Connecte-toi pour inviter tes amis." };
+  if (!Array.isArray(ids) || !ids.length || ids.length > 5 ||
+      ids.some((id) => typeof id !== "string" || !uuidPattern.test(id) || id === host.id) ||
+      new Set(ids).size !== ids.length) return { error: "Sélectionne entre un et cinq amis." };
+  const [friends, rating] = await Promise.all([
+    acceptedFriends(accountDatabase, host.id, ids), matchStore?.getRating(host.id),
+  ]);
+  if (!socket.connected || accountIdentity(socket)?.id !== host.id || findAccountHub(host.id) || findPlayerHub(socket.id)) {
+    return { error: "Pour inviter des amis, quitte d’abord ton Hub actuel." };
+  }
+  const playing = getPlayingAccounts();
+  const recipients = [...friends].filter((id) => !playing.has(id));
+  if (!recipients.length) return { error: "Aucun de tes amis sélectionnés n’est disponible." };
+  const membership = createHub(socket.id, host.pseudo, host.id, !!matchStore, host.avatarStyle, host.avatarPhotoId, rating);
+  if (!membership) return { error: "Impossible de créer le Hub." };
+  privateRequests.delete(socket.id);
+  socket.emit("hub:created", membership, Date.now());
+  const { id: hubId, hostId } = membership.hub;
+  for (const recipientId of recipients) {
+    const id = randomUUID();
+    const expiry = setTimeout(() => closeInvitation(id), friendInvitationMs).unref();
+    friendInvitations.set(id, { hubId, hostId, hostAccountId: host.id, hostName: host.pseudo, recipientId, expiry });
+    const sockets = invitationSockets(recipientId);
+    if (sockets.length) io.to(sockets).emit("hub:friend-invitation", { id, hostName: host.pseudo });
+  }
+  broadcastHubs();
+  return {};
+}
+
+async function decideFriendInvitation(socket, request) {
+  const identity = accountIdentity(socket);
+  const id = request?.id;
+  const invite = friendInvitations.get(id);
+  const unavailable = { error: "Cette invitation n’est plus disponible." };
+  if (!identity || !invite || invite.recipientId !== identity.id || typeof request.accept !== "boolean") return unavailable;
+  if (!request.accept) {
+    closeInvitation(id);
+    return {};
+  }
+  const [friends, rating] = await Promise.all([
+    acceptedFriends(accountDatabase, invite.hostAccountId, [identity.id]), matchStore?.getRating(identity.id),
+  ]);
+  if (!socket.connected || accountIdentity(socket)?.id !== identity.id || friendInvitations.get(id) !== invite) return unavailable;
+  const hub = availableInvitationHub(invite);
+  const existing = findPlayerHub(socket.id);
+  const otherTab = findAccountHub(identity.id)?.player;
+  if (!hub || !friends.has(identity.id) || getPlayingAccounts().has(identity.id) ||
+      (existing?.hub.gameStarted && !existing.hub.gameFinished) ||
+      (otherTab?.connected && otherTab.socketId !== socket.id) || hub.players.some(({ accountId }) => accountId === identity.id)) {
+    closeInvitation(id);
+    return unavailable;
+  }
+  if (existing) removePlayer(socket.id);
+  const membership = joinHub(hub.id, socket.id, identity.pseudo, identity.id, identity.avatarStyle, identity.avatarPhotoId,
+    rating, true, undefined, hub.hostId);
+  closeInvitation(id);
+  if (!membership) return unavailable;
+  privateRequests.delete(socket.id);
+  socket.emit("hub:joined", membership, Date.now());
+  broadcastHubs();
+  return {};
+}
+
 async function admit(socket, data, action) {
   const identity = accountIdentity(socket);
   if (identity) return action(identity);
@@ -297,6 +398,33 @@ async function persistRatings(hub, rounds) {
 io.on("connection", (socket) => {
   console.log("Connexion établie :", socket.id);
   socket.emit("hubs:update", getAllHubs(), Date.now());
+
+  const friendId = accountIdentity(socket)?.id;
+  if (friendId && !getPlayingAccounts().has(friendId) && invitationSockets(friendId).includes(socket.id)) {
+    for (const [id, invite] of friendInvitations) {
+      if (invite.recipientId === friendId && availableInvitationHub(invite)) {
+        socket.emit("hub:friend-invitation", { id, hostName: invite.hostName });
+      }
+    }
+  }
+
+  socket.on("hub:invite-friends", (request, acknowledge) => {
+    if (typeof acknowledge !== "function") return;
+    if (!checkClientBuild(socket)) return acknowledge({ error: "Recharge la page avant d’inviter tes amis." });
+    void inviteFriends(socket, request?.ids).then(acknowledge, (error) => {
+      socketError(socket, error);
+      acknowledge({ error: "Impossible d’envoyer les invitations." });
+    });
+  });
+
+  socket.on("hub:friend-invitation-decision", (request, acknowledge) => {
+    if (typeof acknowledge !== "function") return;
+    if (!checkClientBuild(socket)) return acknowledge({ error: "Recharge la page pour rejoindre le Hub." });
+    void decideFriendInvitation(socket, request).then(acknowledge, (error) => {
+      socketError(socket, error);
+      acknowledge({ error: "Impossible de rejoindre le Hub." });
+    });
+  });
 
   socket.on("hub:peer-signal", (request) => {
     const relay = resolvePeerRelay(socket.id, request);
@@ -678,7 +806,7 @@ async function start() {
       console.log(`Population de test disponible : ${demoBots.length} bots et leur historique simulé.`);
     }
     const readAccount = mountAccounts(app, io, db, acceptsOrigin, broadcastHubs);
-    mountFriends(app, io, db, readAccount, acceptsOrigin);
+    publishFriendPresence = mountFriends(app, io, db, readAccount, acceptsOrigin, (id) => playingAccounts.has(id));
     mountMatchRoutes(app, matchStore, readAccount, acceptsOrigin);
     setInterval(async () => {
       try {

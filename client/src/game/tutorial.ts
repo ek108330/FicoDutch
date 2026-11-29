@@ -40,7 +40,7 @@ type Drill = {
   variants?: Partial<GameVariants>;
   memory?: true;
 };
-type Chapter = { id: string; title: string; description: string; introduction: string; drills: Drill[] };
+type Chapter = { id: string; title: string; description: string; introduction: string | string[]; drills: Drill[] };
 
 const own = (position: number): CardTarget => ({ playerId: learnerId, position });
 const noraCard: CardTarget = { playerId: nora, position: 0 };
@@ -55,11 +55,11 @@ const discard = (text: string, gesture?: TutorialGesture) => prompt(text, "disca
 const select = (text: string, demoTarget: CardTarget) => prompt(text, "power-card", { demoTarget });
 const finish = (text: string, delay = 800) => wait(text, Math.max(delay, Math.min(3_500, 550 + text.split(/\s+/).length * 130)));
 const introducePower = (rank: string): Step[] => [
-  draw(`Touche la pioche. Tu tires ${rank}, qui apparaît face visible à côté de ta main.`),
+  draw(`Pioche ${rank}. La carte apparaît à côté de ta main.`),
   discard(`Défausse ${rank} pendant ton tour pour activer son pouvoir.`),
 ];
 const reaction = (text: string, position: number, gesture?: TutorialGesture) =>
-  prompt(text, "reaction", { target: own(position), gesture });
+  prompt(text, "reaction", { demoTarget: own(position), gesture });
 const botTurn = (): Step[] => [
   wait("Nora pioche.", 650, "draw"),
   wait("Nora va poser une carte. Observe la défausse.", 950, "discard"),
@@ -72,9 +72,9 @@ const goodReaction = (gesture: TutorialGesture): Drill => ({
   steps: [
     ...botTurn(),
     reaction(gesture === "drag"
-      ? "Nora a posé un 6. Glisse ton 6 (carte 1) vers le centre."
-      : "Nora a posé un 6. Touche ta carte 1 trois fois rapidement. C’est aussi un 6.", 0, gesture),
-    finish("Ta carte rejoint la défausse. Les autres joueurs reprennent le cours de leur tour.", 1_200),
+      ? "Nora a posé un 6. Glisse la carte de ton choix vers le centre."
+      : "Nora a posé un 6. Touche trois fois rapidement la carte de ton choix.", 0, gesture),
+    finish("Un autre 6 rejoint la défausse. Avec un rang différent, tu reçois une carte de pénalité.", 1_200),
   ],
 });
 const look = (rank: "8" | "9", target: CardTarget): Drill => ({
@@ -128,9 +128,9 @@ const dutchResult = (tied: boolean): Drill => ({
     wait("Dutch ! Les deux bots ont encore un tour. Tu es protégé des échanges et du Joker+.", 2_850),
     wait("Nora pioche pour son dernier tour.", 650, "draw"), wait("Nora défausse.", 900, "discard"),
     wait("Milo pioche pour son dernier tour.", 650, "draw"), wait("Milo défausse.", 900, "discard"),
-    reaction("Milo a posé un 3. Réagis avec ta carte 4 avant de calculer les scores.", 3, "triple-tap"),
-    wait(tied ? "Nora a aussi 3 points. Ton Dutch échoue et tu prends 10 points de pénalité."
-      : "Tu es seul à 3 points. Ton Dutch réussit. En partie, tu as trois secondes pour réagir à la dernière défausse.", 3_000, "expire"),
+    reaction("Milo a posé un 3. Réagis avec la carte de ton choix avant le calcul des scores.", 3, "triple-tap"),
+    wait(tied ? "Si Nora a un score aussi bas que le tien ou meilleur, ton Dutch te coûte 10 points."
+      : "En partie, tu as trois secondes pour réagir à la dernière défausse avant le calcul des scores.", 3_000, "expire"),
   ],
 });
 
@@ -146,20 +146,20 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
       },
       {
         id: "poser", title: "Piocher, remplacer ou défausser", description: "Remplacer ou défausser, en touchant ou en glissant.",
-        introduction: "À ton tour, prends une carte dans la pioche. Pour la garder, glisse-la sur une de tes cartes ou touche la carte à remplacer. L’ancienne carte part à la défausse. Pour jeter la carte piochée, glisse-la sur la défausse ou touche directement la défausse. Un As vaut 1 point, un Roi noir 0 et un Roi rouge 13.",
+        introduction: "La carte piochée apparaît à côté de ta main. Pour la garder, glisse-la sur une de tes cartes ou touche la carte à remplacer. Pour la jeter, glisse-la sur la défausse ou touche la défausse.",
         drills: [
           { title: "Remplacer en glissant", deck: ["A"], steps: [
-            draw("Touche la pioche. L’As apparaît face visible à côté de ta main."), prompt("Glisse l’As pioché sur ta carte 1. La carte remplacée va dans la défausse.", "replace",
-              { target: own(0), hint: "drawn", gesture: "drag" }),
-            finish("Tu gardes l’As, qui vaut 1 point."),
+            draw("Touche la pioche. L’As apparaît face visible à côté de ta main."), prompt("Glisse la carte piochée sur la carte de ton choix. La carte remplacée part à la défausse.", "replace",
+              { demoTarget: own(0), hint: "drawn", gesture: "drag" }),
+            finish("La carte piochée prend la place de celle que tu as choisie."),
           ] },
           { title: "Remplacer en touchant", deck: ["2"], steps: [
-            draw("Touche la pioche. Le 2 apparaît face visible à côté de ta main."), prompt("Touche directement ta carte 1. Le 2 pioché prendra sa place et l’ancienne carte ira à la défausse.", "replace", { target: own(0), gesture: "tap" }),
+            draw("Touche la pioche. Le 2 apparaît face visible à côté de ta main."), prompt("Touche la carte de ton choix. La carte piochée prend sa place et l’ancienne part à la défausse.", "replace", { demoTarget: own(0), gesture: "tap" }),
             finish("Toucher la carte à remplacer produit le même résultat que glisser la carte piochée."),
           ] },
           { title: "Défausser en glissant", deck: ["Q"], steps: [
             draw(), discard("Glisse la Dame piochée vers la défausse pour la jeter.", "drag"),
-            finish("Ta main reste telle quelle. La Dame vaut 12 points."),
+            finish("La carte piochée rejoint la défausse. Tu gardes les cartes de ta main."),
           ] },
           { title: "Défausser en touchant", deck: ["Q"], steps: [
             draw(), discard("Touche directement la défausse pour y poser la Dame.", "tap"),
@@ -169,13 +169,13 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
       },
       {
         id: "reactions", title: "Réagir à la défausse", description: "Trois appuis, glisser, et comprendre les pénalités.",
-        introduction: "Même pendant le tour d’un autre joueur, tu peux poser une de tes cartes si elle a le même rang que la carte défaussée. Touche ta carte trois fois rapidement ou glisse-la vers le centre. La première réaction valide prime et ne déclenche aucun pouvoir. Si tu te trompes, tu gardes ta carte et tu en reçois une de pénalité.",
+        introduction: "Réagis avec une carte du même rang, même pendant le tour d’un autre joueur. Touche-la trois fois rapidement ou glisse-la vers le centre. Un autre rang ajoute une carte de pénalité. La première réaction valide prime et ne déclenche aucun pouvoir.",
         drills: [
           goodReaction("triple-tap"), goodReaction("drag"),
           { title: "Reconnaître une erreur", botFirst: true, deck: ["6", "Q"], hand: ["2", "6", "A", "4"], steps: [
             ...botTurn(),
-            reaction("Pour voir la pénalité, tente la réaction avec ta carte 1 (un 2) sur le 6.", 0),
-            finish("Ton 2 reste en main et une carte de pénalité s’ajoute. La première réaction valide prime. Elle ne déclenche aucun pouvoir.", 1_250),
+            reaction("Essaie de réagir au 6 avec la carte de ton choix et observe le résultat.", 0),
+            finish("Si les rangs diffèrent, ta carte reste en main et tu reçois une carte de pénalité.", 1_250),
           ] },
         ],
       },
@@ -187,7 +187,12 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
     chapters: [
       {
         id: "visions", title: "8 et 9 · Regarder une carte", description: "Consulter une carte puis la retourner.",
-        introduction: "Le 8 te permet de regarder une de tes cartes. Le 9 te permet de regarder une carte d’un adversaire. Toi seul vois sa valeur. Touche la carte retournée pour la cacher et terminer l’action. Tu peux aussi toucher la croix pour passer le pouvoir avant de choisir une carte.",
+        introduction: [
+          "8 · Regarde une de tes cartes.",
+          "9 · Regarde une carte adverse.",
+          "Touche la carte révélée pour la cacher.",
+          "La croix permet de passer le pouvoir.",
+        ],
         drills: [look("8", own(0)), look("9", noraCard), { title: "Passer un pouvoir", deck: ["8"], steps: [
           ...introducePower("le 8"), prompt("Avant de choisir une carte, touche la croix pour passer ce pouvoir.", "power-pass", { hint: "pass" }),
           finish("Tu peux passer un pouvoir quand tu n’en as pas besoin."),
@@ -195,7 +200,11 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
       },
       {
         id: "echanges", title: "10 et Valet · Échanger des cartes", description: "Échanger à l’aveugle, regarder, confirmer ou annuler.",
-        introduction: "Avec le 10, choisis deux cartes. Elles s’échangent automatiquement, face cachée. Avec le Valet, choisis deux cartes et regarde leurs valeurs. Touche les flèches pour les échanger ou la croix pour les laisser en place. Tu peux choisir deux cartes d’un même jeu ou de deux jeux différents.",
+        introduction: [
+          "10 · Échange deux cartes face cachée.",
+          "Valet · Regarde deux cartes. Flèches pour échanger, croix pour annuler.",
+          "Les deux cartes peuvent venir de la même main.",
+        ],
         drills: [
           { title: "10 · Échanger face cachée", deck: ["10"], steps: [
             ...introducePower("le 10"), select("Choisis une première carte sur la table. Les autres voient le surlignage.", own(0)),
@@ -207,7 +216,7 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
       },
       {
         id: "dutch", title: "Annoncer Dutch et lire le résultat", description: "Armer Dutch avant ou après la défausse et lire le score final.",
-        introduction: "Si tu penses avoir le score le plus bas, touche le mégaphone près de ton nom pour annoncer Dutch à la fin de ton tour. Les autres joueurs ont chacun un dernier tour. Tu peux encore réagir, et tu es protégé des échanges forcés et du Joker+. Pour réussir ton Dutch, tu dois être seul au score le plus bas. En cas d’égalité ou si quelqu’un a moins de points, tu prends 10 points de pénalité.",
+        introduction: "Annonce Dutch avec le mégaphone si tu penses avoir le score le plus bas. Les autres jouent un dernier tour. Tu peux encore réagir. Si quelqu’un a autant ou moins de points, tu prends 10 points.",
         drills: [
           { title: "Annoncer pendant ton tour", deck: ["Q"], steps: [
             draw(), prompt("Touche le mégaphone à côté de ton nom pour armer Dutch.", "dutch-intent", { hint: "dutch" }),
@@ -234,11 +243,11 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
         introduction: "Tu dois jouer le rang juste au-dessus ou juste en dessous. Sur un 6, tu peux poser un 5 ou un 7. Un autre 6 donne une pénalité. Le Roi et l’As se suivent, et le Joker ne participe pas à cette suite.",
         drills: [
           { title: "+1/−1 · Le rang voisin", botFirst: true, variants: { plusMinusOne: true }, deck: ["6"], hand: ["7", "6", "A", "2"], steps: [
-            ...botTurn(), reaction("Nora pose un 6. Glisse ton 7 (carte 1) vers la défausse.", 0, "drag"),
+            ...botTurn(), reaction("Nora pose un 6. Glisse la carte de ton choix vers la défausse.", 0, "drag"),
             finish("Le 5 et le 7 sont les voisins du 6. La suite est circulaire entre le Roi et l’As."),
           ] },
           { title: "Poser un As sur un Roi", botFirst: true, variants: { plusMinusOne: true }, deck: ["K"], hand: ["A", "6", "3", "2"], steps: [
-            ...botTurn(), reaction("Nora pose un Roi. Touche ton As (carte 1) trois fois.", 0, "triple-tap"),
+            ...botTurn(), reaction("Nora pose un Roi. Touche trois fois la carte de ton choix.", 0, "triple-tap"),
             finish("Le Roi et l’As sont voisins dans les deux sens, quelle que soit la couleur du Roi."),
           ] },
         ],
@@ -247,8 +256,8 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
         id: "pose-infinie", title: "Pose infinie", description: "Enchaîner les réactions.",
         introduction: "Chaque réaction valide ouvre une nouvelle réaction sur la carte qui vient d’être posée. Tu peux réagir plusieurs fois de suite.",
         drills: [{ title: "Réagir deux fois de suite", botFirst: true, variants: { infinitePose: true }, deck: ["6"], hand: ["6", "6", "A", "2"], steps: [
-          ...botTurn(), reaction("Réagis au 6 en touchant ton premier 6 trois fois (carte 1).", 0, "triple-tap"),
-          reaction("Ton 6 devient la nouvelle référence. Glisse le second 6 vers la défausse.", 0, "drag"),
+          ...botTurn(), reaction("Réagis au 6 en touchant trois fois une carte de ton choix.", 0, "triple-tap"),
+          reaction("Le 6 que tu as posé devient la nouvelle référence. Glisse une carte vers la défausse.", 0, "drag"),
           finish("Pose infinie permet de poursuivre la chaîne, même pour le même joueur."),
         ] }],
       },
@@ -259,7 +268,7 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
       },
       {
         id: "joker", title: "Joker+", description: "Ajouter une carte face cachée à un adversaire.",
-        introduction: "Deux Jokers sont ajoutés au paquet. Quand tu défausses normalement un Joker, glisse la carte du dessus de la pioche vers un adversaire. La carte rejoint son jeu face cachée et sa valeur comptera dans son score. Un joueur qui a annoncé Dutch est protégé.",
+        introduction: "Deux Jokers entrent en jeu. Défausse un Joker, puis glisse une carte de la pioche vers un adversaire. Il la reçoit face cachée. Dutch protège de ce pouvoir.",
         drills: [{ title: "Donner une carte", variants: { jokerPlus: true }, deck: ["JOKER", "5"], steps: [
           ...introducePower("le Joker"),
           prompt("Glisse la carte de la pioche vers Nora pour lui donner une carte.", "power-player",
@@ -309,5 +318,5 @@ export function isExpectedAction(step: Step, action: TurnAction, gesture?: Tutor
   if (!step.target || action.kind === "power-hide") return true;
   if (action.kind === "power-card") return action.target.position === step.target.position && action.target.playerId === step.target.playerId;
   if (action.kind === "power-player") return action.playerId === step.target.playerId;
-  return (action.kind === "reaction" || action.kind === "replace") && action.position === step.target.position;
+  return false;
 }

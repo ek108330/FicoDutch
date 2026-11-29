@@ -15,8 +15,9 @@ async function acceptedFriends(db, id, candidates) {
   return new Set(rows.map((friend) => friend.id));
 }
 
-function mountFriends(app, io, db, readAccount, acceptsOrigin) {
+function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
   const online = (id) => (io.sockets.adapter.rooms.get(profileRoom(id))?.size ?? 0) > 0;
+  const presence = (id) => ({ id, online: online(id), playing: isPlaying(id) });
 
   async function signedIn(request, response, next) {
     response.set("Cache-Control", "no-store");
@@ -58,7 +59,7 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin) {
       ORDER BY a.display_name, a.id
     `, [playerId]);
     const friends = rows.filter(({ accepted }) => accepted).map(({ accepted: _accepted, ...player }) =>
-      ({ ...player, online: online(player.id) }));
+      ({ ...player, ...presence(player.id) }));
     const incoming = rows.filter(({ accepted }) => !accepted).map(({ accepted: _accepted, ...player }) => player);
     response.json({ friends, incoming });
   });
@@ -108,7 +109,7 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin) {
       const { rows } = await db.query(`
         SELECT ${otherAccount} AS id FROM friendships WHERE (first_id = $1 OR second_id = $1) AND accepted
       `, [id]);
-      if (rows.length) io.to(rows.map((friend) => profileRoom(friend.id))).emit("friends:presence", { id, online: online(id) });
+      if (rows.length) io.to(rows.map((friend) => profileRoom(friend.id))).emit("friends:presence", presence(id));
     } catch (error) {
       console.error("Présence des amis indisponible :", error.code ?? error.name);
     }
@@ -122,6 +123,7 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin) {
       if (!online(id)) void publishPresence(id);
     });
   });
+  return publishPresence;
 }
 
-module.exports = { mountFriends, acceptedFriends };
+module.exports = { mountFriends, acceptedFriends, profileRoom };

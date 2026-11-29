@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, Check, Lightbulb, Play, RotateCcw } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Lightbulb, Play, RotateCcw } from "lucide-react";
 import type { HubPlayer } from "../../../shared/hubTypes";
 import { GAME_CONFIG } from "../config/gameConfig";
 import { createRound } from "../game/createRound";
@@ -8,7 +8,7 @@ import { getMemorizedCards, memorizationLimit, memorizeCard, setMemorizationRead
 import { beginPlay, getCardMotionView, getTurnView, playTurn, SWAP_SETTLE_MS, type TurnAction } from "../game/turn";
 import { allTutorialDrills, chapterByDrill, isExpectedAction, learnerId, practicePlayers, setupDrill, tickDrill, tutorialChapters, tutorialGroups, type Prompt, type TutorialGesture } from "../game/tutorial";
 import type { UpdateHostRound } from "../game/useRoundTurn";
-import { DEFAULT_VARIANTS, VARIANT_LABELS, type GameVariants } from "../game/variants";
+import { DEFAULT_VARIANTS, type GameVariants } from "../game/variants";
 import GameTable from "./GameTable";
 import { CardBackMark } from "./PlayingCard";
 import RoundScreen from "./RoundScreen";
@@ -41,7 +41,7 @@ const localPeers = {
   hostConnected: false, connectedPeers: [], relayedPeers: [], send: () => false,
   subscribe: () => () => {},
 };
-const variantKeys = Object.keys(VARIANT_LABELS) as (keyof GameVariants)[];
+const variantKeys = Object.keys(DEFAULT_VARIANTS) as (keyof GameVariants)[];
 const scoreReviewMs = 5_500;
 type DemoPhase = "gesture" | "settling" | "ready";
 
@@ -119,19 +119,12 @@ function animateTutorialAction(root: HTMLElement | null, action: TurnAction, dra
 }
 
 function TutorialMenu({ navigate, completed, unknown }: Pick<Props, "navigate" | "completed"> & { unknown?: boolean }) {
-  const [variants, setVariants] = useState(DEFAULT_VARIANTS);
-  const activeVariants = variantKeys.filter((name) => variants[name]);
-  const practicePath = `${tutorialPath}/libre${activeVariants.length ? `-${activeVariants.join("-")}` : ""}`;
   return <main className="archive-screen tutorial-menu">
     <a className="archive-back" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}>
       <ArrowLeft size={17} aria-hidden="true" /> Accueil
     </a>
-    <h1><BookOpen size={24} aria-hidden="true" /> Apprendre à jouer</h1>
-    <p>Regarde les gestes, puis entraîne-toi avec Nora et Milo.</p>
+    <h1>Didacticiel</h1>
     {unknown && <p role="status">Cet exercice n’est pas disponible.</p>}
-    <button className="tutorial-primary" type="button" onClick={() => navigate(`${tutorialPath}/complet`)}>
-      <Play size={17} aria-hidden="true" /> Parcours complet
-    </button>
     {tutorialGroups.map(({ title, description, chapters }, index) => <section key={title} className="tutorial-group" aria-labelledby={`tutorial-group-${index}`}>
       <h2 id={`tutorial-group-${index}`}>{title}</h2>
       <p>{description}</p>
@@ -144,18 +137,11 @@ function TutorialMenu({ navigate, completed, unknown }: Pick<Props, "navigate" |
       </div>
     </section>)}
     <div className="tutorial-chapters">
-      <button type="button" onClick={() => navigate(practicePath)}>
+      <button type="button" onClick={() => navigate(`${tutorialPath}/libre`)}>
         <strong>Partie libre contre les bots</strong>
         <span>Joue une vraie manche d’entraînement contre deux bots.</span>
       </button>
     </div>
-    <fieldset className="tutorial-practice-options">
-      <legend>Variantes de l’entraînement</legend>
-      <div>{variantKeys.map((name) => <label key={name}>
-        <input type="checkbox" checked={variants[name]} onChange={(event) => setVariants({ ...variants, [name]: event.target.checked })} />
-        {VARIANT_LABELS[name]}
-      </label>)}</div>
-    </fieldset>
   </main>;
 }
 
@@ -214,7 +200,7 @@ function GuidedRound({ firstDrill, navigate, playSound, onChapterComplete }: Pic
     playerId: learnerId, position: memoryPosition(run, step) ?? 0,
   } : undefined;
   const demoDuration = step?.kind === "prompt" &&
-    (step.gesture === "drag" || step.gesture === "triple-tap" || step.action === "reaction") ? 1350 : 900;
+    (step.gesture === "drag" || step.gesture === "triple-tap" || step.action === "reaction") ? 2_100 : 1_500;
   const memorization = isMemory && run.dealingUntil === undefined ? {
     chosen: remembered.map(({ position }) => position),
     revealed: remembered.filter(({ position }) => run.visible.includes(position)),
@@ -244,12 +230,12 @@ function GuidedRound({ firstDrill, navigate, playSound, onChapterComplete }: Pic
     if (!presenting || !step || run.dealingUntil !== undefined || demoPhase === "ready") return;
     if (demoPhase === "settling") {
       const motion = run.state.cardMotion;
-      const moveDelay = motion?.move.kind === "swap" && motion.at === run.clock ? SWAP_SETTLE_MS : 720;
+      const moveDelay = motion?.move.kind === "swap" && motion.at === run.clock ? SWAP_SETTLE_MS + 450 : 1_050;
       const delay = Math.max(announcementMs, moveDelay);
       const timer = window.setTimeout(() => setDemoPhase("ready"), delay);
       return () => window.clearTimeout(timer);
     }
-    const delay = step.kind === "prompt" ? demoDuration : step.operation ? step.delay : 0;
+    const delay = step.kind === "prompt" ? demoDuration : step.operation ? Math.round(step.delay * 1.35) : 0;
     const timer = window.setTimeout(() => {
       if (step.kind === "wait") {
         const clock = run.clock + step.delay;
@@ -281,8 +267,11 @@ function GuidedRound({ firstDrill, navigate, playSound, onChapterComplete }: Pic
     const timer = window.setTimeout(() => {
       const clock = run.clock + step.delay;
       const state = tickDrill(run.state, step, clock);
+      const summary = state.result?.dutchAnnouncerId === learnerId
+        ? state.result.dutchPenalty ? "Ton Dutch échoue. Tu prends 10 points de pénalité." : "Ton Dutch réussit. Ton score est le plus bas."
+        : step.text;
       const recaps = run.step + 1 === drill.steps.length
-        ? [...run.recaps, { title: drill.title, text: step.text }] : run.recaps;
+        ? [...run.recaps, { title: drill.title, text: summary }] : run.recaps;
       setRun(nextStep({ ...run, recaps }, state, clock));
     }, Math.max(0, step.delay - (performance.now() - run.entered)));
     return () => window.clearTimeout(timer);
@@ -320,7 +309,13 @@ function GuidedRound({ firstDrill, navigate, playSound, onChapterComplete }: Pic
     if (state === run.state) return;
     if (gesture === "tap" && action.kind === "discard") animateTutorialAction(table.current, action, false);
     setHint(false);
-    setRun(nextStep(run, state, clock));
+    if (action.kind === "reaction") {
+      const outcome = state.reaction.notice?.outcome;
+      const notice = outcome === "played" ? "Ta carte rejoint la défausse."
+        : outcome === "penalty" ? "Une carte de pénalité s’ajoute à ta main." : "Les rangs diffèrent. La pioche est vide.";
+      const needsNextReaction = drill.steps[run.step + 1]?.kind === "prompt";
+      setRun({ ...(needsNextReaction && outcome !== "played" ? { ...run, state, clock } : nextStep(run, state, clock)), notice });
+    } else setRun(nextStep(run, state, clock));
   }
 
   function restart(presentation: boolean) {
@@ -364,6 +359,9 @@ function GuidedRound({ firstDrill, navigate, playSound, onChapterComplete }: Pic
   const guideTarget = showGuide ? step.target ?? power?.lookTarget ?? memoryTarget : undefined;
   const gestureTarget = step?.kind === "prompt" && step.action === "power-hide" ? power?.lookTarget : memoryTarget;
   const lastDemoStep = run.step === drill.steps.length - 1;
+  const listedInstructions = Array.isArray(chapter.introduction);
+  const introduction = presenting && run.step === 0 && chapter.drills[0] === drill ? chapter.introduction : undefined;
+  const instruction = run.dealingUntil !== undefined ? "Les cartes sont distribuées face cachée." : step?.text ?? drill.steps.at(-1)?.text;
 
   return <main className="game-screen table-screen tutorial-game" ref={table} data-hint={showGuide ? step.hint : undefined}>
     <section className="tutorial-coach" aria-label="Consigne du didacticiel">
@@ -379,21 +377,12 @@ function GuidedRound({ firstDrill, navigate, playSound, onChapterComplete }: Pic
           disabled={step?.kind !== "prompt" || run.dealingUntil !== undefined}><Lightbulb size={18} aria-hidden="true" /></button>}
       </header>
       <strong>{drill.title}</strong>
-      {presenting && run.step === 0 && chapter.drills[0] === drill && <p className="tutorial-introduction">{chapter.introduction}</p>}
-      <div className="tutorial-instruction">
-        <p role="status">{run.dealingUntil !== undefined ? "Les cartes sont distribuées face cachée." : step?.text ?? drill.steps.at(-1)?.text}
-          {run.notice && <span className="tutorial-notice">{run.notice}</span>}
-        </p>
-        {presenting && (lastDemoStep
-          ? <button className="tutorial-next" type="button" disabled={demoPhase !== "ready"} onClick={() => restart(false)}>
-            <Play size={16} aria-hidden="true" /> Essayer
-          </button>
-          : <button className="tutorial-next" type="button" aria-label="Action suivante" title="Action suivante"
-            disabled={demoPhase !== "ready"} onClick={() => {
-              setDemoPhase("gesture");
-              setRun({ ...run, step: run.step + 1 });
-            }}><ArrowRight size={20} aria-hidden="true" /></button>)}
-      </div>
+      {typeof introduction === "string" && <p className="tutorial-introduction">{introduction}</p>}
+      {listedInstructions ? <ul className="tutorial-instruction tutorial-instruction-list">
+        {Array.isArray(introduction) && introduction.map((line) => <li key={line}>{line}</li>)}
+        <li><p role="status">{instruction}</p></li>
+      </ul> : <p className="tutorial-instruction" role="status">{instruction}</p>}
+      {run.notice && <p className="tutorial-notice" role="status">{run.notice}</p>}
     </section>
     <GameTable key={`table-${attempt}`} localPlayerId={learnerId} players={players} members={memberById} memorization={memorization}
       dealingUntil={run.dealingUntil}
@@ -429,6 +418,18 @@ function GuidedRound({ firstDrill, navigate, playSound, onChapterComplete }: Pic
         : run.dealingUntil !== undefined ? null
         : <strong className="round-panel">{isMemory ? "Mémorisation" : result ? "Manche terminée" : "Début de la manche"}</strong>}
     />
+    {presenting && <button className="tutorial-next" type="button"
+      aria-label={lastDemoStep ? "Essayer" : "Action suivante"} title={lastDemoStep ? "Essayer" : "Action suivante"}
+      disabled={demoPhase !== "ready"} onClick={() => {
+        if (lastDemoStep) restart(false);
+        else {
+          setDemoPhase("gesture");
+          setRun({ ...run, step: run.step + 1 });
+        }
+      }}>
+      {lastDemoStep ? <Play size={20} aria-hidden="true" /> : <ArrowRight size={24} aria-hidden="true" />}
+      {lastDemoStep && <span>Essayer</span>}
+    </button>}
     {presenting && demoPhase === "gesture" && run.dealingUntil === undefined && step?.kind === "prompt" &&
       <TutorialGestureDemo key={`gesture-${run.step}`} table={table} step={step} gestureTarget={gestureTarget} duration={demoDuration} />}
   </main>;

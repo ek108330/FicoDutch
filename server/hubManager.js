@@ -72,6 +72,23 @@ function findPlayerHub(socketId) {
   return null;
 }
 
+function findAccountHub(accountId) {
+  for (const hub of hubs.values()) {
+    const player = hub.players.find((entry) => !entry.isBot && entry.accountId === accountId);
+    if (player) return { hub, player };
+  }
+  return null;
+}
+
+function getPlayingAccounts() {
+  const accounts = new Set();
+  for (const hub of hubs.values()) {
+    if (!hub.gameStarted || hub.gameFinished) continue;
+    for (const { accountId, isBot } of hub.players) if (accountId && !isBot) accounts.add(accountId);
+  }
+  return accounts;
+}
+
 function newPlayer(socketId, pseudo, isHost = false, accountId, avatarStyle, avatarPhotoId) {
   return {
     id: randomUUID(), pseudo, isHost, connected: true, connectionVersion: 1,
@@ -452,7 +469,7 @@ function resolveEncryptedRelay(socketId, request) {
 
 module.exports = {
   guestNameInUse, withPlayerName, returningPlayer, publishRoundVariants,
-  findPlayerHub, getHub: (id) => hubs.get(id),
+  findPlayerHub, findAccountHub, getPlayingAccounts, getHub: (id) => hubs.get(id),
   getActiveMatchIds: () => [...hubs.values()].filter((hub) => hub.gameStarted).map((hub) => `${hub.id}:${hub.gameNumber}`),
   getAllHubs, privateHubMembers, createHub, joinHub, updateHubSettings, startHubGame, removePlayer,
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, resolvePeerRelay, changeManualPause, finishManualResume,
