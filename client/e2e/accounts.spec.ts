@@ -368,11 +368,16 @@ test("le mode anonyme du Hub attribue des noms de personnalités pendant la part
 
     await game(host).click();
     const ownName = (page: Page) => page.locator(".position-bottom .player-name-text");
+    const anonymousRating = /^(?:[45]\d|60)$/;
+    const hostRating = host.locator(".position-bottom .table-rn");
+    const guestViewOfHostRating = guest.locator(".position-top .table-rn");
     for (const page of [host, guest]) {
       await expect.poll(async () => anonymousNames.includes(await ownName(page).innerText())).toBe(true);
       await expect(page.locator(".game-table .player-avatar-mini")).toHaveCount(2);
-      await expect(page.locator(".game-table .table-rn")).toHaveText(["50", "50"]);
+      await expect(page.locator(".game-table .table-rn")).toHaveText([anonymousRating, anonymousRating]);
     }
+    const firstRoundRating = await hostRating.innerText();
+    await expect(guestViewOfHostRating).toHaveText(firstRoundRating);
     const guestAlias = await ownName(guest).innerText();
     const hostAlias = await ownName(host).innerText();
     expect(guestAlias).not.toBe(hostAlias);
@@ -394,14 +399,18 @@ test("le mode anonyme du Hub attribue des noms de personnalités pendant la part
       const ranking = page.getByRole("table", { name: "Classement cumulé" });
       await expect(ranking.getByRole("rowheader", { name: /HoteAnonyme/ })).toBeVisible();
       await expect(ranking.getByRole("rowheader", { name: /InviteAnonyme/ })).toBeVisible();
-      await expect(page.getByRole("region", { name: `Main de ${hostAlias}` })).toBeVisible();
-      await expect(page.getByRole("region", { name: `Main de ${guestAlias}` })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Main de HoteAnonyme" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Main de InviteAnonyme" })).toBeVisible();
     }
     await host.getByRole("button", { name: "Lancer la manche suivante" }).click();
     for (const page of [host, guest]) {
       await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible();
       await expect(page.getByRole("img", { name: "En tête du classement" })).toHaveCount(0);
     }
+    await expect(hostRating).toHaveText(anonymousRating);
+    const secondRoundRating = await hostRating.innerText();
+    expect(secondRoundRating).not.toBe(firstRoundRating);
+    await expect(guestViewOfHostRating).toHaveText(secondRoundRating);
 
     const guestSettings = await openSettings(guest);
     await expect(guestSettings.getByRole("button", { name: "Quitter la table" })).toBeVisible();

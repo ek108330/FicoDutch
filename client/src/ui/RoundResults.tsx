@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Megaphone, Trophy } from "lucide-react";
 import type { Hub } from "../../../shared/hubTypes";
 import { GAME_CONFIG } from "../config/gameConfig";
@@ -8,6 +8,7 @@ import PlayingCard from "./PlayingCard";
 import PerimeterClock from "./PerimeterClock";
 import { InterruptConfirmation } from "./HubManagement";
 import RatingChange from "./RatingChange";
+import EndThresholdSetting from "./EndThresholdSetting";
 
 type Props = {
   result: RoundResultView;
@@ -23,7 +24,7 @@ type Props = {
   waitingPlayers: string[];
   toggleVariant: (key: keyof GameVariants) => void;
   startNext: () => void;
-  onRestart: () => void;
+  onRestart: (endThreshold: Hub["endThreshold"]) => void;
   onInterrupt?: () => void;
   gameFinished: boolean;
   canRestart: boolean;
@@ -124,13 +125,11 @@ export default function RoundResults({
 }: Props) {
   const interruptDialog = useRef<HTMLDialogElement>(null);
   const interruptTitle = useId();
-  const roundDetail = gameAliases ? { ...result, players: result.players.map((player) => ({
-    ...player, pseudo: gameAliases[player.id] ?? player.pseudo,
-  })) } : result;
-  const gameWinners = roundDetail.players.filter(({ id }) => result.gameWinnerIds.includes(id));
+  const [nextEndThreshold, setNextEndThreshold] = useState(result.endThreshold);
+  const gameWinners = result.players.filter(({ id }) => result.gameWinnerIds.includes(id));
   const isFinal = gameWinners.length > 0;
   const seconds = Math.ceil(remaining / 1_000);
-  const winnerNames = new Intl.ListFormat("fr").format(gameWinners.map(({ pseudo }) => pseudo));
+  const winnerNames = new Intl.ListFormat("fr").format(gameWinners.map(({ id, pseudo }) => gameAliases?.[id] ?? pseudo));
 
   return (
     <main className="game-screen result-screen" data-final={isFinal || undefined}>
@@ -152,7 +151,7 @@ export default function RoundResults({
           <p>En attente de la prochaine manche · {new Intl.ListFormat("fr").format(waitingPlayers)}</p>
         )}
         <div className="result-details">
-          {!waitingForNextRound && <ResultHands result={roundDetail} />}
+          {!waitingForNextRound && <ResultHands result={result} />}
           <Ranking result={result} ratingDeltas={ratingDeltas} />
         </div>
         <div className="result-footer">
@@ -165,6 +164,7 @@ export default function RoundResults({
                 </button>
               ))}
             </div>
+            {isFinal && isHost && <EndThresholdSetting label="Seuil de fin" value={nextEndThreshold} onChange={setNextEndThreshold} />}
           </fieldset>
           {isHost ? (
             <div className="result-actions">
@@ -173,7 +173,7 @@ export default function RoundResults({
                 Interrompre la partie
               </button>}
               <button type="button" className="result-primary" disabled={isFinal ? !canRestart : !canStartNext}
-                onClick={isFinal ? onRestart : startNext}>
+                onClick={isFinal ? () => onRestart(nextEndThreshold) : startNext}>
                 {isFinal ? "Lancer une nouvelle partie" : "Lancer la manche suivante"}
               </button>
             </div>

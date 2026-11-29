@@ -80,7 +80,7 @@ export type StartHubRequest = Pick<Hub, "variants" | "endThreshold" | "isAnonymo
   backup?: { hubId: string; gameNumber: number; sequence: number; bytes: Uint8Array };
 };
 
-export type RestartHubRequest = Pick<Hub, "gameNumber" | "variants"> & { hubId: string };
+export type RestartHubRequest = Pick<Hub, "gameNumber" | "variants" | "endThreshold"> & { hubId: string };
 
 export type PeerDescription = {
   type: "offer" | "answer";

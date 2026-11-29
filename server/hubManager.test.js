@@ -252,7 +252,7 @@ test("un Hub en cours réserve des places aux arrivants jusqu’à la limite de 
 
 test("seul l’hôte peut relancer une partie terminée, avec les mêmes places et une nouvelle horloge", (t) => {
   const { hub, guest, request } = openTable(t, "restart-host", "restart-guest");
-  const replay = { hubId: hub.id, gameNumber: hub.gameNumber, variants: { ...hub.variants, sixCards: true } };
+  const replay = { hubId: hub.id, gameNumber: hub.gameNumber, endThreshold: 200, variants: { ...hub.variants, sixCards: true } };
   assert.equal(restartHubGame("restart-host", replay), false);
   assert.ok(startHubGame("restart-host", request).hub);
   assert.equal(restartHubGame("restart-host", replay), false);
@@ -260,6 +260,7 @@ test("seul l’hôte peut relancer une partie terminée, avec les mêmes places 
   assert.equal(finishHubGame("restart-host", hub.gameNumber), true);
   assert.equal(restartHubGame("restart-guest", replay), false);
   assert.equal(restartHubGame("restart-host", { ...replay, variants: {} }), false);
+  assert.equal(restartHubGame("restart-host", { ...replay, endThreshold: -1 }), false);
   disconnectPlayer("restart-guest");
   disconnectPlayer("restart-late");
   assert.equal(restartHubGame("restart-host", replay), false);
@@ -270,12 +271,14 @@ test("seul l’hôte peut relancer une partie terminée, avec les mêmes places 
   const reopened = getAllHubs().find(({ id }) => id === hub.id);
   assert.equal(reopened.gameNumber, hub.gameNumber + 1);
   assert.equal(reopened.clockVersion, hub.clockVersion + 1);
-  assert.equal(reopened.endThreshold, hub.endThreshold);
+  assert.equal(reopened.endThreshold, replay.endThreshold);
   assert.equal(reopened.gameFinished, false);
   assert.deepEqual(reopened.variants, replay.variants);
   assert.deepEqual(reopened.initialCardCounts, { [hub.hostId]: 6, [guest.playerId]: 6, [late.playerId]: 6 });
   assert.equal(finishHubGame("restart-host", reopened.gameNumber), true);
   assert.equal(restartHubGame("restart-host", replay), false);
+  assert.ok(restartHubGame("restart-host", { hubId: hub.id, gameNumber: reopened.gameNumber, variants: replay.variants }));
+  assert.equal(getAllHubs().find(({ id }) => id === hub.id).endThreshold, replay.endThreshold);
   assert.equal(interruptHub("restart-guest", hub.id), null);
   assert.deepEqual(interruptHub("restart-host", hub.id), ["restart-host", "restart-guest"]);
   assert.equal(getAllHubs().some(({ id }) => id === hub.id), false);

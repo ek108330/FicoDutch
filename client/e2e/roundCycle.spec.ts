@@ -10,6 +10,7 @@ const ranking = (page: Page) => page.getByRole("table", { name: "Classement cumu
 const crowns = (page: Page) => page.getByRole("img", { name: "En tête du classement" });
 const dealing = (page: Page) => page.getByRole("region", { name: "Distribution des cartes" });
 const sixCards = (page: Page) => page.getByRole("button", { name: "6 cartes", exact: true });
+const restartThreshold = (page: Page) => page.getByRole("slider", { name: "Seuil de fin" });
 
 async function finishWithDutch(first: Page, last: Page) {
   await expectLocalTurn(first, 20_000);
@@ -64,6 +65,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(alice.locator(".result-total")).toHaveText("27");
       await expect(alice.locator(".ranking-round-score")).toHaveText("+27");
       await expect(page.getByRole("group", { name: "Variantes de la prochaine manche" }).getByRole("button")).toHaveCount(4);
+      await expect(restartThreshold(page)).toHaveCount(0);
       await expect(hand(page, "AliceManches").locator(".result-cards .face-up")).toHaveCount(4);
       await expect(hand(page, "AliceManches")).toHaveCSS("background-color", "rgb(243, 222, 154)");
       await expect(page.getByRole("heading", { name: "AliceManches" })).toHaveCSS("color", "rgb(39, 50, 36)");
@@ -139,6 +141,13 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(infinite(guest)).toHaveAttribute("aria-pressed", "true");
     await host.setViewportSize({ width: 320, height: 568 });
     await expectScreenFits(host);
+    await expect(restartThreshold(guest)).toHaveCount(0);
+    const threshold = restartThreshold(host);
+    await expect(threshold).toBeInViewport({ ratio: 1 });
+    await expect(threshold).toHaveAttribute("aria-valuetext", "50 points");
+    await threshold.press("End");
+    await expect(threshold).toHaveAttribute("aria-valuetext", "Sans limite");
+    await expect(host.getByText("Seuil de 50 points atteint.")).toBeVisible();
     const interruptBox = (await interrupt.boundingBox())!;
     expect(interruptBox.y + interruptBox.height).toBeLessThan((await startOver.boundingBox())!.y);
     await host.screenshot({ path: testInfo.outputPath("06-relancer-partie-portrait.png") });
@@ -159,6 +168,8 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await guest.screenshot({ path: testInfo.outputPath("07-nouvelle-partie-memorisation.png") });
     await finishWithDutch(guest, host);
     for (const page of [host, guest]) {
+      await expect(resultTitle(page)).toHaveText("Manche 1");
+      await expect(restartThreshold(page)).toHaveCount(0);
       const scores = ranking(page).locator("tbody tr");
       await expect(scores).toHaveCount(2);
       for (const row of await scores.all()) {

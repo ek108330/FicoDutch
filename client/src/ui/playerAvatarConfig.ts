@@ -14,6 +14,16 @@ function encodeStyle(shape: number, background: number, ink: number) {
   return shape * colorsPerShape + background * (colors.length - 1) + (ink < background ? ink : ink - 1);
 }
 
+function hashSeed(seed: string) {
+  let hash = 2166136261;
+  for (const character of seed) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+  return hash >>> 0;
+}
+
+export function anonymousRoundRating(playerId: string, gameNumber: number, roundNumber: number) {
+  return 40 + hashSeed(`${playerId}:${gameNumber}:${roundNumber}`) % 21;
+}
+
 function styleIndex(id: string, style?: number | null) {
   if (style != null && Number.isInteger(style) && style >= 0 && style < legacyStyleCount + combinations) {
     if (style >= legacyStyleCount) return style - legacyStyleCount;
@@ -25,8 +35,7 @@ function styleIndex(id: string, style?: number | null) {
     return encodeStyle(Math.floor(index / (legacyColors.length * (legacyColors.length - 1))),
       legacyColors[background], legacyColors[ink < background ? ink : ink + 1]);
   }
-  let hash = 2166136261;
-  for (const character of id) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0;
+  const hash = hashSeed(id);
   const background = (hash >>> 2) % colors.length;
   const ink = (background + 1 + (hash >>> 10) % (colors.length - 1)) % colors.length;
   return encodeStyle(hash % symbols.length, background, ink);

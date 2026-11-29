@@ -1,6 +1,7 @@
 const { randomBytes, randomInt, randomUUID } = require("crypto");
 const { emojis, maxMessageLength } = require("../shared/hubSocial.json");
 const anonymousNames = require("../shared/anonymousNames.json");
+const endThresholds = require("../shared/endThresholds.json");
 
 const hubs = new Map();
 const departedPlayers = new WeakMap();
@@ -213,7 +214,7 @@ function updateHubSettings(socketId, settings) {
   if (!current?.player.isHost || current.hub.gameStarted) return null;
   const { hub } = current;
   const threshold = settings?.endThreshold;
-  if (![50, 100, 200, 500, 1000, null].includes(threshold)) return null;
+  if (!endThresholds.includes(threshold)) return null;
 
   hub.variants = {
     sixCards: Boolean(settings.variants?.sixCards),
@@ -407,8 +408,10 @@ function restartHubGame(socketId, request) {
       hub.players.filter(({ connected }) => connected).length < 2) return false;
 
   const keys = Object.keys(hub.variants);
-  if (!keys.every((key) => typeof request.variants?.[key] === "boolean")) return false;
+  const endThreshold = request.endThreshold === undefined ? hub.endThreshold : request.endThreshold;
+  if (!endThresholds.includes(endThreshold) || !keys.every((key) => typeof request.variants?.[key] === "boolean")) return false;
   hub.variants = Object.fromEntries(keys.map((key) => [key, request.variants[key]]));
+  hub.endThreshold = endThreshold;
   const cardsPerPlayer = hub.variants.sixCards ? 6 : 4;
   hub.initialCardCounts = Object.fromEntries(hub.players.map(({ id }) => [id, cardsPerPlayer]));
   hub.memorizationEndsAt = Date.now() + dealingMs + memorizationMs;

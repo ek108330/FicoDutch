@@ -123,7 +123,8 @@ test("la pioche et l’attente du bot laissent le joueur terminer son geste de r
   await expect(page.getByRole("checkbox", { name: "Bot +1s" })).toBeChecked();
   await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
   await expectLocalTurn(page, 24_000);
-  await expect(page.locator(".game-table .table-rn")).toHaveText(["50", "50"]);
+  const anonymousRating = /^(?:[45]\d|60)$/;
+  await expect(page.locator(".game-table .table-rn")).toHaveText([anonymousRating, anonymousRating]);
   await expect(page.locator(".game-table .avatar-symbol")).toHaveCount(2);
   await expect(page.locator(".game-table [data-avatar-mark=robot]")).toHaveCount(0);
 

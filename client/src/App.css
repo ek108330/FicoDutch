@@ -1013,7 +1013,7 @@ input {
   text-align: right;
 }
 
-.hub-settings input[type="range"] {
+.threshold-setting input[type="range"] {
   min-width: 0;
   width: 100%;
   height: 24px;
@@ -1021,8 +1021,9 @@ input {
   padding: 0;
   accent-color: #176343;
   cursor: pointer;
-  color-scheme: light;
 }
+
+.hub-settings .threshold-setting input { color-scheme: light; }
 
 .variant-grid {
   display: grid;
@@ -2311,10 +2312,15 @@ button[data-look-card] { cursor: pointer; touch-action: manipulation; }
   background: #fff8e7;
   color: #24190c;
 }
-.game-table .action-card-guide-face .card-face:not(.joker-face) { font-size: 9px; line-height: 0.95; }
+.game-table .action-card-guide-face .card-face:not(.joker-face) {
+  gap: 0;
+  font-size: 12px;
+  line-height: 0.78;
+}
 
 @media (max-height: 600px) {
   .action-card-guide-face { height: 17px; }
+  .game-table .action-card-guide-face .card-face:not(.joker-face) { font-size: 11px; line-height: 0.75; }
   .action-card-guide ul { gap: 2px; }
 }
 
@@ -3013,6 +3019,10 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
 }
+
+.result-variants .threshold-setting { margin-top: 4px; }
+.result-variants .threshold-setting span { color: #f3de9a; }
+.result-variants .threshold-setting input { height: 20px; accent-color: #f3de9a; }
 
 .round-results .result-variants button {
   min-height: 31px;

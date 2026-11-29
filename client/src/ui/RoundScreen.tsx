@@ -20,6 +20,7 @@ import { tablePlayerName } from "./playerAvatarConfig";
 
 type RoundScreenProps = {
   hubId: string;
+  gameNumber?: number;
   hostId: string;
   playerId: string;
   deadline: number;
@@ -31,7 +32,7 @@ type RoundScreenProps = {
   hostRound: GameState | null;
   peers: ReturnType<typeof useHubPeers>;
   updateHostRound: UpdateHostRound;
-  onRestart: () => void;
+  onRestart: (endThreshold: Hub["endThreshold"]) => void;
   onLeave: () => void;
   onInterrupt?: () => void;
   restarting: boolean;
@@ -48,7 +49,7 @@ type Memorization = { roundNumber: number; chosen: number[]; visible: number[] }
 const emptySelection: Memorization = { roundNumber: 0, chosen: [], visible: [] };
 
 export default function RoundScreen({
-  hubId, hostId, playerId, deadline: firstDeadline, members, gameAliases, extraBotDiscardDelay, roundRating, gameFinished, hostRound,
+  hubId, gameNumber = 1, hostId, playerId, deadline: firstDeadline, members, gameAliases, extraBotDiscardDelay, roundRating, gameFinished, hostRound,
   peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, settings, playSound, connected, clockVersion, pause, onTogglePause, practice,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
@@ -67,6 +68,7 @@ export default function RoundScreen({
   const { scene, deadline, receive: receiveTurn } = turn;
   const phase = scene?.phase;
   const roundNumber = scene?.roundNumber ?? 0;
+  const anonymousRound = gameAliases ? { aliases: gameAliases, gameNumber, roundNumber } : undefined;
   const localMemory = memory.roundNumber === roundNumber ? memory : emptySelection;
   const memorized = scene?.phase === "memorization" ? scene.memorized : [];
   const chosen = [...new Set([...memorized.map(({ position }) => position), ...localMemory.chosen])];
@@ -219,7 +221,7 @@ export default function RoundScreen({
     if (turn.finalMotion) {
       return (
         <main className="game-screen table-screen">
-          <GameTable localPlayerId={playerId} members={membersById} gameAliases={gameAliases} cardMotion={turn.finalMotion}
+          <GameTable localPlayerId={playerId} members={membersById} anonymousRound={anonymousRound} cardMotion={turn.finalMotion}
             playSound={playSound} leaderIds={scene.leaderIds}
             players={scene.result.players.map(({ id, pseudo, cards, handLayout }) => ({ id, pseudo, cardCount: cards.length, handLayout }))}
             controls={<section className="round-panel"><strong>Manche {roundNumber}</strong></section>} />
@@ -231,8 +233,8 @@ export default function RoundScreen({
       <RoundResults
         key={roundNumber}
         result={scene.result}
-        gameAliases={gameAliases}
         settings={settings}
+        gameAliases={gameAliases}
         roundNumber={roundNumber}
         ratingDeltas={roundRating?.number === roundNumber ? roundRating.deltas : undefined}
         remaining={turn.remaining}
@@ -278,7 +280,7 @@ export default function RoundScreen({
       <GameTable
         localPlayerId={playerId}
         members={membersById}
-        gameAliases={gameAliases}
+        anonymousRound={anonymousRound}
         playSound={playSound}
         players={scene.phase === "playing" ? scene.turn.players : scene.players}
         memorization={memorization}

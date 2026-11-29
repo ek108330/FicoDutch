@@ -20,7 +20,7 @@ import type { ReactionGesture } from "./useCardGestures";
 import PerimeterClock from "./PerimeterClock";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
-import { tablePlayerName } from "./playerAvatarConfig";
+import { anonymousRoundRating, tablePlayerName } from "./playerAvatarConfig";
 
 export type TablePlayer = {
   id: string;
@@ -33,7 +33,7 @@ type GameTableProps = {
   localPlayerId: string;
   players: TablePlayer[];
   members?: ReadonlyMap<string, HubPlayer>;
-  gameAliases?: Hub["gameAliases"];
+  anonymousRound?: { aliases: NonNullable<Hub["gameAliases"]>; gameNumber: number; roundNumber: number };
   controls: ReactNode;
   piles?: ReactNode;
   activePlayerId?: string;
@@ -92,7 +92,7 @@ export default function GameTable({
   localPlayerId,
   players,
   members,
-  gameAliases,
+  anonymousRound,
   controls,
   piles,
   activePlayerId,
@@ -121,7 +121,7 @@ export default function GameTable({
   const table = useRef<HTMLDivElement>(null);
   const lastMotion = useRef(0);
   const lastDealSound = useRef(-1);
-  const anonymous = gameAliases !== undefined;
+  const anonymous = anonymousRound !== undefined;
   const dealing = dealingUntil !== undefined;
   const dealCardCount = dealing ? players.reduce((count, player) => count + player.cardCount, 0) : 0;
   const publicMove = cardMotion?.move.kind === "reaction" && cardMotion.move.playerId === localPlayerId ? undefined : cardMotion;
@@ -210,10 +210,10 @@ export default function GameTable({
           canTargetCard(power.kind, localPlayerId, player.id, protectedPlayerId);
         const member = members?.get(player.id);
         const disconnected = members !== undefined && !member?.connected;
-        const alias = gameAliases?.[player.id];
+        const alias = anonymousRound?.aliases[player.id];
         const pseudo = alias ?? player.pseudo;
         const name = alias ?? tablePlayerName(pseudo, member?.accountId);
-        const rating = anonymous ? 50 : member?.rating;
+        const rating = anonymousRound ? anonymousRoundRating(player.id, anonymousRound.gameNumber, anonymousRound.roundNumber) : member?.rating;
         const showCredentials = anonymous || !disconnected && (member?.accountId || member?.isBot);
         const connectionNotice = disconnected && <span className="table-disconnected" role="img" aria-label="Déconnecté" title="Déconnecté">
           <WifiOff size={15} aria-hidden="true" />

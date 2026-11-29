@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Check, Crown, Search, UserRound, WifiOff, X } from "lucide-react";
 import type { Hub } from "../../../shared/hubTypes";
 import { VARIANT_LABELS } from "../game/variants";
+import EndThresholdSetting from "./EndThresholdSetting";
 import LobbyChat from "./LobbyChat";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
@@ -23,7 +24,6 @@ type Props = {
   onDecision: (requestId: string, accept: boolean) => void;
 };
 
-const thresholds = [50, 100, 200, 500, 1000, null];
 const variantKeys = Object.keys(VARIANT_LABELS) as (keyof Hub["variants"])[];
 
 function PlayerConnectionNotice() {
@@ -75,14 +75,12 @@ function AdmissionQueue({ requests, connected, onDecision }: {
 
 export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, isHost, canStart,
   onStart, onAddBot, onLeave, onUpdate, onRemove, onDecision }: Props) {
-  const thresholdId = useId();
   const playerActionsTitle = useId();
   const playerActions = useRef<HTMLDialogElement>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>();
   const selectedPlayer = isHost
     ? hub.players.find((player) => player.id === selectedPlayerId && !player.isHost)
     : undefined;
-  const points = hub.endThreshold === null ? "Sans limite" : `${hub.endThreshold} points`;
   const managesAdmission = isHost && hub.isPrivate;
   const hostHasAccount = !!hub.players.find((player) => player.isHost)?.accountId;
 
@@ -130,13 +128,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
         </div>
       </header>
       <fieldset className="hub-settings" aria-label="Paramètres de la partie" disabled={!isHost || !connected}>
-        <div className="threshold-setting">
-          <label htmlFor={thresholdId}>Fin de partie</label>
-          <input id={thresholdId} type="range" min="0" max={thresholds.length - 1}
-            value={thresholds.indexOf(hub.endThreshold)} aria-valuetext={points}
-            onChange={(event) => onUpdate(hub.variants, thresholds[Number(event.target.value)])} />
-          <span>{points}</span>
-        </div>
+        <EndThresholdSetting value={hub.endThreshold} onChange={(endThreshold) => onUpdate(hub.variants, endThreshold)} />
         <div className="variant-grid" role="group" aria-label="Variantes">
           {variantKeys.map((key) => (
             <button key={key} type="button" aria-pressed={hub.variants[key]}
