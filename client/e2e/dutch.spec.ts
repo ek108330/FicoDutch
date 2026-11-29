@@ -15,12 +15,17 @@ test("annonce Dutch, protection du Valet et scores", async ({ page: host, browse
     await expectLocalTurn(guest, 20_000);
     await drawDeck(guest).click();
     await expect(drawnCard(guest)).toHaveAccessibleName("Carte tirée, 5 de pique");
+    const opponentDraw = host.locator(".position-top").getByRole("img", { name: "Carte tirée par BobDutch, face cachée" });
+    await expect(opponentDraw).toBeVisible();
+    await expect(opponentDraw.locator(".card-face")).toHaveCount(0);
     await announce(guest).click();
     await expect(announce(guest)).toHaveAttribute("aria-pressed", "true");
     await expect(host.getByRole("img", { name: "BobDutch a annoncé Dutch" })).toHaveCount(0);
+    await expect(guest.getByText("Dernier tour", { exact: true })).toHaveCount(0);
     await expectTableFits(guest);
     await guest.screenshot({ path: testInfo.outputPath("01-annonce-preparee.png") });
     await discardDrawn(guest);
+    await expect(opponentDraw).toHaveCount(0);
 
     const banner = host.getByRole("alert").filter({ hasText: "Dutch !" });
     await expect(drawDeck(host)).toBeDisabled();
@@ -28,9 +33,15 @@ test("annonce Dutch, protection du Valet et scores", async ({ page: host, browse
     const [notice, pile] = await Promise.all([banner.boundingBox(), discard(host).boundingBox()]);
     expect(notice!.y + notice!.height).toBeLessThan(pile!.y);
     await host.screenshot({ path: testInfo.outputPath("annonce-dutch-defausse-visible.png"), animations: "disabled" });
-    for (const page of [host, guest]) {
+    for (const [page, fontSize] of [[host, "17.28px"], [guest, "19.44px"]] as const) {
       await expect(page.getByRole("alert").filter({ hasText: "Dutch !" })).toHaveText("Dutch !BobDutch");
       await expect(page.locator(".player-name").getByRole("img", { name: "BobDutch a annoncé Dutch" })).toBeVisible();
+      const activePlayer = page.locator(".is-active-player .player-name");
+      const lastTurn = activePlayer.getByText("Dernier tour", { exact: true });
+      await expect(lastTurn).toBeInViewport({ ratio: 1 });
+      await expect(lastTurn).toHaveCSS("font-size", fontSize);
+      const [label, name] = await Promise.all([lastTurn.boundingBox(), activePlayer.locator(".player-name-text").boundingBox()]);
+      expect(label!.y + label!.height).toBeLessThan(name!.y);
       await expect(announce(page)).toHaveCount(0);
     }
     await expectLocalTurn(host);

@@ -17,7 +17,7 @@ type Props = {
   onAddBot: () => void;
   onLeave: () => void;
   onUpdate: (variants: Hub["variants"], endThreshold: Hub["endThreshold"], access?: {
-    isPrivate?: boolean; isFriendsOnly?: boolean; extraBotDiscardDelay?: boolean;
+    isPrivate?: boolean; isFriendsOnly?: boolean; isAnonymous?: boolean; extraBotDiscardDelay?: boolean;
   }) => void;
   onRemove: (playerId: string) => void;
   onDecision: (requestId: string, accept: boolean) => void;
@@ -109,12 +109,17 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
                 onChange={(event) => onUpdate(hub.variants, hub.endThreshold, { isPrivate: event.target.checked })} />
               Hub Privé
             </label>
-            <label className="lobby-access-setting" title={isHost && !hostHasAccount
+            <label className="lobby-access-setting" title={isHost && !hub.isAnonymous && !hostHasAccount
               ? "Connecte-toi à un compte pour créer un Hub Amis." : undefined}>
               <input type="checkbox" checked={!!hub.isFriendsOnly}
-                disabled={!isHost || !connected || !hostHasAccount}
+                disabled={!isHost || !connected || !hostHasAccount || !!hub.isAnonymous}
                 onChange={(event) => onUpdate(hub.variants, hub.endThreshold, { isFriendsOnly: event.target.checked })} />
               Hub Amis
+            </label>
+            <label className="lobby-access-setting" title="Les joueurs utilisent des alias. La partie ne compte pas dans le classement.">
+              <input type="checkbox" checked={!!hub.isAnonymous} disabled={!isHost || !connected}
+                onChange={(event) => onUpdate(hub.variants, hub.endThreshold, { isAnonymous: event.target.checked })} />
+              Partie anonyme
             </label>
             <label className="lobby-access-setting" title="Ajoute une seconde avant la défausse des bots à leur tour.">
               <input type="checkbox" checked={!!hub.extraBotDiscardDelay} disabled={!isHost || !connected}
@@ -169,7 +174,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
           </ul>
         </div>
         {managesAdmission && <AdmissionQueue requests={hub.joinRequests ?? []} connected={connected} onDecision={onDecision} />}
-        <LobbyChat hubId={hub.id} connected={connected} />
+        <LobbyChat key={hub.isAnonymous ? "anonymous" : "named"} hubId={hub.id} connected={connected} />
       </div>
       <footer className="lobby-footer">
         {awaitingPeers && <PlayerConnectionNotice />}

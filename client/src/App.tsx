@@ -68,6 +68,7 @@ function routeId(path: string, prefix: string) {
 
 function App() {
   const [pseudo, setPseudo] = useState(localStorage.getItem("ficodutch-pseudo") || "");
+  const [createAnonymously, setCreateAnonymously] = useState(false);
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const welcomeDialog = useRef<HTMLDialogElement>(null);
   const { sound, toggleSound, playSound } = useGameAudio();
@@ -532,7 +533,7 @@ function App() {
       return;
     }
 
-    socket.emit("hub:create", { pseudo: cleanPseudo });
+    socket.emit("hub:create", { pseudo: cleanPseudo, isAnonymous: createAnonymously });
   }
 
   function joinHub(hubId: string) {
@@ -571,6 +572,7 @@ function App() {
       hubId: hub.id,
       variants: state.variants,
       endThreshold: state.endThreshold,
+      isAnonymous: hub.isAnonymous,
       backup,
       cardCounts: Object.fromEntries(
         state.players.map(({ id, cards }) => [id, cards.length])
@@ -762,9 +764,16 @@ function App() {
                     <PlayerAvatar id={account.id} name={account.name} style={account.avatarStyle} photoId={account.avatarPhotoId} mini />
                     {account.name}
                   </strong>}
-                  <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission}>
-                    <Plus size={19} aria-hidden="true" /> Créer un Hub
-                  </button>
+                  <div className="home-create-actions">
+                    <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission}>
+                      <Plus size={19} aria-hidden="true" /> Créer un Hub
+                    </button>
+                    <label className="lobby-access-setting">
+                      <input type="checkbox" checked={createAnonymously}
+                        onChange={(event) => setCreateAnonymously(event.target.checked)} />
+                      Partie anonyme
+                    </label>
+                  </div>
                   {accountSession?.enabled && !account && <div className="account-links">
                     <a href="/compte" onClick={(event) => { event.preventDefault(); navigate("/compte"); }}>Se connecter ou créer un compte</a>
                   </div>}

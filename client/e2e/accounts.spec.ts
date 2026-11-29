@@ -330,6 +330,42 @@ async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
 }
 
+test("une partie anonyme masque les comptes en jeu et ne crée pas de bilan", async ({ page: host, browser, baseURL }) => {
+  const guest = await browser.newPage({ baseURL });
+  try {
+    await signIn(host, "hoteAnonyme", true);
+    await signIn(guest, "inviteAnonyme", true);
+    await host.getByRole("checkbox", { name: "Partie anonyme" }).check();
+    await host.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+    const listing = guest.locator(".hub-item").filter({ hasText: /Hub anonyme/ });
+    await expect(listing).toHaveCount(1);
+    await expect(listing.locator(".player-avatar")).toHaveCount(0);
+    await listing.getByRole("button", { name: "Rejoindre", exact: true }).click();
+    await expect(guest.getByRole("checkbox", { name: "Partie anonyme" })).toBeChecked();
+    const players = guest.getByRole("list", { name: "Joueurs présents" });
+    await expect(players.locator("li > strong")).toHaveText(["Joueur 1", "Joueur 2"]);
+    await expect(players.locator(".player-avatar")).toHaveCount(0);
+    const chat = guest.getByRole("textbox", { name: "Message du Hub" });
+    await chat.fill("Salut !");
+    await chat.press("Enter");
+    await expect(host.getByRole("log")).toContainText("Joueur 2");
+
+    await game(host).click();
+    await expect(host.locator(".position-bottom .player-name-text")).toHaveText("Joueur 1");
+    await expect(guest.locator(".position-bottom .player-name-text")).toHaveText("Joueur 2");
+    const hubId = await host.evaluate(() => JSON.parse(sessionStorage.getItem("ficodutch-hub-session")!).hubId);
+    const management = await openManagement(host);
+    await management.getByRole("button", { name: "Interrompre la partie" }).click();
+    await management.getByRole("button", { name: "Confirmer l’interruption" }).click();
+    for (const page of [host, guest]) {
+      await expect(page.getByRole("button", { name: "Créer un Hub", exact: true })).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe("/");
+    }
+    await host.goto(`/parties/${hubId}:1`);
+    await expect(host.getByRole("alert")).toContainText("Ce bilan est introuvable");
+  } finally { await guest.close(); }
+});
+
 test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnecte depuis les paramètres", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await signIn(page, "profilMobile", true);

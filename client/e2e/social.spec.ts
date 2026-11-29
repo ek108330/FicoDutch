@@ -3,9 +3,10 @@ import { drawDeck, expectScreenFits, fixDeckOrder, openLobby, openTwoPlayerHub, 
 
 const chat = (page: Page) => page.getByRole("region", { name: "Chat du Hub" });
 const messages = (page: Page) => page.getByRole("log", { name: "Messages du Hub" });
-const emoji = (page: Page, label: string) => page.getByRole("button", { name: `Envoyer l’emoji ${label}` });
+const emoji = (page: Page, label: string) => page.getByRole("button", { name: new RegExp(`^Envoyer l’[eé]moji ${label}$`) });
 const bubble = (page: Page, label: string) => page.getByRole("status", { name: label });
-const tableEmojis = (page: Page) => page.getByRole("group", { name: "Emojis de la table" });
+const tableEmojis = (page: Page) => page.getByRole("button", { name: "Émojis de la table" });
+const tableChoices = (page: Page) => page.getByRole("group", { name: "Choisir un émoji de table" });
 
 async function expectToolbarBelowTable(page: Page) {
   const board = (await page.locator(".game-table").boundingBox())!;
@@ -20,7 +21,7 @@ test("le chat reste dans le lobby de son Hub et les emojis de table disparaissen
 }, testInfo) => {
   test.setTimeout(55_000);
   await fixDeckOrder(host);
-  const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
+  const guest = await browser.newPage({ baseURL, hasTouch: true, viewport: { width: 390, height: 844 } });
   const newcomer = await browser.newPage({ baseURL });
   try {
     const start = await openTwoPlayerHub(host, guest, "AliceChat", "BobChat");
@@ -64,20 +65,58 @@ test("le chat reste dans le lobby de son Hub et les emojis de table disparaissen
     await expect(messages(host)).toContainText(content);
     await expect(host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(3);
 
+    const variantNames = ["Joker +", "+1 / -1", "Pose infinie", "6 cartes"];
+    for (const name of variantNames) {
+      await host.getByRole("button", { name, exact: true }).click();
+      await expect(guest.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
+    }
     await start.click();
     await expectLocalTurn(newcomer, 19_000);
     for (const page of [host, guest, newcomer]) {
       await expect(chat(page)).toHaveCount(0);
       await expect(page.getByRole("textbox", { name: "Message du Hub" })).toHaveCount(0);
     }
-    await expect(tableEmojis(host).getByRole("button")).toHaveCount(9);
     await guest.setViewportSize({ width: 320, height: 620 });
-    await expect(tableEmojis(guest)).toBeInViewport({ ratio: 1 });
+    await expect(tableChoices(guest)).toHaveCount(0);
+    const variants = guest.getByRole("group", { name: "Variantes actives" });
+    for (const name of variantNames) await expect(variants.getByRole("img", { name, exact: true })).toBeInViewport({ ratio: 1 });
+
+    const help = guest.getByRole("button", { name: "Aide des cartes action" });
+    const guide = guest.getByRole("complementary", { name: "Aide des cartes action" });
+    await expect(guide).toHaveCount(0);
+    await help.tap();
+    await expect(help).toHaveAttribute("aria-pressed", "true");
+    await expect(guide).toBeInViewport({ ratio: 1 });
+    await expect(guide.getByRole("img")).toHaveCount(4);
+    const hand = (await guest.locator(".position-bottom .player-cards").boundingBox())!;
+    const guideBox = (await guide.boundingBox())!;
+    expect(guideBox.x + guideBox.width).toBeLessThan(hand.x);
+    expect(guideBox.y + guideBox.height).toBeGreaterThan(hand.y);
+    await guest.screenshot({ path: testInfo.outputPath("09-aide-cartes-portrait.png") });
+    await help.tap();
+    await expect(guide).toHaveCount(0);
+
+    const cdp = await guest.context().newCDPSession(guest);
+    const trigger = (await tableEmojis(guest).boundingBox())!;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart",
+      touchPoints: [{ x: trigger.x + trigger.width / 2, y: trigger.y + trigger.height / 2 }] });
+    await expect(tableChoices(guest).getByRole("button")).toHaveCount(8);
     for (const label of ["En pleurs", "Furieux", "Yeux en cœur", "Chut"]) {
       await expect(emoji(guest, label)).toBeInViewport({ ratio: 1 });
     }
-    await guest.screenshot({ path: testInfo.outputPath("09-emojis-portrait.png") });
+    await guest.screenshot({ path: testInfo.outputPath("10-emojis-portrait.png") });
+    const chosen = (await emoji(guest, "Chut").boundingBox())!;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove",
+      touchPoints: [{ x: chosen.x + chosen.width / 2, y: chosen.y + chosen.height / 2 }] });
+    await expect(emoji(guest, "Chut")).toHaveAttribute("data-highlighted", "true");
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+    await expect(tableChoices(guest)).toHaveCount(0);
+    await expect(bubble(host, "BobChat · Chut")).toBeVisible();
+    await expect(bubble(newcomer, "BobChat · Chut")).toBeVisible();
     await expectToolbarBelowTable(guest);
+
+    await tableEmojis(host).press("Enter");
     await emoji(host, "Bravo").click();
     const reaction = bubble(guest, "AliceChat · Bravo");
     await expect(reaction).toBeVisible();
@@ -98,11 +137,13 @@ test("le chat reste dans le lobby de son Hub et les emojis de table disparaissen
 
     await guest.setViewportSize({ width: 844, height: 390 });
     await expectToolbarBelowTable(guest);
-    await expect(tableEmojis(guest).getByRole("button", { name: "Envoyer l’emoji Cœur" })).toBeInViewport();
+    await tableEmojis(guest).press("Enter");
+    await expect(emoji(guest, "Cœur")).toBeInViewport({ ratio: 1 });
     await guest.screenshot({ path: testInfo.outputPath("03-choix-emojis-paysage.png") });
-    await emoji(guest, "Chut").click();
-    await expect(bubble(host, "BobChat · Chut")).toBeVisible();
-    await expect(bubble(newcomer, "BobChat · Chut")).toBeVisible();
+    await guest.keyboard.press("Escape");
+    await expect(tableChoices(guest)).toHaveCount(0);
+    await tableEmojis(guest).tap();
+    await expect(bubble(host, "BobChat · Salut")).toBeVisible();
     await expect(drawDeck(newcomer)).toBeEnabled();
   } finally {
     await Promise.all([guest.close(), newcomer.close()]);

@@ -23,6 +23,7 @@ export type Hub = {
   creatorAvatar?: { id: string; style?: number; photoId?: string };
   isPrivate?: true;
   isFriendsOnly?: true;
+  isAnonymous?: true;
   extraBotDiscardDelay?: true;
   joinRequests?: { id: string; pseudo: string }[];
   hostId: string;
@@ -52,10 +53,11 @@ export type Hub = {
 
 export type CreateHubRequest = {
   pseudo: string;
+  isAnonymous?: boolean;
 };
 
 export type HubListing = Hub | (Pick<Hub, "id" | "name" | "creatorAvatar" | "status" |
-  "gameStarted" | "gameFinished" | "isFriendsOnly"> & { isPrivate: true; players: [] });
+  "gameStarted" | "gameFinished" | "isFriendsOnly" | "isAnonymous"> & { isPrivate: true; players: [] });
 
 export type HubSession = { hubId: string; playerId: string; token: string; isHost: boolean; matchId?: string };
 export type HubMembership = { hub: Hub; session: HubSession };
@@ -72,7 +74,7 @@ export type JoinHubRequest = {
   returnToken?: string;
 };
 
-export type StartHubRequest = Pick<Hub, "variants" | "endThreshold"> & {
+export type StartHubRequest = Pick<Hub, "variants" | "endThreshold" | "isAnonymous"> & {
   hubId: string;
   cardCounts: Record<string, number>;
   backup?: { hubId: string; gameNumber: number; sequence: number; bytes: Uint8Array };

@@ -27,6 +27,36 @@ function signal(hubId, recipient, type, senderVersion = 1, recipientVersion = 1)
   };
 }
 
+test("un Hub anonyme masque les identités et garde le même alias à la reconnexion", (t) => {
+  const host = "anonymous-host";
+  const guest = "anonymous-guest";
+  const { hub } = createHub(host, "NomHote", "compte-hote", true, 3, "photo-hote", 50, true);
+  t.after(() => removePlayer(host));
+  const joined = joinHub(hub.id, guest, "NomInvite", "compte-invite", 7, "photo-invite", 60);
+  const listing = getAllHubs().find(({ id }) => id === hub.id);
+  assert.match(listing.name, /^Hub anonyme/);
+  assert.equal(listing.hostPseudo, "Joueur 1");
+  assert.deepEqual(listing.players.map(({ pseudo }) => pseudo), ["Joueur 1", "Joueur 2"]);
+  assert.doesNotMatch(JSON.stringify(listing), /NomHote|NomInvite|compte-|photo-|rating|tracked/);
+  assert.equal(relayLobbyMessage(guest, { hubId: hub.id, kind: "text", text: "Salut" }).message.pseudo, "Joueur 2");
+
+  const settings = { variants: hub.variants, endThreshold: hub.endThreshold };
+  const named = updateHubSettings(host, { ...settings, isAnonymous: false });
+  assert.equal(named.tracked, true);
+  assert.equal(named.players[1].accountId, "compte-invite");
+  const anonymous = updateHubSettings(host, { ...settings, isAnonymous: true, isFriendsOnly: true });
+  assert.equal(anonymous.isFriendsOnly, undefined);
+  assert.equal(anonymous.players[1].pseudo, "Joueur 2");
+
+  const request = { ...settings, hubId: hub.id, cardCounts: Object.fromEntries(anonymous.players.map(({ id }) => [id, 4])) };
+  assert.ok(startHubGame(host, request).error);
+  assert.ok(startHubGame(host, { ...request, isAnonymous: true }).hub);
+  disconnectPlayer(guest);
+  assert.equal(resumeHub("anonymous-resumed", joined.session, Date.now(), "compte-hote"), null);
+  const resumed = resumeHub("anonymous-resumed", joined.session, Date.now(), "compte-invite");
+  assert.equal(resumed.hub.players[1].pseudo, "Joueur 2");
+});
+
 test("le Hub privé rend sa place au joueur qui est parti et publie les variantes actives", (t) => {
   const host = "return-host";
   const { hub, session } = createHub(host, "Alice");

@@ -41,6 +41,7 @@ type GameTableProps = {
   leaderIds?: readonly string[];
   protectedPlayerId?: string;
   tableEmojis?: ReadonlyMap<string, TableEmoji>;
+  handGuide?: ReactNode;
   onReplace?: (position: number, gesture: "tap" | "drag") => void;
   onDiscardDrawn?: () => void;
   dutchControl?: { armed: boolean; toggle: () => void };
@@ -49,7 +50,7 @@ type GameTableProps = {
   guideTarget?: CardTarget;
   inert?: boolean;
   drawnCard?: CardFace;
-  botDrawingId?: string;
+  opponentDrawingId?: string;
   cardMotion?: TurnView["cardMotion"];
   exchangeTargets?: CardTarget[];
   playSound: PlayGameSound;
@@ -99,6 +100,7 @@ export default function GameTable({
   protectedPlayerId,
   inert,
   tableEmojis,
+  handGuide,
   onReplace,
   onDiscardDrawn,
   dutchControl,
@@ -106,7 +108,7 @@ export default function GameTable({
   reaction,
   guideTarget,
   drawnCard,
-  botDrawingId,
+  opponentDrawingId,
   cardMotion,
   exchangeTargets,
   playSound,
@@ -224,6 +226,7 @@ export default function GameTable({
                     photoId={member.avatarPhotoId} isBot={member.isBot} mini />
                   {member.rating !== undefined && <RatingBadge className="table-rn" rating={member.rating} />}
                 </span>}
+                {active && protectedPlayerId && <span className="dutch-last-turn">Dernier tour</span>}
                 <span className="player-name-label" title={player.pseudo !== name ? player.pseudo : undefined}>
                   <span className="player-name-text">
                     {name}
@@ -298,12 +301,13 @@ export default function GameTable({
                 <DrawnCard face={drawnCard} center={center} onSlide={() => playSound("slide")}
                   onDrop={onDiscardDrawn && ((target) => target === null ? onDiscardDrawn() : replaceCard(target, "drag"))} />
               )}
-              {botDrawingId === player.id && <DrawnCard center={center} botName={player.pseudo} />}
+              {opponentDrawingId === player.id && <DrawnCard center={center} playerName={player.pseudo} />}
               {played && slot === undefined && (
-                <span className="drawn-card bot-drawn-card discard-origin" aria-hidden="true">
+                <span className="drawn-card opponent-drawn-card discard-origin" aria-hidden="true">
                   <CardFaceMark face={played.face} />
                 </span>
               )}
+              {position === "bottom" && handGuide}
             </div>
           </div>
         );

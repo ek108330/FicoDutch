@@ -14,7 +14,7 @@ import {
 import type { GameVariants } from "./variants";
 
 type SetupPlayers = Array<{ id: string; pseudo: string; cardCount: number }>;
-type RoundView = { roundNumber: number; clockVersion: number; remainingMs: number | null; leaderIds?: string[] } & (
+type RoundView = { roundNumber: number; clockVersion: number; remainingMs: number | null; leaderIds?: string[]; variants?: GameVariants } & (
   | { phase: "waiting" }
   | { phase: "dealing"; players: SetupPlayers; sixCards: boolean }
   | { phase: "memorization"; players: SetupPlayers; sixCards: boolean; memorized: MemorizedCard[] }
@@ -69,6 +69,7 @@ function projectRound(
     remainingMs: deadline === null ? null
       : Math.max(0, Math.min(phaseLength[state.phase] + dutchAnnouncementRemaining(state, now), deadline - now)),
     leaderIds: getRoundLeaders(state),
+    variants: state.variants,
   };
   if (state.phase === "playing") {
     const turn = getTurnView(state, viewer, now);

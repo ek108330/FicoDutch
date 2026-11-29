@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pause, Play } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { CircleHelp, Pause, Play } from "lucide-react";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { Hub, HubPlayer } from "../../../shared/hubTypes";
 import { pauseResumeMs } from "../../../shared/roundTiming.json";
@@ -9,7 +9,8 @@ import { useRoundTurn, type UpdateHostRound } from "../game/useRoundTurn";
 import type { useHubPeers } from "../network/useHubPeers";
 import { useTableEmojis } from "../network/useTableEmojis";
 import GameTable from "./GameTable";
-import EmojiButtons from "./EmojiButtons";
+import TableEmojiPicker from "./TableEmojiPicker";
+import { ActionCardGuide, ActiveVariants } from "./TableGuide";
 import { useCardFeedback, type PlayGameSound } from "./useCardFeedback";
 import { TurnPanel, TurnPiles } from "./TurnControls";
 import RoundResults from "./RoundResults";
@@ -53,6 +54,8 @@ export default function RoundScreen({
   const membersById = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
   const [now, setNow] = useState(() => performance.now());
   const [memory, setMemory] = useState<Memorization>(emptySelection);
+  const [showCardGuide, setShowCardGuide] = useState(false);
+  const cardGuideId = useId();
   const visibleMemory = useRef(0);
   const heardDutch = useRef<string>(null);
   const heardTurn = useRef<string>(null);
@@ -139,15 +142,24 @@ export default function RoundScreen({
   }
 
   const pauseLabel = manualPause ? "Reprendre la partie" : "Mettre la partie en pause";
+  const guideVisible = phase === "playing" && showCardGuide && !paused;
   const toolbar = <div className="table-options">
+    {scene?.variants && !finished && <ActiveVariants variants={scene.variants} />}
     {!practice && (emojisEnabled || manualPause || phase === "dealing") &&
-      <EmojiButtons label="Emojis de la table" disabled={!emojisEnabled} onChoose={chooseEmoji} />}
-    {onTogglePause && (manualPause || (phase && phase !== "waiting" && phase !== "results")) &&
-      <button type="button" className="pause-trigger" aria-label={pauseLabel} title={pauseLabel}
-        disabled={manualPause?.deadline !== undefined} onClick={onTogglePause}>
-        {manualPause ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+      <TableEmojiPicker key={emojisEnabled ? "emoji-ready" : "emoji-disabled"} disabled={!emojisEnabled} onChoose={chooseEmoji} />}
+    <div className="table-toolbar-actions">
+      {phase === "playing" && <button type="button" className="table-guide-trigger"
+        aria-label="Aide des cartes action" title="Aide des cartes action" aria-pressed={guideVisible}
+        aria-controls={guideVisible ? cardGuideId : undefined} disabled={paused} onClick={() => setShowCardGuide((show) => !show)}>
+        <CircleHelp aria-hidden="true" />
       </button>}
-    {settings}
+      {onTogglePause && (manualPause || (phase && phase !== "waiting" && phase !== "results")) &&
+        <button type="button" className="pause-trigger" aria-label={pauseLabel} title={pauseLabel}
+          disabled={manualPause?.deadline !== undefined} onClick={onTogglePause}>
+          {manualPause ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+        </button>}
+      {settings}
+    </div>
   </div>;
 
   const pauseRemaining = manualPause?.deadline === undefined ? null : Math.max(0, manualPause.deadline - now);
@@ -278,11 +290,12 @@ export default function RoundScreen({
         power={powerControls}
         exchangeTargets={power?.exchangeTargets}
         tableEmojis={emojisEnabled ? tableEmojis : undefined}
+        handGuide={guideVisible ? <ActionCardGuide id={cardGuideId} /> : undefined}
         reaction={reaction}
         cardMotion={turn.view?.cardMotion}
         drawnCard={turnControls?.canPlay ? turnControls.view.drawnCard ?? undefined : undefined}
         onDiscardDrawn={turnControls?.canPlay && turnControls.view.hasDrawn ? () => turn.act({ kind: "discard" }) : undefined}
-        botDrawingId={turn.view?.hasDrawn && turn.view.players.some(({ id, isBot }) => id === turn.view?.playerId && isBot)
+        opponentDrawingId={turn.view?.hasDrawn && turn.view.playerId !== playerId
           ? turn.view.playerId : undefined}
         onReplace={turnControls?.canPlay && !power && turnControls.view.hasDrawn && localHand
           ? (position) => turn.act({ kind: "replace", position, handVersion: localHand.handVersion })

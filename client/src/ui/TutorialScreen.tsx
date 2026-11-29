@@ -322,7 +322,7 @@ function GuidedRound({ drills, navigate, playSound, onChapterComplete }: Pick<Pr
     <GameTable key={`${run.drill}:${presenting}`} localPlayerId={learnerId} players={players} members={memberById} memorization={memorization}
       activePlayerId={view?.playerId} playSound={presenting ? silent : playSound} guideTarget={guideTarget} reaction={reaction} inert={presenting}
       cardMotion={view?.cardMotion} drawnCard={view?.drawnCard ?? undefined}
-      botDrawingId={view?.hasDrawn && view.playerId !== learnerId ? view.playerId : undefined}
+      opponentDrawingId={view?.hasDrawn && view.playerId !== learnerId ? view.playerId : undefined}
       protectedPlayerId={view?.dutch?.announcerId} exchangeTargets={power?.exchangeTargets}
       dutchControl={view?.canAnnounceDutch && !announcement && step?.kind === "prompt" ? {
         armed: view.dutchArmed, toggle: () => act({ kind: "dutch-intent", enabled: !view.dutchArmed }),

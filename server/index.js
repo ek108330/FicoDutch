@@ -35,6 +35,7 @@ const io = new Server(httpServer, {
 
 app.get("/healthz", (_request, response) => response.json({ status: "online" }));
 let matchStore;
+const tracksMatches = (hub) => !!matchStore && !!hub?.tracked && !hub.isAnonymous;
 let accountDatabase;
 let demoBots = [];
 const closing = new Set();
@@ -69,7 +70,7 @@ function broadcastHubs() {
     const hub = getHub(entry.hubId);
     if (canRequestAdmission(hub)) {
       const queue = queues.get(hub.id) ?? [];
-      queue.push({ id: entry.id, pseudo: entry.identity.pseudo });
+      queue.push({ id: entry.id, pseudo: hub.isAnonymous ? `Demande ${entry.id.slice(0, 4).toUpperCase()}` : entry.identity.pseudo });
       queues.set(hub.id, queue);
     } else {
       privateRequests.delete(socketId);
@@ -146,7 +147,7 @@ async function departHost(socket, current, request, explicit) {
     if (!promoteHost(current, successor)) return false;
     const pauseUntil = hub.hostPause.until;
     backupHolders.get(hub).delete(player.id);
-    if (matchStore) await matchStore.recordDeparture(id, player.id, "left").catch((error) => socketError(socket, error));
+    if (tracksMatches(hub)) await matchStore.recordDeparture(id, player.id, "left").catch((error) => socketError(socket, error));
     broadcastHubs();
     if (hub.hostId === successor.id && successor.socketId) {
       sendPromotion(hub, successor.socketId, snapshot, departedAt);
@@ -164,7 +165,7 @@ async function departHost(socket, current, request, explicit) {
   if (closing.has(hub.id)) return false;
   closing.add(hub.id);
   try {
-    if (matchStore) {
+    if (tracksMatches(hub)) {
       if (explicit && request?.rounds?.length) await persistRatings(hub, request.rounds);
       const saved = explicit && request?.report &&
         await matchStore.finish(id, "interrupted", request.report, Date.now(), request.table);
@@ -173,7 +174,7 @@ async function departHost(socket, current, request, explicit) {
     const sockets = interruptHub(socket.id, hub.id);
     if (!sockets) return false;
     io.to(sockets).emit("hub:ended", { hubId: hub.id, reason: "interrupted",
-      ...(matchStore && { matchId: id, tableSummary: true }) });
+      ...(tracksMatches(hub) && { matchId: id, tableSummary: true }) });
     broadcastHubs();
     return true;
   } finally {
@@ -185,7 +186,7 @@ function scheduleHostExpiry(hubId, pauseUntil) {
   setTimeout(() => {
     const hub = getHub(hubId);
     if (!hub || hub.hostPause?.until !== pauseUntil) return;
-    if (!matchStore) {
+    if (!tracksMatches(hub)) {
       if (expireHostPause(hubId, pauseUntil)) broadcastHubs();
       return;
     }
@@ -318,7 +319,8 @@ io.on("connection", (socket) => {
     void admit(socket, data, async (identity) => {
       const rating = identity.id ? await matchStore?.getRating(identity.id) : undefined;
       if (!socket.connected) return;
-      const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle, identity.avatarPhotoId, rating);
+      const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle, identity.avatarPhotoId,
+        rating, data?.isAnonymous === true);
       if (!membership) return socket.emit("hub:error", "Tu appartiens déjà à un Hub.");
       privateRequests.delete(socket.id);
       socket.emit("hub:created", membership, Date.now());
@@ -337,7 +339,7 @@ io.on("connection", (socket) => {
     try { await admit(socket, data, async (identity) => {
       const rating = identity.id ? await matchStore?.getRating(identity.id) : undefined;
       const hub = getHub(hubId);
-      const id = matchStore && hub?.gameStarted ? matchId(hub) : null;
+      const id = tracksMatches(hub) && hub.gameStarted ? matchId(hub) : null;
       const returnToken = typeof data.returnToken === "string" && data.returnToken.length === 43 ? data.returnToken : undefined;
       const returning = hub && returningPlayer(hub, identity, returnToken);
       if (closing.has(hubId) || (id && identity.id && !returning && await matchStore.hasSeat(id, identity.id))) {
@@ -368,7 +370,7 @@ io.on("connection", (socket) => {
         socket.emit("hub:error", "Impossible de rejoindre ce Hub. Vérifie qu’il est disponible et que ce compte n’y occupe pas déjà une place.");
         return;
       }
-      if (matchStore && membership.hub.gameStarted) {
+      if (tracksMatches(membership.hub) && membership.hub.gameStarted) {
         try {
           await matchStore.addSeat(matchId(membership.hub), findPlayerHub(socket.id).player);
         } catch (error) {
@@ -485,10 +487,9 @@ io.on("connection", (socket) => {
   });
 
   socket.on("hub:checkpoint", (request, acknowledge) => {
-    if (!matchStore) return;
     const current = findPlayerHub(socket.id);
     const hub = current?.hub;
-    if (!current?.player.isHost || !hub.gameStarted || hub.gameFinished || closing.has(hub.id) ||
+    if (!tracksMatches(hub) || !current?.player.isHost || !hub.gameStarted || hub.gameFinished || closing.has(hub.id) ||
         hub.id !== request?.hubId || hub.gameNumber !== request.gameNumber) return;
     const now = Date.now();
     if (now - (recentCheckpoints.get(hub) ?? 0) < 12_000) return;
@@ -499,7 +500,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("hub:finish", (request, acknowledge) => {
-    if (!matchStore) {
+    if (!tracksMatches(findPlayerHub(socket.id)?.hub)) {
       if (finishHubGame(socket.id, request)) broadcastHubs();
       return;
     }
@@ -510,7 +511,7 @@ io.on("connection", (socket) => {
     const current = findPlayerHub(socket.id);
     const hub = current?.hub;
     if (typeof acknowledge !== "function") return;
-    if (!matchStore || !current?.player.isHost || !hub.gameStarted || hub.hostPause || hub.manualPause || closing.has(hub.id) ||
+    if (!tracksMatches(hub) || !current?.player.isHost || !hub.gameStarted || hub.hostPause || hub.manualPause || closing.has(hub.id) ||
         hub.id !== request?.hubId || hub.gameNumber !== request.gameNumber) return acknowledge(null);
     void persistRatings(hub, request.rounds).then(acknowledge).catch((error) => {
       console.error("Indice RN non enregistré :", error.code ?? error.name);
@@ -528,7 +529,7 @@ io.on("connection", (socket) => {
     }
     closing.add(hub.id);
     try {
-      if (matchStore) await matchStore.register(hub);
+      if (tracksMatches(hub)) await matchStore.register(hub);
       broadcastHubs();
       if (typeof acknowledge === "function") acknowledge(true);
     } catch (error) {
@@ -556,7 +557,7 @@ io.on("connection", (socket) => {
     }
     const hub = getHub(hubId);
     if (hub) backupHolders.get(hub)?.delete(playerId);
-    if (matchStore && hub?.gameStarted) {
+    if (tracksMatches(hub) && hub.gameStarted) {
       await matchStore.recordDeparture(matchId(hub), playerId, "removed").catch((error) => socketError(socket, error));
     }
     if (result.socketId) io.to(result.socketId).emit("hub:ended", { hubId, reason: "removed" });
@@ -565,7 +566,7 @@ io.on("connection", (socket) => {
 
   socket.on("hub:interrupt", (request, acknowledge) => {
     const { hubId } = request ?? {};
-    if (matchStore) {
+    if (tracksMatches(findPlayerHub(socket.id)?.hub)) {
       void persistEnd(socket, request, "interrupted", acknowledge).catch((error) => socketError(socket, error, acknowledge));
       return;
     }
@@ -604,7 +605,7 @@ io.on("connection", (socket) => {
     saveRoundBackup(findPlayerHub(socket.id), request?.backup);
     closing.add(hub.id);
     try {
-      if (matchStore) await matchStore.register(hub);
+      if (tracksMatches(hub)) await matchStore.register(hub);
       broadcastHubs();
       if (typeof acknowledge === "function") acknowledge(true);
     } catch (error) {
@@ -631,7 +632,7 @@ io.on("connection", (socket) => {
     const result = removePlayer(socket.id, true);
     if (result) {
       if (current) backupHolders.get(current.hub)?.delete(current.player.id);
-      if (matchStore && current?.hub.gameStarted && !current.player.isHost) {
+      if (tracksMatches(current?.hub) && current.hub.gameStarted && !current.player.isHost) {
         await matchStore.recordDeparture(matchId(current.hub), current.player.id, "left").catch((error) => socketError(socket, error));
       }
       socket.emit("hub:left");

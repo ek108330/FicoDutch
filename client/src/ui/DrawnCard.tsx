@@ -6,10 +6,10 @@ import { flyCard, flyToDiscard, reducedMotion } from "./cardAnimations";
 
 type Drag = { pointer: number; x: number; y: number; moving: boolean; target?: HTMLElement };
 
-export default function DrawnCard({ face, center, botName, onDrop, onSlide }: {
+export default function DrawnCard({ face, center, playerName, onDrop, onSlide }: {
   face?: CardFace;
   center: RefObject<HTMLDivElement | null>;
-  botName?: string;
+  playerName?: string;
   onDrop?: (position: number | null) => void;
   onSlide?: () => void;
 }) {
@@ -92,17 +92,17 @@ export default function DrawnCard({ face, center, botName, onDrop, onSlide }: {
   }
 
   return (
-    <div ref={card} className={`drawn-card${botName ? " bot-drawn-card" : ""}`} role="img"
+    <div ref={card} className={`drawn-card${playerName ? " opponent-drawn-card" : ""}`} role="img"
       data-draggable={onDrop ? true : undefined} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp}
       onPointerCancel={cancelPointer} onLostPointerCapture={cancelPointer}
       aria-description={onDrop ? "Glisse la carte sur ta main ou sur la défausse." : undefined}
-      aria-label={face ? `Carte tirée, ${describeCardFace(face)}` : `Carte tirée par ${botName}, face cachée`}>
+      aria-label={face ? `Carte tirée, ${describeCardFace(face)}` : `Carte tirée par ${playerName}, face cachée`}>
       {face ? (
         <span className="drawn-card-turn" aria-hidden="true">
           <span className="drawn-card-front"><CardFaceMark face={face} /></span>
           <span className="drawn-card-back"><CardBackMark /></span>
         </span>
-      ) : <span className="bot-drawn-back"><CardBackMark /></span>}
+      ) : <span className="opponent-drawn-back"><CardBackMark /></span>}
     </div>
   );
 }

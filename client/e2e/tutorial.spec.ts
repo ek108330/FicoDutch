@@ -145,7 +145,7 @@ test("choisir le Valet, le Joker+ et la partie libre directement depuis le menu"
   await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible();
   await expect(page.locator(".table-player")).toHaveCount(3);
   await expect(page.getByRole("progressbar")).toHaveCount(0);
-  await expect(page.getByRole("group", { name: "Emojis de la table" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Émojis de la table" })).toHaveCount(0);
   await page.clock.fastForward(65_000);
   await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible();
   await page.getByRole("button", { name: "Quitter l’entraînement" }).click();

@@ -15,10 +15,12 @@ test("l’hôte met le jeu en pause et le compte à rebours est visible de tous"
     await expectLocalTurn(guest, 20_000);
     await expect(pause(guest)).toHaveCount(0);
     const toolbar = host.locator(".table-options");
-    const buttons = toolbar.locator(":scope > button");
-    await expect(buttons.first()).toHaveAccessibleName("Mettre la partie en pause");
+    const buttons = toolbar.getByRole("button");
+    await expect(buttons.first()).toHaveAccessibleName("Émojis de la table");
+    await expect(buttons.nth(1)).toHaveAccessibleName("Aide des cartes action");
+    await expect(buttons.nth(2)).toHaveAccessibleName("Mettre la partie en pause");
     await expect(buttons.last()).toHaveAccessibleName("Paramètres du jeu");
-    await expect(toolbar.getByRole("group", { name: "Emojis de la table" })).toBeInViewport({ ratio: 1 });
+    await expect(buttons.first()).toBeInViewport({ ratio: 1 });
     await expectScreenFits(host);
     await drawDeck(guest).click();
     const cardName = await drawnCard(guest).getAttribute("aria-label");
