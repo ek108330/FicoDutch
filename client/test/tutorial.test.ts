@@ -17,7 +17,7 @@ test("chaque exercice guidé accepte ses gestes et ses transitions dans le moteu
         continue;
       }
       const learner = state.players.find(({ id }) => id === learnerId)!;
-      const position = step.target?.position ?? 0;
+      const position = step.demoTarget?.position ?? step.target?.position ?? 0;
       let action: TurnAction;
       switch (step.action) {
         case "draw": action = { kind: "draw", source: "deck" }; break;
@@ -64,7 +64,7 @@ test("chaque exercice guidé accepte ses gestes et ses transitions dans le moteu
 test("les indices de tutoriel s’appuient sur le geste demandé et gardent le Valet privé", () => {
   const drill = tutorialChapters.find(({ id }) => id === "poser")!.drills[0];
   assert.equal(isExpectedAction(drill.steps[1], { kind: "replace", position: 0, handVersion: 0 }, "tap"), false);
-  assert.equal(isExpectedAction(drill.steps[1], { kind: "replace", position: 1, handVersion: 0 }, "drag"), false);
+  assert.equal(isExpectedAction(drill.steps[1], { kind: "replace", position: 1, handVersion: 0 }, "drag"), true);
   const state = setupDrill(tutorialChapters.find(({ id }) => id === "echanges")!.drills[1]);
   const drawn = playTurn(state, learnerId, 1, { kind: "draw", source: "deck" }, 1);
   const discarded = playTurn(drawn, learnerId, 1, { kind: "discard" }, 2);

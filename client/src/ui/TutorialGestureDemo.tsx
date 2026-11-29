@@ -77,12 +77,14 @@ export default function TutorialGestureDemo({ step, table, gestureTarget, durati
         animations.push(ghost.animate(path, { duration, easing: "ease-in-out", fill: "both" }));
       }
     } else if (!reduced) {
+      const tripleTap = step.gesture === "triple-tap" || step.action === "reaction";
+      const tapDuration = 200;
       animations.push(pointer.animate([
         { transform: "scale(1.18)" },
         { transform: "scale(.8)", offset: 0.45 },
         { transform: "scale(1.18)" },
-      ], { duration: step.gesture === "triple-tap" || step.action === "reaction" ? duration / 3 : duration,
-        iterations: step.gesture === "triple-tap" || step.action === "reaction" ? 3 : 1, easing: "ease-in-out" }));
+      ], { duration: tripleTap ? tapDuration : duration, delay: tripleTap ? duration - 3 * tapDuration : 0,
+        iterations: tripleTap ? 3 : 1, easing: "ease-in-out" }));
     }
 
     return () => {

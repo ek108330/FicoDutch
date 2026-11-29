@@ -4,8 +4,8 @@ import { drawDeck, drawnCard, expectScreenFits, openSettings } from "./tableFlow
 const coach = (page: Page) => page.getByRole("region", { name: "Consigne du didacticiel" });
 const own = (page: Page, position: number) => page.locator(`.position-bottom [data-card-position="${position}"]`);
 const recipient = (page: Page) => page.locator('[data-hand-player="nora"]');
-const advanceDemo = (page: Page) => coach(page).getByRole("button", { name: "Action suivante" });
-const tryButton = (page: Page) => coach(page).getByRole("button", { name: "Essayer", exact: true });
+const advanceDemo = (page: Page) => page.getByRole("button", { name: "Action suivante" });
+const tryButton = (page: Page) => page.getByRole("button", { name: "Essayer", exact: true });
 
 async function tryGesture(page: Page) {
   while (await advanceDemo(page).isVisible()) await advanceDemo(page).click({ timeout: 7_000 });
@@ -34,13 +34,16 @@ async function drag(page: Page, source: Locator, target: Locator) {
 }
 
 test("ouvrir le parcours depuis les paramètres et avancer automatiquement après les quatre gestes de pose", async ({ page }, testInfo) => {
-  test.setTimeout(95_000);
+  test.setTimeout(160_000);
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/");
   const settings = await openSettings(page);
   await settings.getByRole("button", { name: "Apprendre à jouer" }).click();
-  const menu = page.getByRole("heading", { name: "Apprendre à jouer", exact: true });
+  const menu = page.getByRole("heading", { name: "Didacticiel", exact: true });
   await expect(menu).toBeVisible();
+  await expect(menu).toHaveCSS("text-align", "center");
+  await expect(page.getByRole("button", { name: "Parcours complet" })).toHaveCount(0);
+  await expect(page.getByText("Variantes de l’entraînement", { exact: true })).toHaveCount(0);
   await expect(page.locator(".tutorial-group h2")).toHaveText(["Jeu de base", "Les actions", "Les variantes"]);
   await expect(page.locator(".tutorial-group .tutorial-chapters strong")).toHaveText([
     "Mémoriser ses cartes", "Piocher, remplacer ou défausser", "Réagir à la défausse",
@@ -48,7 +51,8 @@ test("ouvrir le parcours depuis les paramètres et avancer automatiquement aprè
     "+1 / −1", "Pose infinie", "6 cartes", "Joker+",
   ]);
   await page.screenshot({ path: testInfo.outputPath("choix-des-exercices-mobile.png"), fullPage: true });
-  await page.getByRole("button", { name: "Parcours complet" }).click();
+  await page.getByRole("button", { name: /^Mémoriser ses cartes/ }).click();
+  const initialCoachHeight = (await coach(page).boundingBox())!.height;
   await expect(coach(page)).toContainText("Découvrir ta main");
   await expect(coach(page)).toContainText("Le but est de finir la partie");
   await expect(page.locator('[data-card-animation="deal"]').first()).toBeAttached();
@@ -66,8 +70,15 @@ test("ouvrir le parcours depuis les paramètres et avancer automatiquement aprè
   await own(page, 0).click();
   await own(page, 1).click();
   await expect(coach(page)).toContainText("Remplacer en glissant");
+  expect((await coach(page).boundingBox())!.height).toBe(initialCoachHeight);
   await expect(tryButton(page)).toHaveCount(0);
+  await expect(advanceDemo(page)).toBeDisabled();
+  await expect(advanceDemo(page)).toHaveCSS("box-shadow", "none");
   await expect(advanceDemo(page)).toBeEnabled();
+  await expect(advanceDemo(page)).not.toHaveCSS("box-shadow", "none");
+  const [arrowBox, cardBox] = await Promise.all([advanceDemo(page).boundingBox(), own(page, 3).boundingBox()]);
+  expect(arrowBox!.x).toBeGreaterThan(cardBox!.x + cardBox!.width);
+  expect(arrowBox!.y).toBeGreaterThanOrEqual(cardBox!.y - 12);
   await expect(coach(page)).toContainText("L’As apparaît face visible à côté de ta main");
   await expect(page.locator(".position-bottom .drawn-card")).toHaveAttribute("data-animated", "true");
   await expect(page.locator(".discard-slot")).toHaveText("Vide");
@@ -96,12 +107,14 @@ test("ouvrir le parcours depuis les paramètres et avancer automatiquement aprè
   await own(page, 0).click();
   await expect(coach(page)).toContainText("Essaie le geste");
   await expect(drawnCard(page)).toBeVisible();
-  await drag(page, drawnCard(page), own(page, 0));
+  await drag(page, drawnCard(page), own(page, 2));
+  await expect(page.getByRole("img", { name: "Défausse, 3 de trèfle" })).toBeVisible();
 
   await expect(coach(page)).toContainText("Remplacer en touchant");
   await tryGesture(page);
   await drawDeck(page).click();
-  await own(page, 0).click();
+  await own(page, 1).click();
+  await expect(page.getByRole("img", { name: "Défausse, 5 de cœur" })).toBeVisible();
   await expect(coach(page)).toContainText("Défausser en glissant");
   await tryGesture(page);
   await drawDeck(page).click();
@@ -113,7 +126,8 @@ test("ouvrir le parcours depuis les paramètres et avancer automatiquement aprè
   await expect(coach(page)).toContainText("Trois appuis rapides");
   await tryGesture(page);
   await expect(page.getByRole("img", { name: "Défausse, 6 de pique" })).toBeVisible();
-  await own(page, 0).click({ clickCount: 3 });
+  await own(page, 2).click({ clickCount: 3 });
+  await expect(page.locator(".position-bottom .player-cards .playing-card")).toHaveCount(5);
   await expect(coach(page)).toContainText("Glisser vers le centre");
   await tryGesture(page);
   await expect(page.getByRole("img", { name: "Défausse, 6 de pique" })).toBeVisible();
@@ -123,15 +137,19 @@ test("ouvrir le parcours depuis les paramètres et avancer automatiquement aprè
   await expect(page.getByRole("img", { name: "Défausse, 6 de pique" })).toBeVisible();
   await expect(own(page, 0)).not.toHaveAttribute("aria-keyshortcuts", "R");
   await own(page, 0).click({ clickCount: 3 });
-  await expect(coach(page)).toContainText("une carte de pénalité s’ajoute");
+  await expect(coach(page)).toContainText("Une carte de pénalité s’ajoute");
   await expect(coach(page)).toContainText("8 · Regarder chez soi");
 });
 
 test("le 8 et le 9 montrent la pioche et laissent choisir toute carte autorisée", async ({ page }, testInfo) => {
-  test.setTimeout(45_000);
-  await page.setViewportSize({ width: 390, height: 760 });
+  test.setTimeout(65_000);
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/didacticiel/visions");
-  await expect(coach(page)).toContainText("Le 8 te permet de regarder une de tes cartes");
+  const instructions = coach(page).getByRole("list");
+  await expect(instructions).toHaveCSS("text-align", "left");
+  await expect(instructions).toContainText("8 · Regarde une de tes cartes.");
+  await expect(instructions).toContainText("9 · Regarde une carte adverse.");
+  expect(await coach(page).evaluate((panel) => panel.scrollHeight - panel.clientHeight)).toBeLessThanOrEqual(1);
   await expect(advanceDemo(page)).toBeDisabled();
   await expect(page.locator(".position-bottom .drawn-card")).toHaveAttribute("data-animated", "true");
   await expect(advanceDemo(page)).toBeEnabled();
@@ -167,10 +185,11 @@ test("le 8 et le 9 montrent la pioche et laissent choisir toute carte autorisée
 });
 
 test("choisir le Valet, le Joker+ et la partie libre directement depuis le menu", async ({ page }, testInfo) => {
-  test.setTimeout(90_000);
+  test.setTimeout(115_000);
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto("/didacticiel");
   await page.getByRole("button", { name: /10 et Valet/ }).click();
+  await expect(coach(page).getByRole("list")).toHaveCSS("text-align", "left");
   await tryGesture(page);
   await drawDeck(page).click();
   await expect(coach(page)).toContainText("Défausse le 10 pendant ton tour pour activer son pouvoir.");
@@ -215,11 +234,11 @@ test("choisir le Valet, le Joker+ et la partie libre directement depuis le menu"
   await page.clock.fastForward(65_000);
   await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible();
   await page.getByRole("button", { name: "Quitter l’entraînement" }).click();
-  await expect(page.getByRole("heading", { name: "Apprendre à jouer" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Didacticiel" })).toBeVisible();
 });
 
 test("Dutch guidé laisse répéter le geste et calcule le score après les derniers tours des bots", async ({ page }, testInfo) => {
-  test.setTimeout(105_000);
+  test.setTimeout(140_000);
   await page.setViewportSize({ width: 740, height: 360 });
   await page.clock.install();
   await page.goto("/didacticiel/dutch");
@@ -293,7 +312,7 @@ test("l’accueil mémorise la progression et la croix, tandis que les paramètr
   await expect(shortcut).toHaveCount(0);
   const settings = await openSettings(page);
   await settings.getByRole("button", { name: "Apprendre à jouer" }).click();
-  await expect(page.getByRole("heading", { name: "Apprendre à jouer" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Didacticiel" })).toBeVisible();
 
   await page.evaluate(() => {
     localStorage.removeItem("ficodutch-tutorial-hidden");

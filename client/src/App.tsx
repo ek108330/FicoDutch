@@ -22,6 +22,7 @@ import RoundScreen from "./ui/RoundScreen";
 import { useGameAudio } from "./ui/useCardFeedback";
 import AccountScreen from "./ui/AccountScreen";
 import FriendsPanel from "./ui/FriendsPanel";
+import FriendHubInvitations from "./ui/FriendHubInvitations";
 import TutorialScreen, { tutorialPath } from "./ui/TutorialScreen";
 import { tutorialChapters } from "./game/tutorial";
 import { DemoBots, MatchArchive, PlayersDirectory, PublicProfile, RatingPodium, RecentMatches } from "./ui/MatchArchive";
@@ -290,6 +291,7 @@ function App() {
     }
 
     function acceptMembership({ hub, session }: HubMembership, serverTime: number) {
+      if (sessionRef.current && sessionRef.current.hubId !== hub.id) clearTable();
       const match = hub.gameStarted && hub.tracked ? `${hub.id}:${hub.gameNumber}` : undefined;
       if (match && !hub.players.find(({ id }) => id === session.playerId)?.accountId) rememberGuestMatch(match, session.token);
       storeSession({ ...session, matchId: match });
@@ -811,7 +813,7 @@ function App() {
                   <button type="button" onClick={() => navigate("/mes-stats")}>Mes stats</button>
                   <button type="button" onClick={() => navigate("/joueurs")}>Classement</button>
                 </nav>
-                {account && <FriendsPanel key={account.id} navigate={navigate} />}
+                {account && <FriendsPanel key={account.id} navigate={navigate} connected={networkReady} />}
                 <RatingPodium navigate={navigate} />
               </>}
             </div>
@@ -826,6 +828,8 @@ function App() {
       <div className="screen-content" hidden={showTutorial}>{renderScreen()}</div>
       {showTutorial && <TutorialScreen key={path} section={routeId(path, `${tutorialPath}/`)} navigate={navigate}
         playSound={playSound} completed={tutorialProgress} onChapterComplete={recordTutorialChapter} />}
+      <FriendHubInvitations available={!!account && networkReady && !(currentHub?.gameStarted && !currentHub.gameFinished)}
+        onJoin={() => navigate("/")} />
       <dialog ref={welcomeDialog} className="hub-management welcome-dialog" aria-labelledby="welcome-title"
         aria-describedby="welcome-description" onClose={(event) => {
           sessionStorage.setItem(welcomeSeenKey, "1");

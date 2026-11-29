@@ -1,14 +1,37 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Bell, Check, X } from "lucide-react";
-import type { FriendPlayer, FriendPresence, FriendsList } from "../../../shared/friends";
+import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
+import { Bell, Check, UserRoundPlus, X } from "lucide-react";
+import type { FriendHubResponse, FriendPlayer, FriendPresence, FriendsList } from "../../../shared/friends";
 import { profilePath, readFriends, updateFriendship } from "../network/accountApi";
 import { socket } from "../network/socket";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
 
-function FriendIdentity({ player, navigate }: { player: FriendPlayer; navigate: (path: string) => void }) {
+const inviteLimit = 5;
+const holdMs = 460;
+type Press = { timer: number; pointer: number; x: number; y: number };
+type InviteSelection = { checked: boolean; disabled: boolean; toggle: () => void };
+const canInvite = ({ playing }: FriendPresence) => !playing;
+
+function FriendIdentity({ player, navigate, selection, skipClick }: {
+  player: FriendPlayer; navigate: (path: string) => void; selection?: InviteSelection; skipClick?: () => boolean;
+}) {
   const path = profilePath(player.id);
-  return <a className="friend-identity" href={path} onClick={(event) => {
+  return <a className="friend-identity" href={path} role={selection ? "button" : undefined}
+    aria-pressed={selection?.checked} aria-disabled={selection?.disabled}
+    onKeyDown={selection && ((event) => {
+      if (event.key !== " ") return;
+      event.preventDefault();
+      if (!selection.disabled) selection.toggle();
+    })} onClick={(event) => {
+    if (skipClick?.()) {
+      event.preventDefault();
+      return;
+    }
+    if (selection) {
+      event.preventDefault();
+      if (!selection.disabled) selection.toggle();
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     navigate(path);
@@ -19,18 +42,23 @@ function FriendIdentity({ player, navigate }: { player: FriendPlayer; navigate: 
   </a>;
 }
 
-export default function FriendsPanel({ navigate }: { navigate: (path: string) => void }) {
+export default function FriendsPanel({ navigate, connected }: { navigate: (path: string) => void; connected: boolean }) {
   const [data, setData] = useState<FriendsList>();
   const [listError, setListError] = useState(false);
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [selection, setSelection] = useState<string[] | null>(null);
+  const [inviteError, setInviteError] = useState("");
+  const [sending, setSending] = useState(false);
+  const press = useRef<Press | null>(null);
+  const ignoreClick = useRef<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const dialogTitle = useId();
 
   useEffect(() => {
     let pending: AbortController | undefined;
-    const latestPresence = new Map<string, boolean>();
+    const latestPresence = new Map<string, FriendPresence>();
     function load() {
       pending?.abort();
       latestPresence.clear();
@@ -41,7 +69,7 @@ export default function FriendsPanel({ navigate }: { navigate: (path: string) =>
         pending = undefined;
         setListError(false);
         setData({ ...next, friends: next.friends.map((friend) =>
-          ({ ...friend, online: latestPresence.get(friend.id) ?? friend.online })) });
+          ({ ...friend, ...latestPresence.get(friend.id) })) });
         latestPresence.clear();
       }, () => {
         if (!controller.signal.aborted) {
@@ -50,10 +78,10 @@ export default function FriendsPanel({ navigate }: { navigate: (path: string) =>
         }
       });
     }
-    function presence({ id, online }: FriendPresence) {
-      if (pending) latestPresence.set(id, online);
+    function presence(status: FriendPresence) {
+      if (pending) latestPresence.set(status.id, status);
       setData((current) => current && ({ ...current, friends: current.friends.map((friend) =>
-        friend.id === id ? { ...friend, online } : friend) }));
+        friend.id === status.id ? { ...friend, ...status } : friend) }));
     }
     load();
     socket.on("connect", load);
@@ -66,6 +94,28 @@ export default function FriendsPanel({ navigate }: { navigate: (path: string) =>
       socket.off("friends:presence", presence);
     };
   }, []);
+
+  useEffect(() => () => window.clearTimeout(press.current?.timer), []);
+
+  function cancelPress(event: PointerEvent) {
+    if (press.current?.pointer !== event.pointerId) return;
+    window.clearTimeout(press.current.timer);
+    press.current = null;
+  }
+
+  function holdFriend(event: PointerEvent, friend: FriendPresence) {
+    ignoreClick.current = null;
+    if (selection || !event.isPrimary || event.button !== 0 || !connected || !canInvite(friend)) return;
+    window.clearTimeout(press.current?.timer);
+    press.current = {
+      pointer: event.pointerId, x: event.clientX, y: event.clientY,
+      timer: window.setTimeout(() => {
+        ignoreClick.current = friend.id;
+        setSelection([friend.id]);
+        setInviteError("");
+      }, holdMs),
+    };
+  }
 
   async function decide(id: string, action: "accept" | "remove") {
     setBusy(true);
@@ -81,11 +131,37 @@ export default function FriendsPanel({ navigate }: { navigate: (path: string) =>
   }
 
   const friends = [...(data?.friends ?? [])].sort((a, b) => Number(b.online) - Number(a.online));
+  const selected = (selection ?? []).filter((id) => friends.some((friend) => friend.id === id && canInvite(friend)));
   const incoming = data?.incoming ?? [];
   const requestLabel = incoming.length === 1 ? "1 demande d’amitié" : `${incoming.length} demandes d’amitié`;
+
+  function toggleFriend(id: string) {
+    if (sending) return;
+    if (!selected.includes(id) && selected.length >= inviteLimit) {
+      setInviteError("Tu peux inviter jusqu’à cinq amis.");
+      return;
+    }
+    setInviteError("");
+    setSelection(selected.includes(id) ? selected.filter((player) => player !== id) : [...selected, id]);
+  }
+
+  function sendInvitations() {
+    if (!selected.length || !connected || sending) return;
+    setSending(true);
+    setInviteError("");
+    socket.timeout(8_000).emit("hub:invite-friends", { ids: selected }, (error: Error | null, reply?: FriendHubResponse) => {
+      setSending(false);
+      if (error || !reply || reply.error) setInviteError(reply?.error ?? "Impossible d’envoyer les invitations.");
+      else setSelection(null);
+    });
+  }
+
   return <section className="home-friends" aria-labelledby={title}>
     <header>
       <h2 id={title}>Amis</h2>
+      {!selection && friends.some(canInvite) && <button type="button" className="friend-select-toggle"
+        aria-label="Sélectionner des amis à inviter" title="Sélectionner des amis à inviter" disabled={!connected}
+        onClick={() => { setInviteError(""); setSelection([]); }}><UserRoundPlus size={16} aria-hidden="true" /></button>}
       <button type="button" className="friend-notifications" aria-haspopup="dialog"
         aria-label={incoming.length ? requestLabel : "Demandes d’amitié"}
         title={incoming.length ? requestLabel : "Demandes d’amitié"} onClick={() => {
@@ -98,12 +174,35 @@ export default function FriendsPanel({ navigate }: { navigate: (path: string) =>
       <span className="sr-only" aria-live="polite">{incoming.length > 0 ? requestLabel : ""}</span>
     </header>
     {friends.length ? <ul className="home-friends-list" aria-label="Liste d’amis" tabIndex={friends.length > 2 ? 0 : undefined}>
-      {friends.map((friend) => <li key={friend.id} data-online={friend.online}>
-        <span className="friend-presence" role="img" aria-label={friend.online ? "En ligne" : "Hors ligne"}
-          title={friend.online ? "En ligne" : "Hors ligne"} />
-        <FriendIdentity player={friend} navigate={navigate} />
-      </li>)}
+      {friends.map((friend) => {
+        const status = !friend.online ? "Hors ligne" : friend.playing ? "En partie" : "En ligne";
+        return <li key={friend.id} data-online={friend.online} data-playing={friend.online && friend.playing || undefined}
+          data-selected={selected.includes(friend.id) || undefined}
+          onPointerDown={(event) => holdFriend(event, friend)} onPointerUp={cancelPress} onPointerCancel={cancelPress}
+          onPointerLeave={cancelPress} onPointerMove={(event) => {
+            if (press.current && Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 10) cancelPress(event);
+          }} onContextMenu={(event) => {
+            if (selection || press.current || ignoreClick.current === friend.id) event.preventDefault();
+          }}>
+          <span className="friend-presence" role="img" aria-label={status} title={status} />
+          <FriendIdentity player={friend} navigate={navigate} skipClick={() => {
+            if (ignoreClick.current !== friend.id) return false;
+            ignoreClick.current = null;
+            return true;
+          }} selection={selection ? {
+            checked: selected.includes(friend.id), disabled: sending || !canInvite(friend), toggle: () => toggleFriend(friend.id),
+          } : undefined} />
+        </li>;
+      })}
     </ul> : <p className="home-friends-empty">{listError ? "Liste indisponible" : data ? "Aucun ami" : "Chargement…"}</p>}
+    {selection && <div className="friend-invite-actions">
+      <span aria-live="polite">{selected.length} / {inviteLimit}</span>
+      <button type="button" className="friend-send-invites" onClick={sendInvitations}
+        disabled={!selected.length || sending || !connected}>{sending ? "Envoi…" : "Inviter dans un Hub"}</button>
+      <button type="button" className="friend-select-toggle" aria-label="Annuler la sélection" disabled={sending}
+        onClick={() => { setSelection(null); setInviteError(""); }}><X size={17} aria-hidden="true" /></button>
+      {inviteError && <p role="alert">{inviteError}</p>}
+    </div>}
     <dialog className="hub-management friend-requests" ref={dialog} aria-labelledby={dialogTitle}>
       <header>
         <h2 id={dialogTitle}>Demandes d’amitié</h2>

@@ -544,6 +544,79 @@ test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnec
   await expect(settingsSignOut).toHaveCount(0);
 });
 
+test("une sélection d’amis crée le Hub, une acceptation le rejoint et les joueurs en partie restent indisponibles", async ({ page: inviter, browser, baseURL }, testInfo) => {
+  test.setTimeout(65_000);
+  const [guest, decline, busy] = await Promise.all(Array.from({ length: 3 }, () => browser.newPage({ baseURL })));
+  const server = "http://127.0.0.1:15301";
+  const dialog = (page: Page) => page.getByRole("dialog", { name: "Invitation à un Hub" });
+  const list = inviter.getByRole("list", { name: "Liste d’amis" });
+  try {
+    for (const [page, name] of [[inviter, "HoteInvitation"], [guest, "InviteEnAttente"],
+      [decline, "InviteQuiRefuse"], [busy, "InviteEnPartie"]] as const) await signIn(page, name, true);
+    const id = async (page: Page) => {
+      const response = await page.request.get(`${server}/api/session`);
+      expect(response.ok()).toBe(true);
+      return (await response.json()).account.id as string;
+    };
+    const hostId = await id(inviter);
+    for (const friend of [guest, decline, busy]) {
+      const request = await inviter.request.post(`${server}/api/friends/${await id(friend)}`,
+        { headers: { Origin: baseURL! }, data: { action: "request" } });
+      expect(request.ok()).toBe(true);
+      const accept = await friend.request.post(`${server}/api/friends/${hostId}`,
+        { headers: { Origin: baseURL! }, data: { action: "accept" } });
+      expect(accept.ok()).toBe(true);
+    }
+    await expect(list.getByRole("listitem")).toHaveCount(3);
+    await guest.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+    await expect(guest.getByRole("heading", { name: "Hub de InviteEnAttente" })).toBeVisible();
+
+    await busy.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+    const privateHub = busy.getByRole("checkbox", { name: "Hub privé" });
+    await privateHub.click();
+    await expect(privateHub).toBeChecked();
+    await busy.getByRole("button", { name: "Ajouter un bot" }).click();
+    await game(busy).click();
+    const playingCard = list.getByRole("listitem").filter({ hasText: "InviteEnPartie" });
+    const playing = playingCard.getByRole("img", { name: "En partie" });
+    await expect(playing).toHaveCSS("background-color", "rgb(104, 186, 255)");
+    await decline.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await decline.context().setOffline(true);
+    await expect(list.getByRole("listitem").filter({ hasText: "InviteQuiRefuse" })
+      .getByRole("img", { name: "Hors ligne" })).toBeVisible();
+
+    await inviter.setViewportSize({ width: 390, height: 760 });
+    await list.getByRole("link", { name: /InviteEnAttente/ }).click({ delay: 600 });
+    await expect(list.getByRole("button", { name: /InviteEnAttente/ })).toHaveAttribute("aria-pressed", "true");
+    await list.getByRole("button", { name: /InviteQuiRefuse/ }).click();
+    await expect(list.getByRole("button", { name: /InviteQuiRefuse/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(playingCard.getByRole("button")).toHaveAttribute("aria-disabled", "true");
+    await inviter.screenshot({ path: testInfo.outputPath("selection-amis.png") });
+    await inviter.getByRole("button", { name: "Inviter dans un Hub" }).click();
+
+    const heading = "Hub de HoteInvitation";
+    await expect(inviter.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(dialog(decline)).not.toBeVisible();
+    await decline.context().setOffline(false);
+    await decline.evaluate(() => window.dispatchEvent(new Event("online")));
+    for (const page of [guest, decline]) await expect(dialog(page)).toContainText("HoteInvitation");
+    await expect(dialog(busy)).not.toBeVisible();
+    await dialog(guest).getByRole("button", { name: "Rejoindre le Hub" }).click();
+    await dialog(decline).getByRole("button", { name: "Refuser" }).click();
+    await expect(guest.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(dialog(decline)).not.toBeVisible();
+    await expect(inviter.getByRole("list", { name: "Joueurs présents" }).locator("li > :is(strong, .lobby-player-name)"))
+      .toHaveText(["HoteInvitation", "InviteEnAttente"]);
+    await expect(decline.getByRole("button", { name: "Créer un Hub", exact: true })).toBeVisible();
+    const declineList = decline.getByRole("list", { name: "Liste d’amis" });
+    await expect(declineList.getByRole("img", { name: "En ligne" })).toBeVisible();
+    await game(inviter).click();
+    await expect(declineList.getByRole("img", { name: "En partie" })).toBeVisible();
+  } finally {
+    await Promise.all([guest.close(), decline.close(), busy.close()]);
+  }
+});
+
 test("les amis se valident sur demande, voient leur présence et peuvent se retirer", async ({ page: alice, browser, baseURL }, testInfo) => {
   test.setTimeout(45_000);
   const bobContext = await browser.newContext({ baseURL });
