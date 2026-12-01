@@ -14,8 +14,12 @@ test("deux joueurs choisissent des thèmes différents pour le même bot", async
     await Promise.all([openLobby(host, "ThemeHote"), openLobby(guest, "ThemeInvite")]);
     await expect(host.locator(".home-page")).toHaveCSS("background-image", /home-standard/);
     await expect(host.locator(".home-theme")).toHaveCount(0);
-    await Promise.all([chooseTheme(host, "Pokémon"), chooseTheme(guest, "One Piece")]);
+    await Promise.all([chooseTheme(host, "Pokémon"), chooseTheme(guest, "Pokémon")]);
     await expect(host.locator(".home-page")).toHaveCSS("background-image", /home-pokemon/);
+    await expect(host.locator(".home-page")).toHaveCSS("background-size", "cover, cover");
+    await expect(guest.locator(".home-page")).toHaveCSS("background-image", /home-pokemon-adventure-mobile/);
+    await guest.screenshot({ path: testInfo.outputPath("accueil-pokemon-mobile.png") });
+    await chooseTheme(guest, "One Piece");
     await expect(guest.locator(".home-page")).toHaveCSS("background-image", /home-one-piece/);
     await host.screenshot({ path: testInfo.outputPath("accueil-pokemon.png") });
     const start = await openTwoPlayerHub(host, guest, "ThemeHote", "ThemeInvite");
@@ -49,7 +53,10 @@ test("Noël enneige l’accueil et le Hub et décore les deux faces des cartes",
   await closeSettings(page);
   const snow = page.locator(".home-snow");
   const snowAnimation = () => snow.evaluate((layer) => getComputedStyle(layer, "::before").animationName);
-  await expect(page.locator(".home-page")).toHaveCSS("background-image", /home-noel/);
+  const home = page.locator(".home-page");
+  await expect(home).toHaveCSS("background-image", /home-noel-moonlight-mobile/);
+  await expect(home).toHaveCSS("background-size", "cover, cover");
+  await expect.poll(() => home.locator(".brand").evaluate((brand) => getComputedStyle(brand, "::before").backdropFilter)).toBe("blur(14px)");
   await expect.poll(snowAnimation).toBe("snowfall");
   await page.screenshot({ path: testInfo.outputPath("accueil-noel.png") });
   await page.emulateMedia({ reducedMotion: "reduce" });

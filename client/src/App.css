@@ -69,6 +69,19 @@ input {
   padding-inline: 46px;
 }
 
+.home-top-bar .brand::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0 -12px;
+  width: min(390px, 100%);
+  margin-inline: auto;
+  z-index: -2;
+  pointer-events: none;
+  background-color: rgb(8 23 25 / 38%);
+  backdrop-filter: blur(14px);
+  mask-image: radial-gradient(ellipse, #000 32%, transparent 71%);
+}
+
 .top-bar.home-top-bar .brand img {
   position: absolute;
   inset: 0;
@@ -115,6 +128,8 @@ input {
   white-space: nowrap;
 }
 
+.home-top-bar .version { text-shadow: 0 1px 3px #081719, 0 1px 6px #081719; }
+
 .settings-trigger {
   flex-shrink: 0;
   display: grid;
@@ -154,20 +169,26 @@ input {
 .home-page[data-theme="standard"] { --home-art: url("./assets/home-standard.webp"); }
 .home-page[data-theme="pokemon"] { --home-art: url("./assets/home-pokemon.webp"); }
 .home-page[data-theme="one-piece"] { --home-art: url("./assets/home-one-piece.webp"); }
-.home-page[data-theme="noel"] { --home-art: url("./assets/home-noel.webp"); }
+.home-page[data-theme="noel"] { --home-art: url("./assets/home-noel-moonlight.webp"); }
+
+#root:has(.screen-content:not([hidden]) > .home-page) {
+  width: 100%;
+  border-inline: 0;
+}
 
 .home-page[data-theme] {
   position: relative;
   isolation: isolate;
-  background: linear-gradient(180deg, rgb(5 26 22 / 65%), rgb(10 30 28 / 18%) 45%, rgb(10 29 27 / 62%)),
-    var(--home-art) center / cover no-repeat, #102f29;
+  background: linear-gradient(180deg, rgb(8 20 24 / 22%), rgb(8 20 24 / 9%) 42%, rgb(8 20 24 / 30%)) center / cover no-repeat,
+    var(--home-art) center / cover no-repeat #102f29;
 }
 
 @media (max-aspect-ratio: 3/4) {
-  .home-page[data-theme] {
-    background-image: linear-gradient(180deg, rgb(5 26 22 / 70%), transparent 25%, #102f29 63%), var(--home-art);
-    background-position: center, center 14dvh;
-    background-size: cover, 144% auto;
+  .home-page[data-theme="pokemon"] { --home-art: url("./assets/home-pokemon-adventure-mobile.webp"); }
+  .home-page[data-theme="noel"] { --home-art: url("./assets/home-noel-moonlight-mobile.webp"); }
+
+  .home-page:is([data-theme="pokemon"], [data-theme="noel"]) .home-content:has(.home-entry-layout) {
+    align-items: start;
   }
 }
 
