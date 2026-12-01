@@ -4,14 +4,20 @@
     "pokemon": [
       "Pikachu", "Salamèche", "Carapuce", "Bulbizarre", "Rondoudou",
       "Évoli", "Ronflex", "Ectoplasma", "Psykokwak", "Dracaufeu",
-      "Lokhlass", "Miaouss", "Caninos", "Abra", "Togepi",
-      "Mew", "Nymphali", "Lucario", "Papilusion", "Noctali"
+      "Lokhlass", "Miaouss", "Caninos", "Abra", "Otaria",
+      "Mew", "Aquali", "Kicklee", "Papilusion", "Roucarnage"
     ],
     "one-piece": [
       "Luffy", "Zoro", "Nami", "Usopp", "Sanji",
       "Chopper", "Robin", "Franky", "Brook", "Jinbe",
       "Shanks", "Vivi", "Ace", "Sabo", "Boa Hancock",
       "Law", "Perona", "Bepo", "Yamato", "Carrot"
+    ],
+    "noel": [
+      "Flocon", "Pain d’épice", "Sapin", "Étoile", "Rudolphe",
+      "Moka", "Cannelle", "Frimas", "Moufle", "Grelot",
+      "Houx", "Carillon", "Gribouille", "Lutin", "Sucre d’orge",
+      "Givre", "Châtaigne", "Chaussette", "Clémentine", "Guirlande"
     ]
   }
 }

@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import { accountPrefix, themes } from "../../../shared/botThemes.json";
 
-export const themeLabels = { standard: "Standard", pokemon: "Pokémon", "one-piece": "One Piece" } as const;
+export const themeLabels = { standard: "Standard", pokemon: "Pokémon", "one-piece": "One Piece", noel: "Noël" } as const;
 export type PersonalTheme = keyof typeof themeLabels;
 export const PersonalThemeContext = createContext<PersonalTheme>("standard");
 export const usePersonalTheme = () => useContext(PersonalThemeContext);
@@ -12,7 +12,7 @@ function themeStorageKey(accountId?: string) {
 
 export function readPersonalTheme(accountId?: string): PersonalTheme {
   const saved = localStorage.getItem(themeStorageKey(accountId));
-  return saved === "pokemon" || saved === "one-piece" ? saved : "standard";
+  return saved === "pokemon" || saved === "one-piece" || saved === "noel" ? saved : "standard";
 }
 
 export function savePersonalTheme(theme: PersonalTheme, accountId?: string) {

@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Anchor, Carrot, Cat, Cloud, Compass, CookingPot, Cross, Dog, Droplets, Eclipse, Egg, Fish, Flame,
-  FlameKindling, Flag, Flower2, Gem, Ghost, Heart, Leaf, Mountain, Music, Orbit, PawPrint,
-  Ribbon, Sailboat, Skull, Sparkles, Stethoscope, Sunrise, Swords, Target, Waves, Wrench, Zap } from "lucide-react";
+import { Anchor, Bell, Bird, Candy, CandyCane, Carrot, Cat, Cloud, Coffee, Compass, CookingPot, Cookie, Cross,
+  Dog, Droplets, Fish, Flame, FlameKindling, Flag, Flower2, Footprints, Gem, Ghost, Gift, Heart, Leaf, Mountain,
+  Music, Orbit, PawPrint, Sailboat, Skull, Snowflake, Sparkles, Star, Stethoscope, Sunrise, Swords, Target,
+  TreePine, Waves, Wrench, Zap } from "lucide-react";
 import { avatarPhotoUrl } from "../network/accountApi";
 import { botThemeIndex, botThemeName, usePersonalTheme } from "../config/personalTheme";
 import { getAvatarStyle } from "./playerAvatarConfig";
@@ -16,9 +17,11 @@ const shapes = {
 
 const themeIcons = {
   pokemon: [Zap, Flame, Droplets, Leaf, Music, PawPrint, Cloud, Ghost, Waves, FlameKindling,
-    Fish, Cat, Dog, Sparkles, Egg, Orbit, Ribbon, Swords, Flower2, Eclipse],
+    Fish, Cat, Dog, Sparkles, Waves, Orbit, Droplets, Footprints, Flower2, Bird],
   "one-piece": [Sailboat, Swords, Compass, Target, CookingPot, Cross, Flower2, Wrench, Skull, Anchor,
     Flag, Gem, Flame, Sunrise, Heart, Stethoscope, Ghost, PawPrint, Mountain, Carrot],
+  noel: [Snowflake, Cookie, TreePine, Star, Footprints, Coffee, Candy, Cloud, Heart, Bell,
+    Leaf, Music, PawPrint, Gift, CandyCane, Gem, Flame, Sparkles, Sunrise, Zap],
 };
 
 export default function PlayerAvatar({ id, name, style, photoId, mini = false, isBot = false }: {

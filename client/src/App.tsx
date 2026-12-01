@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { GAME_CONFIG, hubStatusLabels } from "./config/gameConfig";
 import { hubPlayerName, PersonalThemeContext, readPersonalTheme, savePersonalTheme,
-  themeLabels, type PersonalTheme } from "./config/personalTheme";
+  type PersonalTheme } from "./config/personalTheme";
 import { BookOpen, Plus, Settings, X } from "lucide-react";
 import "./App.css";
 import { socket, connectToServer, disconnectFromServer } from "./network/socket";
@@ -104,6 +104,11 @@ function App() {
   const [themePreference, setThemePreference] = useState<{ accountId?: string; theme: PersonalTheme }>(
     () => ({ theme: readPersonalTheme() }));
   const theme = themePreference.accountId === account?.id ? themePreference.theme : readPersonalTheme(account?.id);
+
+  useEffect(() => {
+    document.body.dataset.personalTheme = theme;
+    return () => { delete document.body.dataset.personalTheme; };
+  }, [theme]);
 
   function changeTheme(value: PersonalTheme) {
     savePersonalTheme(value, account?.id);
@@ -730,7 +735,8 @@ function App() {
     const isHost = currentHub?.hostId === playerId;
     const previewHub = hubs.find((hub): hub is Hub => hub.id === previewHubId && !hub.isPrivate && "variants" in hub);
     return (
-      <main className="home-page">
+      <main className="home-page" data-theme={theme}>
+        {theme === "noel" && <div className="home-snow" aria-hidden="true" />}
         <header className="top-bar home-top-bar">
           <div className="brand">
             <img src="/ficodutch-logo.png" alt="" width="30" height="20" />
@@ -739,7 +745,6 @@ function App() {
           {settings}
           <span className="version">Version {GAME_CONFIG.version}</span>
         </header>
-        {!currentHub && <div className="home-theme" data-theme={theme}>Thème {themeLabels[theme]}</div>}
         <div className="home-content">
           {currentHub ? (
             <HubLobby key={currentHub.id} hub={currentHub} connected={networkReady} awaitingPeers={awaitingPeers}

@@ -151,25 +151,62 @@ input {
   overflow: auto;
 }
 
-.home-page:has(.home-theme) { grid-template-rows: auto auto minmax(0, 1fr); }
+.home-page[data-theme="standard"] { --home-art: url("./assets/home-standard.webp"); }
+.home-page[data-theme="pokemon"] { --home-art: url("./assets/home-pokemon.webp"); }
+.home-page[data-theme="one-piece"] { --home-art: url("./assets/home-one-piece.webp"); }
+.home-page[data-theme="noel"] { --home-art: url("./assets/home-noel.webp"); }
 
-[data-theme="pokemon"] { --theme-art: url("./assets/theme-pokemon.webp"); }
-[data-theme="one-piece"] { --theme-art: url("./assets/theme-one-piece.webp"); }
-
-.home-theme {
-  display: grid;
-  place-items: center;
-  min-height: clamp(24px, 5dvh, 42px);
-  border-bottom: 1px solid rgb(219 234 214 / 23%);
-  background: linear-gradient(90deg, rgb(16 47 41 / 65%), rgb(9 26 22 / 48%), rgb(16 47 41 / 65%)),
-    var(--theme-art, url("/ficodutch-logo.png")) center 49% / cover no-repeat, #1a4937;
-  color: #fffaf0;
-  font-size: 0.79rem;
-  font-weight: 750;
-  text-shadow: 0 1px 3px #000;
+.home-page[data-theme] {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(180deg, rgb(5 26 22 / 65%), rgb(10 30 28 / 18%) 45%, rgb(10 29 27 / 62%)),
+    var(--home-art) center / cover no-repeat, #102f29;
 }
 
-.home-theme[data-theme="standard"] { background-position: center, calc(50% + 95px) center; background-size: auto, 82px auto; }
+@media (max-aspect-ratio: 3/4) {
+  .home-page[data-theme] {
+    background-image: linear-gradient(180deg, rgb(5 26 22 / 70%), transparent 25%, #102f29 63%), var(--home-art);
+    background-position: center, center 14dvh;
+    background-size: cover, 144% auto;
+  }
+}
+
+.home-snow {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.home-snow::before,
+.home-snow::after {
+  content: "";
+  position: absolute;
+  inset: -178px -60px 0;
+  background:
+    radial-gradient(circle at 23px 35px, #fff 0 1.6px, transparent 2.5px),
+    radial-gradient(circle at 95px 134px, #eef9ff 0 2px, transparent 3px),
+    radial-gradient(circle at 150px 58px, #fff 0 1px, transparent 2px);
+  background-size: 178px 178px;
+  opacity: 0.72;
+}
+
+.home-snow::after {
+  background-position: 52px 83px;
+  opacity: 0.42;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-snow::before { animation: snowfall 12s linear infinite; }
+  .home-snow::after { animation: snowfall 19s linear -6s infinite; }
+}
+
+@keyframes snowfall {
+  from { transform: translateX(0); }
+  50% { transform: translate(37px, 89px); }
+  to { transform: translateY(178px); }
+}
 
 .home-panel {
   width: min(100%, 490px);
@@ -1365,7 +1402,11 @@ input {
     0 20px 30px rgba(0, 0, 0, 0.3);
 }
 
-.game-table:is([data-theme="pokemon"], [data-theme="one-piece"]) {
+.game-table[data-theme="pokemon"] { --theme-art: url("./assets/theme-pokemon.webp"); }
+.game-table[data-theme="one-piece"] { --theme-art: url("./assets/theme-one-piece.webp"); }
+.game-table[data-theme="noel"] { --theme-art: url("./assets/home-noel.webp"); }
+
+.game-table:is([data-theme="pokemon"], [data-theme="one-piece"], [data-theme="noel"]) {
   background-image: radial-gradient(ellipse at center, rgb(5 26 23 / 41%), rgb(5 26 23 / 67%)), var(--theme-art);
   background-size: cover;
   background-position: center;
@@ -1373,6 +1414,7 @@ input {
 
 .player-avatar[data-bot-theme="pokemon"] { background: #fae38c; color: #392c11; }
 .player-avatar[data-bot-theme="one-piece"] { background: #b7e7e8; color: #113d55; }
+.player-avatar[data-bot-theme="noel"] { background: #ffe1d8; color: #7c2538; }
 
 /* Écran de jeu indépendant du Hub */
 
@@ -2559,10 +2601,6 @@ button.pile-slot:not(:disabled) .pile-card,
 .game-table .playing-card.face-down:is([data-selected="true"], [data-exchange-selected="true"], [data-look-card]) .card-back-pattern {
   background: repeating-linear-gradient(45deg, #efd27d 0 6px, #e7b957 6px 12px);
   border-color: #946621;
-}
-
-.game-table .playing-card.face-down:is([data-selected="true"], [data-exchange-selected="true"], [data-look-card]) .card-back-pattern span {
-  color: #483413;
 }
 
 .game-table .playing-card.face-up[data-selected="true"]:not([data-power-reveal]),
@@ -4193,15 +4231,97 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   .home-entry-layout:has(.home-tutorial) .home-podium li[data-place="3"] { --step-height: 14px; }
 }
 
-@media (orientation: landscape) and (max-height: 450px) {
-  .home-page:has(.home-theme) .home-top-bar { min-height: 0; padding-block: 2px; }
-  .home-page:has(.home-theme) .home-top-bar .brand { min-height: 40px; }
-  .home-page:has(.home-theme) .home-top-bar .brand span { top: 4px; }
-  .home-theme { min-height: 18px; font-size: 0.72rem; }
-}
-
 @media (orientation: landscape) and (min-width: 600px) and (max-height: 450px) {
   .home-create-row .primary-button { min-height: 38px; padding-inline: 7px; font-size: 0.85rem; }
   .home-create-row input { height: 38px; }
   .home-entry-layout:has(.home-podium) .hub-list { max-height: 62px; }
+}
+
+body[data-personal-theme] {
+  --card-emblem: "F";
+  --card-face-emblem: "♦";
+  --card-foil: #fff0b5;
+  --card-back-art: repeating-linear-gradient(45deg, #123f30 0 5px, #1b6345 5px 10px);
+  --card-paper: #fff9e9;
+  --card-trim: #c8984e;
+}
+
+body[data-personal-theme="pokemon"] {
+  --card-emblem: "ϟ";
+  --card-face-emblem: var(--card-emblem);
+  --card-foil: #ffea81;
+  --card-back-art: repeating-conic-gradient(from 25deg, #174b3e 0 18deg, #255b48 18deg 36deg);
+  --card-paper: #fff7cc;
+  --card-trim: #b88d21;
+}
+
+body[data-personal-theme="one-piece"] {
+  --card-emblem: "⚓︎";
+  --card-face-emblem: var(--card-emblem);
+  --card-foil: #f9dfa5;
+  --card-back-art: repeating-radial-gradient(ellipse at 50% 120%, #163d62 0 5px, #225b78 6px 12px);
+  --card-paper: #e7f6f7;
+  --card-trim: #44818b;
+}
+
+body[data-personal-theme="noel"] {
+  --card-emblem: "❄︎";
+  --card-face-emblem: var(--card-emblem);
+  --card-foil: #fff1d2;
+  --card-back-art: repeating-linear-gradient(135deg, #6e2034 0 6px, #96374b 6px 12px);
+  --card-paper: #fff1ea;
+  --card-trim: #ba6166;
+}
+
+:where(body[data-personal-theme]) .card-back-pattern {
+  position: relative;
+  background: var(--card-back-art);
+  outline: 1px solid var(--card-foil);
+  outline-offset: -3px;
+}
+
+:where(body[data-personal-theme]) .card-back-pattern > span { color: transparent; }
+
+:where(body[data-personal-theme]) .card-back-pattern > span::after {
+  content: var(--card-emblem);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--card-foil);
+  text-shadow: 0 1px 2px #111;
+}
+
+.game-table .playing-card.face-down:is([data-selected="true"], [data-exchange-selected="true"], [data-look-card]) .card-back-pattern > span::after {
+  color: #483413;
+  text-shadow: none;
+}
+
+:where(body[data-personal-theme]) :is(.playing-card.face-up, .pile-card.face-up, .drawn-card-front, .discard-cover.face-up, .action-card-guide-face) {
+  background-image:
+    radial-gradient(circle at 13% 11%, var(--card-trim) 0 1px, transparent 2px),
+    radial-gradient(circle at 87% 89%, var(--card-trim) 0 1px, transparent 2px),
+    linear-gradient(150deg, #fff 0%, var(--card-paper) 100%);
+}
+
+:where(body[data-personal-theme]) .card-face {
+  position: relative;
+  isolation: isolate;
+}
+
+:where(body[data-personal-theme]) .card-face::before {
+  content: var(--card-face-emblem);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: grid;
+  place-items: center;
+  font-size: 1.45em;
+  color: var(--card-trim);
+  opacity: 0.18;
+}
+
+.game-table .playing-card.face-up[data-selected="true"]:not([data-power-reveal]),
+.game-table .playing-card[data-selected="true"] .power-card-turn .drawn-card-front {
+  background-image: linear-gradient(150deg, #ffe39a, var(--card-paper));
 }

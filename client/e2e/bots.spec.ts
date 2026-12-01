@@ -12,10 +12,11 @@ test("deux joueurs choisissent des thèmes différents pour le même bot", async
   try {
     await fixDeckOrder(host);
     await Promise.all([openLobby(host, "ThemeHote"), openLobby(guest, "ThemeInvite")]);
-    await expect(host.locator(".home-theme")).toHaveText("Thème Standard");
+    await expect(host.locator(".home-page")).toHaveCSS("background-image", /home-standard/);
+    await expect(host.locator(".home-theme")).toHaveCount(0);
     await Promise.all([chooseTheme(host, "Pokémon"), chooseTheme(guest, "One Piece")]);
-    await expect(host.locator(".home-theme")).toHaveText("Thème Pokémon");
-    await expect(guest.locator(".home-theme")).toHaveCSS("background-image", /theme-one-piece/);
+    await expect(host.locator(".home-page")).toHaveCSS("background-image", /home-pokemon/);
+    await expect(guest.locator(".home-page")).toHaveCSS("background-image", /home-one-piece/);
     await host.screenshot({ path: testInfo.outputPath("accueil-pokemon.png") });
     const start = await openTwoPlayerHub(host, guest, "ThemeHote", "ThemeInvite");
     await host.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
@@ -27,6 +28,7 @@ test("deux joueurs choisissent des thèmes différents pour le même bot", async
       const table = page.locator(".game-table");
       await expect(table).toHaveAttribute("data-theme", theme);
       await expect(table).toHaveCSS("background-image", new RegExp(`theme-${theme}`));
+      await expect(table.locator(".card-back-pattern").first()).toHaveCSS("background-image", /repeating-/);
       await expect(table.locator(`[data-avatar-mark="${theme}"]`)).toHaveCount(1);
       await expect(activeTurn(page)).toHaveText(`${name} joue`, { timeout: 18_000 });
       await page.screenshot({ path: testInfo.outputPath(`table-${theme}.png`) });
@@ -38,6 +40,37 @@ test("deux joueurs choisissent des thèmes différents pour le même bot", async
   } finally {
     await guest.close();
   }
+});
+
+test("Noël enneige l’accueil et le Hub et décore les deux faces des cartes", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLobby(page, "NoelSolo");
+  await (await openSettings(page)).getByRole("combobox", { name: "Thème" }).selectOption({ label: "Noël" });
+  await closeSettings(page);
+  const snow = page.locator(".home-snow");
+  const snowAnimation = () => snow.evaluate((layer) => getComputedStyle(layer, "::before").animationName);
+  await expect(page.locator(".home-page")).toHaveCSS("background-image", /home-noel/);
+  await expect.poll(snowAnimation).toBe("snowfall");
+  await page.screenshot({ path: testInfo.outputPath("accueil-noel.png") });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(snowAnimation).toBe("none");
+  await page.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+  await expect(snow).toBeVisible();
+  await page.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Joueurs présents" })).toContainText("Flocon");
+  await page.getByRole("button", { name: "Lancer la partie" }).click();
+  const table = page.locator(".game-table");
+  await expect(table).toHaveAttribute("data-theme", "noel");
+  await expect(snow).toHaveCount(0);
+  const back = table.locator(".position-bottom .card-back-pattern").first();
+  await expect(back).toHaveCSS("background-image", /110, 32, 52/);
+  await expect.poll(() => back.locator("span").evaluate((mark) => getComputedStyle(mark, "::after").content)).toContain("❄");
+  await table.getByRole("button", { name: "Carte 1 face cachée" }).click();
+  const face = table.locator(".position-bottom .playing-card.face-up").first();
+  await expect(face).toHaveCSS("background-image", /255, 241, 234/);
+  await expect.poll(() => face.locator(".card-face").evaluate((mark) => getComputedStyle(mark, "::before").content)).toContain("❄");
+  await expect(face.locator(".card-face b")).toHaveText(/[A-Z0-9]/);
+  await page.screenshot({ path: testInfo.outputPath("table-noel.png") });
 });
 
 test("l’hôte peut gérer cinq bots et jouer seul à une table complète", async ({ page }, testInfo) => {
