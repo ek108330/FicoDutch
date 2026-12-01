@@ -1,4 +1,5 @@
 export type MatchStatus = "finished" | "interrupted";
+export type ReactionTiming = { durationMs: number; date: number };
 
 export type MatchPlayer = {
   id: string;
@@ -10,6 +11,7 @@ export type MatchPlayer = {
   dutch: number;
   dutchWon: number;
   reactions: number;
+  reactionTimings?: ReactionTiming[];
   penalties: number;
   exchanges: number;
   rank?: number;
@@ -62,6 +64,7 @@ export type Profile = {
   penalties: number;
   exchanges: number;
   ratings: { rating: number; date: number }[];
+  fastestReaction?: ReactionTiming & { topPercent: number | null; dateIsMatchEnd: boolean };
   rivals: { id: string; name: string; played: number; wins: number; losses: number; rating: number }[];
   encounters: { date: number; opponents: { id: string; name: string; outcome: number }[] }[];
 };

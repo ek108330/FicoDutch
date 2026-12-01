@@ -21,7 +21,8 @@ export type MatchEvent =
       dutchPenalty: boolean; emptyHand?: string | null }
   | { kind: "match-end"; status: "finished" | "interrupted" };
 
-export type JournalEntry = MatchEvent & { matchId?: string; accountId?: string; sequence: number; round: number; at: number; validated: true };
+export type JournalEntry = MatchEvent & { matchId?: string; accountId?: string; sequence: number; round: number; at: number;
+  recordedAt?: number; validated: true };
 export type MatchJournal = { entry: JournalEntry; previous?: MatchJournal };
 
 export function journalCard(card: Card): JournalCard {
@@ -36,6 +37,7 @@ export function logMatch(state: GameState, at: number, ...events: MatchEvent[]):
     const accountId = "playerId" in event ? state.players.find(({ id }) => id === event.playerId)?.accountId : undefined;
     journal = {
       entry: { ...event, matchId: state.matchId, accountId, round: state.roundNumber, at,
+        ...(event.kind === "reaction" && { recordedAt: Date.now() }),
         sequence: (journal?.entry.sequence ?? 0) + 1, validated: true },
       previous: journal,
     };

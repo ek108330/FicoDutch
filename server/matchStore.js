@@ -5,7 +5,8 @@ const { accountPrefix, themes } = require("../shared/botThemes.json");
 const botAliases = Object.fromEntries(Object.entries(themes).map(([theme, names]) => [
   theme, JSON.stringify(Object.fromEntries(names.map((name, index) => [accountPrefix + String(index + 1).padStart(12, "0"), name]))),
 ]));
-const WEEK_MS = 7 * 24 * 60 * 60 * 1_000;
+const DAY_MS = 24 * 60 * 60 * 1_000;
+const WEEK_MS = 7 * DAY_MS;
 const playerRanking = `
   SELECT a.id, a.display_name AS name, a.is_demo_bot AS "demoBot", s.matches, s.rounds, s.rn AS rating,
     CASE WHEN s.rounds = 0 THEN 0 ELSE s.round_wins::double precision / s.rounds END AS "roundWinRate",
@@ -45,13 +46,19 @@ function cleanReport(raw, seats, status, partial) {
     const seat = roster.get(entry?.id);
     if (!seat || ids.has(seat.seat_id)) return null;
     ids.add(seat.seat_id);
+    const reactions = count(entry.reactions);
+    const reactionTimings = seat.account_id && Array.isArray(entry.reactionTimings)
+      ? entry.reactionTimings.slice(0, reactions).flatMap((timing) =>
+        integer(timing?.durationMs) && Number.isSafeInteger(timing.date) && timing.date > 0
+          ? [{ durationMs: timing.durationMs, date: timing.date }] : []) : [];
     players.push({
       id: seat.seat_id, name: seat.name, ...(seat.account_id && { accountId: seat.account_id }),
       rounds: Math.min(count(entry.rounds), raw.rounds), wins: Math.min(count(entry.wins), raw.rounds),
       scoreSum: count(entry.scoreSum), bestScore: integer(entry.bestScore) ? entry.bestScore : null,
       dutch: Math.min(count(entry.dutch), raw.rounds + (status === "interrupted" ? 1 : 0)),
       dutchWon: Math.min(count(entry.dutchWon), raw.rounds),
-      reactions: count(entry.reactions), penalties: count(entry.penalties), exchanges: count(entry.exchanges),
+      reactions, penalties: count(entry.penalties), exchanges: count(entry.exchanges),
+      ...(reactionTimings.length && { reactionTimings }),
       ...(status === "finished" && integer(entry.rank) && entry.rank > 0 && entry.rank <= raw.players.length &&
         integer(entry.total) && { rank: entry.rank, total: entry.total, eligible: entry.eligible === true }),
     });
@@ -170,7 +177,7 @@ function createMatchStore(db) {
 
   async function finish(id, status, raw, now = Date.now(), table) {
     return db.transaction(async (tx) => {
-      const { rows } = await tx.query("SELECT ended_at, checkpoint, report FROM matches WHERE id = $1 FOR UPDATE", [id]);
+      const { rows } = await tx.query("SELECT started_at, ended_at, checkpoint FROM matches WHERE id = $1 FOR UPDATE", [id]);
       const match = rows[0];
       if (!match) return false;
       if (match.ended_at !== null) return true;
@@ -189,6 +196,18 @@ function createMatchStore(db) {
         };
       }
       if (!report) return false;
+      const timings = report.players.flatMap(({ accountId, reactionTimings }) =>
+        reactionTimings?.map(({ durationMs, date }, ordinal) => ({
+          account_id: accountId, ordinal, duration_ms: durationMs, recorded_at: date,
+        })) ?? []);
+      if (timings.length) await tx.query(`
+        INSERT INTO reaction_timings (match_id, account_id, ordinal, duration_ms, recorded_at)
+        SELECT $1, a.id, t.ordinal, t.duration_ms,
+          CASE WHEN t.recorded_at BETWEEN $2::bigint AND $3::bigint THEN t.recorded_at END
+        FROM jsonb_to_recordset($4::jsonb) AS t(account_id uuid, ordinal integer, duration_ms integer, recorded_at bigint)
+        JOIN accounts a ON a.id = t.account_id AND NOT a.is_demo_bot
+      `, [id, match.started_at, now, JSON.stringify(timings)]);
+      for (const player of [...report.players, ...(report.table?.players ?? [])]) delete player.reactionTimings;
       await updateProfiles(tx, id, report, now);
       await tx.query("UPDATE matches SET ended_at = $2, report = $3, checkpoint = NULL WHERE id = $1", [id, now, report]);
       return true;
@@ -286,18 +305,50 @@ function createMatchStore(db) {
       next: rows.length > limit ? String(offset + limit) : null };
   }
 
-  async function getProfile(id) {
+  async function getFastestReaction(id) {
+    const { rows: [record] } = await db.query(`
+      WITH measured AS (
+        SELECT t.duration_ms, COALESCE(t.recorded_at, m.ended_at) AS date,
+          t.recorded_at IS NULL AS match_end, false AS legacy
+        FROM reaction_timings t JOIN matches m ON m.id = t.match_id
+        WHERE t.account_id = $1
+        ORDER BY t.duration_ms, match_end, date LIMIT 1
+      ), historical AS (
+        SELECT round((award->>'value')::numeric)::int AS duration_ms, m.ended_at AS date, true AS match_end, true AS legacy
+        FROM match_seats s JOIN matches m ON m.id = s.match_id
+        CROSS JOIN LATERAL jsonb_array_elements(m.report->'awards'->'luckyLuke') AS award
+        WHERE s.account_id = $1 AND award->'players'->>0 = s.seat_id::text AND m.ended_at IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM reaction_timings t WHERE t.match_id = m.id AND t.account_id = s.account_id)
+        ORDER BY duration_ms, date LIMIT 1
+      ), best AS (
+        SELECT * FROM (SELECT * FROM measured UNION ALL SELECT * FROM historical) candidates
+        ORDER BY duration_ms, match_end, date LIMIT 1
+      )
+      SELECT best.*, CASE WHEN sample.total > 0 THEN
+        100.0 * (1 + (SELECT count(*) FROM reaction_timings WHERE duration_ms < best.duration_ms)) /
+          (sample.total + best.legacy::int) END AS top_percent
+      FROM best CROSS JOIN (SELECT count(*) AS total FROM reaction_timings) sample
+    `, [id]);
+    return record && { durationMs: record.duration_ms, date: Number(record.date), dateIsMatchEnd: record.match_end,
+      topPercent: record.top_percent == null ? null : Number(record.top_percent) };
+  }
+
+  async function getProfile(id, now = Date.now()) {
     const { rows } = await db.query(`
       SELECT a.display_name, a.is_demo_bot, a.avatar_style, a.avatar_photo_id, s.*
       FROM player_stats s JOIN accounts a ON a.id = s.account_id WHERE a.id = $1
     `, [id]);
     const row = rows[0];
     if (!row) return null;
-    const [history, encounters, rivalry] = await Promise.all([
+    const [history, encounters, rivalry, fastestReaction] = await Promise.all([
       db.query(`
-        SELECT after_rn AS rating, at AS ended_at FROM round_rating_entries WHERE account_id = $1
-        ORDER BY at DESC, match_id DESC, number DESC LIMIT 30
-      `, [id]),
+        SELECT after_rn AS rating, at FROM (
+          SELECT after_rn, at, match_id, number FROM round_rating_entries WHERE account_id = $1 AND at BETWEEN $2 AND $3
+          UNION ALL
+          (SELECT after_rn, at, match_id, number FROM round_rating_entries WHERE account_id = $1 AND at < $2
+            ORDER BY at DESC, match_id DESC, number DESC LIMIT 1)
+        ) history ORDER BY at, match_id, number
+      `, [id, now - 30 * DAY_MS, now]),
       db.query(`
         WITH recent AS (
           SELECT match_id, ended_at, opponents FROM account_matches WHERE account_id = $1 AND status = 'finished'
@@ -323,6 +374,7 @@ function createMatchStore(db) {
         ) SELECT a.id, a.display_name AS name, played, wins, losses, s.rn AS rating FROM top
           JOIN accounts a ON a.id = top.rival_id JOIN player_stats s ON s.account_id = a.id ORDER BY played DESC, name
       `, [id]),
+      row.is_demo_bot ? undefined : getFastestReaction(id),
     ]);
     return {
       id, name: row.display_name, demoBot: row.is_demo_bot, rating: row.rn, matches: row.matches, finished: row.finished, interrupted: row.interrupted,
@@ -331,7 +383,8 @@ function createMatchStore(db) {
       victories: row.victories, rounds: row.rounds, roundWins: row.round_wins, scoreSum: Number(row.score_sum),
       bestScore: row.best_score, dutch: row.dutch, dutchWon: row.dutch_won, reactions: row.reactions, penalties: row.penalties,
       exchanges: row.exchanges, rivals: rivalry.rows,
-      ratings: history.rows.reverse().map(({ rating, ended_at }) => ({ rating, date: Number(ended_at) })),
+      ratings: history.rows.map(({ rating, at }) => ({ rating, date: Number(at) })),
+      ...(fastestReaction && { fastestReaction }),
       encounters: encounters.rows.map(({ opponents, ended_at }) => ({ opponents, date: Number(ended_at) })),
     };
   }

@@ -66,6 +66,17 @@ CREATE INDEX IF NOT EXISTS match_seats_account ON match_seats (account_id, match
 ALTER TABLE match_seats ADD COLUMN IF NOT EXISTS guest_token_hash text;
 ALTER TABLE match_seats ADD COLUMN IF NOT EXISTS departure text;
 
+CREATE TABLE IF NOT EXISTS reaction_timings (
+  match_id text NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  ordinal integer NOT NULL,
+  duration_ms integer NOT NULL CHECK (duration_ms >= 0),
+  recorded_at bigint,
+  PRIMARY KEY (match_id, account_id, ordinal)
+);
+CREATE INDEX IF NOT EXISTS reaction_timings_personal ON reaction_timings (account_id, duration_ms, recorded_at);
+CREATE INDEX IF NOT EXISTS reaction_timings_duration ON reaction_timings (duration_ms);
+
 CREATE TABLE IF NOT EXISTS player_stats (
   account_id uuid PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   rating integer NOT NULL DEFAULT 1500,

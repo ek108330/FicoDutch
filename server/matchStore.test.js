@@ -25,11 +25,13 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   const id = matchId(hub);
   await store.register(hub, Date.now() - 60_000);
   assert.equal(await store.hasSeat(id, players[1].accountId), true);
+  const reactionDate = Date.now() - 3_000;
   const stats = {
     rounds: 1,
     players: players.map(({ id: seat }, index) => ({
       id: seat, name: "Ignored", rounds: 1, wins: index === 0 ? 1 : 0, scoreSum: 41 + index, bestScore: 41 + index,
       rank: index + 1, total: 41 + index, eligible: true, reactions: 4,
+      reactionTimings: (index === 0 ? [470, 800] : [310, 700]).map((durationMs) => ({ durationMs, date: reactionDate })),
     })),
     awards: { roisNoirs: [{ players: [players[0].id], value: 1 }],
       pire: [{ players: [players[0].id], value: 13,
@@ -45,12 +47,15 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   const read = await store.getMatch(id, players[0].accountId);
   assert.equal(read.status, "finished");
   assert.equal(read.players[0].name, "Alice");
+  assert.equal(read.players[0].reactionTimings, undefined);
   assert.deepEqual(read.awards.pire, stats.awards.pire);
   assert.deepEqual(read, await store.getMatch(id, players[1].accountId));
   assert.equal(await store.getMatch(id, randomUUID()), undefined);
   let profile = await store.getProfile(players[0].accountId);
   assert.equal(profile.rating, 52);
   assert.equal(profile.finished, 1);
+  assert.deepEqual(profile.fastestReaction, { durationMs: 470, date: reactionDate, dateIsMatchEnd: false, topPercent: 50 });
+  assert.equal((await store.getProfile(players[1].accountId)).fastestReaction.topPercent, 25);
   assert.equal(profile.rivals[0].wins, 1);
   assert.equal(profile.encounters[0].opponents[0].name, "Bobby");
   assert.equal(profile.encounters[0].opponents[0].outcome, 1);
@@ -60,15 +65,17 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   store = createMatchStore(db);
   const second = matchId({ ...hub, gameNumber: 2 });
   await store.register({ ...hub, gameNumber: 2 });
-  const table = { ...stats, rounds: 2, awards: { shuriken: [{ players: [players[0].id], value: 8 }] } };
-  assert.equal(await store.checkpoint(second, 18, stats, table), true);
-  assert.equal(await store.checkpoint(second, 15, { ...stats, rounds: 0 }), true);
+  const legacy = { ...stats, players: stats.players.map(({ reactionTimings: _timings, ...player }) => player),
+    awards: { ...stats.awards, luckyLuke: [{ players: [players[0].id], value: 250 }] } };
+  const table = { ...legacy, rounds: 2, awards: { shuriken: [{ players: [players[0].id], value: 8 }] } };
+  assert.equal(await store.checkpoint(second, 18, legacy, table), true);
+  assert.equal(await store.checkpoint(second, 15, { ...legacy, rounds: 0 }), true);
   await store.finish(second, "interrupted", null);
   const recovered = await store.getMatch(second, players[0].accountId);
   assert.equal(recovered.partial, true);
   assert.equal(recovered.rounds, 1);
   assert.ok(recovered.players.every(({ rank }) => rank === undefined));
-  assert.deepEqual(recovered.awards, {});
+  assert.deepEqual(recovered.awards, { luckyLuke: legacy.awards.luckyLuke });
   profile = await store.getProfile(players[0].accountId);
   assert.equal(profile.name, "Alice22");
   assert.equal(profile.rating, 52);
@@ -76,6 +83,7 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   assert.equal(profile.finished, 1);
   assert.equal(profile.interrupted, 1);
   assert.equal(profile.reactions, 8);
+  assert.deepEqual(profile.fastestReaction, { durationMs: 250, date: recovered.endedAt, dateIsMatchEnd: true, topPercent: 20 });
   assert.equal(profile.victories, 1);
   assert.equal((await store.listMatches(players[0].accountId)).matches.length, 2);
   const summary = await store.getTableSummary(recovered);

@@ -52,6 +52,8 @@ test("les actions validées établissent les statistiques et les égalités", ()
   assert.equal(Object.keys(awards).length, 12);
   assert.deepEqual(awards.shuriken, [{ players: ["bob"], value: 1, extra: 5 }, { players: ["chloe"], value: 1, extra: 5 }]);
   assert.deepEqual(awards.luckyLuke, [{ players: ["bob"], value: 320 }]);
+  assert.equal(report.players.find(({ id }) => id === "bob")?.reactionTimings?.[0].durationMs, 320);
+  assert.ok(report.players.find(({ id }) => id === "chloe")?.reactionTimings?.[0].date);
   assert.deepEqual(awards.boulet, [{ players: ["chloe"], value: 1, extra: 13 }]);
   assert.deepEqual(awards.cible, [{ players: ["alice"], value: 3, extra: 2 }]);
   assert.deepEqual(awards.pyromane, [{ players: ["alice"], value: 2 }]);

@@ -98,7 +98,11 @@ export function matchStatistics(journal: MatchJournal | undefined, status: Match
         player.player.reactions++;
         player.reactionPoints += event.card.points;
         if (event.openedAt !== null && event.at >= event.openedAt) {
-          player.quickest = Math.min(player.quickest, event.at - event.openedAt);
+          const durationMs = event.at - event.openedAt;
+          player.quickest = Math.min(player.quickest, durationMs);
+          if (!previousGames.length && event.recordedAt !== undefined && !botIds.has(canonical(event.playerId))) {
+            (player.player.reactionTimings ??= []).push({ durationMs: Math.round(durationMs), date: event.recordedAt });
+          }
         }
         if (discardOrigin) lookUp(discardOrigin)!.caused++;
         break;

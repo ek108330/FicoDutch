@@ -16,7 +16,9 @@ type Navigate = (path: string) => void;
 type RouteProps = { navigate: Navigate; backToTable?: boolean; leaveTable?: () => void };
 type Loader<T> = (signal: AbortSignal) => Promise<T>;
 const date = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
+const dayDate = new Intl.DateTimeFormat("fr", { dateStyle: "medium" });
 const number = new Intl.NumberFormat("fr", { maximumFractionDigits: 1 });
+const reactionPercent = new Intl.NumberFormat("fr", { maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat("fr", { style: "percent", maximumFractionDigits: 0 });
 const weeklyRatingDelta = new Intl.NumberFormat("fr", { maximumFractionDigits: 0, signDisplay: "exceptZero" });
 const seconds = new Intl.NumberFormat("fr", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -237,29 +239,41 @@ function ratingLevel(rating: number) {
   return "Légende";
 }
 
-function RatingHistory({ ratings }: Pick<Profile, "ratings">) {
-  if (!ratings.length) return <p className="archive-muted">Aucune manche classée.</p>;
-  const values = ratings.map(({ rating }) => rating);
+function calendarDay(at: number) {
+  const day = new Date(at);
+  return Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / 86_400_000;
+}
+
+function RatingHistory({ ratings, days, today }: Pick<Profile, "ratings"> & { days: number; today: number }) {
+  const start = calendarDay(today) - days + 1;
+  const daily = new Map<number, Profile["ratings"][number]>();
+  for (const point of ratings) {
+    const day = Math.max(0, calendarDay(point.date) - start);
+    if (day < days) daily.set(day, point);
+  }
+  const points = [...daily];
+  const last = points.at(-1);
+  if (!last) return <p className="archive-muted">Aucune manche classée.</p>;
+
+  const values = points.map(([, { rating }]) => rating);
   const best = Math.max(...values);
   const lowest = Math.min(...values);
-  const step = [10, 20].find((interval) => best - lowest <= 4 * interval) ?? 25;
-  const minSpan = 40;
-  const padding = Math.max(1, (minSpan - (best - lowest)) / 2);
-  const floor = Math.max(0, Math.min(100 - minSpan, Math.floor((lowest - padding) / step) * step));
-  const ceiling = Math.min(100, Math.max(floor + minSpan, Math.ceil((best + padding) / step) * step));
+  const floor = Math.max(0, Math.floor((lowest - 1) / 10) * 10);
+  const ceiling = Math.min(100, Math.ceil((best + 1) / 10) * 10);
   const left = 40;
   const right = 308;
   const top = 12;
   const bottom = 116;
-  const last = ratings.length - 1;
-  const x = (index: number) => last ? left + (right - left) * index / last : (left + right) / 2;
+  const x = (day: number) => left + (right - left) * day / (days - 1);
   const y = (rating: number) => bottom - (bottom - top) * (rating - floor) / (ceiling - floor);
-  const ticks = Array.from({ length: (ceiling - floor) / step + 1 }, (_, index) => floor + index * step);
-  const roundTicks = [...new Set([0, Math.floor(last / 2), last])];
+  const ticks = Array.from({ length: (ceiling - floor) / 10 + 1 }, (_, index) => floor + index * 10);
+  const dayTicks = days === 7 ? [1, 2, 3, 4, 5, 6, 7] : [1, 7, 14, 21, 30];
+  const line = points.map(([day, { rating }]) => `${x(day)},${y(rating)}`);
+  if (last[0] < days - 1) line.push(`${right},${y(last[1].rating)}`);
 
   return <svg className="archive-rating-chart" viewBox="0 0 320 150" role="img"
-    aria-label="Évolution du RN sur les dernières manches classées">
-    <desc>{ratings.length} manches, du RN {number.format(values[0])} au RN {number.format(values[last])}.</desc>
+    aria-label={`Évolution du RN sur ${days} jours`}>
+    <desc>Du RN {number.format(values[0])} au RN {number.format(last[1].rating)}.</desc>
     <g className="rating-chart-grid">
       {ticks.map((rating) => <line key={rating} x1={left} y1={y(rating)} x2={right} y2={y(rating)} />)}
       <line x1={left} y1={top} x2={left} y2={bottom} />
@@ -267,12 +281,12 @@ function RatingHistory({ ratings }: Pick<Profile, "ratings">) {
     <g className="rating-chart-labels">
       <text transform={`translate(11 ${(top + bottom) / 2}) rotate(-90)`} textAnchor="middle">Indice RN</text>
       {ticks.map((rating) => <text key={rating} x={left - 5} y={y(rating)} dominantBaseline="central" textAnchor="end">{rating}</text>)}
-      {roundTicks.map((index) => <text key={index} x={x(index)} y={bottom + 12} textAnchor="middle">{index + 1}</text>)}
-      <text x={(left + right) / 2} y={145} textAnchor="middle">Manches classées</text>
+      {dayTicks.map((day) => <text key={day} x={x(day - 1)} y={bottom + 12} textAnchor="middle">{day}</text>)}
+      <text x={(left + right) / 2} y={145} textAnchor="middle">Jours</text>
     </g>
-    {last > 0 && <polyline className="rating-chart-line" points={values.map((rating, index) => `${x(index)},${y(rating)}`).join(" ")} />}
-    {ratings.map((entry, index) => <circle className="rating-chart-point" key={index} cx={x(index)} cy={y(entry.rating)}
-      r={index === last ? 3 : 2}>
+    {line.length > 1 && <polyline className="rating-chart-line" points={line.join(" ")} />}
+    {points.map(([day, entry]) => <circle className="rating-chart-point" key={day} cx={x(day)} cy={y(entry.rating)}
+      r={day === last[0] ? 3 : 2}>
       <title>{`${number.format(entry.rating)} RN · ${date.format(entry.date)}`}</title>
     </circle>)}
   </svg>;
@@ -301,6 +315,9 @@ function RivalResults({ wins, losses }: Pick<Profile["rivals"][number], "wins" |
 
 function ProfileContent({ profile, navigate, viewerId }: { profile: Profile; navigate: Navigate; viewerId?: string }) {
   const theme = usePersonalTheme();
+  const [ratingDays, setRatingDays] = useState<7 | 30>(7);
+  const [today] = useState(Date.now);
+  const record = profile.fastestReaction;
   const rating = Math.round(profile.rating);
   const roundWinRate = outcomeRate(profile.roundWins, profile.rounds);
   const totals = [
@@ -338,16 +355,31 @@ function ProfileContent({ profile, navigate, viewerId }: { profile: Profile; nav
         aria-label={title}>
         <h2>{title} <strong>{number.format(played)}</strong></h2>
         <dl>
-          <div className="profile-stat-count"><dt>{title === "Dutch" ? "Dont réussis" : "Dont gagnées"}</dt><dd>{number.format(wins)}</dd></div>
+          <div className="profile-stat-count"><dt>{title === "Dutch" ? "Réussis" : "Gagnées"}</dt><dd>{number.format(wins)}</dd></div>
           <div className="profile-stat-count"><dt title={rateTitle}>{title === "Dutch" ? "Réussite" : "Victoires"}</dt><dd>{rate}</dd></div>
         </dl>
       </section>)}
     </div>
     <dl className="archive-card profile-numbers">{details.map(([label, value]) =>
-      <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      <div className="profile-reaction-record">
+        <dt>Réaction la plus rapide</dt>
+        <dd>{record ? <>
+          <strong>{seconds.format(record.durationMs / 1_000)} s</strong>
+          <small>{record.dateIsMatchEnd ? "Partie du " : ""}{dayDate.format(record.date)}</small>
+          {record.topPercent !== null && <small title="Parmi les réactions réussies et chronométrées des joueurs">
+            Top {record.topPercent < 0.01 ? "< 0,01" : reactionPercent.format(record.topPercent)} %
+          </small>}
+        </> : "—"}</dd>
+      </div>
+    </dl>
     <section className="archive-card">
       <h2>Évolution de l’indice RN</h2>
-      <RatingHistory ratings={profile.ratings} />
+      <fieldset className="rating-period" aria-label="Période du graphique RN">
+        <label><input type="radio" name="rating-period" checked={ratingDays === 7} onChange={() => setRatingDays(7)} /> 1 semaine</label>
+        <label><input type="radio" name="rating-period" checked={ratingDays === 30} onChange={() => setRatingDays(30)} /> 1 mois</label>
+      </fieldset>
+      <RatingHistory ratings={profile.ratings} days={ratingDays} today={today} />
     </section>
     {groups.map(({ title, rivals, rate }) => <section key={title} className="archive-card profile-rival-group" aria-label={title}>
       <h2>{title}</h2>

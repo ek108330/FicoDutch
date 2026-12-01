@@ -58,6 +58,9 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await openAsGuest(page);
     await expect(page.getByText("Jouer sans compte")).toBeVisible();
     const hubPanel = page.locator(".home-entry");
+    const join = hubPanel.getByRole("region", { name: "Hubs disponibles" });
+    await expect(join).toHaveCSS("border-top-width", "0px");
+    await expect(page.getByRole("button", { name: "Créer un Hub", exact: true })).toHaveCSS("min-height", "38px");
     const statistics = page.getByRole("navigation", { name: "Statistiques" });
     const podium = page.getByRole("region", { name: "Podium RN" });
     await expect(podium.getByRole("link")).toHaveCount(3);
@@ -169,9 +172,9 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await page.route("**/api/players/*", async (route) => {
       const response = await route.fetch();
       const profile = await response.json();
-      const ratings = [45, 48, 46, 52, 54].map((rating, index) => ({
-        rating, date: Date.UTC(2026, 0, index + 1),
-      }));
+      const now = Date.now();
+      const ratings = [[30, 20], [52, 6], [54, 3], [56, 0]].map(([rating, daysAgo]) =>
+        ({ rating, date: now - daysAgo * 86_400_000 }));
       const rivals = [
         { id: "rival-fort", name: "RivalFort", played: 10, wins: 1, losses: 6, rating: 53 },
         { id: "rival-faible", name: "RivalFaible", played: 10, wins: 7, losses: 2, rating: 47 },
@@ -180,18 +183,28 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
           wins: index < 3 ? 2 : 6, losses: index < 3 ? 7 : 1, rating: 50,
         })),
       ];
-      await route.fulfill({ response, json: { ...profile, ratings, rivals } });
+      await route.fulfill({ response, json: { ...profile, ratings, rivals,
+        fastestReaction: { durationMs: 390, date: now, topPercent: 12.5, dateIsMatchEnd: false } } });
     });
     await page.reload();
-    const ratingChart = page.getByRole("img", { name: "Évolution du RN sur les dernières manches classées" });
+    const ratingChart = page.getByRole("img", { name: "Évolution du RN sur 7 jours" });
     await expect(ratingChart).toBeVisible();
     await expect(ratingChart.getByText("Indice RN", { exact: true })).toBeVisible();
-    await expect(ratingChart.getByText("Manches classées", { exact: true })).toBeVisible();
+    await expect(ratingChart.getByText("Jours", { exact: true })).toBeVisible();
     await expect(ratingChart.locator("polyline")).toHaveCount(1);
     const ratingTicks = (await ratingChart.locator("text[dominant-baseline='central']").allTextContents()).map(Number);
-    expect(ratingTicks.at(-1)! - ratingTicks[0]).toBeGreaterThanOrEqual(40);
+    expect(ratingTicks).toEqual([50, 60]);
     await expect(page.locator(".archive-card").filter({ has: ratingChart }).getByRole("list")).toHaveCount(0);
     await ratingChart.screenshot({ path: testInfo.outputPath("graphique-rn.png") });
+    await page.getByRole("radio", { name: "1 mois" }).check();
+    const monthlyChart = page.getByRole("img", { name: "Évolution du RN sur 30 jours" });
+    await expect(monthlyChart.getByText("30", { exact: true }).last()).toBeVisible();
+    await expect(monthlyChart.locator("circle")).toHaveCount(4);
+    const record = page.locator(".profile-reaction-record");
+    await expect(record).toContainText("0,39 s");
+    await expect(record).toContainText("Top 12,5 %");
+    await expect(record).toContainText(new Intl.DateTimeFormat("fr", { dateStyle: "medium" }).format(new Date()));
+    await expect(page.getByText(/^Dont /)).toHaveCount(0);
     const blackBeasts = page.getByRole("region", { name: "Bêtes noires" });
     await expect(blackBeasts.getByRole("img", { name: "1 victoire" })).toBeVisible();
     await expect(blackBeasts.getByRole("img", { name: "6 défaites" })).toBeVisible();
@@ -950,7 +963,7 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await expect(otherDevice.locator(".profile-headline")).toContainText("0 %");
     await expect(otherDevice.getByText("Interrompues", { exact: true })).toHaveCount(0);
     await expect(otherDevice.getByText("Terminées", { exact: true })).toHaveCount(0);
-    await expect(otherDevice.getByRole("img", { name: "Évolution du RN sur les dernières manches classées" })
+    await expect(otherDevice.getByRole("img", { name: "Évolution du RN sur 7 jours" })
       .locator("circle")).toHaveCount(1);
     await otherDevice.screenshot({ path: testInfo.outputPath("03-profil-apres-renommage.png"), fullPage: true });
     await host.goto(profileUrl);
