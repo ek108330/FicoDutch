@@ -3,12 +3,14 @@ import type { Hub } from "../../../shared/hubTypes";
 import { hubStatusLabels } from "../config/gameConfig";
 import { VARIANT_LABELS } from "../game/variants";
 import HubName from "./HubName";
+import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
 
 type Props = { hub: Hub; canJoin: boolean; onClose: () => void; onJoin: () => void };
 
 export default function HubPreview({ hub, canJoin, onClose, onJoin }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
+  const theme = usePersonalTheme();
 
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -30,7 +32,7 @@ export default function HubPreview({ hub, canJoin, onClose, onJoin }: Props) {
       <ul className="hub-management-list" aria-label="Joueurs du Hub">
         {hub.players.map((player) => (
           <li key={player.id}>
-            <strong>{player.pseudo}</strong>
+            <strong>{hubPlayerName(theme, player)}</strong>
             {player.isHost && <span>Hôte</span>}
             {player.isBot && <span>Bot</span>}
           </li>

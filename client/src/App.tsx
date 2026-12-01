@@ -1,6 +1,8 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { GAME_CONFIG, hubStatusLabels } from "./config/gameConfig";
+import { hubPlayerName, PersonalThemeContext, readPersonalTheme, savePersonalTheme,
+  themeLabels, type PersonalTheme } from "./config/personalTheme";
 import { BookOpen, Plus, Settings, X } from "lucide-react";
 import "./App.css";
 import { socket, connectToServer, disconnectFromServer } from "./network/socket";
@@ -99,6 +101,15 @@ function App() {
   const leaving = useRef(false);
   const playerId = session?.playerId;
   const account = accountSession?.account ?? null;
+  const [themePreference, setThemePreference] = useState<{ accountId?: string; theme: PersonalTheme }>(
+    () => ({ theme: readPersonalTheme() }));
+  const theme = themePreference.accountId === account?.id ? themePreference.theme : readPersonalTheme(account?.id);
+
+  function changeTheme(value: PersonalTheme) {
+    savePersonalTheme(value, account?.id);
+    setThemePreference({ accountId: account?.id, theme: value });
+  }
+
   const peers = useHubPeers(currentHub, playerId, networkReady);
   const awaitingPeers = !!currentHub && !currentHub.gameStarted &&
     currentHub.players.some(({ id, isBot }) => !isBot && id !== currentHub.hostId && (playerId === currentHub.hostId
@@ -633,9 +644,9 @@ function App() {
   const anonymousProfiles = hostRound?.state.anonymousProfiles;
   const management = currentHub && networkReady && currentHub.hostId === playerId && !currentHub.gameFinished &&
     !hostRound?.state.result?.gameWinnerIds.length ? {
-    members: anonymousProfiles ? currentHub.players.map((player) => ({
-      ...player, pseudo: anonymousProfiles[player.id]?.pseudo ?? player.pseudo,
-    })) : currentHub.players,
+    members: currentHub.players.map((player) => ({
+      ...player, pseudo: anonymousProfiles ? anonymousProfiles[player.id]?.pseudo ?? player.pseudo : hubPlayerName(theme, player),
+    })),
     onRemove: (playerId: string) => socket.emit("hub:remove-guest", { hubId: currentHub.id, playerId }),
     onInterrupt: interrupt,
   } : undefined;
@@ -728,6 +739,7 @@ function App() {
           {settings}
           <span className="version">Version {GAME_CONFIG.version}</span>
         </header>
+        {!currentHub && <div className="home-theme" data-theme={theme}>Thème {themeLabels[theme]}</div>}
         <div className="home-content">
           {currentHub ? (
             <HubLobby key={currentHub.id} hub={currentHub} connected={networkReady} awaitingPeers={awaitingPeers}
@@ -824,7 +836,7 @@ function App() {
   }
 
   return (
-    <>
+    <PersonalThemeContext.Provider value={theme}>
       <div className="screen-content" hidden={showTutorial}>{renderScreen()}</div>
       {showTutorial && <TutorialScreen key={path} section={routeId(path, `${tutorialPath}/`)} navigate={navigate}
         playSound={playSound} completed={tutorialProgress} onChapterComplete={recordTutorialChapter} />}
@@ -846,7 +858,8 @@ function App() {
           <button type="submit" value="tutorial">Apprendre à jouer</button>
         </form>
       </dialog>
-      <GameSettings dialog={settingsDialog} sound={sound} toggleSound={toggleSound} management={management}
+      <GameSettings dialog={settingsDialog} sound={sound} toggleSound={toggleSound}
+        theme={theme} onThemeChange={changeTheme} management={management}
         onTutorial={() => navigate(tutorialPath)}
         onLeave={currentHub?.gameStarted && networkReady ? leaveHub : undefined}
         onAccount={accountSession?.enabled ? () => navigate("/compte") : undefined}
@@ -854,7 +867,7 @@ function App() {
           changeAccount(await signOut());
           navigate("/");
         } : undefined} />
-    </>
+    </PersonalThemeContext.Provider>
   );
 }
 

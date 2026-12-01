@@ -1,5 +1,9 @@
 import { useState } from "react";
+import { Anchor, Carrot, Cat, Cloud, Compass, CookingPot, Cross, Dog, Droplets, Eclipse, Egg, Fish, Flame,
+  FlameKindling, Flag, Flower2, Gem, Ghost, Heart, Leaf, Mountain, Music, Orbit, PawPrint,
+  Ribbon, Sailboat, Skull, Sparkles, Stethoscope, Sunrise, Swords, Target, Waves, Wrench, Zap } from "lucide-react";
 import { avatarPhotoUrl } from "../network/accountApi";
+import { botThemeIndex, botThemeName, usePersonalTheme } from "../config/personalTheme";
 import { getAvatarStyle } from "./playerAvatarConfig";
 
 const shapes = {
@@ -10,26 +14,38 @@ const shapes = {
   robot: "M9 6h2V2h2v4h2a4 4 0 0 1 4 4v1h2v6h-2a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4H3v-6h2v-1a4 4 0 0 1 4-4Z",
 };
 
+const themeIcons = {
+  pokemon: [Zap, Flame, Droplets, Leaf, Music, PawPrint, Cloud, Ghost, Waves, FlameKindling,
+    Fish, Cat, Dog, Sparkles, Egg, Orbit, Ribbon, Swords, Flower2, Eclipse],
+  "one-piece": [Sailboat, Swords, Compass, Target, CookingPot, Cross, Flower2, Wrench, Skull, Anchor,
+    Flag, Gem, Flame, Sunrise, Heart, Stethoscope, Ghost, PawPrint, Mountain, Carrot],
+};
+
 export default function PlayerAvatar({ id, name, style, photoId, mini = false, isBot = false }: {
   id: string; name: string; style?: number | null; photoId?: string | null; mini?: boolean; isBot?: boolean;
 }) {
   const [failedPhoto, setFailedPhoto] = useState<string>();
+  const theme = usePersonalTheme();
   const choice = getAvatarStyle(id, style);
   const mark = isBot ? "robot" : choice.symbol;
-  const initials = Array.from(name).slice(0, 2).join("").toLocaleUpperCase("fr");
+  const botIndex = isBot ? botThemeIndex(id, name) : undefined;
+  const ThemeIcon = theme !== "standard" && botIndex !== undefined ? themeIcons[theme][botIndex] : undefined;
+  const initials = Array.from(isBot ? botThemeName(theme, id, name, true) : name).slice(0, 2).join("").toLocaleUpperCase("fr");
   return <span className={`player-avatar${mini ? " player-avatar-mini" : ""}`} aria-hidden="true"
-    style={{ backgroundColor: choice.background, color: choice.ink }}>
+    data-bot-theme={ThemeIcon ? theme : undefined}
+    style={ThemeIcon ? undefined : { backgroundColor: choice.background, color: choice.ink }}>
     {!isBot && photoId && photoId !== failedPhoto
       ? <img src={avatarPhotoUrl(photoId)} alt="" width={128} height={128} onError={() => setFailedPhoto(photoId)} />
       : <>
-        <svg className="avatar-symbol" viewBox="0 0 24 24" data-avatar-mark={mark} aria-hidden="true">
-          <path d={shapes[mark]} fill="currentColor" stroke="#000" strokeWidth="1.5" strokeLinejoin="round" />
-          {isBot && <g fill="#fff" stroke="#000" strokeWidth="0.65">
-            <circle cx="9" cy="12" r="1.55" /><circle cx="15" cy="12" r="1.55" />
-            <rect x="9" y="16" width="6" height="1.5" rx="0.65" />
-          </g>}
-        </svg>
-        {!mini && <span style={{ color: choice.initials }}>{initials}</span>}
+        {ThemeIcon ? <ThemeIcon className="avatar-symbol" data-avatar-mark={theme} strokeWidth={2.25} />
+          : <svg className="avatar-symbol" viewBox="0 0 24 24" data-avatar-mark={mark} aria-hidden="true">
+            <path d={shapes[mark]} fill="currentColor" stroke="#000" strokeWidth="1.5" strokeLinejoin="round" />
+            {isBot && <g fill="#fff" stroke="#000" strokeWidth="0.65">
+              <circle cx="9" cy="12" r="1.55" /><circle cx="15" cy="12" r="1.55" />
+              <rect x="9" y="16" width="6" height="1.5" rx="0.65" />
+            </g>}
+          </svg>}
+        {!mini && <span style={ThemeIcon ? undefined : { color: choice.initials }}>{initials}</span>}
       </>}
   </span>;
 }

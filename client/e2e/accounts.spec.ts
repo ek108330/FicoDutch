@@ -98,16 +98,22 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await expect(page.getByRole("textbox", { name: "Pseudo", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Classement", exact: true }).click();
     const directory = page.getByRole("table", { name: "Classement des joueurs" });
-    await expect(directory.getByRole("row")).toHaveCount(16);
+    const showBots = page.getByRole("checkbox", { name: "Afficher les bots" });
+    await expect(showBots).not.toBeChecked();
+    await expect(page.getByText("Aucun joueur trouvé.")).toBeVisible();
+    await showBots.check();
+    await expect(directory.getByRole("row")).toHaveCount(21);
     await expect(directory.getByRole("columnheader")).toHaveText(["Rang", "Nom", "Manches", "Victoires", "RN", "7j"]);
-    await expect(directory.locator(".directory-position")).toHaveText(Array.from({ length: 15 }, (_, i) => String(i + 1)));
+    await expect(directory.locator(".directory-position")).toHaveText([
+      ...Array.from({ length: 15 }, (_, i) => String(i + 1)), "-", "-", "-", "-", "-",
+    ]);
     await expect(directory.locator("tbody tr[data-place] .directory-position")).toHaveText(["1", "2", "3"]);
     expect(await directory.locator("tbody a").evaluateAll((links) => links.every((link) => {
       const range = document.createRange();
       range.selectNodeContents(link);
       return range.getClientRects().length === 1;
     }))).toBe(true);
-    const ratings = (await directory.locator("tbody td:nth-last-child(2)").allTextContents()).map(Number);
+    const ratings = (await directory.locator("tbody td:nth-last-child(2)").allTextContents()).slice(0, 15).map(Number);
     const names = await directory.locator("tbody a").allTextContents();
     expect(names.slice(0, 3)).toEqual(podiumNames);
     expect(ratings).toEqual([...ratings].sort((a, b) => b - a));
@@ -121,7 +127,8 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await sortBy("Rang");
     await expect(directory.locator(".directory-position").first()).toHaveText("15");
     for (const [column, index] of [["Manches", 2], ["Victoires", 3]] as const) {
-      const sortedValues = async () => (await directory.locator(`tbody td:nth-of-type(${index})`).allTextContents()).map((value) => parseFloat(value));
+      const sortedValues = async () => (await directory.locator(`tbody td:nth-of-type(${index})`).allTextContents())
+        .slice(0, 15).map((value) => parseFloat(value));
       await sortBy(column);
       await expect.poll(async () => {
         const values = await sortedValues();
@@ -147,8 +154,11 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await expect(directory.getByRole("row")).toHaveCount(2);
     await expect(directory.locator(".directory-position")).toHaveText(String(names.indexOf("ChaBotté") + 1));
     await page.screenshot({ path: testInfo.outputPath("autres-joueurs.png") });
+    await showBots.uncheck();
+    await expect(page.getByText("Aucun joueur trouvé.")).toBeVisible();
+    await showBots.check();
     await page.getByRole("link", { name: "ChaBotté", exact: true }).click();
-    await expect(page.getByText(/historique initial simulé/)).toBeVisible();
+    await expect(page.getByText("Bot de FicoDutch")).toBeVisible();
     await expect(page.locator(".profile-identity .player-avatar")).toBeVisible();
     await expect(page.locator(".profile-identity [data-avatar-mark='robot']")).toBeVisible();
     await expect(page.locator(".profile-headline")).toContainText("Manches gagnées");

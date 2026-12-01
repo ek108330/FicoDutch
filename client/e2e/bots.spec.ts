@@ -1,5 +1,44 @@
-import { expect, test } from "@playwright/test";
-import { activeTurn, discard, discardDrawn, drawDeck, expectScreenFits, expectLocalTurn, fixDeckOrder, openLobby, openManagement, openTwoPlayerHub } from "./tableFlow";
+import { expect, test, type Page } from "@playwright/test";
+import { activeTurn, closeSettings, discard, discardDrawn, drawDeck, expectScreenFits, expectLocalTurn,
+  fixDeckOrder, openLobby, openManagement, openSettings, openTwoPlayerHub } from "./tableFlow";
+
+test("deux joueurs choisissent des thèmes différents pour le même bot", async ({ page: host, browser, baseURL }, testInfo) => {
+  const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
+  const chooseTheme = async (page: Page, theme: string) => {
+    const settings = await openSettings(page);
+    await settings.getByRole("combobox", { name: "Thème" }).selectOption({ label: theme });
+    await closeSettings(page);
+  };
+  try {
+    await fixDeckOrder(host);
+    await Promise.all([openLobby(host, "ThemeHote"), openLobby(guest, "ThemeInvite")]);
+    await expect(host.locator(".home-theme")).toHaveText("Thème Standard");
+    await Promise.all([chooseTheme(host, "Pokémon"), chooseTheme(guest, "One Piece")]);
+    await expect(host.locator(".home-theme")).toHaveText("Thème Pokémon");
+    await expect(guest.locator(".home-theme")).toHaveCSS("background-image", /theme-one-piece/);
+    await host.screenshot({ path: testInfo.outputPath("accueil-pokemon.png") });
+    const start = await openTwoPlayerHub(host, guest, "ThemeHote", "ThemeInvite");
+    await host.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
+    await expect(host.getByRole("list", { name: "Joueurs présents" })).toContainText("Pikachu");
+    await expect(guest.getByRole("list", { name: "Joueurs présents" })).toContainText("Luffy");
+    await start.click();
+    const views = [[host, "pokemon", "Pikachu"], [guest, "one-piece", "Luffy"]] as const;
+    await Promise.all(views.map(async ([page, theme, name]) => {
+      const table = page.locator(".game-table");
+      await expect(table).toHaveAttribute("data-theme", theme);
+      await expect(table).toHaveCSS("background-image", new RegExp(`theme-${theme}`));
+      await expect(table.locator(`[data-avatar-mark="${theme}"]`)).toHaveCount(1);
+      await expect(activeTurn(page)).toHaveText(`${name} joue`, { timeout: 18_000 });
+      await page.screenshot({ path: testInfo.outputPath(`table-${theme}.png`) });
+    }));
+    await chooseTheme(guest, "Standard");
+    await expect(guest.locator(".game-table")).toHaveAttribute("data-theme", "standard");
+    await expect(guest.locator(".game-table .player-name-text")).toContainText(["Bot 1"]);
+    await expect(host.locator(".game-table")).toHaveAttribute("data-theme", "pokemon");
+  } finally {
+    await guest.close();
+  }
+});
 
 test("l’hôte peut gérer cinq bots et jouer seul à une table complète", async ({ page }, testInfo) => {
   test.setTimeout(40_000);

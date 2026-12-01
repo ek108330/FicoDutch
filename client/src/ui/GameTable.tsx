@@ -21,6 +21,7 @@ import PerimeterClock from "./PerimeterClock";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
 import { tablePlayerName } from "./playerAvatarConfig";
+import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
 
 export type TablePlayer = {
   id: string;
@@ -122,6 +123,7 @@ export default function GameTable({
   const lastMotion = useRef(0);
   const lastDealSound = useRef(-1);
   const anonymous = anonymousProfiles !== undefined;
+  const theme = usePersonalTheme();
   const dealing = dealingUntil !== undefined;
   const dealCardCount = dealing ? players.reduce((count, player) => count + player.cardCount, 0) : 0;
   const publicMove = !inert && cardMotion?.move.kind === "reaction" && cardMotion.move.playerId === localPlayerId ? undefined : cardMotion;
@@ -187,7 +189,7 @@ export default function GameTable({
 
   return (
     <div className={`game-table${dealing ? " is-dealing" : ""}${players.length >= 4 ? " is-large-table" : ""}`}
-      ref={table} data-player-count={players.length} inert={inert}>
+      ref={table} data-theme={theme} data-player-count={players.length} inert={inert}>
       <div className="table-center" ref={center}>
         {controls}
         {piles === undefined ? (
@@ -211,8 +213,8 @@ export default function GameTable({
         const member = members?.get(player.id);
         const disconnected = members !== undefined && !member?.connected;
         const profile = anonymousProfiles?.[player.id];
-        const pseudo = profile?.pseudo ?? player.pseudo;
-        const name = profile?.pseudo ?? tablePlayerName(pseudo, member?.accountId);
+        const pseudo = profile?.pseudo ?? (!anonymous && member?.isBot ? hubPlayerName(theme, member) : player.pseudo);
+        const name = anonymous || (member?.isBot && theme !== "standard") ? pseudo : tablePlayerName(pseudo, member?.accountId);
         const rating = anonymous ? profile?.rating : member?.rating;
         const showCredentials = anonymous || !disconnected && (member?.accountId || member?.isBot);
         const connectionNotice = disconnected && <span className="table-disconnected" role="img" aria-label="Déconnecté" title="Déconnecté">
@@ -230,7 +232,7 @@ export default function GameTable({
             <div className="player-name">
               <span className="player-identity">
                 {showCredentials ? <span className="player-credentials">
-                  <PlayerAvatar id={anonymous ? player.id : member?.accountId ?? player.id} name={pseudo}
+                  <PlayerAvatar id={anonymous ? player.id : member?.accountId ?? player.id} name={anonymous ? pseudo : player.pseudo}
                     style={anonymous ? profile?.avatarStyle : member?.avatarStyle} photoId={anonymous ? undefined : member?.avatarPhotoId}
                     isBot={!anonymous && member?.isBot} mini />
                   {rating !== undefined && <RatingBadge className="table-rn" rating={rating} />}

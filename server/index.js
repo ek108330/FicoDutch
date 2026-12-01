@@ -38,7 +38,7 @@ app.get("/healthz", (_request, response) => response.json({ status: "online" }))
 let matchStore;
 const tracksMatches = (hub) => !!matchStore && !!hub?.tracked;
 let accountDatabase;
-let demoBots = [];
+let botProfiles = [];
 const closing = new Set();
 const recentCheckpoints = new WeakMap();
 const roundBackups = new WeakMap();
@@ -386,7 +386,7 @@ async function persistRatings(hub, rounds) {
     for (const { number, changes } of saved.results) {
       applyRoundRating(hub, number, changes);
       for (const { accountId, after } of changes) {
-        const bot = demoBots.find(({ id }) => id === accountId);
+        const bot = botProfiles.find(({ id }) => id === accountId);
         if (bot) bot.rating = after;
       }
     }
@@ -668,7 +668,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("hub:add-bot", (request) => {
-    if (!addHubBot(socket.id, request?.hubId, demoBots)) {
+    if (!addHubBot(socket.id, request?.hubId, botProfiles)) {
       socket.emit("hub:error", "L’ajout d’un bot nécessite une place libre dans la salle d’attente de ton Hub.");
       return;
     }
@@ -799,12 +799,11 @@ async function start() {
   if (db) {
     accountDatabase = db;
     matchStore = createMatchStore(db);
-    if (process.env.FICODUTCH_DEMO === "1") {
-      const { seedDemoPopulation } = require("./demoPopulation");
-      await seedDemoPopulation(db, matchStore);
-      demoBots = await matchStore.listBots();
-      console.log(`Population de test disponible : ${demoBots.length} bots et leur historique simulé.`);
-    }
+    const { seedDemoPopulation, seedGameBots } = require("./demoPopulation");
+    const profiles = process.env.FICODUTCH_DEMO === "1"
+      ? await seedDemoPopulation(db, matchStore) : await seedGameBots(db);
+    const profileIds = new Set(profiles.map(({ id }) => id));
+    botProfiles = (await matchStore.listBots()).filter(({ id }) => profileIds.has(id));
     const readAccount = mountAccounts(app, io, db, acceptsOrigin, broadcastHubs);
     publishFriendPresence = mountFriends(app, io, db, readAccount, acceptsOrigin, (id) => playingAccounts.has(id));
     mountMatchRoutes(app, matchStore, readAccount, acceptsOrigin);

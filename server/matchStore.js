@@ -1,6 +1,10 @@
 const { uuidPattern } = require("./accounts");
 const { createHash } = require("node:crypto");
 const { recordRatedRounds } = require("./roundRating");
+const { accountPrefix, themes } = require("../shared/botThemes.json");
+const botAliases = Object.fromEntries(Object.entries(themes).map(([theme, names]) => [
+  theme, JSON.stringify(Object.fromEntries(names.map((name, index) => [accountPrefix + String(index + 1).padStart(12, "0"), name]))),
+]));
 const WEEK_MS = 7 * 24 * 60 * 60 * 1_000;
 const playerRanking = `
   SELECT a.id, a.display_name AS name, a.is_demo_bot AS "demoBot", s.matches, s.rounds, s.rn AS rating,
@@ -10,7 +14,7 @@ const playerRanking = `
 `;
 const playerOrder = 'rating DESC, matches DESC, "roundWinRate" DESC, id';
 const rankedFirst = '(rounds = 0)';
-const sortColumns = { position: "position", name: "lower(name)", rounds: "rounds", wins: '"roundWinRate"', rating: "rating",
+const sortColumns = { position: "position", name: 'lower("displayName")', rounds: "rounds", wins: '"roundWinRate"', rating: "rating",
   week: 'rating - "ratingWeekStart"' };
 
 function weekStart(row, since, until) {
@@ -239,12 +243,12 @@ function createMatchStore(db) {
       scopeIncomplete: rows.length > 1 && !table };
   }
 
-  async function listPlayers(query, after = null, limit = 30, weekAt = Date.now()) {
+  async function listPlayers(query, after = null, limit = 30, weekAt = Date.now(), includeBots = true) {
     const { rows } = await db.query(`
       WITH ranking AS (${playerRanking}), page AS (
         SELECT ranking.* FROM ranking
         CROSS JOIN (SELECT COALESCE((SELECT rounds > 0 FROM player_stats WHERE account_id = $5::uuid), true) AS ranked) cursor
-        WHERE replace(lower(name), ' ', '') LIKE $1 AND
+        WHERE ($9::boolean OR NOT "demoBot") AND replace(lower(name), ' ', '') LIKE $1 AND
           ($2::float8 IS NULL OR (rounds > 0, rating, matches, "roundWinRate") < (cursor.ranked, $2, $3, $4)
             OR ((rounds > 0, rating, matches, "roundWinRate") = (cursor.ranked, $2, $3, $4) AND id > $5))
         ORDER BY ${rankedFirst}, ${playerOrder} LIMIT $6
@@ -252,31 +256,34 @@ function createMatchStore(db) {
       SELECT page.*, ${weekStart("page", "$7", "$8")} AS "ratingWeekStart"
       FROM page ORDER BY ${rankedFirst}, ${playerOrder}
     `, [query + "%", after?.rating ?? null, after?.matches ?? null, after?.roundWinRate ?? null, after?.id ?? null,
-      limit + 1, weekAt === null ? null : weekAt - WEEK_MS, weekAt]);
+      limit + 1, weekAt === null ? null : weekAt - WEEK_MS, weekAt, includeBots]);
     const players = rows.slice(0, limit);
     const last = players.at(-1);
     return { players, next: rows.length > players.length ? `${last.rating}/${last.matches}/${last.roundWinRate}/${last.id}` : null };
   }
 
-  async function listSortedPlayers(query, sort, direction, offset, limit = 30, now = Date.now()) {
+  async function listSortedPlayers(query, sort, direction, offset, limit = 30, now = Date.now(), { includeBots = true, theme } = {}) {
     const order = `${rankedFirst}, ${sortColumns[sort]} ${direction === "asc" ? "ASC" : "DESC"} NULLS LAST, ${playerOrder}`;
     const weekly = sort === "week";
     const { rows } = await db.query(`
       WITH ranking AS (
-        SELECT players.*, CASE WHEN rounds > 0 THEN row_number() OVER (ORDER BY ${rankedFirst}, ${playerOrder})::int END AS position
+        SELECT players.*, CASE WHEN rounds > 0 THEN row_number() OVER (ORDER BY ${rankedFirst}, ${playerOrder})::int END AS position,
+          COALESCE(CASE WHEN "demoBot" THEN $7::jsonb ->> id::text END, name) AS "displayName"
         FROM (${playerRanking}) players
+        WHERE $6::boolean OR NOT "demoBot"
       ),
       filtered AS (
         SELECT ranking.* ${weekly ? `, ${weekStart("ranking", "$4", "$5")} AS "ratingWeekStart"` : ""}
-        FROM ranking WHERE replace(lower(name), ' ', '') LIKE $1
+        FROM ranking WHERE replace(lower("displayName"), ' ', '') LIKE $1 OR replace(lower(name), ' ', '') LIKE $1
       ),
       page AS (
         SELECT * FROM filtered ORDER BY ${order} LIMIT $2 OFFSET $3
       )
       SELECT page.* ${weekly ? "" : `, ${weekStart("page", "$4", "$5")} AS "ratingWeekStart"`}
       FROM page ORDER BY ${order}
-    `, [query + "%", limit + 1, offset, now - WEEK_MS, now]);
-    return { players: rows.slice(0, limit), next: rows.length > limit ? String(offset + limit) : null };
+    `, [query + "%", limit + 1, offset, now - WEEK_MS, now, includeBots, Object.hasOwn(botAliases, theme) ? botAliases[theme] : null]);
+    return { players: rows.slice(0, limit).map(({ displayName, ...player }) => ({ ...player, name: displayName })),
+      next: rows.length > limit ? String(offset + limit) : null };
   }
 
   async function getProfile(id) {
@@ -417,7 +424,8 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin) {
     response.json({ ok: true });
   });
   app.get("/api/players", async (request, response) => {
-    const { q = "", after = "", sort, direction } = request.query;
+    const { q = "", after = "", sort, direction, bots, theme } = request.query;
+    const includeBots = bots === "1";
     if (typeof q !== "string" || !/^[\p{L}0-9]{0,15}$/u.test(q)) {
       return response.status(400).json({ error: "Saisis au plus 15 lettres ou chiffres." });
     }
@@ -428,7 +436,8 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin) {
         return response.status(400).json({ error: "Tri ou page de classement invalide." });
       }
       return response.set("Cache-Control", "public, max-age=30").json(
-        await store.listSortedPlayers(q.toLowerCase(), sort, direction, offset));
+        await store.listSortedPlayers(q.toLowerCase(), sort, direction, offset, undefined, undefined,
+          { includeBots, theme: typeof theme === "string" ? theme : undefined }));
     }
     const parts = typeof after === "string" ? after.split("/") : [];
     const [rating, matches, roundWinRate] = parts.slice(0, 3).map(Number);
@@ -439,7 +448,7 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin) {
       return response.status(400).json({ error: "Page de classement invalide." });
     }
     response.set("Cache-Control", "public, max-age=30").json(await store.listPlayers(q.toLowerCase(),
-      after ? { rating, matches, roundWinRate, id } : null));
+      after ? { rating, matches, roundWinRate, id } : null, undefined, undefined, includeBots));
   });
   app.get("/api/players/:id", async (request, response) => {
     const profile = uuidPattern.test(request.params.id) && await store.getProfile(request.params.id);

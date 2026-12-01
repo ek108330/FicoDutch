@@ -43,7 +43,7 @@ Ouvrez ensuite `http://localhost:3000`. Sans configuration de base de données, 
 
 Avec PostgreSQL, un invité peut aussi jouer avec un pseudo libre. Les identifiants et pseudos des comptes sont réservés, tout comme le pseudo d’un invité déjà à une table. Un invité retrouve le bilan dans l’onglet de sa partie.
 
-Définissez `FICODUTCH_DEMO=1` sur une base de test pour peupler dix profils de bots avec 100 parties jouées par le moteur. Le chargement ne rajoute pas de doublons au redémarrage. Ces profils sont accessibles via **Bots de test** et servent aux bots ajoutés dans les Hubs.
+Avec une base de données, cinq bots sont disponibles dans les Hubs. Définissez `FICODUTCH_DEMO=1` sur une base de test pour ajouter quinze profils de démonstration et leur historique simulé. Le chargement conserve les profils et les bilans au redémarrage.
 
 L’appareil hôte conserve le journal privé et calcule les récompenses. Pendant la partie, il envoie un point de reprise sans données de cartes secrètes au plus une fois toutes les vingt secondes en cas de changement. La clôture enregistre le bilan calculé avant de fermer le Hub. Après une disparition de l’hôte, le bilan récupéré signale les données manquantes. Les bilans sont réservés aux participants connectés. Les profils publics présentent les statistiques et l’historique des confrontations. L’indice compare les participants humains présents du début à la fin d’une partie terminée et repose sur la validation de l’hôte.
 

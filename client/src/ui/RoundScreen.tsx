@@ -17,6 +17,7 @@ import RoundResults from "./RoundResults";
 import PerimeterClock from "./PerimeterClock";
 import { CardBackMark } from "./PlayingCard";
 import { tablePlayerName } from "./playerAvatarConfig";
+import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
 
 type RoundScreenProps = {
   hubId: string;
@@ -51,6 +52,7 @@ export default function RoundScreen({
   peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, settings, playSound, connected, clockVersion, pause, onTogglePause, practice,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
+  const theme = usePersonalTheme();
   const membersById = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
   const [now, setNow] = useState(() => performance.now());
   const [memory, setMemory] = useState<Memorization>(emptySelection);
@@ -101,7 +103,9 @@ export default function RoundScreen({
   });
 
   function displayName(id: string, pseudo: string) {
-    return anonymousProfiles?.[id]?.pseudo ?? tablePlayerName(pseudo, membersById.get(id)?.accountId);
+    const member = membersById.get(id);
+    if (anonymousProfiles) return anonymousProfiles[id]?.pseudo ?? pseudo;
+    return member?.isBot && theme !== "standard" ? hubPlayerName(theme, member) : tablePlayerName(pseudo, member?.accountId);
   }
 
   useEffect(() => {
@@ -230,7 +234,12 @@ export default function RoundScreen({
     return (
       <RoundResults
         key={roundNumber}
-        result={scene.result}
+        result={theme === "standard" || anonymousProfiles ? scene.result : {
+          ...scene.result, players: scene.result.players.map((player) => {
+            const member = membersById.get(player.id);
+            return member?.isBot ? { ...player, pseudo: hubPlayerName(theme, member) } : player;
+          }),
+        }}
         settings={settings}
         anonymousProfiles={anonymousProfiles}
         roundNumber={roundNumber}

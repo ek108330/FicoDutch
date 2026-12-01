@@ -5,6 +5,7 @@ import { VARIANT_LABELS } from "../game/variants";
 import EndThresholdSetting from "./EndThresholdSetting";
 import LobbyChat from "./LobbyChat";
 import PlayerAvatar from "./PlayerAvatar";
+import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
 import RatingBadge from "./RatingBadge";
 
 type Props = {
@@ -75,6 +76,7 @@ function AdmissionQueue({ requests, connected, onDecision }: {
 
 export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, isHost, canStart,
   onStart, onAddBot, onLeave, onUpdate, onRemove, onDecision }: Props) {
+  const theme = usePersonalTheme();
   const playerActionsTitle = useId();
   const playerActions = useRef<HTMLDialogElement>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>();
@@ -142,6 +144,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
         <div className="lobby-roster">
           <ul className="lobby-players" aria-label="Joueurs présents">
             {hub.players.map((player) => {
+              const name = hubPlayerName(theme, player);
               const status = player.isBot ? "Bot" : player.connected ? "Connecté" : "Déconnecté";
               return (
                 <li key={player.id}>
@@ -154,10 +157,10 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
                       : <UserRound className="lobby-guest-icon" size={22} aria-hidden="true" />}
                   </span>
                   {isHost && !player.isHost
-                    ? <button className="lobby-player-name" type="button" title={player.pseudo}
+                    ? <button className="lobby-player-name" type="button" title={name}
                       aria-haspopup="dialog" disabled={!connected}
-                      onClick={() => setSelectedPlayerId(player.id)}>{player.pseudo}</button>
-                    : <strong title={player.pseudo}>{player.pseudo}</strong>}
+                      onClick={() => setSelectedPlayerId(player.id)}>{name}</button>
+                    : <strong title={name}>{name}</strong>}
                   {player.isHost && <Crown className="player-host" size={14} role="img" aria-label="Hôte"><title>Hôte</title></Crown>}
                   {player.connected && player.rating !== undefined && <RatingBadge className="lobby-rn" rating={player.rating} />}
                 </li>
@@ -184,7 +187,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
       </footer>
       <dialog className="hub-management lobby-player-actions" ref={playerActions} aria-labelledby={playerActionsTitle}
         onClose={() => setSelectedPlayerId(undefined)}>
-        <h2 id={playerActionsTitle}>{selectedPlayer?.pseudo}</h2>
+        <h2 id={playerActionsTitle}>{selectedPlayer && hubPlayerName(theme, selectedPlayer)}</h2>
         <div className="hub-management-actions">
           <button type="button" autoFocus onClick={() => playerActions.current?.close()}>Annuler</button>
           <button type="button" className="hub-danger" disabled={!connected || !selectedPlayer} onClick={() => {

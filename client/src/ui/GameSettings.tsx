@@ -2,11 +2,14 @@ import { useId, useState, type RefObject } from "react";
 import { BookOpen, GraduationCap, LogOut, UserRound, Users, Volume2, VolumeX, X } from "lucide-react";
 import HubManagement, { InterruptConfirmation, type HubManagementOptions } from "./HubManagement";
 import Rules from "./Rules";
+import { themeLabels, type PersonalTheme } from "../config/personalTheme";
 
 type Props = {
   dialog: RefObject<HTMLDialogElement | null>;
   sound: boolean;
   toggleSound: () => void;
+  theme: PersonalTheme;
+  onThemeChange: (theme: PersonalTheme) => void;
   management?: HubManagementOptions;
   onAccount?: () => void;
   onTutorial?: () => void;
@@ -14,7 +17,7 @@ type Props = {
   onLeave?: () => void;
 };
 
-export default function GameSettings({ dialog, sound, toggleSound, management, onAccount, onTutorial, onSignOut, onLeave }: Props) {
+export default function GameSettings({ dialog, sound, toggleSound, theme, onThemeChange, management, onAccount, onTutorial, onSignOut, onLeave }: Props) {
   const title = useId();
   const [panel, setPanel] = useState<"settings" | "rules" | "table" | "end">("settings");
   const showRules = panel === "rules";
@@ -53,6 +56,12 @@ export default function GameSettings({ dialog, sound, toggleSound, management, o
             <button type="button" className="settings-close" aria-label="Fermer les paramètres" autoFocus
               onClick={() => dialog.current?.close()}><X size={19} aria-hidden="true" /></button>
           </header>
+          <label className="personal-theme-setting">
+            Thème
+            <select value={theme} onChange={(event) => onThemeChange(event.target.value as PersonalTheme)}>
+              {Object.entries(themeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
           <div className="settings-links">
             <button type="button" aria-label="Sons de jeu" aria-pressed={sound} onClick={toggleSound}>
               <SoundIcon size={19} aria-hidden="true" /> Son {sound ? "activé" : "coupé"}

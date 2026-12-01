@@ -1,4 +1,5 @@
 import type { Account, DirectoryPlayer, MatchStatus, Profile, SavedMatch } from "../../../shared/statistics";
+import type { PersonalTheme } from "../config/personalTheme";
 import type { Friendship, FriendsList } from "../../../shared/friends";
 import { SERVER_URL } from "./socket";
 
@@ -52,9 +53,9 @@ export const readMatch = (id: string, signal?: AbortSignal) =>
 export const readTableSummary = (id: string, signal?: AbortSignal) =>
   request<SavedMatch>(`/matches/${encodeURIComponent(id)}?table=1`, matchOptions(id, signal));
 export type DirectorySort = { column: "position" | "name" | "rounds" | "wins" | "rating" | "week"; direction: "asc" | "desc" };
-export const readPlayers = (query: string, after: string, sort: DirectorySort, signal?: AbortSignal) =>
+export const readPlayers = (query: string, after: string, sort: DirectorySort, bots: boolean, theme: PersonalTheme, signal?: AbortSignal) =>
   request<{ players: (DirectoryPlayer & { position: number | null })[]; next: string | null }>(
-    "/players?" + new URLSearchParams({ q: query, after, sort: sort.column, direction: sort.direction }), { signal });
+    "/players?" + new URLSearchParams({ q: query, after, sort: sort.column, direction: sort.direction, bots: bots ? "1" : "0", theme }), { signal });
 export const readProfile = (id: string, signal?: AbortSignal) => request<Profile>(`/players/${encodeURIComponent(id)}`, { signal });
 export const readPodium = (signal?: AbortSignal) => request<DirectoryPlayer[]>("/podium", { signal });
 export const readDemoBots = (signal?: AbortSignal) => request<Array<{ id: string; name: string; matches: number }>>("/demo-bots", { signal });

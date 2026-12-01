@@ -1,0 +1,17 @@
+{
+  "accountPrefix": "f1c0d001-0000-4000-8000-",
+  "themes": {
+    "pokemon": [
+      "Pikachu", "Salamèche", "Carapuce", "Bulbizarre", "Rondoudou",
+      "Évoli", "Ronflex", "Ectoplasma", "Psykokwak", "Dracaufeu",
+      "Lokhlass", "Miaouss", "Caninos", "Abra", "Togepi",
+      "Mew", "Nymphali", "Lucario", "Papilusion", "Noctali"
+    ],
+    "one-piece": [
+      "Luffy", "Zoro", "Nami", "Usopp", "Sanji",
+      "Chopper", "Robin", "Franky", "Brook", "Jinbe",
+      "Shanks", "Vivi", "Ace", "Sabo", "Boa Hancock",
+      "Law", "Perona", "Bepo", "Yamato", "Carrot"
+    ]
+  }
+}

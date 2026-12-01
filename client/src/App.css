@@ -151,6 +151,26 @@ input {
   overflow: auto;
 }
 
+.home-page:has(.home-theme) { grid-template-rows: auto auto minmax(0, 1fr); }
+
+[data-theme="pokemon"] { --theme-art: url("./assets/theme-pokemon.webp"); }
+[data-theme="one-piece"] { --theme-art: url("./assets/theme-one-piece.webp"); }
+
+.home-theme {
+  display: grid;
+  place-items: center;
+  min-height: clamp(24px, 5dvh, 42px);
+  border-bottom: 1px solid rgb(219 234 214 / 23%);
+  background: linear-gradient(90deg, rgb(16 47 41 / 65%), rgb(9 26 22 / 48%), rgb(16 47 41 / 65%)),
+    var(--theme-art, url("/ficodutch-logo.png")) center 49% / cover no-repeat, #1a4937;
+  color: #fffaf0;
+  font-size: 0.79rem;
+  font-weight: 750;
+  text-shadow: 0 1px 3px #000;
+}
+
+.home-theme[data-theme="standard"] { background-position: center, calc(50% + 95px) center; background-size: auto, 82px auto; }
+
 .home-panel {
   width: min(100%, 490px);
   min-width: 0;
@@ -953,6 +973,26 @@ input {
   padding: 0;
 }
 
+.personal-theme-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+
+.personal-theme-setting select {
+  min-height: 36px;
+  min-width: 8rem;
+  padding: 4px 8px;
+  border: 1px solid #aacbb5;
+  border-radius: 7px;
+  background: #f8f6ee;
+  color: #17382d;
+  font: inherit;
+}
+
 .settings-links {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1324,6 +1364,15 @@ input {
     0 12px 0 #3d281b,
     0 20px 30px rgba(0, 0, 0, 0.3);
 }
+
+.game-table:is([data-theme="pokemon"], [data-theme="one-piece"]) {
+  background-image: radial-gradient(ellipse at center, rgb(5 26 23 / 41%), rgb(5 26 23 / 67%)), var(--theme-art);
+  background-size: cover;
+  background-position: center;
+}
+
+.player-avatar[data-bot-theme="pokemon"] { background: #fae38c; color: #392c11; }
+.player-avatar[data-bot-theme="one-piece"] { background: #b7e7e8; color: #113d55; }
 
 /* Écran de jeu indépendant du Hub */
 
@@ -3660,6 +3709,8 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 .archive-ranking-rn { white-space: nowrap; font-weight: 750; }
 .directory-screen h1 { text-align: center; }
 .player-search { min-height: 37px; padding: 6px 9px; border: 1px solid #aacbb5; border-radius: 7px; font: inherit; width: 100%; }
+.directory-bots { display: flex; align-items: center; gap: 7px; width: fit-content; min-height: 30px; margin-top: 5px; cursor: pointer; }
+.directory-bots input { width: 16px; height: 16px; margin: 0; accent-color: #f3de9a; }
 .directory-card { padding-inline: clamp(5px, 2vw, 12px); }
 .archive-list + .archive-actions { margin-top: 10px; }
 .archive-interactions { display: grid; gap: 8px; }
@@ -4121,7 +4172,7 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 }
 
 @media (orientation: landscape) and (max-height: 450px) {
-  .home-content:has(.home-podium) { padding-block: 5px; }
+  .home-content:has(.home-podium) { padding-block: 3px; }
   .home-entry-layout:has(.home-podium) { gap: 5px; }
   .home-entry-layout:has(.home-podium) .home-panel { padding-block: 4px; }
   .home-entry-layout:has(.home-podium) .home-stats button { min-height: 34px; }
@@ -4140,6 +4191,13 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   .home-entry-layout:has(.home-tutorial) .home-podium li[data-place="1"] { --step-height: 28px; }
   .home-entry-layout:has(.home-tutorial) .home-podium li[data-place="2"] { --step-height: 21px; }
   .home-entry-layout:has(.home-tutorial) .home-podium li[data-place="3"] { --step-height: 14px; }
+}
+
+@media (orientation: landscape) and (max-height: 450px) {
+  .home-page:has(.home-theme) .home-top-bar { min-height: 0; padding-block: 2px; }
+  .home-page:has(.home-theme) .home-top-bar .brand { min-height: 40px; }
+  .home-page:has(.home-theme) .home-top-bar .brand span { top: 4px; }
+  .home-theme { min-height: 18px; font-size: 0.72rem; }
 }
 
 @media (orientation: landscape) and (min-width: 600px) and (max-height: 450px) {

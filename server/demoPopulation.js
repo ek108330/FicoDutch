@@ -1,23 +1,25 @@
+const { accountPrefix } = require("../shared/botThemes.json");
+
 const names = ["ChaBotté", "BotEnTrain", "HarryBotter", "Botus", "RobinDesBots", "Botman",
-  "Botzilla", "James Bot", "SherlockBot", "ValteriBotAs", "Bottin", "BotRoyal", "Bipbipbot", "Bottine", "Bot27Lieues"];
-const accountId = (index) => `f1c0d001-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+  "Botzilla", "James Bot", "SherlockBot", "ValteriBotAs", "Bottin", "BotRoyal", "Bipbipbot", "Bottine", "Bot27Lieues",
+  "Botterfly", "Botanic", "Botarion", "BotFantom", "BotMarin"];
+const accountId = (index) => accountPrefix + String(index + 1).padStart(12, "0");
 const hubId = (index) => `f1c0d002-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
 const legacyBotCount = 10;
+const demoBotCount = 15;
 const legacyMatchCount = 100;
 const recentDays = 7;
 const gamesPerDay = 6;
 const dayMs = 86_400_000;
 const recentOffset = (index) => Math.floor(index / gamesPerDay) * dayMs + (index % gamesPerDay) * 3_600_000;
 
-async function seedDemoPopulation(db, store) {
-  const { getBotStep, playBotStep } = await import("../client/src/game/bot.ts");
-  const { createRound } = await import("../client/src/game/createRound.ts");
-  const { logDeal } = await import("../client/src/game/matchJournal.ts");
-  const { matchStatistics } = await import("../client/src/game/matchStatistics.ts");
-  const { startNextRound } = await import("../client/src/game/roundCycle.ts");
-  const { beginPlay, expireTurn, playTurn } = await import("../client/src/game/turn.ts");
-  const bots = await db.transaction(async (tx) => {
-    for (const [index, name] of names.entries()) {
+async function seedBots(db, start, end) {
+  return db.transaction(async (tx) => {
+    const ids = [];
+    for (let index = start; index < end; index++) {
+      const name = names[index];
+      const id = accountId(index);
+      ids.push(id);
       const handle = name.normalize("NFD").replace(/\p{M}| /gu, "");
       await tx.query(`
         INSERT INTO accounts (id, handle, display_name, password_hash, is_demo_bot)
@@ -28,18 +30,30 @@ async function seedDemoPopulation(db, store) {
         )
         ON CONFLICT (id) DO UPDATE SET handle = EXCLUDED.handle, display_name = EXCLUDED.display_name
         WHERE accounts.is_demo_bot AND (accounts.handle <> EXCLUDED.handle OR accounts.display_name <> EXCLUDED.display_name)
-      `, [accountId(index), handle, name]);
+      `, [id, handle, name]);
     }
-    const { rows } = await tx.query("SELECT id, display_name AS name FROM accounts WHERE is_demo_bot ORDER BY id");
+    const { rows } = await tx.query("SELECT id, display_name AS name FROM accounts WHERE is_demo_bot AND id = ANY($1::uuid[]) ORDER BY id", [ids]);
     for (const { id } of rows) {
       await tx.query("INSERT INTO player_stats (account_id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
     }
     return rows;
   });
+}
+
+const seedGameBots = (db) => seedBots(db, demoBotCount, names.length);
+
+async function seedDemoPopulation(db, store) {
+  const { getBotStep, playBotStep } = await import("../client/src/game/bot.ts");
+  const { createRound } = await import("../client/src/game/createRound.ts");
+  const { logDeal } = await import("../client/src/game/matchJournal.ts");
+  const { matchStatistics } = await import("../client/src/game/matchStatistics.ts");
+  const { startNextRound } = await import("../client/src/game/roundCycle.ts");
+  const { beginPlay, expireTurn, playTurn } = await import("../client/src/game/turn.ts");
+  const bots = await seedBots(db, 0, names.length);
   const byId = new Map(bots.map((bot) => [bot.id, bot]));
   const legacy = names.slice(0, legacyBotCount).map((_, index) => byId.get(accountId(index))).filter(Boolean);
   const recent = [byId.get(accountId(names.indexOf("James Bot"))),
-    ...names.slice(legacyBotCount).map((_, index) => byId.get(accountId(legacyBotCount + index)))].filter(Boolean);
+    ...names.slice(legacyBotCount, demoBotCount).map((_, index) => byId.get(accountId(legacyBotCount + index)))].filter(Boolean);
   if (legacy.length < 6) throw Error("Profils de démonstration insuffisants.");
   const ids = Array.from({ length: legacyMatchCount + (recent.length >= 2 ? recentDays * gamesPerDay : 0) },
     (_, index) => hubId(index) + ":1");
@@ -97,4 +111,4 @@ async function seedDemoPopulation(db, store) {
   return bots;
 }
 
-module.exports = { seedDemoPopulation };
+module.exports = { seedDemoPopulation, seedGameBots };
