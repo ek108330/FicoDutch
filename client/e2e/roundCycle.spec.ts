@@ -110,9 +110,16 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     const tableSettings = await openSettings(guest);
     await tableSettings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "Pokémon" });
     await closeSettings(guest);
-    await expect(guest.locator(".game-table")).toHaveCSS("background-image", /table-pokemon-2\.png/);
-    await expect(guest.locator(".game-table")).toHaveCSS("background-size", "contain");
+    const pokemonTable = guest.locator(".game-table");
+    await expect(pokemonTable).toHaveCSS("background-image", /table-pokemon-2\.png/);
+    await expect(pokemonTable).toHaveCSS("background-size", "cover");
+    await expect(pokemonTable).toHaveCSS("background-position", "80% 56%");
     await guest.screenshot({ path: testInfo.outputPath("04-couronne-manche-2.png") });
+    await guest.setViewportSize({ width: 390, height: 844 });
+    await expect(pokemonTable).toHaveCSS("background-size", "cover");
+    await expect(pokemonTable).toHaveCSS("background-position", "84% 100%");
+    await guest.screenshot({ path: testInfo.outputPath("04-table-pokemon-portrait.png") });
+    await guest.setViewportSize({ width: 844, height: 390 });
     await guest.getByRole("button", { name: "Carte 1 face cachée", exact: true }).click();
     await expect(guest.locator(".position-bottom .playing-card.face-up")).toHaveCount(1);
     await expect(host.locator(".position-top .playing-card.face-up")).toHaveCount(0);

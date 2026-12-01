@@ -6,18 +6,25 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ApplicationInfo;
+import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
 import android.provider.MediaStore;
+import android.view.DisplayCutout;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebMessage;
+import android.webkit.WebMessagePort;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -33,7 +40,9 @@ import android.window.OnBackInvokedDispatcher;
 public final class MainActivity extends Activity {
     private static final String GAME_HOST = "ficodutch-preprod.onrender.com";
     private static final String GAME_URL = "https://" + GAME_HOST + "/";
+    private static final Uri GAME_ORIGIN = Uri.parse("https://" + GAME_HOST);
     private static final int PICK_AVATAR = 1;
+    private View screen;
     private FrameLayout browserContainer;
     private View loading;
     private View loadError;
@@ -41,30 +50,26 @@ public final class MainActivity extends Activity {
     private WebView browser;
     private OnBackInvokedCallback backCallback;
     private ValueCallback<Uri[]> photoSelection;
+    private Insets safeInsets = Insets.NONE;
+    private Insets fullInsets = Insets.NONE;
+    private int keyboardBottom;
+    private WebMessagePort homeLayout;
+    private boolean homeBehindBars;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        screen = findViewById(R.id.screen);
         browserContainer = findViewById(R.id.browser_container);
         loading = findViewById(R.id.loading);
         loadError = findViewById(R.id.load_error);
         errorMessage = findViewById(R.id.error_message);
         findViewById(R.id.retry).setOnClickListener(view -> loadGame());
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                getWindow().setDecorFitsSystemWindows(false);
-            }
-            View screen = findViewById(R.id.screen);
-            screen.setOnApplyWindowInsetsListener((view, insets) -> {
-                Insets padding = insets.getInsets(WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                view.setPadding(padding.left, padding.top, padding.right, padding.bottom);
-                return WindowInsets.CONSUMED;
-            });
-            screen.requestApplyInsets();
-        }
+        configureSystemBars();
+        screen.setOnApplyWindowInsetsListener((view, insets) -> applyWindowInsets(insets));
+        screen.requestApplyInsets();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backCallback = this::goBackInGame;
@@ -72,6 +77,89 @@ public final class MainActivity extends Activity {
                     OnBackInvokedDispatcher.PRIORITY_OVERLAY, backCallback);
         }
         loadGame();
+    }
+
+    @SuppressWarnings("deprecation") // Legacy window flags are required on Android 10.
+    private void configureSystemBars() {
+        Window window = getWindow();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.setDecorFitsSystemWindows(false);
+            } else {
+                window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            }
+            WindowManager.LayoutParams attributes = window.getAttributes();
+            attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(attributes);
+            window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(Color.TRANSPARENT);
+        }
+        window.setStatusBarContrastEnforced(false);
+        window.setNavigationBarContrastEnforced(false);
+    }
+
+    @SuppressWarnings("deprecation") // Stable insets provide the Android 10 system-bar sizes.
+    private WindowInsets applyWindowInsets(WindowInsets insets) {
+        Insets previous = safeInsets;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            int system = WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout();
+            safeInsets = insets.getInsets(system);
+            fullInsets = insets.getInsets(system | WindowInsets.Type.ime());
+            keyboardBottom = insets.getInsets(WindowInsets.Type.ime()).bottom;
+        } else {
+            safeInsets = insets.getStableInsets();
+            DisplayCutout cutout = insets.getDisplayCutout();
+            if (cutout != null) {
+                safeInsets = Insets.max(safeInsets, Insets.of(cutout.getSafeInsetLeft(),
+                        cutout.getSafeInsetTop(), cutout.getSafeInsetRight(), cutout.getSafeInsetBottom()));
+            }
+            fullInsets = Insets.max(safeInsets, insets.getSystemWindowInsets());
+            keyboardBottom = fullInsets.bottom > safeInsets.bottom ? fullInsets.bottom : 0;
+        }
+        updateScreenPadding();
+        if (!previous.equals(safeInsets)) sendHomeInsets();
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? WindowInsets.CONSUMED
+                : insets.consumeSystemWindowInsets().consumeStableInsets().consumeDisplayCutout();
+    }
+
+    private void updateScreenPadding() {
+        if (homeBehindBars) screen.setPadding(0, 0, 0, keyboardBottom);
+        else screen.setPadding(fullInsets.left, fullInsets.top, fullInsets.right, fullInsets.bottom);
+    }
+
+    private void sendHomeInsets() {
+        if (homeLayout == null) return;
+        float density = getResources().getDisplayMetrics().density;
+        homeLayout.postMessage(new WebMessage((safeInsets.top / density) + "," + (safeInsets.right / density)
+                + "," + (safeInsets.bottom / density) + "," + (safeInsets.left / density)));
+    }
+
+    private void closeHomeLayout() {
+        if (homeLayout != null) {
+            homeLayout.close();
+            homeLayout = null;
+        }
+        homeBehindBars = false;
+        updateScreenPadding();
+    }
+
+    private void connectHomeLayout(WebView view) {
+        closeHomeLayout();
+        WebMessagePort[] ports = view.createWebMessageChannel();
+        homeLayout = ports[0];
+        homeLayout.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+            @Override
+            public void onMessage(WebMessagePort port, WebMessage message) {
+                if (port != homeLayout) return;
+                String mode = message.getData();
+                if (!"home".equals(mode) && !"screen".equals(mode)) return;
+                homeBehindBars = "home".equals(mode);
+                updateScreenPadding();
+            }
+        });
+        view.postWebMessage(new WebMessage("ficodutch:home-layout", new WebMessagePort[]{ports[1]}), GAME_ORIGIN);
+        sendHomeInsets();
     }
 
     private void goBackInGame() {
@@ -210,6 +298,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showError(int message) {
+        closeHomeLayout();
         loading.setVisibility(View.GONE);
         if (browser != null) {
             browser.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -231,6 +320,7 @@ public final class MainActivity extends Activity {
     }
 
     private void destroyBrowser() {
+        closeHomeLayout();
         finishPhotoSelection(null);
         if (browser != null) {
             browserContainer.removeView(browser);
@@ -262,8 +352,16 @@ public final class MainActivity extends Activity {
         }
 
         @Override
+        public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            if (view == browser) closeHomeLayout();
+        }
+
+        @Override
         public void onPageFinished(WebView view, String url) {
             loading.setVisibility(View.GONE);
+            if (view == browser && loadError.getVisibility() != View.VISIBLE && isGameUrl(Uri.parse(url))) {
+                connectHomeLayout(view);
+            }
         }
 
         @Override

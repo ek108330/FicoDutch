@@ -179,6 +179,14 @@ input {
   isolation: isolate;
 }
 
+.home-page[data-home-entry] {
+  padding:
+    var(--native-safe-top, env(safe-area-inset-top, 0px))
+    var(--native-safe-right, env(safe-area-inset-right, 0px))
+    var(--native-safe-bottom, env(safe-area-inset-bottom, 0px))
+    var(--native-safe-left, env(safe-area-inset-left, 0px));
+}
+
 .home-page:not([data-theme="standard"]) {
   background: linear-gradient(180deg, rgb(8 20 24 / 22%), rgb(8 20 24 / 9%) 42%, rgb(8 20 24 / 30%)) center / cover no-repeat,
     var(--home-art) center / cover no-repeat #102f29;
@@ -189,7 +197,10 @@ input {
 }
 
 @media (max-aspect-ratio: 3/4) {
-  .home-page[data-theme="pokemon"] { background-image: url("./assets/table-pokemon-2.png"); }
+  .home-page[data-theme="pokemon"] {
+    background-image: url("./assets/table-pokemon-2.png");
+    background-position: 84% bottom;
+  }
   .home-page[data-theme="noel"] { --home-art: url("./assets/home-noel-moonlight-mobile.webp"); }
 
   .home-page:is([data-theme="pokemon"], [data-theme="noel"]) .home-content:has(.home-entry-layout) {
@@ -382,8 +393,6 @@ input {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
-
-.home-join h2 { text-align: center; }
 
 .hub-list {
   max-height: min(275px, 42dvh);
@@ -1439,12 +1448,14 @@ input {
 }
 
 .game-table[data-theme="pokemon"] {
-  background: var(--round-art, url("./assets/table-pokemon-1.png")) right bottom / cover no-repeat #145139;
+  background: var(--round-art, url("./assets/table-pokemon-1.png")) center bottom / cover no-repeat #145139;
 }
 
 .game-table[data-theme="pokemon"][data-round-art="2"] {
-  background-size: contain;
+  background-position: 80% 56%;
 }
+
+.game-table[data-theme="pokemon"][data-round-art="3"] { background-position: 78% bottom; }
 
 @media (max-aspect-ratio: 3/4) {
   .game-table[data-round-art]:not([data-theme="pokemon"])::before {
@@ -1462,14 +1473,8 @@ input {
     mask-image: linear-gradient(transparent, #000 10% 74%, transparent);
   }
 
-  .game-table[data-theme="pokemon"] {
-    background-size: contain;
-    background-position: center 27%;
-  }
-
   .game-table[data-theme="pokemon"][data-round-art="2"] {
-    background-size: cover;
-    background-position: right bottom;
+    background-position: 84% bottom;
   }
 }
 

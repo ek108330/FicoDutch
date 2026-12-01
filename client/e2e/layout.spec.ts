@@ -27,7 +27,9 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     await expect(pseudo).toHaveAttribute("placeholder", "Pseudo");
     await expect(pseudo).toHaveValue("");
     await expect(page.getByText("Choisis ton pseudo", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Rejoindre une partie" })).toHaveCSS("text-align", "center");
+    const hubs = page.getByRole("region", { name: "Hubs disponibles" });
+    await expect(hubs.getByText("Aucun Hub disponible.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Rejoindre une partie" })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("accueil-pseudo-vide.png") });
     await Promise.all([openLobby(page, "AliceLayout"), openLobby(guest, "BobLayout")]);
     for (const [width, height] of [[320, 568], [740, 360], [1280, 800]]) {
@@ -37,7 +39,7 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
       await expect(signature).toBeInViewport({ ratio: 1 });
       const signatureBox = (await signature.boundingBox())!;
       expect(signatureBox.x + signatureBox.width).toBeLessThan((await gear.boundingBox())!.x);
-      await expect(page.getByRole("heading", { name: "Rejoindre une partie" })).toBeInViewport();
+      await expect(hubs).toBeInViewport();
       await page.screenshot({ path: testInfo.outputPath(`accueil-${width}.png`) });
     }
 
@@ -100,4 +102,39 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
   } finally {
     await guest.close();
   }
+});
+
+test("le fond de l’accueil passe derrière les barres Android et les boutons restent accessibles", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLobby(page, "AccueilMobile");
+  await (await openSettings(page)).getByRole("combobox", { name: "Thème" }).selectOption({ label: "Pokémon" });
+  await closeSettings(page);
+  const modes = await page.evaluateHandle(() => {
+    const channel = new MessageChannel();
+    const values: string[] = [];
+    channel.port1.onmessage = ({ data }) => values.push(data);
+    window.dispatchEvent(new MessageEvent("message", {
+      data: "ficodutch:home-layout", ports: [channel.port2],
+    }));
+    channel.port1.postMessage("28,0,24,0");
+    return values;
+  });
+  const home = page.locator(".home-page");
+  const viewport = page.locator('meta[name="viewport"]');
+  await expect.poll(() => modes.jsonValue()).toEqual(["home"]);
+  await expect(viewport).toHaveAttribute("content", /viewport-fit=cover/);
+  await expect(home).toHaveCSS("padding-top", "28px");
+  await expect(home).toHaveCSS("padding-bottom", "24px");
+  await expect(home).toHaveCSS("background-image", /table-pokemon-2/);
+  await expect(home).toHaveCSS("background-clip", "border-box");
+  expect(await home.boundingBox()).toMatchObject({ y: 0, height: 844 });
+  expect((await page.locator(".home-top-bar").boundingBox())!.y).toBe(28);
+  expect((await page.locator(".home-content").boundingBox())!.height).toBeLessThan(844 - 28 - 24);
+  await page.screenshot({ path: testInfo.outputPath("accueil-sous-barres.png") });
+
+  await page.getByRole("button", { name: "Créer un Hub" }).click();
+  await expect.poll(() => modes.jsonValue()).toEqual(["home", "screen"]);
+  await expect(viewport).not.toHaveAttribute("content", /viewport-fit=cover/);
+  await expect(home).toHaveCSS("padding-top", "0px");
+  await expect(home).toHaveCSS("padding-bottom", "0px");
 });

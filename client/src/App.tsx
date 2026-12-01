@@ -1,6 +1,7 @@
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useLayoutEffect, useRef } from "react";
 import { GAME_CONFIG, hubStatusLabels } from "./config/gameConfig";
+import { updateHomeLayout } from "./config/homeLayout";
 import { hubPlayerName, PersonalThemeContext, readPersonalTheme, savePersonalTheme,
   type PersonalTheme } from "./config/personalTheme";
 import { BookOpen, Plus, Settings, X } from "lucide-react";
@@ -90,6 +91,7 @@ function App() {
   const [tutorialProgress, setTutorialProgress] = useState(readTutorialProgress);
   const [tutorialHidden, setTutorialHidden] = useState(() => localStorage.getItem(tutorialHiddenKey) === "1");
   const showTutorial = path === tutorialPath || path.startsWith(`${tutorialPath}/`);
+  const homeEntry = path === "/" && !currentHub;
   const pathRef = useRef(path);
   const checkWelcome = useRef(path === "/" && !sessionStorage.getItem(welcomeSeenKey));
   const sealed = useRef<string>(null);
@@ -104,6 +106,8 @@ function App() {
   const [themePreference, setThemePreference] = useState<{ accountId?: string; theme: PersonalTheme }>(
     () => ({ theme: readPersonalTheme() }));
   const theme = themePreference.accountId === account?.id ? themePreference.theme : readPersonalTheme(account?.id);
+
+  useLayoutEffect(() => updateHomeLayout(homeEntry), [homeEntry]);
 
   useEffect(() => {
     document.body.dataset.personalTheme = theme;
@@ -735,7 +739,7 @@ function App() {
     const isHost = currentHub?.hostId === playerId;
     const previewHub = hubs.find((hub): hub is Hub => hub.id === previewHubId && !hub.isPrivate && "variants" in hub);
     return (
-      <main className="home-page" data-theme={theme}>
+      <main className="home-page" data-theme={theme} data-home-entry={homeEntry || undefined}>
         {theme === "noel" && <div className="home-snow" aria-hidden="true" />}
         <header className="top-bar home-top-bar">
           <div className="brand">
@@ -797,8 +801,7 @@ function App() {
                     <a href="/compte" onClick={(event) => { event.preventDefault(); navigate("/compte"); }}>Se connecter ou créer un compte</a>
                   </div>}
                 </form>
-                <section className="home-join" aria-labelledby="join-title">
-                  <h2 id="join-title">Rejoindre une partie</h2>
+                <section className="home-join" aria-label="Hubs disponibles">
                   <div className="hub-list">
                     {hubs.length === 0 ? (
                       <p className="empty-hubs">Aucun Hub disponible.</p>
