@@ -12,12 +12,13 @@ test("deux joueurs choisissent des thèmes différents pour le même bot", async
   try {
     await fixDeckOrder(host);
     await Promise.all([openLobby(host, "ThemeHote"), openLobby(guest, "ThemeInvite")]);
-    await expect(host.locator(".home-page")).toHaveCSS("background-image", /home-standard/);
+    await expect(host.locator(".home-page")).toHaveCSS("background-image", /radial-gradient/);
+    await expect(host.locator(".home-page")).not.toHaveCSS("background-image", /url\(/);
     await expect(host.locator(".home-theme")).toHaveCount(0);
     await Promise.all([chooseTheme(host, "Pokémon"), chooseTheme(guest, "Pokémon")]);
-    await expect(host.locator(".home-page")).toHaveCSS("background-image", /home-pokemon/);
-    await expect(host.locator(".home-page")).toHaveCSS("background-size", "cover, cover");
-    await expect(guest.locator(".home-page")).toHaveCSS("background-image", /home-pokemon-adventure-mobile/);
+    await expect(host.locator(".home-page")).toHaveCSS("background-image", /table-pokemon-3\.png/);
+    await expect(host.locator(".home-page")).toHaveCSS("background-size", "cover");
+    await expect(guest.locator(".home-page")).toHaveCSS("background-image", /table-pokemon-2\.png/);
     await guest.screenshot({ path: testInfo.outputPath("accueil-pokemon-mobile.png") });
     await chooseTheme(guest, "One Piece");
     await expect(guest.locator(".home-page")).toHaveCSS("background-image", /home-one-piece/);
@@ -31,8 +32,12 @@ test("deux joueurs choisissent des thèmes différents pour le même bot", async
     await Promise.all(views.map(async ([page, theme, name]) => {
       const table = page.locator(".game-table");
       await expect(table).toHaveAttribute("data-theme", theme);
-      await expect(table).toHaveCSS("background-image", new RegExp(`theme-${theme}`));
+      await expect(table).toHaveCSS("background-image", new RegExp(`table-${theme}-1`));
       await expect(table.locator(".card-back-pattern").first()).toHaveCSS("background-image", /repeating-/);
+      if (theme === "pokemon") {
+        await expect.poll(() => table.locator(".card-back-pattern > span").first().evaluate(
+          (mark) => getComputedStyle(mark, "::after").backgroundImage)).toMatch(/237, 81, 72/);
+      }
       await expect(table.locator(`[data-avatar-mark="${theme}"]`)).toHaveCount(1);
       await expect(activeTurn(page)).toHaveText(`${name} joue`, { timeout: 18_000 });
       await page.screenshot({ path: testInfo.outputPath(`table-${theme}.png`) });
@@ -68,6 +73,7 @@ test("Noël enneige l’accueil et le Hub et décore les deux faces des cartes",
   await page.getByRole("button", { name: "Lancer la partie" }).click();
   const table = page.locator(".game-table");
   await expect(table).toHaveAttribute("data-theme", "noel");
+  await expect(table).toHaveCSS("background-image", /table-noel-1/);
   await expect(snow).toHaveCount(0);
   const back = table.locator(".position-bottom .card-back-pattern").first();
   await expect(back).toHaveCSS("background-image", /110, 32, 52/);

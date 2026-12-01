@@ -166,8 +166,6 @@ input {
   overflow: auto;
 }
 
-.home-page[data-theme="standard"] { --home-art: url("./assets/home-standard.webp"); }
-.home-page[data-theme="pokemon"] { --home-art: url("./assets/home-pokemon.webp"); }
 .home-page[data-theme="one-piece"] { --home-art: url("./assets/home-one-piece.webp"); }
 .home-page[data-theme="noel"] { --home-art: url("./assets/home-noel-moonlight.webp"); }
 
@@ -179,12 +177,19 @@ input {
 .home-page[data-theme] {
   position: relative;
   isolation: isolate;
+}
+
+.home-page:not([data-theme="standard"]) {
   background: linear-gradient(180deg, rgb(8 20 24 / 22%), rgb(8 20 24 / 9%) 42%, rgb(8 20 24 / 30%)) center / cover no-repeat,
     var(--home-art) center / cover no-repeat #102f29;
 }
 
+.home-page[data-theme="pokemon"] {
+  background: url("./assets/table-pokemon-3.png") right bottom / cover no-repeat #102f29;
+}
+
 @media (max-aspect-ratio: 3/4) {
-  .home-page[data-theme="pokemon"] { --home-art: url("./assets/home-pokemon-adventure-mobile.webp"); }
+  .home-page[data-theme="pokemon"] { background-image: url("./assets/table-pokemon-2.png"); }
   .home-page[data-theme="noel"] { --home-art: url("./assets/home-noel-moonlight-mobile.webp"); }
 
   .home-page:is([data-theme="pokemon"], [data-theme="noel"]) .home-content:has(.home-entry-layout) {
@@ -1423,14 +1428,49 @@ input {
     0 20px 30px rgba(0, 0, 0, 0.3);
 }
 
-.game-table[data-theme="pokemon"] { --theme-art: url("./assets/theme-pokemon.webp"); }
 .game-table[data-theme="one-piece"] { --theme-art: url("./assets/theme-one-piece.webp"); }
 .game-table[data-theme="noel"] { --theme-art: url("./assets/home-noel.webp"); }
 
-.game-table:is([data-theme="pokemon"], [data-theme="one-piece"], [data-theme="noel"]) {
-  background-image: radial-gradient(ellipse at center, rgb(5 26 23 / 41%), rgb(5 26 23 / 67%)), var(--theme-art);
+.game-table:is([data-round-art], [data-theme="pokemon"], [data-theme="one-piece"], [data-theme="noel"]) {
+  background-image: radial-gradient(ellipse at center, rgb(5 26 23 / 55%), rgb(5 26 23 / 40%)),
+    var(--round-art, var(--theme-art));
   background-size: cover;
   background-position: center;
+}
+
+.game-table[data-theme="pokemon"] {
+  background: var(--round-art, url("./assets/table-pokemon-1.png")) right bottom / cover no-repeat #145139;
+}
+
+.game-table[data-theme="pokemon"][data-round-art="2"] {
+  background-size: contain;
+}
+
+@media (max-aspect-ratio: 3/4) {
+  .game-table[data-round-art]:not([data-theme="pokemon"])::before {
+    content: "";
+    position: absolute;
+    inset: 20% 0 auto;
+    aspect-ratio: 16 / 9;
+    pointer-events: none;
+    background: linear-gradient(rgb(5 26 23 / 23%), rgb(5 26 23 / 38%)), var(--round-art) center / cover no-repeat;
+    mask-image: linear-gradient(transparent, #000 26% 74%, transparent);
+  }
+
+  .game-table[data-theme="noel"][data-round-art="4"] { background-position: center, 84% center; }
+  .game-table[data-theme="noel"][data-round-art="4"]::before {
+    mask-image: linear-gradient(transparent, #000 10% 74%, transparent);
+  }
+
+  .game-table[data-theme="pokemon"] {
+    background-size: contain;
+    background-position: center 27%;
+  }
+
+  .game-table[data-theme="pokemon"][data-round-art="2"] {
+    background-size: cover;
+    background-position: right bottom;
+  }
 }
 
 .player-avatar[data-bot-theme="pokemon"] { background: #fae38c; color: #392c11; }
@@ -4268,8 +4308,7 @@ body[data-personal-theme] {
 }
 
 body[data-personal-theme="pokemon"] {
-  --card-emblem: "ϟ";
-  --card-face-emblem: var(--card-emblem);
+  --card-face-emblem: "ϟ";
   --card-foil: #ffea81;
   --card-back-art: repeating-conic-gradient(from 25deg, #174b3e 0 18deg, #255b48 18deg 36deg);
   --card-paper: #fff7cc;
@@ -4316,6 +4355,20 @@ body[data-personal-theme="noel"] {
 .game-table .playing-card.face-down:is([data-selected="true"], [data-exchange-selected="true"], [data-look-card]) .card-back-pattern > span::after {
   color: #483413;
   text-shadow: none;
+}
+
+body[data-personal-theme="pokemon"] .card-back-pattern > span::after {
+  content: "";
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: 1.04em;
+  aspect-ratio: 1;
+  border: 0.07em solid #283131;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 54% 51%, #fff8cc 0 12%, #404343 14% 21%, transparent 23%),
+    linear-gradient(164deg, #ed5148 0 44%, #283131 45% 55%, #fff7db 56%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 27%), 0 1px 3px #162826;
 }
 
 :where(body[data-personal-theme]) :is(.playing-card.face-up, .pile-card.face-up, .drawn-card-front, .discard-cover.face-up, .action-card-guide-face) {

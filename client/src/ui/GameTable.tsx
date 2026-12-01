@@ -32,6 +32,7 @@ export type TablePlayer = {
 
 type GameTableProps = {
   localPlayerId: string;
+  roundNumber?: number;
   players: TablePlayer[];
   members?: ReadonlyMap<string, HubPlayer>;
   anonymousProfiles?: AnonymousProfiles;
@@ -71,6 +72,9 @@ type GameTableProps = {
   };
 };
 
+const tableArt = import.meta.glob<string>("../assets/table-*.{png,webp}", { eager: true, import: "default", query: "?url" });
+const scenesPerTheme = { standard: 0, pokemon: 3, "one-piece": 3, noel: 4 };
+
 const positionLayouts: Record<number, string[]> = {
   2: ["top"],
   3: ["left", "right"],
@@ -91,6 +95,7 @@ function DutchButton({ armed, toggle }: NonNullable<GameTableProps["dutchControl
 
 export default function GameTable({
   localPlayerId,
+  roundNumber,
   players,
   members,
   anonymousProfiles,
@@ -124,6 +129,14 @@ export default function GameTable({
   const lastDealSound = useRef(-1);
   const anonymous = anonymousProfiles !== undefined;
   const theme = usePersonalTheme();
+  const sceneCount = scenesPerTheme[theme];
+  const sceneIndex = roundNumber && sceneCount ? (roundNumber - 1) % sceneCount + 1 : undefined;
+  const artExtension = theme === "pokemon" ? "png" : "webp";
+  const sceneArt = sceneIndex ? tableArt[`../assets/table-${theme}-${sceneIndex}.${artExtension}`] : undefined;
+  const nextArt = sceneIndex ? tableArt[`../assets/table-${theme}-${sceneIndex % sceneCount + 1}.${artExtension}`] : undefined;
+  useEffect(() => {
+    if (nextArt) new Image().src = nextArt;
+  }, [nextArt]);
   const dealing = dealingUntil !== undefined;
   const dealCardCount = dealing ? players.reduce((count, player) => count + player.cardCount, 0) : 0;
   const publicMove = !inert && cardMotion?.move.kind === "reaction" && cardMotion.move.playerId === localPlayerId ? undefined : cardMotion;
@@ -189,7 +202,9 @@ export default function GameTable({
 
   return (
     <div className={`game-table${dealing ? " is-dealing" : ""}${players.length >= 4 ? " is-large-table" : ""}`}
-      ref={table} data-theme={theme} data-player-count={players.length} inert={inert}>
+      ref={table} data-theme={theme} data-round-art={sceneArt ? sceneIndex : undefined}
+      style={sceneArt ? { "--round-art": `url("${sceneArt}")` } as CSSProperties : undefined}
+      data-player-count={players.length} inert={inert}>
       <div className="table-center" ref={center}>
         {controls}
         {piles === undefined ? (

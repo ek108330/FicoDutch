@@ -223,7 +223,8 @@ export default function RoundScreen({
     if (turn.finalMotion) {
       return (
         <main className="game-screen table-screen">
-          <GameTable localPlayerId={playerId} members={membersById} anonymousProfiles={anonymousProfiles} cardMotion={turn.finalMotion}
+          <GameTable localPlayerId={playerId} roundNumber={roundNumber} members={membersById}
+            anonymousProfiles={anonymousProfiles} cardMotion={turn.finalMotion}
             playSound={playSound} leaderIds={scene.leaderIds}
             players={scene.result.players.map(({ id, pseudo, cards, handLayout }) => ({ id, pseudo, cardCount: cards.length, handLayout }))}
             controls={<section className="round-panel"><strong>Manche {roundNumber}</strong></section>} />
@@ -286,6 +287,7 @@ export default function RoundScreen({
     <main className="game-screen table-screen">
       <GameTable
         localPlayerId={playerId}
+        roundNumber={roundNumber}
         members={membersById}
         anonymousProfiles={anonymousProfiles}
         playSound={playSound}

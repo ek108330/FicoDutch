@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openTwoPlayerHub, expectLocalTurn,
-  expectClockFromTop } from "./tableFlow";
+import { closeSettings, discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openSettings,
+  openTwoPlayerHub, expectLocalTurn, expectClockFromTop } from "./tableFlow";
 
 const next = (page: Page) => page.getByRole("button", { name: "Lancer la manche suivante" });
 const resultTitle = (page: Page) => page.locator(".result-screen").getByRole("heading", { level: 1 });
@@ -40,10 +40,15 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       };
     });
     const start = await openTwoPlayerHub(host, guest, "AliceManches", "BobManches");
+    const settings = await openSettings(guest);
+    await settings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "Noël" });
+    await closeSettings(guest);
     await host.getByRole("slider").press("Home");
     await expect(guest.getByRole("slider")).toHaveValue("0");
     await start.click();
     await Promise.all([host, guest].map((page) => expect(dealing(page)).toBeVisible()));
+    await expect(host.locator(".game-table")).not.toHaveCSS("background-image", /url\(/);
+    await expect(guest.locator(".game-table")).toHaveCSS("background-image", /table-noel-1/);
     await expect(guest.getByRole("heading", { name: "Manche 1" })).toHaveCount(0);
     await guest.waitForFunction(() => Array.from(document.querySelectorAll('[data-card-animation="deal"]')).some((card) => {
       const elapsed = Number(card.getAnimations()[0]?.currentTime) - Number(card.getAnimations()[0]?.effect?.getTiming().delay);
@@ -91,6 +96,8 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await guest.setViewportSize({ width: 844, height: 390 });
     await next(host).click();
     await expect(dealing(guest)).toBeVisible();
+    await expect(host.locator(".game-table")).not.toHaveCSS("background-image", /url\(/);
+    await expect(guest.locator(".game-table")).toHaveCSS("background-image", /table-noel-2/);
     await guest.screenshot({ path: testInfo.outputPath("03-distribution-paysage.png") });
 
     for (const page of [host, guest]) {
@@ -100,6 +107,11 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(page.locator(".position-bottom .playing-card.face-down")).toHaveCount(6);
       await expect(page.locator(".position-top .playing-card.face-down")).toHaveCount(6);
     }
+    const tableSettings = await openSettings(guest);
+    await tableSettings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "Pokémon" });
+    await closeSettings(guest);
+    await expect(guest.locator(".game-table")).toHaveCSS("background-image", /table-pokemon-2\.png/);
+    await expect(guest.locator(".game-table")).toHaveCSS("background-size", "contain");
     await guest.screenshot({ path: testInfo.outputPath("04-couronne-manche-2.png") });
     await guest.getByRole("button", { name: "Carte 1 face cachée", exact: true }).click();
     await expect(guest.locator(".position-bottom .playing-card.face-up")).toHaveCount(1);
