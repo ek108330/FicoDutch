@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GAME_CONFIG } from "../src/config/gameConfig.ts";
-import { dealAnonymousProfiles } from "../src/game/anonymousProfiles.ts";
+import anonymousNames from "../../shared/anonymousNames.json" with { type: "json" };
+import { anonymousThemeName, dealAnonymousProfiles } from "../src/game/anonymousProfiles.ts";
 import type { CardRank } from "../src/game/cards.ts";
 import { createRound } from "../src/game/createRound.ts";
 import { resumeGameClock } from "../src/game/gameClock.ts";
@@ -74,6 +75,15 @@ test("chaque nouvelle manche anonyme renouvelle les trois éléments du profil d
     assert.notEqual(profiles[id].rating, previousProfiles[id].rating);
   }
   assert.ok(next.players.every(({ id, pseudo }) => pseudo === id));
+});
+
+test("les thèmes anonymes associent un alias distinct à chaque personnalité", () => {
+  for (const theme of ["pokemon", "one-piece", "noel", "ghibli"] as const) {
+    const aliases = anonymousNames.map((pseudo) => anonymousThemeName(theme, pseudo));
+    assert.equal(new Set(aliases).size, anonymousNames.length);
+    assert.ok(aliases.every((alias) => !anonymousNames.includes(alias)));
+  }
+  assert.deepEqual(anonymousNames.map((pseudo) => anonymousThemeName("standard", pseudo)), anonymousNames);
 });
 
 test("en illimité les résultats durent soixante secondes et les variantes s'appliquent à la manche suivante", () => {

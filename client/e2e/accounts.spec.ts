@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SavedMatch } from "../../shared/statistics";
 import anonymousNames from "../../shared/anonymousNames.json" with { type: "json" };
+import { anonymousThemeName } from "../src/game/anonymousProfiles";
 import { discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, openManagement, openSettings } from "./tableFlow";
 
 const password = "essai";
@@ -384,6 +385,11 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
     await host.setViewportSize({ width: 320, height: 640 });
     await signIn(host, "hoteAnonyme", true);
     await signIn(guest, "inviteAnonyme", true);
+    for (const [page, label] of [[host, "Standard"], [guest, "Pokémon"]] as const) {
+      const settings = await openSettings(page);
+      await settings.getByRole("combobox", { name: "Thème" }).selectOption({ label });
+      await settings.getByRole("button", { name: "Fermer les paramètres" }).click();
+    }
     const anonymous = (page: Page) => page.getByRole("checkbox", { name: "Partie anonyme" });
     await expect(anonymous(host)).toHaveCount(0);
     await expectCreateAlongside(host, host.locator(".home-identity"));
@@ -416,17 +422,18 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
     const hostRating = host.locator(".position-bottom .table-rn");
     const guestViewOfHostRating = guest.locator(".position-top .table-rn");
     for (const page of [host, guest]) {
-      await expect.poll(async () => anonymousNames.includes(await playerName(page).innerText())).toBe(true);
       await expect(page.locator(".game-table .player-avatar-mini")).toHaveCount(2);
       await expect(page.locator(".game-table .table-rn")).toHaveText([anonymousRating, anonymousRating]);
     }
     const firstRoundRating = await hostRating.innerText();
     await expect(guestViewOfHostRating).toHaveText(firstRoundRating);
-    const guestAlias = await playerName(guest).innerText();
     const hostAlias = await playerName(host).innerText();
+    const guestAlias = await playerName(host, "top").innerText();
+    expect(anonymousNames).toContain(hostAlias);
+    expect(anonymousNames).toContain(guestAlias);
     expect(guestAlias).not.toBe(hostAlias);
-    await expect(playerName(host, "top")).toHaveText(guestAlias);
-    await expect(playerName(guest, "top")).toHaveText(hostAlias);
+    await expect(playerName(guest)).toHaveText(anonymousThemeName("pokemon", guestAlias));
+    await expect(playerName(guest, "top")).toHaveText(anonymousThemeName("pokemon", hostAlias));
     const firstAvatar = await avatar(host);
     expect(await avatar(guest, "top")).toEqual(firstAvatar);
     await expectLocalTurn(guest, 20_000);
@@ -454,28 +461,31 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
     expect(secondRoundRating).not.toBe(firstRoundRating);
     await expect(guestViewOfHostRating).toHaveText(secondRoundRating);
     const nextHostAlias = await playerName(host).innerText();
-    const nextGuestAlias = await playerName(guest).innerText();
+    const nextGuestAlias = await playerName(host, "top").innerText();
     expect(anonymousNames).toContain(nextHostAlias);
     expect(anonymousNames).toContain(nextGuestAlias);
     expect(nextHostAlias).not.toBe(hostAlias);
     expect(nextGuestAlias).not.toBe(guestAlias);
     expect(nextGuestAlias).not.toBe(nextHostAlias);
-    await expect(playerName(host, "top")).toHaveText(nextGuestAlias);
-    await expect(playerName(guest, "top")).toHaveText(nextHostAlias);
+    await expect(playerName(guest)).toHaveText(anonymousThemeName("pokemon", nextGuestAlias));
+    await expect(playerName(guest, "top")).toHaveText(anonymousThemeName("pokemon", nextHostAlias));
     const secondAvatar = await avatar(host);
     expect(secondAvatar).not.toEqual(firstAvatar);
     expect(await avatar(guest, "top")).toEqual(secondAvatar);
 
     await guest.reload();
-    await expect(playerName(guest)).toHaveText(nextGuestAlias);
-    await expect(playerName(guest, "top")).toHaveText(nextHostAlias);
+    await expect(playerName(guest)).toHaveText(anonymousThemeName("pokemon", nextGuestAlias));
+    await expect(playerName(guest, "top")).toHaveText(anonymousThemeName("pokemon", nextHostAlias));
     await expect(guestViewOfHostRating).toHaveText(secondRoundRating);
     expect(await avatar(guest, "top")).toEqual(secondAvatar);
 
     const guestSettings = await openSettings(guest);
     await expect(guestSettings.getByRole("button", { name: "Quitter la table" })).toBeVisible();
     await expect(guestSettings.getByRole("button", { name: /Gérer la table|Terminer la partie|Se déconnecter/ })).toHaveCount(0);
+    await guestSettings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "Standard" });
     await guestSettings.getByRole("button", { name: "Fermer les paramètres" }).click();
+    await expect(playerName(guest)).toHaveText(nextGuestAlias);
+    await expect(playerName(guest, "top")).toHaveText(nextHostAlias);
 
     const settings = await openSettings(host);
     const manage = settings.getByRole("button", { name: "Gérer la table" });

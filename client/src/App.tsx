@@ -12,7 +12,7 @@ import { useHostTransfer } from "./network/useHostTransfer";
 import { readHubReturnToken, readHubSession, saveHubSession } from "./network/hubSession";
 import type { Hub, HubAdmission, HubEnd, HubListing, HubMembership, HubSession, RestartHubRequest, StartHubRequest } from "../../shared/hubTypes";
 import { createRound } from "./game/createRound";
-import { dealAnonymousProfiles } from "./game/anonymousProfiles";
+import { anonymousThemeName, dealAnonymousProfiles } from "./game/anonymousProfiles";
 import { resumeGameClock } from "./game/gameClock";
 import { applyDepartures } from "./game/turn";
 import type { UpdateHostRound } from "./game/useRoundTurn";
@@ -653,9 +653,10 @@ function App() {
   const anonymousProfiles = hostRound?.state.anonymousProfiles;
   const management = currentHub && networkReady && currentHub.hostId === playerId && !currentHub.gameFinished &&
     !hostRound?.state.result?.gameWinnerIds.length ? {
-    members: currentHub.players.map((player) => ({
-      ...player, pseudo: anonymousProfiles ? anonymousProfiles[player.id]?.pseudo ?? player.pseudo : hubPlayerName(theme, player),
-    })),
+    members: currentHub.players.map((player) => {
+      const profile = anonymousProfiles?.[player.id];
+      return { ...player, pseudo: profile ? anonymousThemeName(theme, profile.pseudo) : hubPlayerName(theme, player) };
+    }),
     onRemove: (playerId: string) => socket.emit("hub:remove-guest", { hubId: currentHub.id, playerId }),
     onInterrupt: interrupt,
   } : undefined;

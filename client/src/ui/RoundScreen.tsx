@@ -4,6 +4,7 @@ import { GAME_CONFIG } from "../config/gameConfig";
 import type { Hub, HubPlayer } from "../../../shared/hubTypes";
 import { pauseResumeMs } from "../../../shared/roundTiming.json";
 import { memorizationLimit } from "../game/memorization";
+import { anonymousThemeName } from "../game/anonymousProfiles";
 import type { CardTarget, GameState } from "../game/gameTypes";
 import { useRoundTurn, type UpdateHostRound } from "../game/useRoundTurn";
 import type { useHubPeers } from "../network/useHubPeers";
@@ -68,7 +69,12 @@ export default function RoundScreen({
   const { scene, deadline, receive: receiveTurn } = turn;
   const phase = scene?.phase;
   const roundNumber = scene?.roundNumber ?? 0;
-  const anonymousProfiles = scene?.anonymousProfiles;
+  const sharedAnonymousProfiles = scene?.anonymousProfiles;
+  const anonymousProfiles = useMemo(() => {
+    if (!sharedAnonymousProfiles || theme === "standard") return sharedAnonymousProfiles;
+    return Object.fromEntries(Object.entries(sharedAnonymousProfiles).map(([id, profile]) =>
+      [id, { ...profile, pseudo: anonymousThemeName(theme, profile.pseudo) }]));
+  }, [sharedAnonymousProfiles, theme]);
   const localMemory = memory.roundNumber === roundNumber ? memory : emptySelection;
   const memorized = scene?.phase === "memorization" ? scene.memorized : [];
   const chosen = [...new Set([...memorized.map(({ position }) => position), ...localMemory.chosen])];
