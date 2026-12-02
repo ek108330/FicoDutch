@@ -26,15 +26,16 @@ test("le RN utilise les scores simultanés, les égalités et la taille de la ta
   assert.deepEqual(ratings([player(0, 1, 0), player(1, 1, 1)]), [2, 0]);
 });
 
-test("l’écart et les répétitions réduisent symétriquement le gain et la perte de chaque confrontation", () => {
-  const expected = 1 / (1 + 10 ** (-0.5));
+test("un écart de 20 RN en compte pour 10 et les répétitions réduisent symétriquement chaque variation", () => {
+  const expected = 1 / (1 + 10 ** (-0.25));
+  const advantageFactor = 1 / (1 + 0.5 ** 2);
   const weak = player(1, 40, 10);
   const favourite = player(0, 60, 0);
   const repeated = (prior) => new Map([[0, new Map([[1, prior]])], [1, new Map([[0, prior]])]]);
   for (const [prior, multiplier] of [[4, 1], [5, 0.5], [9, 0.5], [10, 0.2], [14, 0.2], [15, 0]]) {
     const [wins, loses] = ratings([favourite, weak], repeated(prior));
-    closeTo(wins, 60 + 4 * (1 - expected) * 0.5 * multiplier);
-    closeTo(loses, 40 - 4 * (1 - expected) * 0.5 * multiplier);
+    closeTo(wins, 60 + 4 * (1 - expected) * advantageFactor * multiplier);
+    closeTo(loses, 40 - 4 * (1 - expected) * advantageFactor * multiplier);
   }
   const upset = ratings([{ ...favourite, score: 20 }, weak], repeated(5));
   closeTo(upset[0], 60 - 2 * expected);

@@ -19,15 +19,15 @@ function calculateRatings(players, encounters) {
       if (opponent === player) continue;
       const opponentCoefficient = opponent.ratedRounds < 10 ? 4 : 2;
       const coefficient = (playerCoefficient + opponentCoefficient) / 2 * participation;
-      const difference = rating - opponent.rating;
-      const expected = 1 / (1 + 10 ** (-difference / 40));
+      const weightedGap = (rating - opponent.rating) / 2;
+      const expected = 1 / (1 + 10 ** (-weightedGap / 40));
       const order = forfeited === opponent.forfeited
         ? (forfeited ? 0 : opponent.score - score)
         : forfeited ? -1 : 1;
       const actual = order > 0 ? 1 : order < 0 ? 0 : 0.5;
       const change = coefficient * (actual - expected);
       const count = (encounters.get(accountId)?.get(opponent.accountId) ?? 0) + 1;
-      const ratingAdvantage = Math.max(0, change > 0 ? difference : -difference);
+      const ratingAdvantage = Math.max(0, change > 0 ? weightedGap : -weightedGap);
       const amount = Math.abs(change) * repetitionFactor(count) / (1 + (ratingAdvantage / 20) ** 2);
       const available = change > 0 ? Math.min(99 - rating, opponent.rating) : Math.min(rating, 99 - opponent.rating);
       total += Math.sign(change) * Math.min(amount, available);
