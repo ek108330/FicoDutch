@@ -12,16 +12,21 @@ test("deux joueurs choisissent des thèmes différents pour le même bot", async
   try {
     await fixDeckOrder(host);
     await Promise.all([openLobby(host, "ThemeHote"), openLobby(guest, "ThemeInvite")]);
+    await chooseTheme(host, "Standard");
+    await host.reload();
     await expect(host.locator(".home-page")).toHaveCSS("background-image", /radial-gradient/);
     await expect(host.locator(".home-page")).not.toHaveCSS("background-image", /url\(/);
+    await expect(host.locator(".home-top-bar .settings-trigger")).toHaveCSS("background-color", "rgba(12, 45, 34, 0.7)");
     await expect(host.locator(".home-theme")).toHaveCount(0);
     await Promise.all([chooseTheme(host, "Pokémon"), chooseTheme(guest, "Pokémon")]);
     await expect(host.locator(".home-page")).toHaveCSS("background-image", /table-pokemon-3\.png/);
     await expect(host.locator(".home-page")).toHaveCSS("background-size", "cover");
+    await expect(host.locator(".home-top-bar .settings-trigger")).toHaveCSS("background-color", "rgba(126, 86, 0, 0.7)");
     await expect(guest.locator(".home-page")).toHaveCSS("background-image", /table-pokemon-2\.png/);
     await guest.screenshot({ path: testInfo.outputPath("accueil-pokemon-mobile.png") });
     await chooseTheme(guest, "One Piece");
     await expect(guest.locator(".home-page")).toHaveCSS("background-image", /home-one-piece/);
+    await expect(guest.locator(".home-top-bar .settings-trigger")).toHaveCSS("background-color", "rgba(17, 61, 108, 0.7)");
     await host.screenshot({ path: testInfo.outputPath("accueil-pokemon.png") });
     const start = await openTwoPlayerHub(host, guest, "ThemeHote", "ThemeInvite");
     await host.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
@@ -54,7 +59,7 @@ test("deux joueurs choisissent des thèmes différents pour le même bot", async
 test("Noël enneige l’accueil et le Hub et décore les deux faces des cartes", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openLobby(page, "NoelSolo");
-  await (await openSettings(page)).getByRole("combobox", { name: "Thème" }).selectOption({ label: "Noël" });
+  await expect((await openSettings(page)).getByRole("combobox", { name: "Thème" })).toHaveValue("noel");
   await closeSettings(page);
   const snow = page.locator(".home-snow");
   const snowAnimation = () => snow.evaluate((layer) => getComputedStyle(layer, "::before").animationName);
@@ -63,6 +68,8 @@ test("Noël enneige l’accueil et le Hub et décore les deux faces des cartes",
   await expect(home).toHaveCSS("background-size", "cover, cover");
   await expect.poll(() => home.locator(".brand").evaluate((brand) => getComputedStyle(brand, "::before").backdropFilter)).toBe("blur(14px)");
   await expect.poll(snowAnimation).toBe("snowfall");
+  await expect.poll(() => snow.evaluate((layer) =>
+    getComputedStyle(layer, "::before").backgroundSize.split(", "))).toEqual(Array(3).fill("156px 156px"));
   await page.screenshot({ path: testInfo.outputPath("accueil-noel.png") });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(snowAnimation).toBe("none");
@@ -102,9 +109,9 @@ test("l’hôte peut gérer cinq bots et jouer seul à une table complète", asy
   }
   await expect(add).toBeDisabled();
   await expect(roster.getByRole("img", { name: "Bot", exact: true })).toHaveCount(5);
-  await expect(roster.locator("[data-avatar-mark='robot']")).toHaveCount(5);
+  await expect(roster.locator("[data-avatar-mark='noel']")).toHaveCount(5);
   const management = await openManagement(page);
-  await management.getByRole("button", { name: "Retirer Bot 5", exact: true }).click();
+  await management.getByRole("button", { name: "Retirer Rudolphe", exact: true }).click();
   await page.getByRole("button", { name: "Confirmer le retrait", exact: true }).click();
   await expect(add).toBeEnabled();
   await add.click();
@@ -115,9 +122,9 @@ test("l’hôte peut gérer cinq bots et jouer seul à une table complète", asy
   await page.screenshot({ path: testInfo.outputPath("01-hub-cinq-bots.png") });
   await launch.click();
 
-  await expect(activeTurn(page)).toHaveText("Bot 5 joue", { timeout: 18_000 });
-  await expect(page.locator(".game-table [data-avatar-mark='robot']")).toHaveCount(5);
-  const drawn = page.getByRole("img", { name: "Carte tirée par Bot 5, face cachée" });
+  await expect(activeTurn(page)).toHaveText("Rudolphe joue", { timeout: 18_000 });
+  await expect(page.locator(".game-table [data-avatar-mark='noel']")).toHaveCount(5);
+  const drawn = page.getByRole("img", { name: "Carte tirée par Rudolphe, face cachée" });
   await expect(drawn).toBeVisible();
   await expect(drawn.locator(".card-face")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("02-bot-pioche-face-cachee.png") });
@@ -132,11 +139,11 @@ test("un bot utilise le Valet et les deux joueurs humains voient l’échange", 
   try {
     const start = await openTwoPlayerHub(host, guest, "AliceBots", "BobBots");
     await host.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
-    await expect(guest.getByRole("list", { name: "Joueurs présents" }).getByText("Bot 1", { exact: true })).toBeVisible();
+    await expect(guest.getByRole("list", { name: "Joueurs présents" }).getByText("Flocon", { exact: true })).toBeVisible();
     await expect(guest.getByRole("button", { name: "Ajouter un bot", exact: true })).toHaveCount(0);
     await start.click();
-    await expect(activeTurn(guest)).toHaveText("Bot 1 joue", { timeout: 18_000 });
-    const drawn = guest.getByRole("img", { name: "Carte tirée par Bot 1, face cachée" });
+    await expect(activeTurn(guest)).toHaveText("Flocon joue", { timeout: 18_000 });
+    const drawn = guest.getByRole("img", { name: "Carte tirée par Flocon, face cachée" });
     await expect(drawn).toBeVisible();
     await expect(guest.getByRole("heading", { name: "Pouvoir du Valet" })).toHaveCount(0);
     await expect(discard(guest)).toHaveAccessibleName("Défausse, Valet de pique");

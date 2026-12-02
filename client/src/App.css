@@ -5,6 +5,9 @@
 .screen-content:not([hidden]) { display: contents; }
 
 body {
+  --tile-tint: 12 45 34;
+  --tile-background: rgb(var(--tile-tint) / 70%);
+  --tile-hover-background: color-mix(in srgb, var(--tile-background) 85%, rgb(255 255 255 / 70%));
   font-family: Inter, Arial, sans-serif;
   background: #102f29;
   color: #fff;
@@ -139,13 +142,13 @@ input {
   padding: 0;
   border: 1px solid #6d8f7d;
   border-radius: 12px;
-  background: #1a4336;
+  background: var(--tile-background);
   color: #f5d46b;
   cursor: pointer;
 }
 
 .settings-trigger:hover {
-  background: #2a5848;
+  background: var(--tile-hover-background);
 }
 
 .top-bar .settings-trigger { width: 38px; height: 38px; }
@@ -200,6 +203,8 @@ input {
 }
 
 .home-snow {
+  /* A 156px repeat packs about 30% more flakes per area than 178px. */
+  --snow-repeat: 156px;
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -211,12 +216,12 @@ input {
 .home-snow::after {
   content: "";
   position: absolute;
-  inset: -178px -60px 0;
+  inset: calc(-1 * var(--snow-repeat)) -60px 0;
   background:
     radial-gradient(circle at 23px 35px, #fff 0 1.6px, transparent 2.5px),
     radial-gradient(circle at 95px 134px, #eef9ff 0 2px, transparent 3px),
     radial-gradient(circle at 150px 58px, #fff 0 1px, transparent 2px);
-  background-size: 178px 178px;
+  background-size: var(--snow-repeat) var(--snow-repeat);
   opacity: 0.72;
 }
 
@@ -232,8 +237,8 @@ input {
 
 @keyframes snowfall {
   from { transform: translateX(0); }
-  50% { transform: translate(37px, 89px); }
-  to { transform: translateY(178px); }
+  50% { transform: translate(37px, calc(var(--snow-repeat) / 2)); }
+  to { transform: translateY(var(--snow-repeat)); }
 }
 
 .home-panel {
@@ -287,7 +292,7 @@ input {
   margin-inline-start: auto;
   padding: 1px 6px;
   border-radius: 5px;
-  background: #174531;
+  background: var(--tile-background);
   color: #fff;
   font-size: 0.78rem;
 }
@@ -435,15 +440,10 @@ input {
   padding: 4px 6px;
   border: 1px solid #3b6a52;
   border-radius: 6px;
-  background: #21573d;
+  background: var(--tile-background);
   color: #fff;
   cursor: pointer;
   font-size: 0.78rem;
-}
-
-.preview-button {
-  background: #edf5ee;
-  color: #21573d;
 }
 
 .join-button:disabled {
@@ -554,7 +554,8 @@ input {
   padding: 3px 7px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: #f0f3eb;
+  background: var(--tile-background);
+  color: #fff;
 }
 .lobby-access-setting {
   font-size: 0.82rem;
@@ -755,11 +756,11 @@ input {
 .lobby-actions > .start-game-button {
   flex-grow: 1.2;
   border-color: transparent;
-  background: #176343;
+  background: var(--tile-background);
   color: #fff;
 }
 
-.lobby-actions > .start-game-button:not(:disabled):hover { background: #104c33; }
+.lobby-actions > .start-game-button:not(:disabled):hover { background: var(--tile-hover-background); }
 
 .lobby-actions > .start-game-button:disabled {
   background: #d5e1d7;
@@ -823,7 +824,7 @@ input {
 .emoji-buttons button {
   border: 1px solid #6b9c80;
   border-radius: 7px;
-  background: #21573d;
+  background: var(--tile-background);
   color: #fff;
   cursor: pointer;
 }
@@ -1133,8 +1134,8 @@ input {
   padding: 3px 2px;
   border: 1px solid #bac8bc;
   border-radius: 6px;
-  background: #edf2eb;
-  color: var(--ink);
+  background: var(--tile-background);
+  color: #fff;
   font: 700 0.75rem/1.1 var(--sans);
   cursor: pointer;
 }
@@ -1142,6 +1143,7 @@ input {
 .variant-grid button[aria-pressed="true"], .variant-grid > span[data-active="true"] {
   border-color: #ba9234;
   background: #f6dda1;
+  color: #24190c;
 }
 
 .preview-variants { margin-bottom: 16px; }
@@ -1503,7 +1505,7 @@ input {
 
 .game-actions .settings-trigger {
   border-color: #91bca6;
-  background: #123b2a;
+  background: var(--tile-background);
 }
 
 .table-options {
@@ -1548,7 +1550,7 @@ input {
   padding: 0;
   border: 1px solid #91bca6;
   border-radius: 50%;
-  background: #123b2a;
+  background: var(--tile-background);
   color: #fff;
   box-shadow: 0 2px 7px #0b2319b3;
   font-size: 1.15rem;
@@ -1559,7 +1561,7 @@ input {
 .table-emoji-choice:is(:hover, :focus-visible, [data-highlighted]) {
   outline: 2px solid #ffdb7d;
   outline-offset: 1px;
-  background: #276448;
+  background: var(--tile-hover-background);
 }
 
 .table-options .settings-trigger {
@@ -1581,7 +1583,7 @@ input {
   padding: 0;
   border: 1px solid #91bca6;
   border-radius: 7px;
-  background: #123b2a;
+  background: var(--tile-background);
   color: #f3de9a;
   cursor: pointer;
 }
@@ -1603,7 +1605,7 @@ input {
   padding: 0 2px;
   border: 1px solid #6b947e;
   border-radius: 5px;
-  background: #123b2a;
+  background: var(--tile-background);
   color: #f3de9a;
   font-size: clamp(0.63rem, 2.8vw, 0.72rem);
   white-space: nowrap;
@@ -1616,7 +1618,7 @@ input {
   bottom: -2px;
   min-width: 9px;
   border-radius: 2px;
-  background: #123b2a;
+  background: var(--tile-background);
   font: 800 0.62rem/1 var(--sans);
 }
 
@@ -1635,7 +1637,7 @@ input {
   padding: 16px;
   border: 1px solid #e7c66d;
   border-radius: 12px;
-  background: #123b2a;
+  background: var(--tile-background);
   color: #f8fff9;
   text-align: center;
 }
@@ -1704,7 +1706,7 @@ input {
   padding: 20px;
   border: 1px solid #b79a55;
   border-radius: 14px;
-  background: #123b2a;
+  background: var(--tile-background);
   color: #fff;
   text-align: left;
 }
@@ -1757,7 +1759,7 @@ input {
   padding: 7px 10px;
   border: 1px solid #91bca6;
   border-radius: 6px;
-  background: #21573d;
+  background: var(--tile-background);
   color: #fff;
   font: inherit;
   cursor: pointer;
@@ -2068,7 +2070,7 @@ input {
   padding: 10px 14px;
   border: 1px solid #8fcaab;
   border-radius: 12px;
-  background: #123b2a;
+  background: var(--tile-background);
   color: #fff;
   font-size: 0.875rem;
   line-height: 1.3;
@@ -2236,7 +2238,7 @@ button[data-look-card] { cursor: pointer; touch-action: manipulation; }
   padding: 4px 9px;
   border: 1px solid #91bca6;
   border-radius: 6px;
-  background: #21573d;
+  background: var(--tile-background);
   color: #fff;
   font: inherit;
   cursor: pointer;
@@ -2437,7 +2439,7 @@ button[data-look-card] { cursor: pointer; touch-action: manipulation; }
   padding: 3px;
   border: 1px solid #a7c7b5;
   border-radius: 6px;
-  background: #123b2a;
+  background: var(--tile-background);
   color: #fff8e7;
   pointer-events: none;
   text-align: left;
@@ -2747,7 +2749,7 @@ button.pile-slot:not(:disabled) .pile-card,
   padding: 0;
   border: 1px solid #c9b57c;
   border-radius: 50%;
-  background: #123b2a;
+  background: var(--tile-background);
   color: #f3de9a;
 }
 
@@ -2784,7 +2786,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   padding: 7px 10px;
   border: 2px solid #ffe18a;
   border-radius: 20px;
-  background: #123b2a;
+  background: var(--tile-background);
   box-shadow: 0 0 0 5px rgb(255 225 138 / 30%), 0 8px 34px #092619;
   color: #ffe18a;
   line-height: 1.05;
@@ -2832,7 +2834,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   padding: clamp(16px, 4vw, 40px);
   border: 2px solid #a47b4b;
   border-radius: 18px;
-  background: #123b2a;
+  background: var(--tile-background);
   color: #fff;
 }
 
@@ -3045,7 +3047,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   padding: 6px 10px;
   border: 1px solid #91bca6;
   border-radius: 7px;
-  background: #21573d;
+  background: var(--tile-background);
   color: #fff;
   font: inherit;
   cursor: pointer;
@@ -3755,7 +3757,7 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   padding: 7px 11px;
   border: 1px solid #78aa93;
   border-radius: 8px;
-  background: #1b4b37;
+  background: var(--tile-background);
   color: #f8fff9;
   font: inherit;
 }
@@ -3763,13 +3765,14 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 .archive-screen :focus-visible { outline: 2px solid #ffdf91; outline-offset: 3px; }
 .archive-header { display: grid; gap: 12px; margin-bottom: 14px; }
 .archive-header-inline { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.archive-header-inline > button { grid-column: 1 / -1; justify-self: start; }
 .archive-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
 .archive-actions a, .archive-back { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .archive-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 13px; font-size: 0.86rem; }
 .archive-meta span:first-child { color: #ffdf91; font-weight: 750; }
 .archive-screen .archive-note { margin-top: 10px; font-size: 0.9rem; }
 .archive-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); gap: 8px; }
-.archive-card, .account-card { padding: 12px; border: 1px solid #6d9580; border-radius: 11px; background: #153e30; }
+.archive-card, .account-card { padding: 12px; border: 1px solid #6d9580; border-radius: 11px; }
 .archive-card h2 { margin-top: 0; }
 .archive-card > svg { color: #f4cf75; }
 .archive-awards .archive-card, .archive-interactions .archive-card {
@@ -3942,7 +3945,7 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   padding: 7px 11px;
   border: 1px solid #78aa93;
   border-radius: 8px;
-  background: #1b4b37;
+  background: var(--tile-background);
   color: #f8fff9;
 }
 .account-photo-picker:focus-within { outline: 2px solid #ffdf91; outline-offset: 3px; }
@@ -3968,8 +3971,13 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 .home-create-row input { min-width: 0; height: 38px; border-radius: 6px; }
 .home-create-row .home-identity > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-create-row .primary-button { min-height: 38px; margin-top: 0; padding-block: 4px; border-radius: 6px; white-space: nowrap; }
-.home-stats button, .home-friends, .home-podium {
-  background: rgb(12 45 34 / 70%);
+.home-stats button, .home-friends, .home-podium, .archive-card, .account-card {
+  background: var(--tile-background);
+}
+
+.home-stats button, .home-friends, .home-podium, .archive-card, .account-card,
+.lobby-access, .join-button:not(:disabled), .preview-button, .lobby-actions > .start-game-button:not(:disabled),
+.variant-grid button:not([aria-pressed="true"]), .variant-grid > span:not([data-active="true"]) {
   -webkit-backdrop-filter: brightness(0.64);
   backdrop-filter: brightness(0.64);
 }
@@ -4010,7 +4018,7 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   padding: 0;
   border: 1px solid #6e9580;
   border-radius: 7px;
-  background: #1b4936;
+  background: var(--tile-background);
   color: #f3de9a;
   cursor: pointer;
 }
@@ -4053,12 +4061,12 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   padding: 3px 4px;
   border: 1px solid #507863;
   border-radius: 6px;
-  background: #1a4735;
+  background: var(--tile-background);
 }
 .home-friends-list li { position: relative; height: 28px; touch-action: pan-y; user-select: none; -webkit-touch-callout: none; }
 .home-friends-list a { -webkit-user-drag: none; }
 .home-friends-list .friend-identity::after { content: ""; position: absolute; inset: 0; }
-.home-friends-list [data-selected] { border-color: #f3de9a; background: #406041; }
+.home-friends-list [data-selected] { border-color: #f3de9a; background: var(--tile-hover-background); }
 .home-friends-list [role="button"] { text-decoration: none; cursor: pointer; }
 .home-friends-list [aria-disabled="true"] { opacity: 0.7; cursor: default; }
 .friend-identity {
@@ -4084,7 +4092,9 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   border-radius: 100%;
   background: #82dd99;
 }
-.home-friends-list [data-online="false"] { background: #283e35; }
+.home-friends-list [data-online="false"] {
+  background: color-mix(in srgb, var(--tile-background) 70%, rgb(33 39 38 / 70%));
+}
 .home-friends-list [data-online="false"] .friend-identity { color: #c0c9c4; filter: grayscale(1); }
 .home-friends-list [data-online="false"] .friend-presence { background: #ff8581; }
 .home-friends-list [data-playing] .friend-presence { background: #68baff; }
@@ -4332,6 +4342,7 @@ body[data-personal-theme] {
 }
 
 body[data-personal-theme="pokemon"] {
+  --tile-tint: 126 86 0;
   --theme-art: url("./assets/table-pokemon-3.png");
   --theme-art-position: right bottom;
   --card-face-emblem: "ϟ";
@@ -4342,6 +4353,7 @@ body[data-personal-theme="pokemon"] {
 }
 
 body[data-personal-theme="one-piece"] {
+  --tile-tint: 17 61 108;
   --theme-art: url("./assets/home-one-piece.webp");
   --card-emblem: "⚓︎";
   --card-face-emblem: var(--card-emblem);
@@ -4352,6 +4364,7 @@ body[data-personal-theme="one-piece"] {
 }
 
 body[data-personal-theme="noel"] {
+  --tile-tint: 111 27 41;
   --theme-art: url("./assets/home-noel-moonlight.webp");
   --card-emblem: "❄︎";
   --card-face-emblem: var(--card-emblem);
@@ -4391,6 +4404,10 @@ body[data-personal-theme]:not([data-personal-theme="standard"]) :is(.hub-managem
   background-position: center, var(--theme-art-position, center);
   background-size: cover;
   background-repeat: no-repeat;
+}
+
+body[data-personal-theme]:not([data-personal-theme="standard"]) .hub-management {
+  background-image: linear-gradient(var(--tile-background), var(--tile-background)), var(--theme-art);
 }
 
 :where(body[data-personal-theme]) .card-back-pattern {

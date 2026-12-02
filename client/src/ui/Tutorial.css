@@ -24,7 +24,7 @@
 .tutorial-coach button,
 .tutorial-exit {
   color: #fff;
-  background: #193f31;
+  background: var(--tile-background);
   border: 1px solid #82a990;
   border-radius: 8px;
   font: inherit;
@@ -93,7 +93,7 @@
   overflow-y: auto;
   border: 1px solid #a9925a;
   border-radius: 10px;
-  background: #14382b;
+  background: var(--tile-background);
   padding: 6px 10px 8px;
   text-align: center;
   line-height: 1.3;
@@ -161,7 +161,7 @@
 }
 .tutorial-next:disabled {
   color: #b8ccbf;
-  background: #193f31;
+  background: var(--tile-background);
   border-color: #688f7a;
   box-shadow: none;
   cursor: default;
@@ -201,7 +201,7 @@
   outline-offset: 2px;
 }
 .tutorial-game [data-demo-moving] { visibility: hidden; }
-.tutorial-exit { min-height: 28px; padding: 3px 8px; background: #21573d; font-size: 0.78rem; }
+.tutorial-exit { min-height: 28px; padding: 3px 8px; background: var(--tile-background); font-size: 0.78rem; }
 .table-options .tutorial-exit { grid-column: 2; }
 
 .tutorial-game :is([data-tutorial-target], .dutch-icon:focus-visible),

@@ -43,6 +43,7 @@ function Link({ path, navigate, children }: { path: string; navigate: Navigate; 
 function ArchiveFrame({ title, children, navigate, backToTable, leaveTable, className, compactHeader }: RouteProps & {
   title: string; children: ReactNode; className?: string; compactHeader?: boolean;
 }) {
+  const leaveButton = leaveTable && <button type="button" onClick={leaveTable}>Quitter la table</button>;
   return <main className={className ? `archive-screen ${className}` : "archive-screen"}>
     <header className={compactHeader ? "archive-header archive-header-inline" : "archive-header"}>
       <nav className="archive-actions" aria-label="Navigation">
@@ -51,9 +52,10 @@ function ArchiveFrame({ title, children, navigate, backToTable, leaveTable, clas
           {compactHeader ? <span className="sr-only">{backToTable ? "Retour à la table" : "Retour à l’accueil"}</span>
             : backToTable ? "Retour à la table" : "Accueil"}
         </Link>
-        {leaveTable && <button type="button" onClick={leaveTable}>Quitter la table</button>}
+        {!compactHeader && leaveButton}
       </nav>
       <h1>{title}</h1>
+      {compactHeader && leaveButton}
     </header>
     {children}
   </main>;
@@ -230,7 +232,7 @@ function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Naviga
 
 export function MatchArchive({ id, tableSummary, ...props }: RouteProps & { id: string; tableSummary: boolean }) {
   const loader = useCallback((signal: AbortSignal) => (tableSummary ? readTableSummary : readMatch)(id, signal), [id, tableSummary]);
-  return <ArchiveFrame title="Statistiques de la partie" {...props}>
+  return <ArchiveFrame title="Statistiques de la partie" compactHeader {...props}>
     <Load loader={loader}>{(match) => <MatchContent match={match} navigate={props.navigate} />}</Load>
   </ArchiveFrame>;
 }

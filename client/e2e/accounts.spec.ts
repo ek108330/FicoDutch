@@ -53,6 +53,7 @@ test("l’accueil propose connexion, inscription ou jeu invité lors de l’ouve
 
 test("un invité garde un pseudo unique et peut jouer contre un bot de test", async ({ page, browser, baseURL }, testInfo) => {
   test.setTimeout(45_000);
+  await page.addInitScript(() => localStorage.setItem("ficodutch-theme", "standard"));
   const guest = await browser.newPage({ baseURL });
   try {
     await openAsGuest(page);
@@ -164,6 +165,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     const profileHeader = page.locator(".archive-header-inline");
     await expect(profileHeader.getByRole("link", { name: "Retour à l’accueil" })).toBeVisible();
     await expect(profileHeader.getByRole("heading", { name: "Profil public" })).toBeVisible();
+    await expect(page.locator(".archive-card").first()).toHaveCSS("background-color", "rgba(12, 45, 34, 0.7)");
     await expect(page.getByText("Bot de FicoDutch")).toBeVisible();
     await expect(page.locator(".profile-identity .player-avatar")).toBeVisible();
     await expect(page.locator(".profile-identity [data-avatar-mark='robot']")).toBeVisible();
@@ -946,6 +948,10 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await host.getByRole("button", { name: "Confirmer l’interruption" }).click();
     await Promise.all([host, guest].map((tab) => expect(ready(tab)).toBeVisible()));
     for (const tab of [host, guest]) {
+      const header = tab.locator(".archive-header-inline");
+      await expect(header.getByRole("link", { name: "Retour à l’accueil" })).toBeVisible();
+      await expect(header.getByRole("heading", { name: "Statistiques de la partie" })).toBeVisible();
+      await expect(tab.locator(".archive-card").first()).toHaveCSS("background-color", "rgba(111, 27, 41, 0.7)");
       const totals = tab.getByRole("group", { name: "Totaux" });
       await expect(totals.getByText("2 manches", { exact: true })).toBeVisible();
       await expect(totals.getByText("2 parties", { exact: true })).toBeVisible();
@@ -1086,6 +1092,12 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   };
   await page.route("**/api/matches/*", (route) => route.fulfill({ json: report }));
   await page.goto(`/parties/${encodeURIComponent(report.id)}`);
+  const [back, title] = await Promise.all([
+    page.getByRole("link", { name: "Retour à l’accueil" }).boundingBox(),
+    ready(page).boundingBox(),
+  ]);
+  expect(back!.x + back!.width).toBeLessThan(title!.x);
+  expect(back!.y + back!.height / 2).toBeCloseTo(title!.y + title!.height / 2, 0);
   await expect(page.getByText("Alice avec 3 erreurs pour 18 points.")).toBeVisible();
   const rn = page.getByRole("table", { name: "Variations de l’indice RN" });
   await expect(rn.getByRole("link")).toHaveText(["Bob", "Céline", "Denis", "Alice"]);

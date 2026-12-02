@@ -59,7 +59,7 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au com
     }
     await expect(outsider.getByText("La demande d’admission a été clôturée.")).toBeVisible();
     await expect(host.getByRole("button", { name: "Accepter AttentePrive" })).toHaveCount(0);
-    await host.getByRole("button", { name: "Bot 1", exact: true }).click();
+    await host.getByRole("button", { name: "Flocon", exact: true }).click();
     await host.getByRole("button", { name: "Éjecter du Hub" }).click();
     await requestAdmission(outsider);
     await expect(host.getByRole("button", { name: "Accepter AttentePrive" })).toBeVisible();
@@ -91,8 +91,8 @@ test("une longue file privée défile et se filtre sans déplacer le bouton de l
     await privateSetting.click();
     await expect(privateSetting).toBeChecked();
     await host.getByRole("button", { name: "Ajouter un bot" }).click();
-    const botCard = host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem").filter({ hasText: "Bot 1" });
-    await expect(botCard.getByRole("button", { name: "Bot 1", exact: true })).toHaveAttribute("aria-haspopup", "dialog");
+    const botCard = host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem").filter({ hasText: "Flocon" });
+    await expect(botCard.getByRole("button", { name: "Flocon", exact: true })).toHaveAttribute("aria-haspopup", "dialog");
 
     const start = host.getByRole("button", { name: "Lancer la partie" });
     await expect(start).toBeEnabled();
