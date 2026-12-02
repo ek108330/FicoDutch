@@ -196,16 +196,23 @@ function createMatchStore(db) {
         };
       }
       if (!report) return false;
-      const timings = report.players.flatMap(({ accountId, reactionTimings }) =>
-        reactionTimings?.map(({ durationMs, date }, ordinal) => ({
+      const legacyRecords = new Map((report.awards.luckyLuke ?? []).map(({ players, value }) =>
+        [players[0], Math.round(value)]));
+      const timings = report.players.flatMap(({ id: seatId, accountId, reactionTimings }) => {
+        if (!accountId) return [];
+        if (!reactionTimings?.length) {
+          const durationMs = legacyRecords.get(seatId);
+          return durationMs === undefined ? [] : [{ account_id: accountId, ordinal: 0, duration_ms: durationMs }];
+        }
+        return reactionTimings.map(({ durationMs, date }, ordinal) => ({
           account_id: accountId, ordinal, duration_ms: durationMs, recorded_at: date,
-        })) ?? []);
+        }));
+      });
       if (timings.length) await tx.query(`
         INSERT INTO reaction_timings (match_id, account_id, ordinal, duration_ms, recorded_at)
-        SELECT $1, a.id, t.ordinal, t.duration_ms,
+        SELECT $1, t.account_id, t.ordinal, t.duration_ms,
           CASE WHEN t.recorded_at BETWEEN $2::bigint AND $3::bigint THEN t.recorded_at END
         FROM jsonb_to_recordset($4::jsonb) AS t(account_id uuid, ordinal integer, duration_ms integer, recorded_at bigint)
-        JOIN accounts a ON a.id = t.account_id AND NOT a.is_demo_bot
       `, [id, match.started_at, now, JSON.stringify(timings)]);
       for (const player of [...report.players, ...(report.table?.players ?? [])]) delete player.reactionTimings;
       await updateProfiles(tx, id, report, now);
@@ -307,30 +314,18 @@ function createMatchStore(db) {
 
   async function getFastestReaction(id) {
     const { rows: [record] } = await db.query(`
-      WITH measured AS (
-        SELECT t.duration_ms, COALESCE(t.recorded_at, m.ended_at) AS date,
-          t.recorded_at IS NULL AS match_end, false AS legacy
-        FROM reaction_timings t JOIN matches m ON m.id = t.match_id
-        WHERE t.account_id = $1
-        ORDER BY t.duration_ms, match_end, date LIMIT 1
-      ), historical AS (
-        SELECT round((award->>'value')::numeric)::int AS duration_ms, m.ended_at AS date, true AS match_end, true AS legacy
-        FROM match_seats s JOIN matches m ON m.id = s.match_id
-        CROSS JOIN LATERAL jsonb_array_elements(m.report->'awards'->'luckyLuke') AS award
-        WHERE s.account_id = $1 AND award->'players'->>0 = s.seat_id::text AND m.ended_at IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM reaction_timings t WHERE t.match_id = m.id AND t.account_id = s.account_id)
-        ORDER BY duration_ms, date LIMIT 1
-      ), best AS (
-        SELECT * FROM (SELECT * FROM measured UNION ALL SELECT * FROM historical) candidates
-        ORDER BY duration_ms, match_end, date LIMIT 1
+      WITH ranking AS (
+        SELECT account_id, rank() OVER (ORDER BY min(duration_ms)) AS position, count(*) OVER () AS players
+        FROM reaction_timings GROUP BY account_id
       )
-      SELECT best.*, CASE WHEN sample.total > 0 THEN
-        100.0 * (1 + (SELECT count(*) FROM reaction_timings WHERE duration_ms < best.duration_ms)) /
-          (sample.total + best.legacy::int) END AS top_percent
-      FROM best CROSS JOIN (SELECT count(*) AS total FROM reaction_timings) sample
+      SELECT t.duration_ms, COALESCE(t.recorded_at, m.ended_at) AS date, t.recorded_at IS NULL AS match_end,
+        100.0 * ranking.position / ranking.players AS top_percent
+      FROM reaction_timings t JOIN matches m ON m.id = t.match_id JOIN ranking USING (account_id)
+      WHERE t.account_id = $1
+      ORDER BY t.duration_ms, match_end, date LIMIT 1
     `, [id]);
     return record && { durationMs: record.duration_ms, date: Number(record.date), dateIsMatchEnd: record.match_end,
-      topPercent: record.top_percent == null ? null : Number(record.top_percent) };
+      topPercent: Number(record.top_percent) };
   }
 
   async function getProfile(id, now = Date.now()) {
@@ -374,7 +369,7 @@ function createMatchStore(db) {
         ) SELECT a.id, a.display_name AS name, played, wins, losses, s.rn AS rating FROM top
           JOIN accounts a ON a.id = top.rival_id JOIN player_stats s ON s.account_id = a.id ORDER BY played DESC, name
       `, [id]),
-      row.is_demo_bot ? undefined : getFastestReaction(id),
+      getFastestReaction(id),
     ]);
     return {
       id, name: row.display_name, demoBot: row.is_demo_bot, rating: row.rn, matches: row.matches, finished: row.finished, interrupted: row.interrupted,

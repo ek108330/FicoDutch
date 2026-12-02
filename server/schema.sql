@@ -77,6 +77,15 @@ CREATE TABLE IF NOT EXISTS reaction_timings (
 CREATE INDEX IF NOT EXISTS reaction_timings_personal ON reaction_timings (account_id, duration_ms, recorded_at);
 CREATE INDEX IF NOT EXISTS reaction_timings_duration ON reaction_timings (duration_ms);
 
+INSERT INTO reaction_timings (match_id, account_id, ordinal, duration_ms)
+SELECT m.id, s.account_id, 0, min(round((award->>'value')::numeric)::int)
+FROM matches m JOIN match_seats s ON s.match_id = m.id
+CROSS JOIN LATERAL jsonb_array_elements(m.report->'awards'->'luckyLuke') AS award
+WHERE m.ended_at IS NOT NULL AND s.account_id IS NOT NULL AND award->'players'->>0 = s.seat_id::text
+  AND NOT EXISTS (SELECT 1 FROM reaction_timings t WHERE t.match_id = m.id AND t.account_id = s.account_id)
+GROUP BY m.id, s.account_id
+ON CONFLICT (match_id, account_id, ordinal) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS player_stats (
   account_id uuid PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   rating integer NOT NULL DEFAULT 1500,

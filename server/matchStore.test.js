@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { randomUUID } = require("node:crypto");
 const { mkdtemp, rm } = require("node:fs/promises");
+const { readFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { dirname, join, resolve } = require("node:path");
 const { openDatabase } = require("./database");
@@ -54,8 +55,8 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   let profile = await store.getProfile(players[0].accountId);
   assert.equal(profile.rating, 52);
   assert.equal(profile.finished, 1);
-  assert.deepEqual(profile.fastestReaction, { durationMs: 470, date: reactionDate, dateIsMatchEnd: false, topPercent: 50 });
-  assert.equal((await store.getProfile(players[1].accountId)).fastestReaction.topPercent, 25);
+  assert.deepEqual(profile.fastestReaction, { durationMs: 470, date: reactionDate, dateIsMatchEnd: false, topPercent: 100 });
+  assert.equal((await store.getProfile(players[1].accountId)).fastestReaction.topPercent, 50);
   assert.equal(profile.rivals[0].wins, 1);
   assert.equal(profile.encounters[0].opponents[0].name, "Bobby");
   assert.equal(profile.encounters[0].opponents[0].outcome, 1);
@@ -83,7 +84,7 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   assert.equal(profile.finished, 1);
   assert.equal(profile.interrupted, 1);
   assert.equal(profile.reactions, 8);
-  assert.deepEqual(profile.fastestReaction, { durationMs: 250, date: recovered.endedAt, dateIsMatchEnd: true, topPercent: 20 });
+  assert.deepEqual(profile.fastestReaction, { durationMs: 250, date: recovered.endedAt, dateIsMatchEnd: true, topPercent: 50 });
   assert.equal(profile.victories, 1);
   assert.equal((await store.listMatches(players[0].accountId)).matches.length, 2);
   const summary = await store.getTableSummary(recovered);
@@ -98,4 +99,27 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   const ranking = (await store.listPlayers("")).players;
   assert.deepEqual(ranking.map(({ name, rating }) => [name, rating]), [["Alice22", 52], ["Bobby", 48]]);
   assert.deepEqual((await store.listPlayers("", ranking[0])).players, [ranking[1]]);
+
+  const bot = { id: randomUUID(), accountId: randomUUID(), pseudo: "BotChrono" };
+  await db.query("INSERT INTO accounts (id, handle, display_name, password_hash, is_demo_bot) VALUES ($1, $2, $2, '', true)",
+    [bot.accountId, bot.pseudo]);
+  await db.query("INSERT INTO player_stats (account_id) VALUES ($1)", [bot.accountId]);
+  const botHub = { id: randomUUID(), gameNumber: 1, players: [bot] };
+  const botDate = Date.now();
+  await store.register(botHub, botDate - 5_000);
+  await store.finish(matchId(botHub), "interrupted", {
+    rounds: 0,
+    players: [{ id: bot.id, reactions: 2, reactionTimings: [200, 240].map((durationMs) => ({ durationMs, date: botDate })) }],
+    awards: { luckyLuke: [{ players: [bot.id], value: 200 }] },
+  }, botDate + 1_000);
+  const botRecord = (await store.getProfile(bot.accountId)).fastestReaction;
+  assert.equal(botRecord.date, botDate);
+  assert.ok(Math.abs(botRecord.topPercent - 100 / 3) < 1e-10);
+  assert.ok(Math.abs((await store.getProfile(players[0].accountId)).fastestReaction.topPercent - 200 / 3) < 1e-10);
+  await db.query("DELETE FROM reaction_timings WHERE match_id = $1", [matchId(botHub)]);
+  const schema = readFileSync(join(__dirname, "schema.sql"), "utf8");
+  await db.migrate(schema);
+  await db.migrate(schema);
+  const migrated = (await store.getProfile(bot.accountId)).fastestReaction;
+  assert.deepEqual(migrated, { ...botRecord, date: botDate + 1_000, dateIsMatchEnd: true });
 });

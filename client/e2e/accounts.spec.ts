@@ -184,13 +184,15 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
         })),
       ];
       await route.fulfill({ response, json: { ...profile, ratings, rivals,
-        fastestReaction: { durationMs: 390, date: now, topPercent: 12.5, dateIsMatchEnd: false } } });
+        fastestReaction: { durationMs: 390, date: now, topPercent: 1, dateIsMatchEnd: true } } });
     });
     await page.reload();
     const ratingChart = page.getByRole("img", { name: "Évolution du RN sur 7 jours" });
     await expect(ratingChart).toBeVisible();
     await expect(ratingChart.getByText("Indice RN", { exact: true })).toBeVisible();
-    await expect(ratingChart.getByText("Jours", { exact: true })).toBeVisible();
+    await expect(ratingChart.getByText("Date", { exact: true })).toBeVisible();
+    const shortDate = new Intl.DateTimeFormat("fr", { day: "2-digit", month: "2-digit" });
+    await expect(ratingChart.getByText(shortDate.format(new Date()), { exact: true })).toBeVisible();
     await expect(ratingChart.locator("polyline")).toHaveCount(1);
     const ratingTicks = (await ratingChart.locator("text[dominant-baseline='central']").allTextContents()).map(Number);
     expect(ratingTicks).toEqual([50, 60]);
@@ -198,12 +200,15 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await ratingChart.screenshot({ path: testInfo.outputPath("graphique-rn.png") });
     await page.getByRole("radio", { name: "1 mois" }).check();
     const monthlyChart = page.getByRole("img", { name: "Évolution du RN sur 30 jours" });
-    await expect(monthlyChart.getByText("30", { exact: true }).last()).toBeVisible();
+    const firstOfRange = new Date();
+    firstOfRange.setDate(firstOfRange.getDate() - 29);
+    await expect(monthlyChart.getByText(shortDate.format(firstOfRange), { exact: true })).toBeVisible();
     await expect(monthlyChart.locator("circle")).toHaveCount(4);
     const record = page.locator(".profile-reaction-record");
     await expect(record).toContainText("0,39 s");
-    await expect(record).toContainText("Top 12,5 %");
-    await expect(record).toContainText(new Intl.DateTimeFormat("fr", { dateStyle: "medium" }).format(new Date()));
+    await expect(record).toContainText("Top 1 %");
+    await expect(record).toContainText(new Intl.DateTimeFormat("fr", { dateStyle: "short" }).format(new Date()));
+    await expect(record).not.toContainText("Partie du");
     await expect(page.getByText(/^Dont /)).toHaveCount(0);
     const blackBeasts = page.getByRole("region", { name: "Bêtes noires" });
     await expect(blackBeasts.getByRole("img", { name: "1 victoire" })).toBeVisible();
@@ -229,6 +234,10 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     expect(columns).toEqual([columns[0], columns[0], columns[0]]);
     await page.setViewportSize({ width: 320, height: 640 });
     await expect(page.getByText("10 et Valets utilisés", { exact: true })).toBeVisible();
+    const scoreRows = await page.locator(".profile-numbers > div").evaluateAll((rows) =>
+      rows.map((row) => row.getBoundingClientRect().top));
+    expect(scoreRows).toHaveLength(5);
+    expect(new Set(scoreRows).size).toBe(5);
     const inlineCounts = await page.locator(".profile-stat-count").evaluateAll((rows) => rows.map((row) => {
       const label = row.querySelector("dt")!.getBoundingClientRect();
       const value = row.querySelector("dd")!.getBoundingClientRect();
@@ -977,8 +986,15 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await otherDevice.screenshot({ path: testInfo.outputPath("classement-rn-sept-jours.png") });
     await otherDevice.getByRole("link", { name: "Accueil", exact: true }).click();
     await otherDevice.getByRole("button", { name: "Mes stats" }).click();
-    await expect(otherDevice.getByRole("heading", { name: "Mes stats" })).toBeVisible();
-    await otherDevice.getByRole("link", { name: "Mes parties" }).click();
+    const statsHeading = otherDevice.getByRole("heading", { name: "Mes stats" });
+    const statsBack = otherDevice.getByRole("link", { name: "Retour à l’accueil" });
+    await expect(statsHeading).toBeVisible();
+    await expect(statsBack.locator("svg")).toBeVisible();
+    const [statsTitleBox, statsBackBox] = await Promise.all([statsHeading.boundingBox(), statsBack.boundingBox()]);
+    expect(statsTitleBox!.x).toBeGreaterThan(statsBackBox!.x + statsBackBox!.width);
+    expect(statsTitleBox!.y + statsTitleBox!.height / 2).toBeCloseTo(statsBackBox!.y + statsBackBox!.height / 2, 0);
+    await expect(otherDevice.getByRole("link", { name: "Mes parties" })).toHaveCount(0);
+    await otherDevice.goto("/mes-parties");
     await otherDevice.getByRole("listitem").filter({ hasText: "Terminée" }).getByRole("link").click();
     await expect(ready(otherDevice)).toBeVisible();
     await expect(otherDevice.getByRole("heading", { name: "Classement officiel" })).toBeVisible();

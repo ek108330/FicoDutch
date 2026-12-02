@@ -16,7 +16,8 @@ type Navigate = (path: string) => void;
 type RouteProps = { navigate: Navigate; backToTable?: boolean; leaveTable?: () => void };
 type Loader<T> = (signal: AbortSignal) => Promise<T>;
 const date = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
-const dayDate = new Intl.DateTimeFormat("fr", { dateStyle: "medium" });
+const dayDate = new Intl.DateTimeFormat("fr", { dateStyle: "short" });
+const chartDate = new Intl.DateTimeFormat("fr", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
 const number = new Intl.NumberFormat("fr", { maximumFractionDigits: 1 });
 const reactionPercent = new Intl.NumberFormat("fr", { maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat("fr", { style: "percent", maximumFractionDigits: 0 });
@@ -40,13 +41,17 @@ function Link({ path, navigate, children }: { path: string; navigate: Navigate; 
   }}>{children}</a>;
 }
 
-function ArchiveFrame({ title, children, navigate, backToTable, leaveTable, className }: RouteProps & {
-  title: string; children: ReactNode; className?: string;
+function ArchiveFrame({ title, children, navigate, backToTable, leaveTable, className, compactHeader }: RouteProps & {
+  title: string; children: ReactNode; className?: string; compactHeader?: boolean;
 }) {
   return <main className={className ? `archive-screen ${className}` : "archive-screen"}>
-    <header className="archive-header">
+    <header className={compactHeader ? "archive-header archive-header-inline" : "archive-header"}>
       <nav className="archive-actions" aria-label="Navigation">
-        <Link path="/" navigate={navigate}><ArrowLeft size={17} aria-hidden="true" /> {backToTable ? "Retour à la table" : "Accueil"}</Link>
+        <Link path="/" navigate={navigate}>
+          <ArrowLeft size={17} aria-hidden="true" />
+          {compactHeader ? <span className="sr-only">{backToTable ? "Retour à la table" : "Retour à l’accueil"}</span>
+            : backToTable ? "Retour à la table" : "Accueil"}
+        </Link>
         {leaveTable && <button type="button" onClick={leaveTable}>Quitter la table</button>}
       </nav>
       <h1>{title}</h1>
@@ -267,7 +272,7 @@ function RatingHistory({ ratings, days, today }: Pick<Profile, "ratings"> & { da
   const x = (day: number) => left + (right - left) * day / (days - 1);
   const y = (rating: number) => bottom - (bottom - top) * (rating - floor) / (ceiling - floor);
   const ticks = Array.from({ length: (ceiling - floor) / 10 + 1 }, (_, index) => floor + index * 10);
-  const dayTicks = days === 7 ? [1, 2, 3, 4, 5, 6, 7] : [1, 7, 14, 21, 30];
+  const dayTicks = days === 7 ? [0, 1, 2, 3, 4, 5, 6] : [0, 6, 13, 20, 29];
   const line = points.map(([day, { rating }]) => `${x(day)},${y(rating)}`);
   if (last[0] < days - 1) line.push(`${right},${y(last[1].rating)}`);
 
@@ -281,8 +286,10 @@ function RatingHistory({ ratings, days, today }: Pick<Profile, "ratings"> & { da
     <g className="rating-chart-labels">
       <text transform={`translate(11 ${(top + bottom) / 2}) rotate(-90)`} textAnchor="middle">Indice RN</text>
       {ticks.map((rating) => <text key={rating} x={left - 5} y={y(rating)} dominantBaseline="central" textAnchor="end">{rating}</text>)}
-      {dayTicks.map((day) => <text key={day} x={x(day - 1)} y={bottom + 12} textAnchor="middle">{day}</text>)}
-      <text x={(left + right) / 2} y={145} textAnchor="middle">Jours</text>
+      {dayTicks.map((day) => <text key={day} x={x(day)} y={bottom + 12} textAnchor={day === days - 1 ? "end" : "middle"}>
+        {chartDate.format((start + day) * 86_400_000)}
+      </text>)}
+      <text x={(left + right) / 2} y={145} textAnchor="middle">Date</text>
     </g>
     {line.length > 1 && <polyline className="rating-chart-line" points={line.join(" ")} />}
     {points.map(([day, entry]) => <circle className="rating-chart-point" key={day} cx={x(day)} cy={y(entry.rating)}
@@ -360,14 +367,14 @@ function ProfileContent({ profile, navigate, viewerId }: { profile: Profile; nav
         </dl>
       </section>)}
     </div>
-    <dl className="archive-card profile-numbers">{details.map(([label, value]) =>
+    <dl className="archive-card profile-numbers" aria-label="Scores détaillés">{details.map(([label, value]) =>
       <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       <div className="profile-reaction-record">
         <dt>Réaction la plus rapide</dt>
         <dd>{record ? <>
           <strong>{seconds.format(record.durationMs / 1_000)} s</strong>
-          <small>{record.dateIsMatchEnd ? "Partie du " : ""}{dayDate.format(record.date)}</small>
-          {record.topPercent !== null && <small title="Parmi les réactions réussies et chronométrées des joueurs">
+          <small>{dayDate.format(record.date)}</small>
+          {record.topPercent !== null && <small title="Classement des meilleurs temps par joueur, bots compris">
             Top {record.topPercent < 0.01 ? "< 0,01" : reactionPercent.format(record.topPercent)} %
           </small>}
         </> : "—"}</dd>
@@ -401,8 +408,7 @@ function ProfileContent({ profile, navigate, viewerId }: { profile: Profile; nav
 
 export function PublicProfile({ id, personal, viewerId, ...props }: RouteProps & { id: string; personal?: boolean; viewerId?: string }) {
   const [loader] = useState(() => (signal: AbortSignal) => readProfile(id, signal));
-  return <ArchiveFrame title={personal ? "Mes stats" : "Profil public"} {...props}>
-    {personal && <div className="archive-actions"><Link path="/mes-parties" navigate={props.navigate}>Mes parties</Link></div>}
+  return <ArchiveFrame title={personal ? "Mes stats" : "Profil public"} compactHeader={personal} {...props}>
     <Load loader={loader}>{(profile) => <ProfileContent profile={profile} navigate={props.navigate} viewerId={viewerId} />}</Load>
   </ArchiveFrame>;
 }

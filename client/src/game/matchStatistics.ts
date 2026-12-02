@@ -100,7 +100,7 @@ export function matchStatistics(journal: MatchJournal | undefined, status: Match
         if (event.openedAt !== null && event.at >= event.openedAt) {
           const durationMs = event.at - event.openedAt;
           player.quickest = Math.min(player.quickest, durationMs);
-          if (!previousGames.length && event.recordedAt !== undefined && !botIds.has(canonical(event.playerId))) {
+          if (!previousGames.length && event.recordedAt !== undefined) {
             (player.player.reactionTimings ??= []).push({ durationMs: Math.round(durationMs), date: event.recordedAt });
           }
         }
