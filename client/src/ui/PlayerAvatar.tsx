@@ -22,6 +22,8 @@ const themeIcons = {
     Flag, Gem, Flame, Sunrise, Heart, Stethoscope, Ghost, PawPrint, Mountain, Carrot],
   noel: [Snowflake, Cookie, TreePine, Star, Footprints, Coffee, Candy, Cloud, Heart, Bell,
     Leaf, Music, PawPrint, Gift, CandyCane, Gem, Flame, Sparkles, Sunrise, Zap],
+  ghibli: [Leaf, Sparkles, Droplets, Fish, Star, Cat, Flower2, Waves, PawPrint, Flame,
+    Heart, Mountain, Gem, Compass, Cloud, Leaf, TreePine, Footprints, Ghost, Bird],
 };
 
 export default function PlayerAvatar({ id, name, style, photoId, mini = false, isBot = false }: {

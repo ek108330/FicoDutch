@@ -18,6 +18,12 @@
       "Moka", "Cannelle", "Frimas", "Moufle", "Grelot",
       "Houx", "Carillon", "Gribouille", "Lutin", "Sucre d’orge",
       "Givre", "Châtaigne", "Chaussette", "Clémentine", "Guirlande"
+    ],
+    "ghibli": [
+      "Totoro", "Kiki", "Chihiro", "Ponyo", "Hauru",
+      "Jiji", "Nausicaä", "Haku", "San", "Calcifer",
+      "Sophie", "Ashitaka", "Sheeta", "Pazu", "Porco Rosso",
+      "Arrietty", "Satsuki", "Mei", "Sans-Visage", "Yubaba"
     ]
   }
 }

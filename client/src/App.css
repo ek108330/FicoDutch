@@ -1427,7 +1427,7 @@ input {
 .game-table[data-theme="one-piece"] { --theme-art: url("./assets/theme-one-piece.webp"); }
 .game-table[data-theme="noel"] { --theme-art: url("./assets/home-noel.webp"); }
 
-.game-table:is([data-round-art], [data-theme="pokemon"], [data-theme="one-piece"], [data-theme="noel"]) {
+.game-table[data-theme]:not([data-theme="standard"]) {
   background-image: radial-gradient(ellipse at center, rgb(5 26 23 / 55%), rgb(5 26 23 / 40%)),
     var(--round-art, var(--theme-art));
   background-size: cover;
@@ -1445,6 +1445,12 @@ input {
 .game-table[data-theme="pokemon"][data-round-art="3"] { background-position: 78% bottom; }
 
 @media (max-aspect-ratio: 3/4) {
+  .game-table[data-theme="ghibli"][data-round-art="1"] { background-position: center, 15% center; }
+  .game-table[data-theme="ghibli"]:is(:not([data-round-art]), [data-round-art="2"]) {
+    background-position: center, var(--theme-art-position);
+  }
+  .game-table[data-theme="ghibli"][data-round-art="3"] { background-position: center, 82% center; }
+
   .game-table[data-round-art]:not([data-theme="pokemon"])::before {
     content: "";
     position: absolute;
@@ -1468,6 +1474,7 @@ input {
 .player-avatar[data-bot-theme="pokemon"] { background: #fae38c; color: #392c11; }
 .player-avatar[data-bot-theme="one-piece"] { background: #b7e7e8; color: #113d55; }
 .player-avatar[data-bot-theme="noel"] { background: #ffe1d8; color: #7c2538; }
+.player-avatar[data-bot-theme="ghibli"] { background: #d7dadf; color: #354039; }
 
 /* Écran de jeu indépendant du Hub */
 
@@ -4374,12 +4381,31 @@ body[data-personal-theme="noel"] {
   --card-trim: #ba6166;
 }
 
+body[data-personal-theme="ghibli"] {
+  --tile-tint: 51 54 62;
+  --tile-border: #a4a8b7;
+  --theme-art: url("./assets/table-ghibli-2.webp");
+  --card-emblem: "❧";
+  --card-face-emblem: var(--card-emblem);
+  --card-foil: #dce5da;
+  --card-back-art: repeating-linear-gradient(45deg, #343941 0 5px, #4a5454 5px 10px);
+  --card-paper: #eceee8;
+  --card-trim: #87958a;
+}
+
+body[data-personal-theme="ghibli"]
+  :is(.home-stats button, .home-friends, .home-podium, .archive-card, .account-card,
+    .round-results, .archive-actions a, .settings-trigger, .hub-management) {
+  border-color: var(--tile-border);
+}
+
 @media (max-aspect-ratio: 3/4) {
   body[data-personal-theme="pokemon"] {
     --theme-art: url("./assets/table-pokemon-2.png");
     --theme-art-position: 84% bottom;
   }
   body[data-personal-theme="noel"] { --theme-art: url("./assets/home-noel-moonlight-mobile.webp"); }
+  body[data-personal-theme="ghibli"] { --theme-art-position: 88% center; }
 }
 
 body[data-personal-theme]:not([data-personal-theme="standard"]) {

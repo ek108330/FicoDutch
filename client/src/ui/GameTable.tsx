@@ -73,7 +73,7 @@ type GameTableProps = {
 };
 
 const tableArt = import.meta.glob<string>("../assets/table-*.{png,webp}", { eager: true, import: "default", query: "?url" });
-const scenesPerTheme = { standard: 0, pokemon: 3, "one-piece": 3, noel: 4 };
+const scenesPerTheme = { standard: 0, pokemon: 3, "one-piece": 3, noel: 4, ghibli: 3 };
 
 const positionLayouts: Record<number, string[]> = {
   2: ["top"],
