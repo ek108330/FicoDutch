@@ -166,7 +166,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     const profileHeader = page.locator(".archive-header-inline");
     await expect(profileHeader.getByRole("link", { name: "Retour à l’accueil" })).toBeVisible();
     await expect(profileHeader.getByRole("heading", { name: "Profil public" })).toBeVisible();
-    await expect(page.locator(".archive-card").first()).toHaveCSS("background-color", "rgba(12, 45, 34, 0.7)");
+    await expect(page.locator(".archive-card").first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0.5)");
     await expect(page.getByText("Bot de FicoDutch")).toBeVisible();
     await expect(page.locator(".profile-identity .player-avatar")).toBeVisible();
     await expect(page.locator(".profile-identity [data-avatar-mark='robot']")).toBeVisible();
@@ -229,7 +229,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     for (const group of ["Rivaux réguliers", "Joueurs dominés", "Bêtes noires"]) {
       const section = page.getByRole("region", { name: group });
       await expect(section.getByRole("listitem")).toHaveCount(3);
-      await expect(section.getByRole("heading")).toHaveCSS("color", "rgb(255, 255, 255)");
+      await expect(section.getByRole("heading")).toHaveCSS("color", "rgb(248, 255, 249)");
       const badge = section.locator(".profile-rival-rating .table-rn").first();
       await expect(badge).toHaveText(/^\d+$/);
       await expect(badge).toHaveCSS("background-color", group === "Joueurs dominés" ? "rgb(132, 155, 36)" : "rgb(77, 115, 38)");
@@ -961,7 +961,7 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
       const header = tab.locator(".archive-header-inline");
       await expect(header.getByRole("link", { name: "Retour à l’accueil" })).toBeVisible();
       await expect(header.getByRole("heading", { name: "Statistiques de la partie" })).toBeVisible();
-      await expect(tab.locator(".archive-card").first()).toHaveCSS("background-color", "rgba(111, 27, 41, 0.7)");
+      await expect(tab.locator(".archive-card").first()).toHaveCSS("background-color", "rgba(255, 255, 255, 0.55)");
       const totals = tab.getByRole("group", { name: "Totaux" });
       await expect(totals.getByText("2 manches", { exact: true })).toBeVisible();
       await expect(totals.getByText("2 parties", { exact: true })).toBeVisible();
@@ -1112,8 +1112,8 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   const rn = page.getByRole("table", { name: "Variations de l’indice RN" });
   await expect(rn.getByRole("link")).toHaveText(["Bob", "Céline", "Denis", "Alice"]);
   await expect(rn.locator(".rn-change")).toHaveText(["+1,25", "+0,75", "0,00", "-2,00"]);
-  await expect(rn.locator('.rn-change[data-direction="up"]').first()).toHaveCSS("color", "rgb(171, 227, 184)");
-  await expect(rn.locator('.rn-change[data-direction="down"]')).toHaveCSS("color", "rgb(255, 179, 168)");
+  await expect(rn.locator('.rn-change[data-direction="up"]').first()).toHaveCSS("color", "rgb(17, 61, 41)");
+  await expect(rn.locator('.rn-change[data-direction="down"]')).toHaveCSS("color", "rgb(86, 29, 34)");
   for (const row of await rn.locator("tbody tr").all()) {
     const name = (await row.getByRole("link").boundingBox())!;
     const change = (await row.locator(".rn-change").boundingBox())!;

@@ -23,7 +23,7 @@
 .tutorial-menu button,
 .tutorial-coach button,
 .tutorial-exit {
-  color: #fff;
+  color: var(--tile-ink);
   background: var(--tile-background);
   border: 1px solid #82a990;
   border-radius: 8px;
@@ -60,10 +60,10 @@
   text-align: start;
 }
 
-.tutorial-chapters strong { color: #f3de9a; }
+.tutorial-chapters strong { color: var(--tile-accent); }
 .tutorial-chapters span { font-size: 0.88rem; line-height: 1.3; }
 .tutorial-chapters strong:has(.tutorial-completed) { display: flex; align-items: center; gap: 6px; }
-.tutorial-completed { color: #abe3b8; }
+.tutorial-completed { color: var(--tile-positive); }
 
 .tutorial-recaps { margin-block: 10px; }
 .tutorial-recaps h2 { margin-block: 0 4px; color: #f3de9a; font-size: 1rem; }
@@ -94,6 +94,7 @@
   border: 1px solid #a9925a;
   border-radius: 10px;
   background: var(--tile-background);
+  color: var(--tile-ink);
   padding: 6px 10px 8px;
   text-align: center;
   line-height: 1.3;
@@ -111,14 +112,14 @@
   margin: 0;
   font-size: 0.94rem;
   line-height: 1.15;
-  color: #fff8e7;
+  color: var(--tile-ink);
   letter-spacing: -0.015em;
 }
 
-.tutorial-coach strong { color: #f3de9a; font-size: 0.9rem; }
+.tutorial-coach strong { color: var(--tile-accent); font-size: 0.9rem; }
 .tutorial-coach p { margin: 0; font-size: 0.85rem; }
-.tutorial-coach .tutorial-introduction { margin: 4px 0 7px; color: #d3e6da; }
-.tutorial-coach .tutorial-notice { margin-top: 4px; color: #ffcf98; }
+.tutorial-coach .tutorial-introduction { margin: 4px 0 7px; color: var(--tile-muted); }
+.tutorial-coach .tutorial-notice { margin-top: 4px; color: var(--tile-accent); }
 .tutorial-coach button {
   display: grid;
   place-items: center;
@@ -136,7 +137,7 @@
   font-size: .86rem;
 }
 .tutorial-instruction-list li + li { margin-top: 2px; }
-.tutorial-instruction-list li:last-child { color: #ffe6a0; }
+.tutorial-instruction-list li:last-child { color: var(--tile-accent); }
 .tutorial-next {
   grid-area: 2 / 1;
   z-index: 10;
@@ -160,7 +161,7 @@
   font-size: .86rem;
 }
 .tutorial-next:disabled {
-  color: #b8ccbf;
+  color: var(--tile-muted);
   background: var(--tile-background);
   border-color: #688f7a;
   box-shadow: none;
