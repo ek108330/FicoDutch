@@ -161,6 +161,9 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await expect(page.getByText("Aucun joueur trouvé.")).toBeVisible();
     await showBots.check();
     await page.getByRole("link", { name: "ChaBotté", exact: true }).click();
+    const profileHeader = page.locator(".archive-header-inline");
+    await expect(profileHeader.getByRole("link", { name: "Retour à l’accueil" })).toBeVisible();
+    await expect(profileHeader.getByRole("heading", { name: "Profil public" })).toBeVisible();
     await expect(page.getByText("Bot de FicoDutch")).toBeVisible();
     await expect(page.locator(".profile-identity .player-avatar")).toBeVisible();
     await expect(page.locator(".profile-identity [data-avatar-mark='robot']")).toBeVisible();
@@ -184,7 +187,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
         })),
       ];
       await route.fulfill({ response, json: { ...profile, ratings, rivals,
-        fastestReaction: { durationMs: 390, date: now, topPercent: 1, dateIsMatchEnd: true } } });
+        fastestReaction: { durationMs: 390, date: now, topPercent: 1.4, dateIsMatchEnd: true } } });
     });
     await page.reload();
     const ratingChart = page.getByRole("img", { name: "Évolution du RN sur 7 jours" });

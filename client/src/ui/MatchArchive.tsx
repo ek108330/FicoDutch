@@ -19,7 +19,6 @@ const date = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "sh
 const dayDate = new Intl.DateTimeFormat("fr", { dateStyle: "short" });
 const chartDate = new Intl.DateTimeFormat("fr", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
 const number = new Intl.NumberFormat("fr", { maximumFractionDigits: 1 });
-const reactionPercent = new Intl.NumberFormat("fr", { maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat("fr", { style: "percent", maximumFractionDigits: 0 });
 const weeklyRatingDelta = new Intl.NumberFormat("fr", { maximumFractionDigits: 0, signDisplay: "exceptZero" });
 const seconds = new Intl.NumberFormat("fr", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -375,7 +374,7 @@ function ProfileContent({ profile, navigate, viewerId }: { profile: Profile; nav
           <strong>{seconds.format(record.durationMs / 1_000)} s</strong>
           <small>{dayDate.format(record.date)}</small>
           {record.topPercent !== null && <small title="Classement des meilleurs temps par joueur, bots compris">
-            Top {record.topPercent < 0.01 ? "< 0,01" : reactionPercent.format(record.topPercent)} %
+            Top {Math.max(1, Math.round(record.topPercent))} %
           </small>}
         </> : "—"}</dd>
       </div>
@@ -408,7 +407,7 @@ function ProfileContent({ profile, navigate, viewerId }: { profile: Profile; nav
 
 export function PublicProfile({ id, personal, viewerId, ...props }: RouteProps & { id: string; personal?: boolean; viewerId?: string }) {
   const [loader] = useState(() => (signal: AbortSignal) => readProfile(id, signal));
-  return <ArchiveFrame title={personal ? "Mes stats" : "Profil public"} compactHeader={personal} {...props}>
+  return <ArchiveFrame title={personal ? "Mes stats" : "Profil public"} compactHeader {...props}>
     <Load loader={loader}>{(profile) => <ProfileContent profile={profile} navigate={props.navigate} viewerId={viewerId} />}</Load>
   </ArchiveFrame>;
 }

@@ -166,9 +166,6 @@ input {
   overflow: auto;
 }
 
-.home-page[data-theme="one-piece"] { --home-art: url("./assets/home-one-piece.webp"); }
-.home-page[data-theme="noel"] { --home-art: url("./assets/home-noel-moonlight.webp"); }
-
 #root:has(.screen-content:not([hidden]) > .home-page) {
   width: 100%;
   border-inline: 0;
@@ -189,20 +186,14 @@ input {
 
 .home-page:not([data-theme="standard"]) {
   background: linear-gradient(180deg, rgb(8 20 24 / 22%), rgb(8 20 24 / 9%) 42%, rgb(8 20 24 / 30%)) center / cover no-repeat,
-    var(--home-art) center / cover no-repeat #102f29;
+    var(--theme-art) var(--theme-art-position, center) / cover no-repeat #102f29;
 }
 
 .home-page[data-theme="pokemon"] {
-  background: url("./assets/table-pokemon-3.png") right bottom / cover no-repeat #102f29;
+  background: var(--theme-art) var(--theme-art-position) / cover no-repeat #102f29;
 }
 
 @media (max-aspect-ratio: 3/4) {
-  .home-page[data-theme="pokemon"] {
-    background-image: url("./assets/table-pokemon-2.png");
-    background-position: 84% bottom;
-  }
-  .home-page[data-theme="noel"] { --home-art: url("./assets/home-noel-moonlight-mobile.webp"); }
-
   .home-page:is([data-theme="pokemon"], [data-theme="noel"]) .home-content:has(.home-entry-layout) {
     align-items: start;
   }
@@ -3977,13 +3968,18 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 .home-create-row input { min-width: 0; height: 38px; border-radius: 6px; }
 .home-create-row .home-identity > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-create-row .primary-button { min-height: 38px; margin-top: 0; padding-block: 4px; border-radius: 6px; white-space: nowrap; }
+.home-stats button, .home-friends, .home-podium {
+  background: rgb(12 45 34 / 70%);
+  -webkit-backdrop-filter: brightness(0.64);
+  backdrop-filter: brightness(0.64);
+}
+
 .home-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .home-stats button {
   min-height: 38px;
-  border: 1px solid #577963;
+  border: 1px solid #9ab8a7;
   border-radius: 8px;
-  background: #e4efe7;
-  color: #153e30;
+  color: #f8fff9;
   font: inherit;
   font-size: 0.85rem;
   font-weight: 700;
@@ -3994,7 +3990,6 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   padding: 4px 7px 6px;
   border: 1px solid #628772;
   border-radius: 10px;
-  background: #123b2a;
   color: #f7fff9;
 }
 .home-friends > header, .friend-requests > header {
@@ -4144,7 +4139,6 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   padding: 8px;
   border: 1px solid #8a7343;
   border-radius: 12px;
-  background: #123b2a;
   color: #f3de9a;
 }
 .home-podium ol {
@@ -4338,6 +4332,8 @@ body[data-personal-theme] {
 }
 
 body[data-personal-theme="pokemon"] {
+  --theme-art: url("./assets/table-pokemon-3.png");
+  --theme-art-position: right bottom;
   --card-face-emblem: "ϟ";
   --card-foil: #ffea81;
   --card-back-art: repeating-conic-gradient(from 25deg, #174b3e 0 18deg, #255b48 18deg 36deg);
@@ -4346,6 +4342,7 @@ body[data-personal-theme="pokemon"] {
 }
 
 body[data-personal-theme="one-piece"] {
+  --theme-art: url("./assets/home-one-piece.webp");
   --card-emblem: "⚓︎";
   --card-face-emblem: var(--card-emblem);
   --card-foil: #f9dfa5;
@@ -4355,12 +4352,45 @@ body[data-personal-theme="one-piece"] {
 }
 
 body[data-personal-theme="noel"] {
+  --theme-art: url("./assets/home-noel-moonlight.webp");
   --card-emblem: "❄︎";
   --card-face-emblem: var(--card-emblem);
   --card-foil: #fff1d2;
   --card-back-art: repeating-linear-gradient(135deg, #6e2034 0 6px, #96374b 6px 12px);
   --card-paper: #fff1ea;
   --card-trim: #ba6166;
+}
+
+@media (max-aspect-ratio: 3/4) {
+  body[data-personal-theme="pokemon"] {
+    --theme-art: url("./assets/table-pokemon-2.png");
+    --theme-art-position: 84% bottom;
+  }
+  body[data-personal-theme="noel"] { --theme-art: url("./assets/home-noel-moonlight-mobile.webp"); }
+}
+
+body[data-personal-theme]:not([data-personal-theme="standard"]) {
+  --panel-shade: linear-gradient(rgb(10 27 23 / 57%), rgb(10 27 23 / 72%));
+  isolation: isolate;
+}
+
+body[data-personal-theme]:not([data-personal-theme="standard"])::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--panel-shade), var(--theme-art) var(--theme-art-position, center) / cover no-repeat;
+}
+
+body[data-personal-theme]:not([data-personal-theme="standard"]) :is(.archive-screen, .rules-page, .game-screen) {
+  background-color: transparent;
+}
+
+body[data-personal-theme]:not([data-personal-theme="standard"]) :is(.hub-management, .rules-dialog) {
+  background-image: var(--panel-shade), var(--theme-art);
+  background-position: center, var(--theme-art-position, center);
+  background-size: cover;
+  background-repeat: no-repeat;
 }
 
 :where(body[data-personal-theme]) .card-back-pattern {
