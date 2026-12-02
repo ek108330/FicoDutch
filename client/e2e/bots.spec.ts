@@ -16,7 +16,7 @@ test("deux joueurs choisissent des thèmes différents pour le même bot", async
     await host.reload();
     await expect(host.locator(".home-page")).toHaveCSS("background-image", /radial-gradient/);
     await expect(host.locator(".home-page")).not.toHaveCSS("background-image", /url\(/);
-    await expect(host.locator(".home-top-bar .settings-trigger")).toHaveCSS("background-color", "rgba(0, 0, 0, 0.5)");
+    await expect(host.locator(".home-top-bar .settings-trigger")).toHaveCSS("background-color", "rgba(35, 93, 67, 0.5)");
     await expect(host.locator(".home-theme")).toHaveCount(0);
     await Promise.all([chooseTheme(host, "Pokémon"), chooseTheme(guest, "Pokémon")]);
     await expect(host.locator(".home-page")).toHaveCSS("background-image", /table-pokemon-3\.png/);

@@ -166,7 +166,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     const profileHeader = page.locator(".archive-header-inline");
     await expect(profileHeader.getByRole("link", { name: "Retour à l’accueil" })).toBeVisible();
     await expect(profileHeader.getByRole("heading", { name: "Profil public" })).toBeVisible();
-    await expect(page.locator(".archive-card").first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0.5)");
+    await expect(page.locator(".archive-card").first()).toHaveCSS("background-color", "rgba(35, 93, 67, 0.5)");
     await expect(page.getByText("Bot de FicoDutch")).toBeVisible();
     await expect(page.locator(".profile-identity .player-avatar")).toBeVisible();
     await expect(page.locator(".profile-identity [data-avatar-mark='robot']")).toBeVisible();

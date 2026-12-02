@@ -5,7 +5,7 @@
 .screen-content:not([hidden]) { display: contents; }
 
 body {
-  --tile-tint: 0 0 0;
+  --tile-tint: 35 93 67;
   --tile-opacity: 50%;
   --tile-background: rgb(var(--tile-tint) / var(--tile-opacity));
   --tile-hover-background: color-mix(in srgb, var(--tile-background) 85%, rgb(127 127 127 / var(--tile-opacity)));
