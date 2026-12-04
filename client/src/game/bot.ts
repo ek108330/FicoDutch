@@ -82,14 +82,15 @@ function playPower(state: GameState, bot: GamePlayer, opponents: GamePlayer[], w
 }
 
 export function getBotStep(state: GameState, now: number, reactionDelay: (playerId: string) => number = () => getBotReactionDelay(),
-  extraDiscardDelay = false): BotStep | null {
+  slowBots = false): BotStep | null {
   const { turn } = state;
   if (state.phase !== "playing" || !turn) return null;
 
   const bots = state.players.filter(({ isBot, hasLeft }) => isBot && !hasLeft);
   const discard = state.discardPile.at(-1);
   const { reference, presentedAt } = state.reaction;
-  if (discard && presentedAt !== null && now <= presentedAt + MAX_REACTION_MS) {
+  const extraDelay = slowBots ? 1_000 : 0;
+  if (discard && presentedAt !== null && now <= presentedAt + MAX_REACTION_MS + extraDelay) {
     let nextReaction: BotStep | undefined;
     let nextReactionAt = Infinity;
     for (const bot of bots) {
@@ -100,7 +101,7 @@ export function getBotStep(state: GameState, now: number, reactionDelay: (player
           !isPowerTargetLocked(turn.power, card.id, state.dutch?.announcerId);
       });
       if (position < 0) continue;
-      const at = presentedAt + reactionDelay(bot.id);
+      const at = presentedAt + reactionDelay(bot.id) + extraDelay;
       const delay = Math.max(0, at - now);
       if (at >= nextReactionAt || (turn.finalReaction && now + delay >= turn.deadline)) continue;
       nextReactionAt = at;
@@ -131,7 +132,7 @@ export function getBotStep(state: GameState, now: number, reactionDelay: (player
   }
 
   return {
-    playerId, delay: 820 + (extraDiscardDelay ? 1_000 : 0),
+    playerId, delay: 820 + extraDelay,
     action: take ? { kind: "replace", position: worst, handVersion: bot.handVersion } : { kind: "discard" },
   };
 }

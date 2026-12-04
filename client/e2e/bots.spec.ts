@@ -162,14 +162,19 @@ test("un bot utilise le Valet et les deux joueurs humains voient l’échange", 
   }
 });
 
-test("le délai de réaction du bot part de la défausse et survit à une autre action", async ({ page }, testInfo) => {
+test("avec Bot +1s, le délai de réaction du bot part de la défausse et survit à une autre action", async ({ page }, testInfo) => {
   test.setTimeout(40_000);
   await page.setViewportSize({ width: 393, height: 702 });
   await fixDeckOrder(page);
   await openLobby(page, "DelaiBot");
   await page.getByRole("button", { name: "Créer un Hub", exact: true }).click();
   await page.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
-  await page.getByRole("button", { name: "+1 / -1", exact: true }).click();
+  const adjacent = page.getByRole("button", { name: "+1 / -1", exact: true });
+  await adjacent.click();
+  await expect(adjacent).toHaveAttribute("aria-pressed", "true");
+  const botDelay = page.getByRole("checkbox", { name: "Bot +1s" });
+  await botDelay.click();
+  await expect(botDelay).toBeChecked();
   await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
   await expectLocalTurn(page, 22_000);
   await expect(discard(page)).toHaveAccessibleName("Défausse, Dame de pique");
@@ -196,8 +201,8 @@ test("le délai de réaction du bot part de la défausse et survit à une autre 
   await expect(hand).toHaveCount(5);
   await expect(discard(page)).toHaveAccessibleName("Défausse, 5 de pique");
   const waited = await table.evaluate((game) => Number(game.getAttribute("data-discard-five")) - Number(game.getAttribute("data-discard-four")));
-  expect(waited).toBeGreaterThan(3_800);
-  expect(waited).toBeLessThan(4_600);
+  expect(waited).toBeGreaterThan(4_800);
+  expect(waited).toBeLessThan(5_600);
   await expect(page.locator(".position-top .playing-card")).toHaveCount(3);
   await page.screenshot({ path: testInfo.outputPath("04-bot-apres-reaction.png") });
 });

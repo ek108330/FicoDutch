@@ -42,7 +42,7 @@ function step(state: GameState, now = 1_000) {
   return playBotStep(state, nextBot(state, now)!, now);
 }
 
-test("Bot +1s ne ralentit que la défausse et le remplacement", () => {
+test("Bot +1s ralentit les réactions, les défausses et les remplacements", () => {
   for (const state of [table(["6", "4", "Q"], "3"), table(["6", "4", "Q"], "7")]) {
     const normal = nextBot(state)!;
     assert.ok(normal.action.kind === "replace" || normal.action.kind === "discard");
@@ -51,8 +51,17 @@ test("Bot +1s ne ralentit que la défausse et le remplacement", () => {
   const draw = table(["6", "4", "Q"]);
   assert.deepEqual(getBotStep(draw, 0, () => 900, true), nextBot(draw));
   const reaction = presentDiscard(draw, [card("6", "discard")], 0);
-  assert.equal(nextBot(reaction)?.action.kind, "reaction");
-  assert.deepEqual(getBotStep(reaction, 0, () => 900, true), nextBot(reaction));
+  const normalReaction = nextBot(reaction)!;
+  assert.equal(normalReaction.action.kind, "reaction");
+  assert.deepEqual(getBotStep(reaction, 0, () => 900, true), { ...normalReaction, delay: normalReaction.delay + 1_000 });
+
+  const opponentTurn = { ...reaction, currentPlayerId: "alice" };
+  assert.equal(getBotStep(opponentTurn, 4_500, () => 4_000, true)?.delay, 500);
+  assert.equal(getBotStep(opponentTurn, 5_001, () => 4_000, true), null);
+
+  const finalReaction = { ...opponentTurn, turn: { ...opponentTurn.turn!, finalReaction: true as const, deadline: 3_000 } };
+  assert.equal(getBotStep(finalReaction, 0, () => 1_999, true)?.delay, 2_999);
+  assert.equal(getBotStep(finalReaction, 0, () => 2_000, true), null);
 });
 
 test("un bot ne mémorise que les cartes autorisées et ignore les valeurs cachées", () => {

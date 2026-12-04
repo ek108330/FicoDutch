@@ -121,7 +121,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
                 onChange={(event) => onUpdate(hub.variants, hub.endThreshold, { isAnonymous: event.target.checked })} />
               Partie anonyme
             </label>
-            <label className="lobby-access-setting" title="Ajoute une seconde avant la défausse des bots à leur tour.">
+            <label className="lobby-access-setting" title="Ajoute une seconde avant les réactions, défausses et remplacements des bots.">
               <input type="checkbox" checked={!!hub.extraBotDiscardDelay} disabled={!isHost || !connected}
                 onChange={(event) => onUpdate(hub.variants, hub.endThreshold, { extraBotDiscardDelay: event.target.checked })} />
               Bot +1s
