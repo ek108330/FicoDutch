@@ -65,7 +65,6 @@ export type HubMembership = { hub: Hub; session: HubSession };
 export type HubAdmission = { hubId: string; status: "waiting" | "closed" | "refused" | "cancelled" };
 export type HubEnd = { hubId: string; reason: "removed" | "interrupted"; matchId?: string; tableSummary?: boolean };
 export type HubEmoji = keyof typeof hubSocial.emojis;
-export type TableEmojiId = HubEmoji | keyof typeof hubSocial.tableEmojis;
 export type LobbyChatContent = { kind: "text"; text: string } | { kind: "emoji"; emoji: HubEmoji };
 export type LobbyChatMessage = LobbyChatContent & { id: string; hubId: string; playerId: string; pseudo: string };
 export type LobbyChatStatus = "ok" | "unavailable" | "invalid" | "slow";

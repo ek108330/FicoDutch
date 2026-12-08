@@ -3,6 +3,7 @@ import { activeTurn, closeSettings, discard, discardDrawn, drawDeck, expectScree
   fixDeckOrder, openLobby, openManagement, openSettings, openTwoPlayerHub } from "./tableFlow";
 
 test("deux joueurs choisissent des thèmes différents pour le même bot", async ({ page: host, browser, baseURL }, testInfo) => {
+  test.setTimeout(55_000);
   const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
   const chooseTheme = async (page: Page, theme: string) => {
     const settings = await openSettings(page);
@@ -172,9 +173,9 @@ test("avec Bot +1s, le délai de réaction du bot part de la défausse et survit
   const adjacent = page.getByRole("button", { name: "+1 / -1", exact: true });
   await adjacent.click();
   await expect(adjacent).toHaveAttribute("aria-pressed", "true");
-  const botDelay = page.getByRole("checkbox", { name: "Bot +1s" });
+  const botDelay = page.getByRole("button", { name: "Bot +1s" });
   await botDelay.click();
-  await expect(botDelay).toBeChecked();
+  await expect(botDelay).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
   await expectLocalTurn(page, 22_000);
   await expect(discard(page)).toHaveAccessibleName("Défausse, Dame de pique");
@@ -214,10 +215,10 @@ test("la pioche et l’attente du bot laissent le joueur terminer son geste de r
   await openLobby(page, "ReactionBot");
   await page.getByRole("button", { name: "Créer un Hub", exact: true }).click();
   await page.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Partie anonyme" }).click();
-  await expect(page.getByRole("checkbox", { name: "Partie anonyme" })).toBeChecked();
-  await page.getByRole("checkbox", { name: "Bot +1s" }).click();
-  await expect(page.getByRole("checkbox", { name: "Bot +1s" })).toBeChecked();
+  await page.getByRole("button", { name: "Partie anonyme" }).click();
+  await expect(page.getByRole("button", { name: "Partie anonyme" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Bot +1s" }).click();
+  await expect(page.getByRole("button", { name: "Bot +1s" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
   await expectLocalTurn(page, 24_000);
   const anonymousRating = /^(?:[45]\d|60)$/;

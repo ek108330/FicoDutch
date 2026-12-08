@@ -31,13 +31,16 @@ test("l’hôte met le jeu en pause et le compte à rebours est visible de tous"
 
     for (const page of [host, guest]) {
       await expect(page.getByRole("heading", { name: "Partie en pause" })).toBeVisible();
-      await page.getByRole("button", { name: "Chat du Hub", exact: true }).click();
+      await expect(page.getByRole("region", { name: "Chat du Hub" })).toBeInViewport({ ratio: 1 });
       await expect(page.getByRole("log")).toContainText("Message avant la partie");
     }
     await guest.getByRole("textbox", { name: "Message du Hub" }).fill("Prêt pour la reprise");
     await guest.getByRole("button", { name: "Envoyer", exact: true }).click();
     await expect(host.getByRole("log")).toContainText("Prêt pour la reprise");
-    for (const page of [host, guest]) await page.getByRole("button", { name: "Fermer · Chat du Hub" }).click();
+    await host.getByRole("button", { name: "Émojis du Hub" }).click();
+    await expect(host.getByRole("group", { name: "Choisir un émoji" }).getByRole("button")).toHaveCount(16);
+    await host.getByRole("button", { name: "Envoyer l’émoji Pouce en l’air" }).click();
+    await expect(guest.getByRole("log").getByRole("img", { name: "Pouce en l’air" })).toBeVisible();
     await expect(guest.getByRole("button", { name: "Reprendre la partie" })).toHaveCount(0);
     await host.screenshot({ path: testInfo.outputPath("pause-hote-portrait.png") });
     const resume = host.getByRole("button", { name: "Reprendre la partie" });
@@ -49,7 +52,7 @@ test("l’hôte met le jeu en pause et le compte à rebours est visible de tous"
     }
     await expect(countdown(host)).toHaveCount(0);
     await expect(countdown(guest)).toHaveCount(0);
-    await expect(guest.getByRole("button", { name: "Chat du Hub" })).toHaveCount(0);
+    await expect(guest.getByRole("region", { name: "Chat du Hub" })).toHaveCount(0);
     await expect(drawnCard(guest)).toHaveAccessibleName(cardName!);
     expect(Number(await turnClock(guest).getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(beforePause - 1);
     await discard(guest).click();

@@ -83,7 +83,8 @@ export default function LobbyChat({ hubId, connected, playerNames }: Props) {
               <li key={message.id}>
                 <strong>{playerNames?.[message.playerId]?.pseudo ?? message.pseudo}</strong>
                 {message.kind === "text" ? <span>{message.text}</span>
-                  : <span role="img" aria-label={emojis[message.emoji].label}>{emojis[message.emoji].symbol}</span>}
+                  : <span role="img" data-emoji={message.emoji}
+                    aria-label={emojis[message.emoji].label}>{emojis[message.emoji].symbol}</span>}
               </li>
             ))}
           </ol>

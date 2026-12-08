@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { CircleHelp, Clock3, MessageCircle, Pause, Play, UserRoundPlus } from "lucide-react";
+import { CircleHelp, Clock3, Pause, Play, UserRoundPlus } from "lucide-react";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { Hub, HubPlayer } from "../../../shared/hubTypes";
 import { pauseResumeMs, roundStartMs } from "../../../shared/roundTiming.json";
@@ -132,9 +132,7 @@ export default function RoundScreen({
     : Math.max(0, Math.min(roundStartMs, restartDeadline - now));
   const chat = !practice && <LobbyChat hubId={hubId}
     connected={connected && (paused || resultsRound === roundNumber || gameFinished)} playerNames={anonymousProfiles} />;
-  const pauseChat = chat && <TablePanel label="Chat du Hub" icon={<MessageCircle aria-hidden="true" />}>
-    {chat}
-  </TablePanel>;
+  const pauseChat = chat && <div className="pause-chat">{chat}</div>;
 
   useEffect(() => {
     const count = canSelect ? revealed.length : 0;
@@ -205,7 +203,9 @@ export default function RoundScreen({
       <h1 id="table-pause-title" aria-live="polite">{pauseRemaining === null ? "Partie en pause" : "Reprise de la partie"}</h1>
       {pauseRemaining !== null && <>
         <PerimeterClock remaining={pauseRemaining} duration={pauseResumeMs} label="Reprise dans" />
-        <strong aria-hidden="true">{Math.ceil(Math.max(1, Math.min(pauseResumeMs, pauseRemaining)) / 1_000)}</strong>
+        <strong className="pause-countdown-number" aria-hidden="true">
+          {Math.ceil(Math.max(1, Math.min(pauseResumeMs, pauseRemaining)) / 1_000)}
+        </strong>
       </>}
       {pauseChat}
     </section>

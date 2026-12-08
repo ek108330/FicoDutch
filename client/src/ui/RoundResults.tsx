@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Megaphone, SlidersHorizontal, Trophy } from "lucide-react";
+import { ArrowDown, ArrowUp, Megaphone, Trophy } from "lucide-react";
 import type { Hub } from "../../../shared/hubTypes";
 import { roundStartMs } from "../../../shared/roundTiming.json";
 import { GAME_CONFIG } from "../config/gameConfig";
@@ -11,7 +11,6 @@ import PerimeterClock from "./PerimeterClock";
 import { InterruptConfirmation } from "./HubManagement";
 import RatingChange from "./RatingChange";
 import EndThresholdSetting from "./EndThresholdSetting";
-import TablePanel from "./TablePanel";
 
 type Props = {
   result: RoundResultView;
@@ -136,10 +135,7 @@ export default function RoundResults({
   const scorePane = useRef<HTMLDivElement>(null);
   const interruptTitle = useId();
   const [nextEndThreshold, setNextEndThreshold] = useState(result.endThreshold);
-  const [proposalsOpen, setProposalsOpen] = useState(false);
-  const [seenProposals, setSeenProposals] = useState(0);
   const proposals = result.variantProposals ?? [];
-  const unread = proposalsOpen ? 0 : proposals.slice(seenProposals).filter((proposal) => proposal.playerId !== playerId).length;
   const gameWinners = result.players.filter(({ id }) => result.gameWinnerIds.includes(id));
   const isFinal = gameWinners.length > 0;
   const seconds = Math.ceil(remaining / 1_000);
@@ -161,36 +157,12 @@ export default function RoundResults({
               label="Temps avant la manche suivante" radius={15} />}
           <div className="result-heading">
             <h1 id="result-title">{isFinal ? "Fin de la partie" : `Manche ${roundNumber}`}</h1>
-            <div className="result-tools">
-              {(proposeVariant || proposals.length > 0) && <TablePanel label="Propositions de variantes" badge={unread}
-                countdown={startSeconds === undefined ? undefined : { label: startLabel, seconds: startSeconds }}
-                icon={<SlidersHorizontal aria-hidden="true" />} onOpenChange={(open) => {
-                  setProposalsOpen(open);
-                  setSeenProposals(proposals.length);
-                }}>
-                <div className="table-proposal-options" role="group" aria-label="Proposer une variante">
-                  {variantKeys.map((variant) => {
-                    const enabled = !result.nextVariants[variant];
-                    const proposed = proposals.some((entry) => entry.playerId === playerId && entry.variant === variant && entry.enabled === enabled);
-                    return <button key={variant} type="button" disabled={!proposeVariant || proposed} onClick={() => proposeVariant?.(variant)}>
-                      {enabled ? "Activer" : "Désactiver"} {VARIANT_LABELS[variant]}
-                    </button>;
-                  })}
-                </div>
-                {proposals.length > 0 && <ul className="table-social-list" aria-label="Propositions reçues" aria-live="polite">
-                  {proposals.map(({ playerId: sender, variant, enabled }) => (
-                    <li key={`${sender}:${variant}:${enabled}`}>
-                      <span><strong>{proposalPlayerName(sender)}</strong> · {enabled ? "Activer" : "Désactiver"} {VARIANT_LABELS[variant]}</span>
-                    </li>
-                  ))}
-                </ul>}
-              </TablePanel>}
-              {settings}
-            </div>
+            <div className="result-tools">{settings}</div>
           </div>
           {countdown !== undefined && <p className="result-countdown" aria-hidden="true">
             {startLabel} <strong>{startSeconds}</strong>
           </p>}
+          {chat && <div className="result-chat">{chat}</div>}
           {isFinal ? (
             <div className="result-summary">
               <p className="round-winners">{winnerNames} {gameWinners.length > 1 ? "remportent" : "remporte"} la partie.</p>
@@ -204,14 +176,30 @@ export default function RoundResults({
             <Ranking result={result} ratingDeltas={ratingDeltas} />
           </div>
           <div className="result-footer">
-            <fieldset className="result-variants" disabled={!canEditVariants}>
+            <fieldset className="result-variants" disabled={isHost ? !canEditVariants : !proposeVariant}>
               <legend>{isFinal ? "Variantes de la prochaine partie" : "Variantes de la prochaine manche"}</legend>
               <div className="result-variant-tiles">
-                {variantKeys.map((key) => (
-                  <button key={key} type="button" aria-pressed={result.nextVariants[key]} onClick={() => toggleVariant(key)}>
+                {variantKeys.map((key) => {
+                  const active = result.nextVariants[key];
+                  const proposed = proposals.filter(({ variant }) => variant === key);
+                  const ownProposal = proposed.some((proposal) => proposal.playerId === playerId);
+                  const otherProposals = proposed.filter((proposal) => proposal.playerId !== playerId);
+                  const action = active ? "désactiver" : "activer";
+                  const names = new Intl.ListFormat("fr").format(otherProposals.map((proposal) => proposalPlayerName(proposal.playerId)));
+                  const description = [
+                    active ? "Variante activée." : "Variante désactivée.",
+                    !isHost && (ownProposal ? "Clique pour retirer ta proposition."
+                      : `Clique pour proposer ${active ? "de désactiver" : "d’activer"} la variante.`),
+                    names && `Proposition de ${names} pour ${action} la variante.`,
+                  ].filter(Boolean).join(" ");
+                  return <button key={key} type="button" data-active={active}
+                    data-proposed={proposed.length > 0 || undefined} data-own-proposal={ownProposal || undefined}
+                    aria-pressed={isHost ? active : ownProposal} aria-description={description} title={description}
+                    onClick={() => isHost ? toggleVariant(key) : proposeVariant?.(key)}>
                     {VARIANT_LABELS[key]}
-                  </button>
-                ))}
+                    {otherProposals.length > 0 && <span className="variant-proposal-count" aria-hidden="true">{otherProposals.length}</span>}
+                  </button>;
+                })}
               </div>
               {isFinal && isHost && <EndThresholdSetting label="Seuil de fin" value={nextEndThreshold} onChange={setNextEndThreshold} />}
             </fieldset>
@@ -230,7 +218,6 @@ export default function RoundResults({
           </div>
         </section>
       </div>
-      {chat && <div className="result-chat">{chat}</div>}
       {isHost && onInterrupt && <dialog className="hub-management game-settings" ref={interruptDialog} aria-labelledby={interruptTitle}>
         <InterruptConfirmation titleId={interruptTitle} onCancel={() => interruptDialog.current?.close()} onConfirm={() => {
           interruptDialog.current?.close();

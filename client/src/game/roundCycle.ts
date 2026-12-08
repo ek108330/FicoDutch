@@ -16,19 +16,25 @@ export function toggleNextVariant(state: GameState, roundNumber: number, key: ke
       !Object.hasOwn(result.nextVariants, key)) return state;
   return {
     ...state,
-    result: { ...result, nextVariants: { ...result.nextVariants, [key]: !result.nextVariants[key] } },
+    result: {
+      ...result,
+      nextVariants: { ...result.nextVariants, [key]: !result.nextVariants[key] },
+      variantProposals: result.variantProposals?.filter((proposal) => proposal.variant !== key),
+    },
   };
 }
 
-export function proposeNextVariant(state: GameState, roundNumber: number, playerId: string, key: keyof GameVariants): GameState {
+export function toggleVariantProposal(
+  state: GameState, roundNumber: number, playerId: string, key: keyof GameVariants, enabled: boolean,
+): GameState {
   const { result } = state;
   if (state.phase !== "results" || state.roundNumber !== roundNumber || !result ||
-      !Object.hasOwn(result.nextVariants, key)) return state;
-  const variantProposals = result.variantProposals ?? [];
-  const enabled = !result.nextVariants[key];
-  if (variantProposals.some((proposal) => proposal.playerId === playerId && proposal.variant === key &&
-      proposal.enabled === enabled)) return state;
-  return { ...state, result: { ...result, variantProposals: [...variantProposals, { playerId, variant: key, enabled }] } };
+      !Object.hasOwn(result.nextVariants, key) || enabled === result.nextVariants[key]) return state;
+  const proposals = result.variantProposals ?? [];
+  const isSameProposal = (proposal: (typeof proposals)[number]) => proposal.playerId === playerId && proposal.variant === key;
+  const variantProposals = proposals.some(isSameProposal)
+    ? proposals.filter((proposal) => !isSameProposal(proposal)) : [...proposals, { playerId, variant: key, enabled }];
+  return { ...state, result: { ...result, variantProposals } };
 }
 
 export function scheduleNextRound(state: GameState, roundNumber: number, now: number): GameState {

@@ -26,6 +26,12 @@ type Props = {
 };
 
 const variantKeys = Object.keys(VARIANT_LABELS) as (keyof Hub["variants"])[];
+const hubOptions = [
+  { key: "isPrivate", label: "Hub Privé" },
+  { key: "isFriendsOnly", label: "Hub Amis" },
+  { key: "isAnonymous", label: "Partie anonyme", title: "Des noms de personnalités sont attribués au hasard pendant la partie." },
+  { key: "extraBotDiscardDelay", label: "Bot +1s", title: "Ajoute une seconde avant les réactions, défausses et remplacements des bots." },
+] as const;
 
 function PlayerConnectionNotice() {
   const [delayed, setDelayed] = useState(false);
@@ -101,33 +107,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
   return (
     <section className={`home-panel lobby-panel${managesAdmission ? " private-lobby" : ""}`} aria-labelledby="lobby-title">
       <header className="lobby-heading">
-        <div className="lobby-title-row">
-          <h1 id="lobby-title">{hub.name}</h1>
-          <div className="lobby-access" role="group" aria-label="Options du Hub">
-            <label className="lobby-access-setting">
-              <input type="checkbox" checked={!!hub.isPrivate} disabled={!isHost || !connected}
-                onChange={(event) => onUpdate(hub.variants, hub.endThreshold, { isPrivate: event.target.checked })} />
-              Hub Privé
-            </label>
-            <label className="lobby-access-setting" title={isHost && !hostHasAccount
-              ? "Connecte-toi à un compte pour créer un Hub Amis." : undefined}>
-              <input type="checkbox" checked={!!hub.isFriendsOnly}
-                disabled={!isHost || !connected || !hostHasAccount}
-                onChange={(event) => onUpdate(hub.variants, hub.endThreshold, { isFriendsOnly: event.target.checked })} />
-              Hub Amis
-            </label>
-            <label className="lobby-access-setting" title="Des noms de personnalités sont attribués au hasard pendant la partie.">
-              <input type="checkbox" checked={!!hub.isAnonymous} disabled={!isHost || !connected}
-                onChange={(event) => onUpdate(hub.variants, hub.endThreshold, { isAnonymous: event.target.checked })} />
-              Partie anonyme
-            </label>
-            <label className="lobby-access-setting" title="Ajoute une seconde avant les réactions, défausses et remplacements des bots.">
-              <input type="checkbox" checked={!!hub.extraBotDiscardDelay} disabled={!isHost || !connected}
-                onChange={(event) => onUpdate(hub.variants, hub.endThreshold, { extraBotDiscardDelay: event.target.checked })} />
-              Bot +1s
-            </label>
-          </div>
-        </div>
+        <h1 id="lobby-title">{hub.name}</h1>
       </header>
       <fieldset className="hub-settings" aria-label="Paramètres de la partie" disabled={!isHost || !connected}>
         <EndThresholdSetting value={hub.endThreshold} onChange={(endThreshold) => onUpdate(hub.variants, endThreshold)} />
@@ -138,6 +118,18 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
               {VARIANT_LABELS[key]}
             </button>
           ))}
+        </div>
+        <div className="variant-grid hub-option-tiles" role="group" aria-label="Options du Hub">
+          {hubOptions.map((option) => {
+            const { key, label } = option;
+            const needsAccount = key === "isFriendsOnly" && !hostHasAccount;
+            const title = "title" in option ? option.title : undefined;
+            return <button key={key} type="button" aria-pressed={!!hub[key]} disabled={needsAccount}
+              title={needsAccount ? "Connecte-toi à un compte pour créer un Hub Amis." : title}
+              onClick={() => onUpdate(hub.variants, hub.endThreshold, { [key]: !hub[key] })}>
+              {label}
+            </button>;
+          })}
         </div>
       </fieldset>
       <div className="lobby-body">

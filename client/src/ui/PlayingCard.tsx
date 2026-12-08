@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { Eye } from "lucide-react";
 import type { CardFace } from "../game/cards";
 import { LOOK_DURATION_MS } from "../game/powers";
 import { describeCardFace, suits } from "./cardLabels";
@@ -55,7 +54,7 @@ export default function PlayingCard({ index, slot, face, onToggle, disabled, act
   }, [powerReveal]);
   const shared = {
     className: `playing-card ${face ? "face-up" : "face-down"}`,
-    "aria-label": actionLabel ?? `Carte ${index + 1} ${face ? describeCardFace(face) : "face cachée"}`,
+    "aria-label": actionLabel ?? `Carte ${index + 1} ${face ? describeCardFace(face) : memorized ? "consultée, face cachée" : "face cachée"}`,
     "data-selected": selected || undefined,
     "data-exchange-selected": exchangeSelected || undefined,
     "data-card-position": index,
@@ -114,11 +113,5 @@ export default function PlayingCard({ index, slot, face, onToggle, disabled, act
       </button>
     );
   }
-  return <div {...shared}>
-    {content}
-    {clock}
-    {memorized && <span className="card-memorized" role="img" aria-label={`Carte ${index + 1} consultée, face cachée`}>
-      <Eye aria-hidden="true" />
-    </span>}
-  </div>;
+  return <div {...shared} role={memorized ? "img" : undefined}>{content}{clock}</div>;
 }

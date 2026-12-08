@@ -9,7 +9,7 @@ import {
   allPlayersMemorized, getMemorizedCards, getOtherMemorizedPositions, memorizeCard, setMemorizationReady,
   type MemorizedCard, type MemorizeRequest,
 } from "./memorization";
-import { advanceRoundSetup, proposeNextVariant, scheduleNextRound, toggleNextVariant } from "./roundCycle";
+import { advanceRoundSetup, scheduleNextRound, toggleNextVariant, toggleVariantProposal } from "./roundCycle";
 import { roundStartMs } from "../../../shared/roundTiming.json";
 import {
   beginPlay, dutchAnnouncementRemaining, expireTurn, getCardMotionView, getTurnView, playTurn, SWAP_SETTLE_MS, TURN_DURATION_MS,
@@ -234,12 +234,12 @@ export function useRoundTurn({
     if (isHost && message.type === "round-sync") {
       if (members.some(({ id, connected }) => id === senderId && connected)) sendView(senderId);
     } else if (!paused && isHost && message.type === "variant-proposal") {
-      const request = message as { roundNumber?: unknown; variant?: unknown; clockVersion?: unknown };
+      const request = message as { roundNumber?: unknown; variant?: unknown; enabled?: unknown; clockVersion?: unknown };
       if (request.clockVersion !== clockVersion || typeof request.variant !== "string" ||
-          typeof request.roundNumber !== "number") return;
-      const { roundNumber, variant } = request;
+          typeof request.roundNumber !== "number" || typeof request.enabled !== "boolean") return;
+      const { roundNumber, variant, enabled } = request;
       updateHostRound(hubId, (state, currentMembers) => currentMembers.some(({ id, connected }) => id === senderId && connected)
-        ? proposeNextVariant(state, roundNumber, senderId, variant as keyof GameVariants) : state);
+        ? toggleVariantProposal(state, roundNumber, senderId, variant as keyof GameVariants, enabled) : state);
     } else if (!paused && isHost && message.type === "memorize") {
       const request = message as Partial<MemorizeRequest>;
       if (request.clockVersion !== clockVersion) return;
@@ -341,9 +341,8 @@ export function useRoundTurn({
   }
 
   function proposeVariant(variant: keyof GameVariants) {
-    if (paused || scene?.phase !== "results") return;
-    if (isHost) updateHostRound(hubId, (state) => proposeNextVariant(state, roundNumber, playerId, variant));
-    else send(hostId, { type: "variant-proposal", roundNumber, variant, clockVersion });
+    if (paused || isHost || scene?.phase !== "results") return;
+    send(hostId, { type: "variant-proposal", roundNumber, variant, enabled: !scene.result.nextVariants[variant], clockVersion });
   }
 
   function startNext() {

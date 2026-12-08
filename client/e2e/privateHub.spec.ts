@@ -16,16 +16,24 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au com
   try {
     await Promise.all([openLobby(host, "SalonPrive"), openLobby(guest, "InvitePrive"), openLobby(outsider, "AttentePrive")]);
     await host.getByRole("button", { name: "Créer un Hub" }).click();
-    const privateSetting = host.getByRole("checkbox", { name: "Hub Privé" });
-    const hubName = host.getByRole("heading", { name: "Hub de SalonPrive" });
-    const [checkbox, title] = await Promise.all([host.getByRole("group", { name: "Options du Hub" }).boundingBox(), hubName.boundingBox()]);
-    expect(title!.x + title!.width).toBeLessThan(checkbox!.x);
-    expect(checkbox!.y + checkbox!.height / 2).toBeCloseTo(title!.y + title!.height / 2, 0);
+    const privateSetting = host.getByRole("button", { name: "Hub Privé" });
+    const options = host.getByRole("group", { name: "Options du Hub" });
+    const variants = host.getByRole("group", { name: "Variantes", exact: true });
+    const [optionBox, variantBox] = await Promise.all([options.boundingBox(), variants.boundingBox()]);
+    expect(optionBox!.y).toBeGreaterThan(variantBox!.y + variantBox!.height);
+    const tiles = options.getByRole("button");
+    await expect(tiles).toHaveCount(4);
+    for (const tile of await tiles.all()) await expect(tile).toHaveAttribute("aria-pressed", "false");
     await privateSetting.click();
-    await expect(privateSetting).toBeChecked();
-    const botDelay = host.getByRole("checkbox", { name: "Bot +1s" });
+    await expect(privateSetting).toHaveAttribute("aria-pressed", "true");
+    const botDelay = host.getByRole("button", { name: "Bot +1s" });
+    await privateSetting.click();
+    await expect(privateSetting).toHaveAttribute("aria-pressed", "false");
+    await privateSetting.click();
+    await expect(privateSetting).toHaveAttribute("aria-pressed", "true");
     await botDelay.click();
-    await expect(botDelay).toBeChecked();
+    await expect(botDelay).toHaveAttribute("aria-pressed", "true");
+    await host.screenshot({ path: testInfo.outputPath("tuiles-options-hub.png") });
     await expect(privateHub(guest)).toContainText("Hub Privé · En attente");
     await expect(privateHub(guest)).not.toContainText("/6 joueurs");
     await expect(privateHub(guest).getByRole("button", { name: /Aperçu/ })).toHaveCount(0);
@@ -39,9 +47,9 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au com
     await guest.screenshot({ path: testInfo.outputPath("accueil-hub-prive.png") });
     await host.getByRole("button", { name: "Accepter InvitePrive" }).click();
     await expect(guest.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(2);
-    await expect(guest.getByRole("checkbox", { name: "Hub Privé" })).toBeDisabled();
-    await expect(guest.getByRole("checkbox", { name: "Bot +1s" })).toBeChecked();
-    await expect(guest.getByRole("checkbox", { name: "Bot +1s" })).toBeDisabled();
+    await expect(guest.getByRole("button", { name: "Hub Privé" })).toBeDisabled();
+    await expect(guest.getByRole("button", { name: "Bot +1s" })).toHaveAttribute("aria-pressed", "true");
+    await expect(guest.getByRole("button", { name: "Bot +1s" })).toBeDisabled();
     await host.getByRole("button", { name: "InvitePrive", exact: true }).click();
     await host.getByRole("button", { name: "Éjecter du Hub" }).click();
     await expect(guest.getByText("L’hôte t’a retiré de la table.")).toBeVisible();
@@ -87,9 +95,9 @@ test("une longue file privée défile et se filtre sans déplacer le bouton de l
   }));
   try {
     await host.getByRole("button", { name: "Créer un Hub" }).click();
-    const privateSetting = host.getByRole("checkbox", { name: "Hub Privé" });
+    const privateSetting = host.getByRole("button", { name: "Hub Privé" });
     await privateSetting.click();
-    await expect(privateSetting).toBeChecked();
+    await expect(privateSetting).toHaveAttribute("aria-pressed", "true");
     await host.getByRole("button", { name: "Ajouter un bot" }).click();
     const botCard = host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem").filter({ hasText: "Flocon" });
     await expect(botCard.getByRole("button", { name: "Flocon", exact: true })).toHaveAttribute("aria-haspopup", "dialog");

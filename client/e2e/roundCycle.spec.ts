@@ -19,11 +19,14 @@ async function sendMessage(page: Page, text: string) {
   await expect(chat(page).getByRole("log")).toContainText(text);
 }
 
-async function expectChatAtBottom(page: Page) {
+async function expectChatAboveScores(page: Page) {
   const panel = await page.locator(".result-chat").boundingBox();
+  const heading = await resultTitle(page).boundingBox();
+  const details = await results(page).boundingBox();
   const { height } = page.viewportSize()!;
-  expect(panel!.height).toBeCloseTo(height * 0.25, 0);
-  expect(panel!.y + panel!.height).toBeCloseTo(height, 0);
+  expect(panel!.height).toBeCloseTo(Math.min(156, Math.max(92, height * 0.2)), 0);
+  expect(panel!.y).toBeGreaterThan(heading!.y + heading!.height);
+  expect(panel!.y + panel!.height).toBeLessThan(details!.y);
   const rows = chat(page).getByRole("log").getByRole("listitem");
   await expect(rows).toHaveCount(3);
   for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 });
@@ -102,8 +105,8 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(ranking(page).locator(".rank-movement")).toHaveCount(0);
     }
     await sendMessage(host, "À la prochaine manche");
-    await expectChatAtBottom(host);
-    await expectChatAtBottom(guest);
+    await expectChatAboveScores(host);
+    await expectChatAboveScores(guest);
     await host.screenshot({ path: testInfo.outputPath("chat-fin-de-manche-ordinateur.png") });
     await guest.screenshot({ path: testInfo.outputPath("chat-fin-de-manche-portrait.png") });
     await expect(next(host)).toBeEnabled();
@@ -114,14 +117,14 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await interruptRound.click();
     await host.getByRole("dialog", { name: "Interrompre la partie ?" }).getByRole("button", { name: "Annuler" }).click();
     await expect(next(host)).toBeEnabled();
-    await expect(sixCards(guest)).toBeDisabled();
+    await expect(sixCards(guest)).toBeEnabled();
     await sixCards(host).click();
-    await expect(sixCards(guest)).toHaveAttribute("aria-pressed", "true");
+    await expect(sixCards(guest)).toHaveAttribute("data-active", "true");
     await host.screenshot({ path: testInfo.outputPath("02-classement-et-variantes.png") });
 
     await host.evaluate(() => { Math.random = () => 0.02; });
     await guest.setViewportSize({ width: 844, height: 390 });
-    await expectChatAtBottom(guest);
+    await expectChatAboveScores(guest);
     await guest.screenshot({ path: testInfo.outputPath("chat-fin-de-manche-paysage.png") });
     await next(host).click();
     await expect(dealing(guest)).toBeVisible();
@@ -159,7 +162,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(page.getByText("BobManches remporte la partie.")).toBeVisible();
       await expect(page.getByText("Seuil de 50 points atteint.")).toBeVisible();
       await expect(page.getByRole("group", { name: "Variantes de la prochaine partie" }).getByRole("button")).toHaveCount(4);
-      await expect(sixCards(page)).toHaveAttribute("aria-pressed", "true");
+      await expect(sixCards(page)).toHaveAttribute("data-active", "true");
       expect(await ranking(page).getByRole("columnheader").allTextContents()).toEqual(["Rang", "Joueur", "RN", "Dernière manche", "Total"]);
       await expect(ranking(page).locator("tbody .ranking-rn")).toHaveText(["—", "—"]);
       const alice = ranking(page).getByRole("row", { name: /AliceManches/ });
@@ -184,10 +187,10 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(startOver).toBeEnabled();
     await expect(startOver).toHaveCSS("background-color", "rgb(29, 78, 216)");
     const infinite = (page: Page) => page.getByRole("button", { name: "Pose infinie", exact: true });
-    await expect(infinite(guest)).toBeDisabled();
+    await expect(infinite(guest)).toBeEnabled();
     await expect(infinite(host)).toHaveAttribute("aria-pressed", "false");
     await infinite(host).click();
-    await expect(infinite(guest)).toHaveAttribute("aria-pressed", "true");
+    await expect(infinite(guest)).toHaveAttribute("data-active", "true");
     await host.setViewportSize({ width: 320, height: 568 });
     await expectScreenFits(host);
     await expect(restartThreshold(guest)).toHaveCount(0);
@@ -229,7 +232,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
         const total = await row.locator(".result-total").innerText();
         await expect(row.locator(".ranking-round-score")).toHaveText(`+${total}`);
       }
-      await expect(infinite(page)).toHaveAttribute("aria-pressed", "true");
+      await expect(infinite(page)).toHaveAttribute("data-active", "true");
     }
     await host.screenshot({ path: testInfo.outputPath("08-scores-reinitialises.png") });
     await interrupt.click();

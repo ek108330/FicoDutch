@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Crown, Megaphone, WifiOff } from "lucide-react";
-import { tableEmojis as emojiChoices } from "../config/tableEmojis";
+import { emojis as emojiChoices } from "../../../shared/hubSocial.json";
 import type { HubPlayer } from "../../../shared/hubTypes";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { CardFace } from "../game/cards";

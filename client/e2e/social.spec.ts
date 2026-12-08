@@ -44,12 +44,12 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
     const logHeight = (await messages(host).boundingBox())!.height;
     await expect(emojiOptions).not.toBeVisible();
     await emojiPicker.click();
-    await expect(emojiOptions.getByRole("button")).toHaveCount(9);
+    await expect(emojiOptions.getByRole("button")).toHaveCount(16);
     expect((await messages(host).boundingBox())!.height).toBe(logHeight);
     await host.screenshot({ path: testInfo.outputPath("00-selecteur-emojis-hub.png") });
-    await emoji(host, "Salut").click();
+    await emoji(host, "Cadeau").click();
     await expect(emojiOptions).not.toBeVisible();
-    await expect(messages(guest).getByRole("img", { name: "Salut" })).toBeVisible();
+    await expect(messages(guest).getByRole("img", { name: "Cadeau" })).toBeVisible();
     await expect(messages(guest)).toContainText("AliceChat");
     await expect(messages(host)).not.toContainText("Message trop rapide");
     await expect(chat(guest).getByRole("status")).toContainText("Attends un instant");
@@ -128,6 +128,7 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
     const visibleSince = Date.now();
     await expect(bubble(newcomer, "AliceChat · Bravo")).toBeVisible();
     await expect(reaction).toHaveCSS("animation-name", "table-emoji-zoom");
+    await expect(reaction).toHaveCSS("opacity", "1");
     await reaction.evaluate(async (element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
     const placement = await reaction.evaluate((element) => {
       const emojiBox = element.getBoundingClientRect();

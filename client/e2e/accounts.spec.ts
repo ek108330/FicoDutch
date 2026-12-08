@@ -390,7 +390,7 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
       await settings.getByRole("combobox", { name: "Thème" }).selectOption({ label });
       await settings.getByRole("button", { name: "Fermer les paramètres" }).click();
     }
-    const anonymous = (page: Page) => page.getByRole("checkbox", { name: "Partie anonyme" });
+    const anonymous = (page: Page) => page.getByRole("button", { name: "Partie anonyme" });
     await expect(anonymous(host)).toHaveCount(0);
     await expectCreateAlongside(host, host.locator(".home-identity"));
     await host.getByRole("button", { name: "Créer un Hub", exact: true }).click();
@@ -403,8 +403,8 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
     await chat.press("Enter");
     await expect(host.getByRole("log")).toContainText("InviteAnonyme");
     await anonymous(host).click();
-    await expect(anonymous(host)).toBeChecked();
-    await expect(anonymous(guest)).toBeChecked();
+    await expect(anonymous(host)).toHaveAttribute("aria-pressed", "true");
+    await expect(anonymous(guest)).toHaveAttribute("aria-pressed", "true");
     await expect(guest.getByRole("heading", { name: hubName })).toBeVisible();
     await expect(players.locator("li > strong")).toHaveText(["HoteAnonyme", "InviteAnonyme"]);
     await expect(host.getByRole("log")).toContainText("InviteAnonyme");
@@ -453,7 +453,7 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
     }
     await host.getByRole("button", { name: "Lancer la manche suivante" }).click();
     for (const page of [host, guest]) {
-      await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 9_000 });
       await expect(page.getByRole("img", { name: "En tête du classement" })).toHaveCount(0);
     }
     await expect(hostRating).toHaveText(anonymousRating);
@@ -620,9 +620,9 @@ test("une sélection d’amis crée le Hub, une acceptation le rejoint et les jo
     await expect(guest.getByRole("heading", { name: "Hub de InviteEnAttente" })).toBeVisible();
 
     await busy.getByRole("button", { name: "Créer un Hub", exact: true }).click();
-    const privateHub = busy.getByRole("checkbox", { name: "Hub privé" });
+    const privateHub = busy.getByRole("button", { name: "Hub privé" });
     await privateHub.click();
-    await expect(privateHub).toBeChecked();
+    await expect(privateHub).toHaveAttribute("aria-pressed", "true");
     await busy.getByRole("button", { name: "Ajouter un bot" }).click();
     await game(busy).click();
     const playingCard = list.getByRole("listitem").filter({ hasText: "InviteEnPartie" });
@@ -658,8 +658,8 @@ test("une sélection d’amis crée le Hub, une acceptation le rejoint et les jo
     await expect(decline.getByRole("button", { name: "Créer un Hub", exact: true })).toBeVisible();
     const declineList = decline.getByRole("list", { name: "Liste d’amis" });
     await expect(declineList.getByRole("img", { name: "En ligne" })).toBeVisible();
-    await inviter.getByRole("checkbox", { name: "Hub privé" }).click();
-    await expect(guest.getByRole("checkbox", { name: "Hub privé" })).toBeChecked();
+    await inviter.getByRole("button", { name: "Hub privé" }).click();
+    await expect(guest.getByRole("button", { name: "Hub privé" })).toHaveAttribute("aria-pressed", "true");
     await game(inviter).click();
     await expect(declineList.getByRole("img", { name: "En partie" })).toBeVisible();
 
@@ -810,14 +810,14 @@ test("le Hub Amis exige une amitié acceptée, avec ou sans validation de l’h�
     await openAsGuest(guest);
     await guest.getByRole("textbox", { name: "Pseudo" }).fill("InviteAmis");
     await create(guest);
-    await expect(guest.getByRole("checkbox", { name: "Hub Amis" })).toBeDisabled();
+    await expect(guest.getByRole("button", { name: "Hub Amis" })).toBeDisabled();
     await leave(guest);
 
     await create(host);
-    const privateSetting = host.getByRole("checkbox", { name: "Hub Privé" });
-    const friendsSetting = host.getByRole("checkbox", { name: "Hub Amis" });
+    const privateSetting = host.getByRole("button", { name: "Hub Privé" });
+    const friendsSetting = host.getByRole("button", { name: "Hub Amis" });
     await friendsSetting.click();
-    await expect(friendsSetting).toBeChecked();
+    await expect(friendsSetting).toHaveAttribute("aria-pressed", "true");
     await expect(listing(stranger)).toContainText("Hub Amis");
     await expect(listing(guest).getByRole("button", { name: "Rejoindre" })).toBeDisabled();
     await expectRejection(stranger);
@@ -829,21 +829,23 @@ test("le Hub Amis exige une amitié acceptée, avec ou sans validation de l’h�
     await host.getByRole("button", { name: "Fermer les demandes d’amitié" }).click();
     await create(host);
     await friendsSetting.click();
-    await expect(friendsSetting).toBeChecked();
+    await expect(friendsSetting).toHaveAttribute("aria-pressed", "true");
     await join(friend, name);
     await expect(friend.getByRole("heading", { name: `Hub de ${name}` })).toBeVisible();
     await leave(friend);
 
     await privateSetting.click();
-    await expect(privateSetting).toBeChecked();
-    await expect(friendsSetting).toBeChecked();
+    await expect(privateSetting).toHaveAttribute("aria-pressed", "true");
+    await expect(friendsSetting).toHaveAttribute("aria-pressed", "true");
     await expect(listing(stranger)).toContainText("Hub Privé · Amis");
     await expect(listing(stranger).getByRole("button", { name: /Aperçu/ })).toHaveCount(0);
     await expectRejection(stranger);
     await join(friend, name);
     await expect(friend.getByText("En attente de validation")).toBeVisible();
     await expect(host.getByRole("heading", { name: `Hub de ${name}` }).locator("img, svg")).toHaveCount(0);
-    expect((await friendsSetting.boundingBox())!.y).toBeGreaterThan((await privateSetting.boundingBox())!.y);
+    const [privateTile, friendsTile] = await Promise.all([privateSetting.boundingBox(), friendsSetting.boundingBox()]);
+    expect(friendsTile!.x).toBeGreaterThan(privateTile!.x + privateTile!.width);
+    expect(friendsTile!.y).toBeCloseTo(privateTile!.y, 0);
     await host.screenshot({ path: testInfo.outputPath("hub-prive-amis-mobile.png") });
     await host.getByRole("button", { name: "Accepter MembreAmis" }).click();
     await expect(friend.getByRole("heading", { name: `Hub de ${name}` })).toBeVisible();

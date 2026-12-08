@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { tableEmojis } from "../config/tableEmojis";
-import type { TableEmojiId } from "../../../shared/hubTypes";
+import { emojis } from "../../../shared/hubSocial.json";
+import type { HubEmoji } from "../../../shared/hubTypes";
 
-const choices = Object.keys(tableEmojis) as TableEmojiId[];
+const choices = Object.keys(emojis) as HubEmoji[];
 
 export default function TableEmojiPicker({ disabled, onChoose }: {
   disabled: boolean;
-  onChoose: (emoji: TableEmojiId) => void;
+  onChoose: (emoji: HubEmoji) => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -53,7 +53,7 @@ export default function TableEmojiPicker({ disabled, onChoose }: {
         setPicker({ x: Math.max(edge, Math.min(viewportWidth - edge, x + width / 2)),
           y: y + height / 2, radius, keyboard: event.detail === 0 });
       }}>
-      <span aria-hidden="true">{tableEmojis.wave.symbol}</span>
+      <span aria-hidden="true">{emojis.wave.symbol}</span>
     </button>
     {open && createPortal(
       <div ref={menu} id={id} className="table-emoji-picker" role="group" aria-label="Choisir un émoji de table"
@@ -63,12 +63,12 @@ export default function TableEmojiPicker({ disabled, onChoose }: {
           const radius = picker.radius - rowIndex * 45;
           return <button type="button" className="table-emoji-choice" key={emoji} data-emoji={emoji}
             style={{ left: radius * Math.cos(angle), top: radius * Math.sin(angle) }}
-            aria-label={`Envoyer l’émoji ${tableEmojis[emoji].label}`} title={tableEmojis[emoji].label} onClick={() => {
+            aria-label={`Envoyer l’émoji ${emojis[emoji].label}`} title={emojis[emoji].label} onClick={() => {
               onChoose(emoji);
               setPicker(null);
               trigger.current?.focus();
             }}>
-            <span aria-hidden="true">{tableEmojis[emoji].symbol}</span>
+            <span aria-hidden="true">{emojis[emoji].symbol}</span>
           </button>;
         }))}
       </div>, document.body,

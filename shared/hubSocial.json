@@ -1,6 +1,7 @@
 {
   "maxMessageLength": 200,
   "emojis": {
+    "pause": { "symbol": "⏸︎", "label": "Demande de pause" },
     "wave": { "symbol": "👋", "label": "Salut" },
     "laugh": { "symbol": "😄", "label": "Amusé" },
     "clap": { "symbol": "👏", "label": "Bravo" },
@@ -9,10 +10,7 @@
     "cry": { "symbol": "😢", "label": "En pleurs" },
     "angry": { "symbol": "😡", "label": "Furieux" },
     "heartEyes": { "symbol": "😍", "label": "Yeux en cœur" },
-    "shush": { "symbol": "🤫", "label": "Chut" }
-  },
-  "tableEmojis": {
-    "pause": { "symbol": "⏸︎", "label": "Demande de pause" },
+    "shush": { "symbol": "🤫", "label": "Chut" },
     "thumbsUp": { "symbol": "👍", "label": "Pouce en l’air" },
     "thumbsDown": { "symbol": "👎", "label": "Pouce en bas" },
     "middleFinger": { "symbol": "🖕", "label": "Doigt d’honneur" },
