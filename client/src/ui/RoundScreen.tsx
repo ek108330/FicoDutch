@@ -73,7 +73,7 @@ export default function RoundScreen({
   const manualPause = pause?.reason === "manual" ? pause : null;
   const turn = useRoundTurn({ hubId, hostId, playerId, members, firstDeadline,
     hostRound, extraBotDiscardDelay, peers, updateHostRound, now: manualPause?.startedAt ?? now, paused, clockVersion });
-  const { scene, deadline, receive: receiveTurn } = turn;
+  const { scene, deadline, spectating, receive: receiveTurn } = turn;
   const phase = scene?.phase;
   const roundNumber = scene?.roundNumber ?? 0;
   const sharedAnonymousProfiles = scene?.anonymousProfiles;
@@ -89,8 +89,8 @@ export default function RoundScreen({
   const limit = memorizationLimit(scene?.phase === "memorization" && scene.sixCards);
   const memorizing = phase === "memorization" && turn.remaining > 0;
   const connectionReady = playerId === hostId ? !!hostRound : hostConnected;
-  const canSelect = !paused && !turn.waitingForClock && memorizing && connectionReady;
-  const finished = !paused && (scene?.phase === "results" && !!scene.result.gameWinnerIds.length || phase === "waiting" && gameFinished);
+  const canSelect = !spectating && !paused && !turn.waitingForClock && memorizing && connectionReady;
+  const finished = !paused && scene?.phase === "results" && !!scene.result.gameWinnerIds.length;
   const ticking = !finished || !!turn.finalMotion || restartDeadline !== undefined;
   const emojisEnabled = !practice && !paused && !turn.waitingForClock && connectionReady && connected &&
     (phase === "memorization" || phase === "playing");
@@ -121,7 +121,7 @@ export default function RoundScreen({
     return member?.isBot && theme !== "standard" ? hubPlayerName(theme, member) : tablePlayerName(pseudo, member?.accountId);
   }
 
-  const waitingMembers = scene ? members.filter(({ id, connected }) => connected && !scene.playerIds.includes(id)) : [];
+  const waitingMembers = scene ? members.filter(({ id, connected }) => id !== playerId && connected && !scene.playerIds.includes(id)) : [];
   const waitingNotice = waitingMembers.length > 0 && <aside className="table-waiting" aria-label="Joueurs en attente">
     <Clock3 size={14} aria-hidden="true" />
     <span>{phase === "results" ? "En attente de la prochaine manche" : "En attente"} · {new Intl.ListFormat("fr").format(waitingMembers.map(({ id, pseudo }, index) =>
@@ -185,7 +185,7 @@ export default function RoundScreen({
   const guideVisible = phase === "playing" && showCardGuide && !paused;
   const toolbar = <div className="table-options">
     {scene?.variants && !finished && <ActiveVariants variants={scene.variants} />}
-    {!practice && (emojisEnabled || manualPause || phase === "dealing") &&
+    {!practice && !spectating && (emojisEnabled || manualPause || phase === "dealing") &&
       <TableEmojiPicker key={emojisEnabled ? "emoji-ready" : "emoji-disabled"} disabled={!emojisEnabled} onChoose={chooseEmoji} />}
     <div className="table-toolbar-actions">
       {phase === "playing" && <button type="button" className="table-guide-trigger"
@@ -193,7 +193,7 @@ export default function RoundScreen({
         aria-controls={guideVisible ? cardGuideId : undefined} disabled={paused} onClick={() => setShowCardGuide((show) => !show)}>
         <CircleHelp aria-hidden="true" />
       </button>}
-      {onTogglePause && (manualPause || (phase && phase !== "waiting" && phase !== "results")) &&
+      {onTogglePause && (manualPause || (phase && phase !== "results")) &&
         <button type="button" className="pause-trigger" aria-label={pauseLabel} title={pauseLabel}
           disabled={manualPause?.deadline !== undefined} onClick={onTogglePause}>
           {manualPause ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
@@ -214,7 +214,7 @@ export default function RoundScreen({
     </section>
   </div>;
 
-  if (manualPause && (!scene || turn.waitingForClock || phase === "waiting" || phase === "results" || !connectionReady)) {
+  if (manualPause && (!scene || turn.waitingForClock || phase === "results" || !connectionReady)) {
     return <main className="game-screen table-screen">{pauseOverlay}{toolbar}</main>;
   }
 
@@ -230,24 +230,6 @@ export default function RoundScreen({
           <h1 id="pause-title">{transfer ? "Transfert de la table" : hostPaused ? "Partie en pause" : "Reconnexion à la table"}</h1>
           <p role="status">{transfer ? "Le nouvel hôte reprend la partie." : hostPaused ? "En attente du retour de l’hôte." : "Ta place est conservée."}</p>
           {hostPaused && chat}
-        </section>
-      </main>
-    );
-  }
-
-  if (scene.phase === "waiting") {
-    return (
-      <main className="game-screen">
-        <div className="game-actions">{settings}</div>
-        <section className="round-results" aria-labelledby="waiting-title">
-          <h1 id="waiting-title">{gameFinished ? "La partie est terminée" : "En attente de la prochaine manche"}</h1>
-          {!gameFinished && (
-            <>
-              <p role="status">Tu entreras en jeu après la manche {roundNumber}.</p>
-              {waitingNotice}
-              <button type="button" onClick={onLeave}>Annuler et quitter</button>
-            </>
-          )}
         </section>
       </main>
     );
@@ -289,7 +271,7 @@ export default function RoundScreen({
         roundNumber={roundNumber}
         ratingDeltas={roundRating?.number === roundNumber ? roundRating.deltas : undefined}
         remaining={turn.remaining}
-        waitingForNextRound={scene.waitingForNextRound}
+        waitingForNextRound={spectating}
         isHost={playerId === hostId}
         canEditVariants={playerId === hostId && !restarting && countdown === undefined}
         canStartNext={turn.canStartNext}
@@ -335,7 +317,15 @@ export default function RoundScreen({
     : undefined;
 
   return (
-    <main className="game-screen table-screen">
+    <main className="game-screen table-screen" data-spectating={spectating || undefined}>
+      {spectating && <header className="spectator-banner">
+        <Clock3 size={18} aria-hidden="true" />
+        <div>
+          <h1>En attente de la prochaine manche</h1>
+          <p>Tu entreras en jeu après la manche {roundNumber}.</p>
+        </div>
+        <button type="button" onClick={onLeave}>Annuler et quitter</button>
+      </header>}
       <GameTable
         localPlayerId={playerId}
         roundNumber={roundNumber}
@@ -345,10 +335,11 @@ export default function RoundScreen({
         playSound={playSound}
         players={scene.phase === "playing" ? scene.turn.players : scene.players}
         memorization={memorization}
+        observedPositions={scene.phase === "memorization" ? scene.observedPositions : undefined}
         dealingUntil={phase === "dealing" ? deadline ?? undefined : undefined}
         leaderIds={scene.leaderIds}
         activePlayerId={turnControls?.view.playerId}
-        opponentClock={turnControls && turnControls.view.playerId !== playerId &&
+        opponentClock={!spectating && turnControls && turnControls.view.playerId !== playerId &&
           !turnControls.view.finalReaction && !turnControls.view.ending && !power?.lookTarget && !power?.pendingSwap
           ? { turn: turnControls.view.number, remaining: turn.remaining } : undefined}
         protectedPlayerId={turnControls?.view.dutch?.announcerId}
@@ -365,7 +356,7 @@ export default function RoundScreen({
         cardMotion={turn.view?.cardMotion}
         drawnCard={turnControls?.canPlay ? turnControls.view.drawnCard ?? undefined : undefined}
         onDiscardDrawn={turnControls?.canPlay && turnControls.view.hasDrawn ? () => turn.act({ kind: "discard" }) : undefined}
-        opponentDrawingId={turn.view?.hasDrawn && turn.view.playerId !== playerId
+        opponentDrawingId={turn.view?.hasDrawn && (spectating || turn.view.playerId !== playerId)
           ? turn.view.playerId : undefined}
         onReplace={turnControls?.canPlay && !power && turnControls.view.hasDrawn && localHand
           ? (position) => turn.act({ kind: "replace", position, handVersion: localHand.handVersion })
@@ -379,10 +370,11 @@ export default function RoundScreen({
           turnControls ? (
             <TurnPanel
               {...turnControls}
+              spectating={spectating}
               displayName={displayName}
               dutchAnnouncement={announcement && displayName(announcement.id, announcement.pseudo)}
               remaining={turn.remaining}
-              piles={<TurnPiles {...turnControls} feedback={feedback} onGiftSlide={() => playSound("slide")} />}
+              piles={<TurnPiles {...turnControls} spectating={spectating} feedback={feedback} onGiftSlide={() => playSound("slide")} />}
             />
           ) : phase === "dealing" ? null : (
             <section className="round-panel memorization-panel" aria-label="Mémorisation">

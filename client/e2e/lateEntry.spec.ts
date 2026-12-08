@@ -1,14 +1,19 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openSettings, discardDrawn, drawDeck, fixDeckOrder, openLobby, openTwoPlayerHub, expectLocalTurn } from "./tableFlow";
+import { openSettings, discardDrawn, drawDeck, fixDeckOrder, openLobby, openTwoPlayerHub, expectLocalTurn, expectScreenFits } from "./tableFlow";
 
 const hub = (page: Page) => page.locator(".hub-item").filter({ hasText: "Hub de AliceEntree" });
 const join = (page: Page) => hub(page).getByRole("button", { name: "Rejoindre", exact: true });
 const waiting = (page: Page) => page.getByRole("heading", { name: "En attente de la prochaine manche" });
 const ranking = (page: Page) => page.getByRole("table", { name: "Classement cumulé" });
 
-async function playTurn(page: Page, announceDutch = false) {
+async function playTurn(page: Page, announceDutch = false, spectator?: Page) {
   await expectLocalTurn(page, 18_000);
   await drawDeck(page).click();
+  if (spectator) {
+    await expect(spectator.locator(".opponent-drawn-back")).toBeVisible();
+    await expect(spectator.locator(".drawn-card-front")).toHaveCount(0);
+    await expect(drawDeck(spectator)).toHaveCount(0);
+  }
   if (announceDutch) {
     const announce = page.getByRole("button", { name: "Annoncer Dutch en fin de tour" });
     await announce.click();
@@ -17,14 +22,14 @@ async function playTurn(page: Page, announceDutch = false) {
   await discardDrawn(page);
 }
 
-test("un nouvel invité attend, rejoint la manche suivante et hérite du plus haut total", async ({
+test("un nouvel invité observe la table, rejoint la manche suivante et hérite du plus haut total", async ({
   page: host, browser, baseURL,
 }, testInfo) => {
-  test.setTimeout(85_000);
+  test.setTimeout(105_000);
   await fixDeckOrder(host);
   const guest = await browser.newPage({ baseURL });
   const newcomer = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
-  const late = await browser.newPage({ baseURL });
+  const late = await browser.newPage({ baseURL, viewport: { width: 844, height: 390 } });
   try {
     const start = await openTwoPlayerHub(host, guest, "AliceEntree", "BobEntree");
     await Promise.all([openLobby(newcomer, "ChloeEntree"), openLobby(late, "DanaEntree")]);
@@ -41,7 +46,12 @@ test("un nouvel invité attend, rejoint la manche suivante et hérite du plus ha
     await expect(waiting(newcomer)).toBeVisible();
     await expect(newcomer.getByText("Tu entreras en jeu après la manche 1.")).toBeVisible();
     await expect(ranking(newcomer)).toHaveCount(0);
-    await expect(newcomer.locator(".game-table")).toHaveCount(0);
+    const spectatorTable = newcomer.locator(".game-table");
+    await expect(spectatorTable.locator(".table-player")).toHaveCount(2);
+    await expect(spectatorTable.locator(".playing-card.face-down")).toHaveCount(8);
+    await expect(spectatorTable.locator("button.playing-card")).toHaveCount(0);
+    expect((await waiting(newcomer).boundingBox())!.y).toBeLessThan((await spectatorTable.boundingBox())!.y);
+    await expectScreenFits(newcomer);
     await newcomer.reload();
     await expect(waiting(newcomer)).toBeVisible();
     await newcomer.screenshot({ path: testInfo.outputPath("01-attente-nouvel-invite-portrait.png") });
@@ -49,7 +59,7 @@ test("un nouvel invité attend, rejoint la manche suivante et hérite du plus ha
       await expect(page.locator(".game-table").getByRole("complementary", { name: "Joueurs en attente" })).toContainText("ChloeEntree");
     }
 
-    await playTurn(guest, true);
+    await playTurn(guest, true, newcomer);
     await playTurn(host);
     await expect(host.getByRole("region", { name: "Main de BobEntree" })).toContainText("36 +10");
     await expect(host.getByText("En attente de la prochaine manche · ChloeEntree")).toBeVisible();
@@ -86,6 +96,7 @@ test("un nouvel invité attend, rejoint la manche suivante et hérite du plus ha
     await Promise.all([host, guest, newcomer].map((page) =>
       expect(page.getByRole("progressbar", { name: "Manche suivante dans" })).toHaveAttribute("aria-valuenow", "3")));
     await expect(newcomer.getByRole("region", { name: "Distribution des cartes" })).toBeVisible();
+    await expect(waiting(newcomer)).toHaveCount(0);
     await hub(late).getByRole("button", { name: "Aperçu du Hub de AliceEntree" }).click();
     const latePreview = late.getByRole("dialog", { name: "Hub de AliceEntree" });
     await expect(latePreview.getByRole("group", { name: "Variantes" }).locator("[data-active=true]"))
@@ -96,12 +107,20 @@ test("un nouvel invité attend, rejoint la manche suivante et hérite du plus ha
     await expect(join(late)).toBeEnabled();
     await join(late).click();
     await expect(late.getByRole("button", { name: "Annuler et quitter" })).toBeVisible();
+    await expectScreenFits(late);
     await expect(newcomer.getByRole("region", { name: "Mémorisation" })).toHaveText("Mémorisation", { timeout: 9_000 });
     await expect(newcomer.locator(".playing-card.face-down")).toHaveCount(12);
     await expect(newcomer.locator(".position-bottom .playing-card.face-down")).toHaveCount(4);
     await newcomer.getByRole("button", { name: "Carte 1 face cachée", exact: true }).click();
     await expect(newcomer.locator(".position-bottom .playing-card.face-up")).toHaveCount(1);
-    await expect(host.locator(".playing-card.face-up")).toHaveCount(0);
+    for (const observer of [host, guest, late]) {
+      await expect(observer.getByRole("img", { name: "Carte 1 consultée, face cachée" })).toBeVisible();
+      await expect(observer.locator(".playing-card.face-down[data-card-position='0'][data-memorized]")).toHaveCount(1);
+      await expect(observer.locator(".playing-card.face-up")).toHaveCount(0);
+    }
+    await expect(newcomer.locator(".position-bottom [data-memorized]")).toHaveCount(0);
+    await expect(late.locator("button.playing-card")).toHaveCount(0);
+    await late.screenshot({ path: testInfo.outputPath("memorisation-en-spectateur-paysage.png") });
     const center = (await newcomer.locator(".table-center").boundingBox())!;
     const own = (await newcomer.locator(".position-bottom").boundingBox())!;
     for (const seat of [".position-left", ".position-right"]) {
@@ -116,7 +135,8 @@ test("un nouvel invité attend, rejoint la manche suivante et hérite du plus ha
     await newcomer.screenshot({ path: testInfo.outputPath("04-premiere-main-paysage.png") });
     await newcomer.setViewportSize({ width: 390, height: 844 });
 
-    await playTurn(host, true);
+    await playTurn(host, true, late);
+    await expect(late.locator(".playing-card[data-memorized]")).toHaveCount(0);
     const dutch = newcomer.getByRole("alert").filter({ hasText: "Dutch !" });
     await expect(dutch).toBeInViewport({ ratio: 1 });
     await expect(newcomer.locator(".table-center")).toHaveCSS("z-index", "13");

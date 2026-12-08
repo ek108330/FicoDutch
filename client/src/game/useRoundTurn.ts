@@ -5,7 +5,10 @@ import type { useHubPeers } from "../network/useHubPeers";
 import type { GameState } from "./gameTypes";
 import { getRoundLeaders, getRoundResultView, type RoundResultView } from "./hands";
 import { getBotReactionDelay, getBotStep, playBotStep } from "./bot";
-import { allPlayersMemorized, getMemorizedCards, memorizeCard, setMemorizationReady, type MemorizedCard, type MemorizeRequest } from "./memorization";
+import {
+  allPlayersMemorized, getMemorizedCards, getOtherMemorizedPositions, memorizeCard, setMemorizationReady,
+  type MemorizedCard, type MemorizeRequest,
+} from "./memorization";
 import { advanceRoundSetup, proposeNextVariant, scheduleNextRound, toggleNextVariant } from "./roundCycle";
 import { roundStartMs } from "../../../shared/roundTiming.json";
 import {
@@ -24,11 +27,11 @@ type RoundView = {
   variants?: GameVariants;
   anonymousProfiles?: GameState["anonymousProfiles"];
 } & (
-  | { phase: "waiting" }
   | { phase: "dealing"; players: SetupPlayers; sixCards: boolean }
-  | { phase: "memorization"; players: SetupPlayers; sixCards: boolean; memorized: MemorizedCard[] }
+  | { phase: "memorization"; players: SetupPlayers; sixCards: boolean; memorized: MemorizedCard[];
+      observedPositions: Record<string, number[]> }
   | { phase: "playing"; turn: TurnView }
-  | { phase: "results"; result: RoundResultView; cardMotion: CardMotionView | null; waitingForNextRound?: true }
+  | { phase: "results"; result: RoundResultView; cardMotion: CardMotionView | null }
 );
 type ReceivedView = { view: RoundView; deadline: number | null; receivedAt: number };
 export type UpdateHostRound = (hubId: string, update: (state: GameState, members: HubPlayer[]) => GameState) => void;
@@ -49,10 +52,9 @@ type Options = {
 };
 
 const phaseRank: Record<RoundView["phase"], number> = {
-  waiting: -1, dealing: 0, memorization: 1, playing: 2, results: 3,
+  dealing: 0, memorization: 1, playing: 2, results: 3,
 };
 const phaseLength: Record<RoundView["phase"], number> = {
-  waiting: 0,
   dealing: GAME_CONFIG.round.dealingMs,
   memorization: GAME_CONFIG.round.memorizationMs,
   playing: TURN_DURATION_MS,
@@ -67,12 +69,9 @@ function getDeadline(state: GameState, firstDeadline: number) {
 function projectRound(
   state: GameState, viewer: string, now: number, firstDeadline: number, clockVersion: number
 ): RoundView | null {
-  const isPlayingRound = state.players.some(({ id, hasLeft }) => id === viewer && !hasLeft);
   const playerIds = state.players.filter(({ hasLeft }) => !hasLeft).map(({ id }) => id);
+  const isPlayingRound = playerIds.includes(viewer);
   const anonymous = state.anonymousProfiles && { anonymousProfiles: state.anonymousProfiles };
-  if (!isPlayingRound && state.phase !== "results") {
-    return { phase: "waiting", roundNumber: state.roundNumber, clockVersion, remainingMs: null, playerIds, ...anonymous };
-  }
   const deadline = getDeadline(state, firstDeadline);
   const base = {
     roundNumber: state.roundNumber,
@@ -85,14 +84,13 @@ function projectRound(
     ...anonymous,
   };
   if (state.phase === "playing") {
-    const turn = getTurnView(state, viewer, now);
+    const turn = getTurnView(state, isPlayingRound ? viewer : undefined, now);
     return turn && { ...base, phase: "playing", turn };
   }
   if (state.phase === "results") {
     const result = getRoundResultView(state, isPlayingRound);
     return result && { ...base, phase: "results", result,
-      cardMotion: isPlayingRound ? getCardMotionView(state, now) : null,
-      ...(!isPlayingRound && { waitingForNextRound: true as const }) };
+      cardMotion: isPlayingRound ? getCardMotionView(state, now) : null };
   }
   const setup = {
     ...base,
@@ -100,7 +98,8 @@ function projectRound(
     players: state.players.map(({ id, pseudo, cards }) => ({ id, pseudo, cardCount: cards.length })),
   };
   return state.phase === "memorization"
-    ? { ...setup, phase: state.phase, memorized: getMemorizedCards(state, viewer) }
+    ? { ...setup, phase: state.phase, memorized: isPlayingRound ? getMemorizedCards(state, viewer) : [],
+      observedPositions: getOtherMemorizedPositions(state, viewer) }
     : { ...setup, phase: state.phase };
 }
 
@@ -110,13 +109,13 @@ function readRoundView(value: unknown): RoundView | null {
   if (!Number.isSafeInteger(view.roundNumber) || view.roundNumber < 1 || !Number.isSafeInteger(view.clockVersion) ||
       !Object.hasOwn(phaseRank, view.phase) || !Array.isArray(view.playerIds) ||
       (view.remainingMs !== null && !Number.isFinite(view.remainingMs))) return null;
-  if (view.phase === "waiting") return view.remainingMs === null ? view : null;
   if (view.phase === "playing") return Number.isSafeInteger(view.turn?.number) ? view : null;
   if (view.phase === "results") {
     return Array.isArray(view.result?.players) && Array.isArray(view.result.gameWinnerIds) ? view : null;
   }
   return Array.isArray(view.players) && typeof view.sixCards === "boolean" &&
-    (view.phase !== "memorization" || Array.isArray(view.memorized)) ? view : null;
+    (view.phase !== "memorization" || (Array.isArray(view.memorized) && view.observedPositions &&
+      typeof view.observedPositions === "object")) ? view : null;
 }
 
 function acceptRoundView(current: ReceivedView | null, view: RoundView, receivedAt: number): ReceivedView {
@@ -279,10 +278,11 @@ export function useRoundTurn({
   const remaining = scene ? Math.max(0, Math.min(phaseLength[scene.phase], (deadline ?? now) - now - announcementMs)) : 0;
   const announcement = announcementMs > 0 ? view?.players.find(({ id }) => id === dutch?.announcerId) : undefined;
   const waitingForClock = !isHost && (!received || clockVersion > received.view.clockVersion);
-  const canAct = !paused && announcementMs === 0 && !waitingForClock && remaining > 0 && (isHost || hostConnected);
+  const spectating = !!scene && !scene.playerIds.includes(playerId);
+  const canAct = !spectating && !paused && announcementMs === 0 && !waitingForClock && remaining > 0 && (isHost || hostConnected);
   const canPlay = canAct && view?.playerId === playerId && !view.finalReaction && !view.ending;
   const canAnnounceDutch = canAct && !!view?.canAnnounceDutch;
-  const canReact = !paused && announcementMs === 0 && !waitingForClock && !!view?.reaction.canAttempt &&
+  const canReact = !spectating && !paused && announcementMs === 0 && !waitingForClock && !!view?.reaction.canAttempt &&
     (!view.finalReaction || remaining > 0) && (isHost || hostConnected);
   const startingNext = enoughPlayers && scene?.phase === "results" && deadline !== null && remaining <= roundStartMs;
   const canStartNext = !paused && isHost && enoughPlayers && !startingNext &&
@@ -293,7 +293,7 @@ export function useRoundTurn({
 
   function memorize(position: number) {
     const time = performance.now();
-    if (paused || waitingForClock || scene?.phase !== "memorization" || deadline === null || time >= deadline) return false;
+    if (spectating || paused || waitingForClock || scene?.phase !== "memorization" || deadline === null || time >= deadline) return false;
     if (!isHost) {
       const request: MemorizeRequest = { type: "memorize", roundNumber, clockVersion, position };
       return send(hostId, request);
@@ -306,7 +306,7 @@ export function useRoundTurn({
 
   function confirmMemorization(ready: boolean) {
     const time = performance.now();
-    if (paused || waitingForClock || scene?.phase !== "memorization" || deadline === null || time >= deadline) return false;
+    if (spectating || paused || waitingForClock || scene?.phase !== "memorization" || deadline === null || time >= deadline) return false;
     if (!isHost) return send(hostId, { type: "memorization-ready", roundNumber, clockVersion, ready });
     updateHostRound(hubId, (state) => state.roundNumber === roundNumber
       ? setMemorizationReady(state, playerId, ready, time, state.phaseDeadline ?? firstDeadline) : state);
@@ -351,5 +351,5 @@ export function useRoundTurn({
   }
 
   return { scene, deadline, view, finalMotion, announcement, remaining, canPlay, canAnnounceDutch, canReact, receive, memorize, confirmMemorization, act, react,
-    canStartNext, startingNext, toggleVariant, proposeVariant, startNext, waitingForClock };
+    canStartNext, startingNext, toggleVariant, proposeVariant, startNext, waitingForClock, spectating };
 }

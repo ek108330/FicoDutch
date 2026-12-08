@@ -46,6 +46,7 @@ type GameTableProps = {
   tableEmojis?: ReadonlyMap<string, TableEmoji>;
   handGuide?: ReactNode;
   waitingNotice?: ReactNode;
+  observedPositions?: Readonly<Record<string, readonly number[]>>;
   onReplace?: (position: number, gesture: "tap" | "drag") => void;
   onDiscardDrawn?: () => void;
   dutchControl?: { armed: boolean; toggle: () => void };
@@ -109,7 +110,7 @@ export default function GameTable({
   protectedPlayerId,
   inert,
   tableEmojis,
-  handGuide, waitingNotice,
+  handGuide, waitingNotice, observedPositions,
   onReplace,
   onDiscardDrawn,
   dutchControl,
@@ -192,14 +193,14 @@ export default function GameTable({
     if (source && target) flyToDiscard(source.getBoundingClientRect(), target, "discard");
     onReplace?.(position, gesture);
   }
-  const localIndex = players.findIndex((player) => player.id === localPlayerId);
-  const opponents = localIndex < 0 ? players : [...players.slice(localIndex + 1), ...players.slice(0, localIndex)];
+  const bottomIndex = Math.max(0, players.findIndex((player) => player.id === localPlayerId));
+  const opponents = [...players.slice(bottomIndex + 1), ...players.slice(0, bottomIndex)];
   const positions = positionLayouts[players.length] || [];
   const positionedPlayers = opponents.map((player, index) => ({
     player,
     position: positions[index] || "top",
   }));
-  if (localIndex >= 0) positionedPlayers.push({ player: players[localIndex], position: "bottom" });
+  if (players.length > 0) positionedPlayers.push({ player: players[bottomIndex], position: "bottom" });
 
   return (
     <div className={`game-table${dealing ? " is-dealing" : ""}${players.length >= 4 ? " is-large-table" : ""}`}
@@ -218,9 +219,10 @@ export default function GameTable({
 
       {positionedPlayers.map(({ player, position }) => {
         const dealSeat = dealing ? players.indexOf(player) : undefined;
-        const ownSelection = position === "bottom" ? memorization : undefined;
-        const replace = position === "bottom" ? onReplace : undefined;
-        const react = position === "bottom" ? reaction : undefined;
+        const isLocal = player.id === localPlayerId;
+        const ownSelection = isLocal ? memorization : undefined;
+        const replace = isLocal ? onReplace : undefined;
+        const react = isLocal ? reaction : undefined;
         const active = player.id === activePlayerId;
         const clock = active && opponentClock;
         const giveToPlayer = power?.kind === "give-card" && canTargetCard(power.kind, localPlayerId, player.id, protectedPlayerId);
@@ -236,7 +238,7 @@ export default function GameTable({
         const connectionNotice = disconnected && <span className="table-disconnected" role="img" aria-label="Déconnecté" title="Déconnecté">
           <WifiOff size={15} aria-hidden="true" />
         </span>;
-        const announce = position === "bottom" ? dutchControl : undefined;
+        const announce = isLocal ? dutchControl : undefined;
         const emoji = tableEmojis?.get(player.id);
         const layout = getHandLayout(player.cardCount, player.handLayout);
         const handStyle = { "--hand-columns": layout.columns } as CSSProperties;
@@ -309,6 +311,7 @@ export default function GameTable({
                       reaction={react && !viewed ? { scope: react.scope, keyboardShortcut: react.keyboardShortcut, center,
                         play: (gesture) => react.play(index, gesture), playSound } : undefined}
                       guided={guideTarget && sameTarget(guideTarget, target)}
+                      memorized={observedPositions?.[player.id]?.includes(index)}
                       actionLabel={actionLabel}
                       selected={selected || !!(ownSelection && revealed)}
                       exchangeSelected={exchangeSelected}
@@ -325,7 +328,7 @@ export default function GameTable({
                   </span>
                 )}
               </div>
-              {position === "bottom" && drawnCard && (
+              {isLocal && drawnCard && (
                 <DrawnCard face={drawnCard} center={center} onSlide={() => playSound("slide")}
                   onDrop={onDiscardDrawn && ((target) => target === null ? onDiscardDrawn() : replaceCard(target, "drag"))} />
               )}

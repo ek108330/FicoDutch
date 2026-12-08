@@ -37,6 +37,11 @@ test("seul le joueur actif peut tirer une carte et en voir la valeur", () => {
   assert.equal(guest?.drawnCard, null);
   assert.equal(guest?.hasDrawn, true);
   assert.equal(guest?.topDiscard, null);
+  const spectator = getTurnView(state, undefined, 1_200);
+  assert.equal(spectator?.hasDrawn, true);
+  assert.equal(spectator?.drawnCard, null);
+  assert.equal(spectator?.reaction.canAttempt, false);
+  assert.equal(spectator?.canAnnounceDutch, false);
 });
 
 test("la défausse se publie et un remplacement conserve la taille de la main", (t) => {

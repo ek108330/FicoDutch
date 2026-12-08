@@ -37,11 +37,22 @@ export function observeCard(player: GamePlayer, position: number, face = getCard
     cardId: player.cards[position].id, face };
 }
 
+function botMemorizationPositions(player: GamePlayer, sixCards: boolean) {
+  return player.cards.slice(0, memorizationLimit(sixCards)).map((_, position) => position);
+}
+
 export function memorizeBotCards(state: GameState) {
-  const limit = memorizationLimit(state.variants.sixCards);
   return state.players.map((player) => !player.isBot || player.hasLeft ? player : {
-    ...player, botMemory: player.cards.slice(0, limit).map((_, position) => observeCard(player, position)),
+    ...player, botMemory: botMemorizationPositions(player, state.variants.sixCards).map((position) => observeCard(player, position)),
   });
+}
+
+export function getOtherMemorizedPositions(round: GameState, viewerId: string): Record<string, number[]> {
+  if (round.phase !== "memorization") return {};
+  return Object.fromEntries(round.players.filter(({ id, hasLeft }) => id !== viewerId && !hasLeft)
+    .map((player) => [player.id, player.isBot
+      ? botMemorizationPositions(player, round.variants.sixCards)
+      : player.memorizedPositions ?? []]));
 }
 
 export function memorizeCard(

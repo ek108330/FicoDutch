@@ -50,8 +50,8 @@ export function useTableEmojis({
     }
     last.set(senderId, sentAt);
     show(senderId, emoji);
-    for (const { id, hasLeft } of hostRound.players) {
-      if (id !== playerId && !hasLeft && members.some((member) => member.id === id && member.connected)) {
+    for (const { id, connected, isBot } of members) {
+      if (id !== playerId && connected && !isBot) {
         send(id, { type: "table-emoji", playerId: senderId, emoji, roundNumber, clockVersion });
       }
     }

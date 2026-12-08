@@ -274,7 +274,7 @@ export function applyDepartures(state: GameState, presentIds: ReadonlySet<string
   return next;
 }
 
-export function getTurnView(state: GameState, viewerId: string, now: number): TurnView | null {
+export function getTurnView(state: GameState, viewerId: string | undefined, now: number): TurnView | null {
   const { turn } = state;
   const player = state.players.find(({ id }) => id === state.currentPlayerId);
   if (state.phase !== "playing" || !turn || !player) return null;
@@ -302,7 +302,7 @@ export function getTurnView(state: GameState, viewerId: string, now: number): Tu
     })),
     reaction: {
       reference: state.reaction.reference,
-      canAttempt: (!turn.finalReaction || now < turn.deadline) && canReactToDiscard(state, viewerId),
+      canAttempt: viewerId !== undefined && (!turn.finalReaction || now < turn.deadline) && canReactToDiscard(state, viewerId),
       notice: state.reaction.notice,
     },
     dutch: state.dutch ? {

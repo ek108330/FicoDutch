@@ -14,6 +14,7 @@ type TurnControlsProps = {
   view: TurnView;
   canPlay: boolean;
   act: (action: TurnAction) => void;
+  spectating?: boolean;
 };
 
 const powerLabels: Record<PowerKind, { title: string; instruction: string }> = {
@@ -63,7 +64,7 @@ function PowerControls({ power, act }: {
 }
 
 export function TurnPanel({
-  view, canPlay, act, remaining, piles, displayName, dutchAnnouncement,
+  view, canPlay, act, spectating, remaining, piles, displayName, dutchAnnouncement,
 }: TurnControlsProps & {
   remaining: number;
   piles: ReactNode;
@@ -71,7 +72,7 @@ export function TurnPanel({
   dutchAnnouncement?: string;
 }) {
   const power = canPlay ? view.power : null;
-  const showCenter = canPlay || view.finalReaction;
+  const showCenter = canPlay || view.finalReaction || spectating;
   const turnLabel = view.finalReaction ? "Dernières réactions" : `${displayName(view.playerId, view.playerName)} joue`;
   const notice = view.reaction.notice;
   const player = notice && view.players.find(({ id }) => id === notice.playerId);
@@ -102,7 +103,7 @@ export function TurnPanel({
   );
 }
 
-export function TurnPiles({ view, canPlay, act, feedback, onGiftSlide }: TurnControlsProps & {
+export function TurnPiles({ view, canPlay, act, spectating, feedback, onGiftSlide }: TurnControlsProps & {
   feedback: CardFeedback | null;
   onGiftSlide: () => void;
 }) {
@@ -137,7 +138,7 @@ export function TurnPiles({ view, canPlay, act, feedback, onGiftSlide }: TurnCon
 
   return (
     <div className="table-piles">
-      {canPlay && giftPending ? (
+      {spectating ? <div className="pile-slot" role="img" aria-label="Pioche">{deckPile}</div> : canPlay && giftPending ? (
         <GiftDeckCard onGift={(playerId) => act({ kind: "power-player", playerId })} onSlide={onGiftSlide}>
           {deckPile}
         </GiftDeckCard>

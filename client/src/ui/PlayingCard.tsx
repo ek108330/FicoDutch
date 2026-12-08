@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { Eye } from "lucide-react";
 import type { CardFace } from "../game/cards";
 import { LOOK_DURATION_MS } from "../game/powers";
 import { describeCardFace, suits } from "./cardLabels";
@@ -21,6 +22,7 @@ type PlayingCardProps = {
   powerReveal?: boolean;
   lookRemaining?: number;
   guided?: boolean;
+  memorized?: boolean;
 };
 
 export function CardFaceMark({ face }: { face: CardFace }) {
@@ -39,7 +41,7 @@ export function CardBackMark({ backRef }: { backRef?: RefObject<HTMLSpanElement 
 }
 
 export default function PlayingCard({ index, slot, face, onToggle, disabled, actionLabel, selected, exchangeSelected, dealOrder, reaction,
-  powerReveal = false, lookRemaining, guided }: PlayingCardProps) {
+  powerReveal = false, lookRemaining, guided, memorized }: PlayingCardProps) {
   const card = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLSpanElement>(null);
   const previouslyRevealed = useRef(false);
@@ -62,6 +64,7 @@ export default function PlayingCard({ index, slot, face, onToggle, disabled, act
     "data-power-reveal": powerReveal || undefined,
     "data-look-card": lookRemaining !== undefined || undefined,
     "data-tutorial-target": guided || undefined,
+    "data-memorized": memorized || undefined,
     style: {
       gridColumn: slot === undefined ? undefined : Math.floor(slot / 2) + 1,
       gridRow: slot === undefined ? undefined : slot % 2 + 1,
@@ -111,5 +114,11 @@ export default function PlayingCard({ index, slot, face, onToggle, disabled, act
       </button>
     );
   }
-  return <div {...shared}>{content}{clock}</div>;
+  return <div {...shared}>
+    {content}
+    {clock}
+    {memorized && <span className="card-memorized" role="img" aria-label={`Carte ${index + 1} consultée, face cachée`}>
+      <Eye aria-hidden="true" />
+    </span>}
+  </div>;
 }
