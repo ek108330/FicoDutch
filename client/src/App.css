@@ -785,6 +785,9 @@ input {
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 5px;
   min-height: 0;
+  font-size: 0.74rem;
+  line-height: 1.25;
+  text-align: left;
 }
 
 .chat-log {
@@ -794,8 +797,7 @@ input {
   border: 1px solid var(--line);
   border-radius: 7px;
   background: #fff;
-  font-size: 0.83rem;
-  line-height: 1.35;
+  color: #172d22;
   overflow-wrap: anywhere;
 }
 
@@ -803,7 +805,7 @@ input {
 
 .chat-log ol {
   display: grid;
-  gap: 5px;
+  gap: 3px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -824,6 +826,7 @@ input {
 .chat-composer input {
   min-width: 0;
   height: 37px;
+  font-size: 0.8rem;
 }
 
 .chat-composer button,
@@ -837,7 +840,7 @@ input {
 
 .chat-composer button {
   padding: 0 9px;
-  font-size: 0.85rem;
+  font-size: 0.75rem;
 }
 
 .emoji-buttons {
@@ -887,7 +890,7 @@ input {
 }
 
 .chat-notice {
-  font-size: 0.8rem;
+  font-size: inherit;
   line-height: 1.25;
 }
 
@@ -2882,6 +2885,75 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 .result-screen .round-results {
   width: min(100%, 780px);
   padding: clamp(9px, 2vw, 18px);
+}
+
+.result-score-pane {
+  display: grid;
+  width: 100%;
+  justify-items: center;
+}
+
+.game-screen.result-screen[data-chat] {
+  display: grid;
+  grid-template: minmax(0, 1fr) max(25dvh, 94px) / minmax(0, 1fr);
+  height: 100dvh;
+  padding: 0;
+}
+
+.result-screen[data-chat] .result-score-pane {
+  box-sizing: border-box;
+  height: 100%;
+  padding: clamp(5px, 1.4dvh, 12px) 8px;
+  align-items: safe center;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.result-chat {
+  box-sizing: border-box;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 780px);
+  justify-content: center;
+  height: 100%;
+  padding: 4px 8px;
+  border-top: 1px solid #91bca6;
+  background: var(--tile-background);
+  color: var(--tile-ink);
+}
+
+.result-chat .lobby-chat {
+  position: relative;
+  gap: 4px;
+}
+
+.result-chat .chat-log {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  padding-block: 2px;
+}
+
+.result-chat .chat-log > :is(ol, p) {
+  flex: none;
+  margin-block-start: auto;
+}
+
+.result-chat .chat-log ol { row-gap: 1px; }
+
+.result-chat .chat-composer :is(input, .chat-emoji-trigger) { height: 29px; }
+.result-chat .chat-composer input { padding-block: 3px; }
+
+.result-chat .chat-notice {
+  position: absolute;
+  z-index: 3;
+  inset: auto auto calc(100% + 6px) 0;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid #91bca6;
+  border-radius: 6px;
+  background: var(--tile-background);
+  color: var(--tile-ink);
 }
 
 .result-heading {

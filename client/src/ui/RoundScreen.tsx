@@ -130,13 +130,10 @@ export default function RoundScreen({
   const countdown = restartDeadline === undefined
     ? turn.startingNext ? turn.remaining : undefined
     : Math.max(0, Math.min(roundStartMs, restartDeadline - now));
-  const chatCountdown = countdown === undefined ? undefined : {
-    label: restartDeadline === undefined ? "Manche suivante dans" : "Nouvelle partie dans",
-    seconds: Math.max(1, Math.ceil(countdown / 1_000)),
-  };
-  const chat = !practice && <TablePanel label="Chat du Hub" icon={<MessageCircle aria-hidden="true" />} countdown={chatCountdown}>
-    <LobbyChat hubId={hubId} connected={connected && (paused || resultsRound === roundNumber || gameFinished)}
-      playerNames={anonymousProfiles} />
+  const chat = !practice && <LobbyChat hubId={hubId}
+    connected={connected && (paused || resultsRound === roundNumber || gameFinished)} playerNames={anonymousProfiles} />;
+  const pauseChat = chat && <TablePanel label="Chat du Hub" icon={<MessageCircle aria-hidden="true" />}>
+    {chat}
   </TablePanel>;
 
   useEffect(() => {
@@ -210,7 +207,7 @@ export default function RoundScreen({
         <PerimeterClock remaining={pauseRemaining} duration={pauseResumeMs} label="Reprise dans" />
         <strong aria-hidden="true">{Math.ceil(Math.max(1, Math.min(pauseResumeMs, pauseRemaining)) / 1_000)}</strong>
       </>}
-      {chat}
+      {pauseChat}
     </section>
   </div>;
 
@@ -229,7 +226,7 @@ export default function RoundScreen({
             duration={GAME_CONFIG.network.reconnectGracePeriodSeconds * 1_000} label="Délai de reprise" radius={15} />}
           <h1 id="pause-title">{transfer ? "Transfert de la table" : hostPaused ? "Partie en pause" : "Reconnexion à la table"}</h1>
           <p role="status">{transfer ? "Le nouvel hôte reprend la partie." : hostPaused ? "En attente du retour de l’hôte." : "Ta place est conservée."}</p>
-          {hostPaused && chat}
+          {hostPaused && pauseChat}
         </section>
       </main>
     );
@@ -259,8 +256,8 @@ export default function RoundScreen({
             return member?.isBot ? { ...player, pseudo: hubPlayerName(theme, member) } : player;
           }),
         }}
+        chat={chat}
         settings={<>
-          {chat}
           {inviting && <TablePanel label="Amis connectés" icon={<UserRoundPlus aria-hidden="true" />}>
             <TableFriends hubId={hubId} memberAccounts={new Set(members.map(({ accountId }) => accountId))}
               full={members.length >= GAME_CONFIG.players.max} />

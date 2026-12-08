@@ -11,6 +11,24 @@ const crowns = (page: Page) => page.getByRole("img", { name: "En tête du classe
 const dealing = (page: Page) => page.getByRole("region", { name: "Distribution des cartes" });
 const sixCards = (page: Page) => page.getByRole("button", { name: "6 cartes", exact: true });
 const restartThreshold = (page: Page) => page.getByRole("slider", { name: "Seuil de fin" });
+const chat = (page: Page) => page.getByRole("region", { name: "Chat du Hub" });
+
+async function sendMessage(page: Page, text: string) {
+  await chat(page).getByRole("textbox", { name: "Message du Hub" }).fill(text);
+  await chat(page).getByRole("button", { name: "Envoyer", exact: true }).click();
+  await expect(chat(page).getByRole("log")).toContainText(text);
+}
+
+async function expectChatAtBottom(page: Page) {
+  const panel = await page.locator(".result-chat").boundingBox();
+  const { height } = page.viewportSize()!;
+  expect(panel!.height).toBeCloseTo(height * 0.25, 0);
+  expect(panel!.y + panel!.height).toBeCloseTo(height, 0);
+  const rows = chat(page).getByRole("log").getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 });
+  await expectScreenFits(page);
+}
 
 async function finishWithDutch(first: Page, last: Page) {
   await expectLocalTurn(first, 20_000);
@@ -41,6 +59,10 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       };
     });
     const start = await openTwoPlayerHub(host, guest, "AliceManches", "BobManches");
+    await sendMessage(host, "Prêts pour la première manche ?");
+    await sendMessage(guest, "Oui, on peut lancer.");
+    await expect(chat(guest).getByRole("log")).toHaveCSS("font-size", "11.84px");
+    await guest.screenshot({ path: testInfo.outputPath("chat-hub-portrait.png") });
     const settings = await openSettings(guest);
     await settings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "Noël" });
     await closeSettings(guest);
@@ -79,14 +101,11 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(hand(page, "BobManches").locator(".result-points")).toHaveText("36 +10");
       await expect(ranking(page).locator(".rank-movement")).toHaveCount(0);
     }
-    await guest.screenshot({ path: testInfo.outputPath("01-resultats-manche-1.png") });
-    const chat = (page: Page) => page.getByRole("button", { name: "Chat du Hub", exact: true });
-    await expect(chat(host)).toBeEnabled();
-    await chat(host).click();
-    await host.getByRole("textbox", { name: "Message du Hub" }).fill("À la prochaine manche");
-    await host.getByRole("button", { name: "Envoyer", exact: true }).click();
-    await expect(host.getByRole("log")).toContainText("À la prochaine manche");
-    await host.getByRole("button", { name: "Fermer · Chat du Hub" }).click();
+    await sendMessage(host, "À la prochaine manche");
+    await expectChatAtBottom(host);
+    await expectChatAtBottom(guest);
+    await host.screenshot({ path: testInfo.outputPath("chat-fin-de-manche-ordinateur.png") });
+    await guest.screenshot({ path: testInfo.outputPath("chat-fin-de-manche-portrait.png") });
     await expect(next(host)).toBeEnabled();
     await expect(next(host)).toHaveCSS("background-color", "rgb(243, 222, 154)");
     await expect(next(guest)).toHaveCount(0);
@@ -102,6 +121,8 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
 
     await host.evaluate(() => { Math.random = () => 0.02; });
     await guest.setViewportSize({ width: 844, height: 390 });
+    await expectChatAtBottom(guest);
+    await guest.screenshot({ path: testInfo.outputPath("chat-fin-de-manche-paysage.png") });
     await next(host).click();
     await expect(dealing(guest)).toBeVisible();
     await expect(host.locator(".game-table")).not.toHaveCSS("background-image", /url\(/);
@@ -153,9 +174,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(ranking(page).locator("tbody tr").first()).toContainText("BobManches");
       await expect(next(page)).toHaveCount(0);
     }
-    await chat(guest).click();
-    await expect(guest.getByRole("log")).toContainText("À la prochaine manche");
-    await guest.getByRole("button", { name: "Fermer · Chat du Hub" }).click();
+    await expect(chat(guest).getByRole("log")).toContainText("À la prochaine manche");
     await guest.setViewportSize({ width: 390, height: 844 });
     await guest.screenshot({ path: testInfo.outputPath("05-classement-final-portrait.png"), fullPage: true });
     const startOver = host.getByRole("button", { name: "Lancer une nouvelle partie" });
