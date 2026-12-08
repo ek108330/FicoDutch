@@ -1,13 +1,13 @@
 import { useCallback, useRef, useState } from "react";
-import { emojis } from "../../../shared/hubSocial.json";
-import type { HubEmoji, HubPlayer } from "../../../shared/hubTypes";
+import { tableEmojis } from "../config/tableEmojis";
+import type { TableEmojiId, HubPlayer } from "../../../shared/hubTypes";
 import type { GameState } from "../game/gameTypes";
 import type { useHubPeers } from "./useHubPeers";
 
 const EMOJI_DURATION_MS = 5_000;
 const EMOJI_INTERVAL_MS = 800;
 
-type VisibleEmoji = { emoji: HubEmoji; roundNumber: number; clockVersion: number; until: number };
+type VisibleEmoji = { emoji: TableEmojiId; roundNumber: number; clockVersion: number; until: number };
 export type TableEmoji = Pick<VisibleEmoji, "emoji" | "until">;
 type EmojiMessage = { type: unknown; emoji?: unknown; playerId?: unknown; roundNumber?: unknown; clockVersion?: unknown };
 type Options = {
@@ -29,7 +29,7 @@ export function useTableEmojis({
   const [recent, setRecent] = useState<Map<string, VisibleEmoji>>(() => new Map());
   const lastSentAt = useRef(new Map<string, number>());
 
-  const show = useCallback((senderId: string, emoji: HubEmoji) => {
+  const show = useCallback((senderId: string, emoji: TableEmojiId) => {
     const receivedAt = performance.now();
     onShow();
     setRecent((current) => {
@@ -39,7 +39,7 @@ export function useTableEmojis({
     });
   }, [clockVersion, onShow, roundNumber]);
 
-  const broadcast = useCallback((senderId: string, emoji: HubEmoji) => {
+  const broadcast = useCallback((senderId: string, emoji: TableEmojiId) => {
     if (!enabled || !hostRound?.players.some(({ id, hasLeft }) => id === senderId && !hasLeft) ||
         !members.some(({ id, connected }) => id === senderId && connected)) return;
     const sentAt = performance.now();
@@ -60,16 +60,16 @@ export function useTableEmojis({
   const receive = useCallback((senderId: string, message: EmojiMessage) => {
     const { emoji } = message;
     if (!enabled || message.roundNumber !== roundNumber || message.clockVersion !== clockVersion ||
-        typeof emoji !== "string" || !Object.hasOwn(emojis, emoji)) return;
+        typeof emoji !== "string" || !Object.hasOwn(tableEmojis, emoji)) return;
     if (playerId === hostId && message.type === "table-emoji-request") {
-      broadcast(senderId, emoji as HubEmoji);
+      broadcast(senderId, emoji as TableEmojiId);
     } else if (playerId !== hostId && senderId === hostId && message.type === "table-emoji" &&
         typeof message.playerId === "string" && members.some(({ id }) => id === message.playerId)) {
-      show(message.playerId, emoji as HubEmoji);
+      show(message.playerId, emoji as TableEmojiId);
     }
   }, [broadcast, clockVersion, enabled, hostId, members, playerId, roundNumber, show]);
 
-  function choose(emoji: HubEmoji) {
+  function choose(emoji: TableEmojiId) {
     if (!enabled) return;
     if (playerId === hostId) broadcast(playerId, emoji);
     else send(hostId, { type: "table-emoji-request", emoji, roundNumber, clockVersion });

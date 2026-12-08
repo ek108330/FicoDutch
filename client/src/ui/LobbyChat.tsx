@@ -5,10 +5,9 @@ import type { LobbyChatContent, LobbyChatMessage, LobbyChatStatus } from "../../
 import { socket } from "../network/socket";
 import EmojiButtons from "./EmojiButtons";
 
-type Props = { hubId: string; connected: boolean };
-const MAX_VISIBLE_MESSAGES = 32;
+type Props = { hubId: string; connected: boolean; playerNames?: Record<string, { pseudo: string }> };
 
-export default function LobbyChat({ hubId, connected }: Props) {
+export default function LobbyChat({ hubId, connected, playerNames }: Props) {
   const [messages, setMessages] = useState<LobbyChatMessage[]>([]);
   const [text, setText] = useState("");
   const [notice, setNotice] = useState("");
@@ -19,13 +18,23 @@ export default function LobbyChat({ hubId, connected }: Props) {
   const log = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let active = true;
     function receive(message: LobbyChatMessage) {
       if (message.hubId !== hubId) return;
-      setMessages((current) => [...current.slice(1 - MAX_VISIBLE_MESSAGES), message]);
+      setMessages((current) => [...current, message]);
     }
     socket.on("hub:lobby-chat", receive);
-    return () => { socket.off("hub:lobby-chat", receive); };
-  }, [hubId]);
+    if (connected) socket.timeout(3_000).emit("hub:chat-history", { hubId },
+      (error: Error | null, history: LobbyChatMessage[] | null) => {
+        if (error || !active || !history) return;
+        const ids = new Set(history.map(({ id }) => id));
+        setMessages((current) => [...history, ...current.filter(({ id }) => !ids.has(id))]);
+      });
+    return () => {
+      active = false;
+      socket.off("hub:lobby-chat", receive);
+    };
+  }, [connected, hubId]);
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -57,6 +66,8 @@ export default function LobbyChat({ hubId, connected }: Props) {
         setNotice("Le message n’a pas été envoyé.");
       } else if (status === "invalid") {
         setNotice("Ce message ne peut pas être envoyé.");
+      } else if (status === "slow") {
+        setNotice("Attends un instant avant de renvoyer un message.");
       } else if (status === "ok" && content.kind === "text") {
         setText((draft) => draft.trim() === content.text ? "" : draft);
       }
@@ -70,7 +81,7 @@ export default function LobbyChat({ hubId, connected }: Props) {
           <ol>
             {messages.map((message) => (
               <li key={message.id}>
-                <strong>{message.pseudo}</strong>
+                <strong>{playerNames?.[message.playerId]?.pseudo ?? message.pseudo}</strong>
                 {message.kind === "text" ? <span>{message.text}</span>
                   : <span role="img" aria-label={emojis[message.emoji].label}>{emojis[message.emoji].symbol}</span>}
               </li>

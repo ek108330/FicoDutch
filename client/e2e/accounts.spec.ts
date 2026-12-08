@@ -592,7 +592,8 @@ test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnec
 });
 
 test("une sélection d’amis crée le Hub, une acceptation le rejoint et les joueurs en partie restent indisponibles", async ({ page: inviter, browser, baseURL }, testInfo) => {
-  test.setTimeout(65_000);
+  test.setTimeout(90_000);
+  await fixDeckOrder(inviter);
   const [guest, decline, busy] = await Promise.all(Array.from({ length: 3 }, () => browser.newPage({ baseURL })));
   const server = "http://127.0.0.1:15301";
   const dialog = (page: Page) => page.getByRole("dialog", { name: "Invitation à un Hub" });
@@ -657,8 +658,29 @@ test("une sélection d’amis crée le Hub, une acceptation le rejoint et les jo
     await expect(decline.getByRole("button", { name: "Créer un Hub", exact: true })).toBeVisible();
     const declineList = decline.getByRole("list", { name: "Liste d’amis" });
     await expect(declineList.getByRole("img", { name: "En ligne" })).toBeVisible();
+    await inviter.getByRole("checkbox", { name: "Hub privé" }).click();
+    await expect(guest.getByRole("checkbox", { name: "Hub privé" })).toBeChecked();
     await game(inviter).click();
     await expect(declineList.getByRole("img", { name: "En partie" })).toBeVisible();
+
+    await expectLocalTurn(guest, 20_000);
+    await drawDeck(guest).click();
+    await guest.getByRole("button", { name: "Annoncer Dutch en fin de tour" }).click();
+    await discardDrawn(guest);
+    await expectLocalTurn(inviter);
+    await drawDeck(inviter).click();
+    await discardDrawn(inviter);
+    await inviter.getByRole("button", { name: "Amis connectés" }).click();
+    const onlineFriends = inviter.getByRole("dialog", { name: "Amis connectés" });
+    await expect(onlineFriends.getByRole("button", { name: "Inviter InviteEnPartie" })).toBeDisabled();
+    await onlineFriends.getByRole("button", { name: "Inviter InviteQuiRefuse" }).click();
+    await expect(onlineFriends.getByRole("status")).toHaveText("Invitation envoyée à InviteQuiRefuse.");
+    await inviter.getByRole("button", { name: "Fermer · Amis connectés" }).click();
+    await dialog(decline).getByRole("button", { name: "Rejoindre le Hub" }).click();
+    await expect(decline.getByText("Tu entreras en jeu à la prochaine manche.")).toBeVisible();
+    await expect(guest.getByRole("complementary", { name: "Joueurs en attente" })).toContainText("InviteQuiRefuse");
+    await inviter.getByRole("button", { name: "Lancer la manche suivante" }).click();
+    await expect(decline.getByRole("region", { name: "Distribution des cartes" })).toBeVisible();
   } finally {
     await Promise.all([guest.close(), decline.close(), busy.close()]);
   }

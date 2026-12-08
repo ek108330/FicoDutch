@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Megaphone, Trophy } from "lucide-react";
+import { ArrowDown, ArrowUp, Megaphone, SlidersHorizontal, Trophy } from "lucide-react";
 import type { Hub } from "../../../shared/hubTypes";
+import { roundStartMs } from "../../../shared/roundTiming.json";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { AnonymousProfiles } from "../game/gameTypes";
 import { rankPlayers, type RoundResultView } from "../game/hands";
@@ -10,6 +11,7 @@ import PerimeterClock from "./PerimeterClock";
 import { InterruptConfirmation } from "./HubManagement";
 import RatingChange from "./RatingChange";
 import EndThresholdSetting from "./EndThresholdSetting";
+import TablePanel from "./TablePanel";
 
 type Props = {
   result: RoundResultView;
@@ -22,7 +24,11 @@ type Props = {
   isHost: boolean;
   canEditVariants: boolean;
   canStartNext: boolean;
-  waitingPlayers: string[];
+  waitingNotice: ReactNode;
+  countdown?: number;
+  playerId: string;
+  proposalPlayerName: (id: string) => string;
+  proposeVariant?: (variant: keyof GameVariants) => void;
   toggleVariant: (key: keyof GameVariants) => void;
   startNext: () => void;
   onRestart: (endThreshold: Hub["endThreshold"]) => void;
@@ -121,26 +127,62 @@ function Ranking({ result, ratingDeltas }: Pick<Props, "result" | "ratingDeltas"
 }
 
 export default function RoundResults({
-  result, anonymousProfiles, settings, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants, canStartNext, waitingPlayers, toggleVariant, startNext,
+  result, anonymousProfiles, settings, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants,
+  canStartNext, waitingNotice, countdown, playerId, proposalPlayerName, proposeVariant, toggleVariant, startNext,
   onRestart, onInterrupt, canRestart, gameFinished,
 }: Props) {
   const interruptDialog = useRef<HTMLDialogElement>(null);
   const interruptTitle = useId();
   const [nextEndThreshold, setNextEndThreshold] = useState(result.endThreshold);
+  const [proposalsOpen, setProposalsOpen] = useState(false);
+  const [seenProposals, setSeenProposals] = useState(0);
+  const proposals = result.variantProposals ?? [];
+  const unread = proposalsOpen ? 0 : proposals.slice(seenProposals).filter((proposal) => proposal.playerId !== playerId).length;
   const gameWinners = result.players.filter(({ id }) => result.gameWinnerIds.includes(id));
   const isFinal = gameWinners.length > 0;
   const seconds = Math.ceil(remaining / 1_000);
   const winnerNames = new Intl.ListFormat("fr").format(gameWinners.map(({ id, pseudo }) => anonymousProfiles?.[id]?.pseudo ?? pseudo));
+  const startLabel = isFinal ? "Nouvelle partie dans" : "Manche suivante dans";
+  const startSeconds = countdown === undefined ? undefined : Math.max(1, Math.ceil(countdown / 1_000));
 
   return (
     <main className="game-screen result-screen" data-final={isFinal || undefined}>
       <section className="round-results" aria-labelledby="result-title">
-        {!isFinal && <PerimeterClock remaining={remaining} duration={GAME_CONFIG.round.resultsMs}
-          label="Temps avant la manche suivante" radius={15} />}
+        {countdown !== undefined ? <PerimeterClock remaining={countdown} duration={roundStartMs} label={startLabel} radius={15} />
+          : !isFinal && <PerimeterClock remaining={remaining} duration={GAME_CONFIG.round.resultsMs}
+            label="Temps avant la manche suivante" radius={15} />}
         <div className="result-heading">
           <h1 id="result-title">{isFinal ? "Fin de la partie" : `Manche ${roundNumber}`}</h1>
-          <div className="result-tools">{settings}</div>
+          <div className="result-tools">
+            {(proposeVariant || proposals.length > 0) && <TablePanel label="Propositions de variantes" badge={unread}
+              countdown={startSeconds === undefined ? undefined : { label: startLabel, seconds: startSeconds }}
+              icon={<SlidersHorizontal aria-hidden="true" />} onOpenChange={(open) => {
+                setProposalsOpen(open);
+                setSeenProposals(proposals.length);
+              }}>
+              <div className="table-proposal-options" role="group" aria-label="Proposer une variante">
+                {variantKeys.map((variant) => {
+                  const enabled = !result.nextVariants[variant];
+                  const proposed = proposals.some((entry) => entry.playerId === playerId && entry.variant === variant && entry.enabled === enabled);
+                  return <button key={variant} type="button" disabled={!proposeVariant || proposed} onClick={() => proposeVariant?.(variant)}>
+                    {enabled ? "Activer" : "Désactiver"} {VARIANT_LABELS[variant]}
+                  </button>;
+                })}
+              </div>
+              {proposals.length > 0 && <ul className="table-social-list" aria-label="Propositions reçues" aria-live="polite">
+                {proposals.map(({ playerId: sender, variant, enabled }) => (
+                  <li key={`${sender}:${variant}:${enabled}`}>
+                    <span><strong>{proposalPlayerName(sender)}</strong> · {enabled ? "Activer" : "Désactiver"} {VARIANT_LABELS[variant]}</span>
+                  </li>
+                ))}
+              </ul>}
+            </TablePanel>}
+            {settings}
+          </div>
         </div>
+        {countdown !== undefined && <p className="result-countdown" aria-hidden="true">
+          {startLabel} <strong>{startSeconds}</strong>
+        </p>}
         {isFinal ? (
           <div className="result-summary">
             <p className="round-winners">{winnerNames} {gameWinners.length > 1 ? "remportent" : "remporte"} la partie.</p>
@@ -148,9 +190,7 @@ export default function RoundResults({
           </div>
         ) : waitingForNextRound ? <p role="status">Tu entreras en jeu à la prochaine manche.</p>
           : seconds === 0 && <p role="status">En attente de joueurs disponibles.</p>}
-        {!isFinal && waitingPlayers.length > 0 && (
-          <p>En attente de la prochaine manche · {new Intl.ListFormat("fr").format(waitingPlayers)}</p>
-        )}
+        {waitingNotice}
         <div className="result-details">
           {!waitingForNextRound && <ResultHands result={result} />}
           <Ranking result={result} ratingDeltas={ratingDeltas} />

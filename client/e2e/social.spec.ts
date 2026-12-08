@@ -16,7 +16,7 @@ async function expectToolbarBelowTable(page: Page) {
   await expectScreenFits(page);
 }
 
-test("le chat reste dans le lobby de son Hub et les emojis de table disparaissent", async ({
+test("le chat garde l’historique de son Hub et les emojis de table disparaissent", async ({
   page: host, browser, baseURL,
 }, testInfo) => {
   test.setTimeout(55_000);
@@ -52,7 +52,7 @@ test("le chat reste dans le lobby de son Hub et les emojis de table disparaissen
     await expect(messages(guest).getByRole("img", { name: "Salut" })).toBeVisible();
     await expect(messages(guest)).toContainText("AliceChat");
     await expect(messages(host)).not.toContainText("Message trop rapide");
-    await expect(chat(guest).getByRole("status")).toHaveCount(0);
+    await expect(chat(guest).getByRole("status")).toContainText("Attends un instant");
     await expect(input).toHaveValue("Message trop rapide");
     await input.clear();
     await expect(messages(newcomer)).toHaveText("Aucun message pour le moment.");
@@ -61,7 +61,7 @@ test("le chat reste dans le lobby de son Hub et les emojis de table disparaissen
     await newcomer.getByRole("button", { name: "Annuler", exact: true }).click();
     await newcomer.locator(".hub-item").filter({ hasText: "Hub de AliceChat" })
       .getByRole("button", { name: "Rejoindre", exact: true }).click();
-    await expect(messages(newcomer)).toHaveText("Aucun message pour le moment.");
+    await expect(messages(newcomer)).toContainText(content);
     await expect(messages(host)).toContainText(content);
     await expect(host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(3);
 
@@ -104,21 +104,18 @@ test("le chat reste dans le lobby de son Hub et les emojis de table disparaissen
     await help.tap();
     await expect(guide).toHaveCount(0);
 
-    const cdp = await guest.context().newCDPSession(guest);
-    const trigger = (await tableEmojis(guest).boundingBox())!;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart",
-      touchPoints: [{ x: trigger.x + trigger.width / 2, y: trigger.y + trigger.height / 2 }] });
-    await expect(tableChoices(guest).getByRole("button")).toHaveCount(8);
-    for (const label of ["En pleurs", "Furieux", "Yeux en cœur", "Chut"]) {
-      await expect(emoji(guest, label)).toBeInViewport({ ratio: 1 });
-    }
+    await tableEmojis(guest).tap();
+    const choices = tableChoices(guest).getByRole("button");
+    await expect(choices).toHaveCount(16);
+    await expect(choices.first()).toHaveAccessibleName("Envoyer l’émoji Demande de pause");
+    for (const choice of await choices.all()) await expect(choice).toBeInViewport({ ratio: 1 });
+    await expect(choices.first()).toHaveCSS("filter", "grayscale(1)");
+    await expect(bubble(host, "BobChat · Salut")).toHaveCount(0);
     await guest.screenshot({ path: testInfo.outputPath("10-emojis-portrait.png") });
-    const chosen = (await emoji(guest, "Chut").boundingBox())!;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove",
-      touchPoints: [{ x: chosen.x + chosen.width / 2, y: chosen.y + chosen.height / 2 }] });
-    await expect(emoji(guest, "Chut")).toHaveAttribute("data-highlighted", "true");
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await cdp.detach();
+    await tableEmojis(guest).tap();
+    await expect(tableChoices(guest)).toHaveCount(0);
+    await tableEmojis(guest).tap();
+    await emoji(guest, "Chut").tap();
     await expect(tableChoices(guest)).toHaveCount(0);
     await expect(bubble(host, "BobChat · Chut")).toBeVisible();
     await expect(bubble(newcomer, "BobChat · Chut")).toBeVisible();
@@ -151,7 +148,11 @@ test("le chat reste dans le lobby de son Hub et les emojis de table disparaissen
     await guest.keyboard.press("Escape");
     await expect(tableChoices(guest)).toHaveCount(0);
     await tableEmojis(guest).tap();
-    await expect(bubble(host, "BobChat · Salut")).toBeVisible();
+    await guest.touchscreen.tap(9, 9);
+    await expect(tableChoices(guest)).toHaveCount(0);
+    await tableEmojis(guest).tap();
+    await emoji(guest, "Demande de pause").tap();
+    await expect(bubble(host, "BobChat · Demande de pause")).toBeVisible();
     await expect(drawDeck(newcomer)).toBeEnabled();
   } finally {
     await Promise.all([guest.close(), newcomer.close()]);

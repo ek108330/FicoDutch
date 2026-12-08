@@ -4,7 +4,7 @@ const { dealingMs, memorizationMs } = require("../shared/roundTiming.json");
 const {
   addHubBot, completeHostResume, createHub, disconnectPlayer, expireHostPause, finishHubGame, getAllHubs, interruptHub, joinHub,
   relayLobbyMessage, removeHubGuest, removePlayer, resolveEncryptedRelay, resolvePeerRelay, restartHubGame, resumeHub, startHubGame, updateHubSettings,
-  changeManualPause, finishManualResume, publishRoundVariants,
+  changeManualPause, finishManualResume, openRoundResults, publishRoundVariants, readHubChat,
 } = require("./hubManager");
 
 function openTable(t, hostSocket, guestSocket) {
@@ -310,7 +310,7 @@ test("seul l’hôte peut interrompre sa partie et fermer le Hub pour tous ses m
   assert.equal(interruptHub("interrupt-host", hub.id), null);
 });
 
-test("le chat du lobby identifie l’auteur et ne relaie qu’aux membres du Hub avant la partie", (t) => {
+test("le chat conserve son historique pendant le Hub et limite son accès aux membres et aux phases autorisées", (t) => {
   const { hub, guest, request } = openTable(t, "chat-host", "chat-guest");
   const { hub: otherHub } = createHub("chat-other", "Camille");
   t.after(() => removePlayer("chat-other"));
@@ -336,6 +336,32 @@ test("le chat du lobby identifie l’auteur et ne relaie qu’aux membres du Hub
   startHubGame("chat-host", request);
   assert.equal(relayLobbyMessage("chat-guest", text, 7_000).status, "unavailable");
   assert.equal(relayLobbyMessage("chat-guest", emoji, 7_000).status, "unavailable");
+  assert.equal(readHubChat("chat-guest", hub.id), null);
+
+  const round = { hubId: hub.id, gameNumber: 1, roundNumber: 1 };
+  const paused = changeManualPause("chat-host", { ...round, action: "pause" }, 7_000);
+  assert.equal(readHubChat("chat-guest", hub.id).length, 2);
+  assert.equal(relayLobbyMessage("chat-guest", { ...text, text: "En pause" }, 7_000).status, "ok");
+  changeManualPause("chat-host", { ...round, action: "resume" }, 8_000);
+  finishManualResume(paused, 11_000, 11_000);
+  assert.equal(readHubChat("chat-guest", hub.id), null);
+
+  assert.equal(openRoundResults("chat-guest", round), false);
+  assert.equal(openRoundResults("chat-host", { ...round, roundNumber: 2 }), false);
+  assert.equal(openRoundResults("chat-host", round), true);
+  assert.deepEqual(readHubChat("chat-guest", hub.id).map(({ text, emoji }) => text ?? emoji),
+    ["Salut tout le monde !", "clap", "En pause"]);
+  assert.equal(readHubChat("chat-other", hub.id), null);
+  assert.equal(publishRoundVariants("chat-host", { ...round, roundNumber: 2, variants: hub.variants }), true);
+  assert.equal(readHubChat("chat-guest", hub.id), null);
+  assert.equal(openRoundResults("chat-host", { ...round, roundNumber: 2 }), true);
+  assert.equal(finishHubGame("chat-host", 1), true);
+  assert.equal(restartHubGame("chat-host", { ...round, variants: hub.variants }), true);
+  assert.equal(readHubChat("chat-guest", hub.id), null);
+  assert.equal(openRoundResults("chat-host", { ...round, gameNumber: 2 }), true);
+  assert.equal(readHubChat("chat-guest", hub.id).length, 3);
+  assert.ok(interruptHub("chat-host", hub.id));
+  assert.equal(readHubChat("chat-guest", hub.id), null);
 });
 
 test("le relais chiffré vérifie les identités et ne transmet que l’enveloppe autorisée", (t) => {

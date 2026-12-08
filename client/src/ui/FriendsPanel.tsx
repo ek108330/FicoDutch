@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { Bell, Check, UserRoundPlus, X } from "lucide-react";
-import type { FriendHubResponse, FriendPlayer, FriendPresence, FriendsList } from "../../../shared/friends";
-import { profilePath, readFriends, updateFriendship } from "../network/accountApi";
+import type { FriendHubResponse, FriendPlayer, FriendPresence } from "../../../shared/friends";
+import { profilePath, updateFriendship } from "../network/accountApi";
 import { socket } from "../network/socket";
+import { useFriends } from "../network/useFriends";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
 
@@ -43,8 +44,7 @@ function FriendIdentity({ player, navigate, selection, skipClick }: {
 }
 
 export default function FriendsPanel({ navigate, connected }: { navigate: (path: string) => void; connected: boolean }) {
-  const [data, setData] = useState<FriendsList>();
-  const [listError, setListError] = useState(false);
+  const { data, setData, listError } = useFriends();
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [selection, setSelection] = useState<string[] | null>(null);
@@ -55,45 +55,6 @@ export default function FriendsPanel({ navigate, connected }: { navigate: (path:
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const dialogTitle = useId();
-
-  useEffect(() => {
-    let pending: AbortController | undefined;
-    const latestPresence = new Map<string, FriendPresence>();
-    function load() {
-      pending?.abort();
-      latestPresence.clear();
-      const controller = new AbortController();
-      pending = controller;
-      void readFriends(controller.signal).then((next) => {
-        if (controller.signal.aborted) return;
-        pending = undefined;
-        setListError(false);
-        setData({ ...next, friends: next.friends.map((friend) =>
-          ({ ...friend, ...latestPresence.get(friend.id) })) });
-        latestPresence.clear();
-      }, () => {
-        if (!controller.signal.aborted) {
-          pending = undefined;
-          setListError(true);
-        }
-      });
-    }
-    function presence(status: FriendPresence) {
-      if (pending) latestPresence.set(status.id, status);
-      setData((current) => current && ({ ...current, friends: current.friends.map((friend) =>
-        friend.id === status.id ? { ...friend, ...status } : friend) }));
-    }
-    load();
-    socket.on("connect", load);
-    socket.on("friends:changed", load);
-    socket.on("friends:presence", presence);
-    return () => {
-      pending?.abort();
-      socket.off("connect", load);
-      socket.off("friends:changed", load);
-      socket.off("friends:presence", presence);
-    };
-  }, []);
 
   useEffect(() => () => window.clearTimeout(press.current?.timer), []);
 
@@ -226,4 +187,46 @@ export default function FriendsPanel({ navigate, connected }: { navigate: (path:
       {actionError && <p role="alert">{actionError}</p>}
     </dialog>
   </section>;
+}
+
+export function TableFriends({ hubId, memberAccounts, full }: {
+  hubId: string; memberAccounts: Set<string | undefined>; full: boolean;
+}) {
+  const { data, listError } = useFriends();
+  const [sending, setSending] = useState<string>();
+  const [sent, setSent] = useState<string[]>([]);
+  const [notice, setNotice] = useState("");
+  const online = data?.friends.filter((friend) => friend.online);
+
+  function invite(friend: FriendPlayer) {
+    setSending(friend.id);
+    setNotice("");
+    socket.timeout(8_000).emit("hub:invite-friends", { hubId, ids: [friend.id] }, (error: Error | null, reply?: FriendHubResponse) => {
+      setSending(undefined);
+      if (error || !reply || reply.error) setNotice(reply?.error ?? "Impossible d’envoyer l’invitation.");
+      else {
+        setSent((current) => [...current, friend.id]);
+        setNotice(`Invitation envoyée à ${friend.name}.`);
+      }
+    });
+  }
+
+  return <>
+    {full && <p>La table est complète.</p>}
+    {online?.length ? <ul className="table-social-list">
+      {online.map((friend) => {
+        const joined = memberAccounts.has(friend.id);
+        const invited = sent.includes(friend.id);
+        return <li key={friend.id}>
+          <PlayerAvatar id={friend.id} name={friend.name} style={friend.avatarStyle} photoId={friend.avatarPhotoId} mini />
+          <span>{friend.name}</span>
+          <button type="button" aria-label={`Inviter ${friend.name}`}
+            disabled={full || !!sending || joined || invited || !canInvite(friend)} onClick={() => invite(friend)}>
+            {joined ? "À la table" : invited ? "Invité" : friend.playing ? "En partie" : sending === friend.id ? "Envoi…" : "Inviter"}
+          </button>
+        </li>;
+      })}
+    </ul> : <p>{listError ? "Liste indisponible." : data ? "Aucun ami connecté." : "Chargement…"}</p>}
+    {notice && <p role="status">{notice}</p>}
+  </>;
 }

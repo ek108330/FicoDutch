@@ -7,7 +7,7 @@ import type { CardRank } from "../src/game/cards.ts";
 import { createRound } from "../src/game/createRound.ts";
 import { resumeGameClock } from "../src/game/gameClock.ts";
 import { finishRound, getRoundLeaders, getRoundResultView, rankPlayers } from "../src/game/hands.ts";
-import { advanceRoundSetup, startNextRound, toggleNextVariant } from "../src/game/roundCycle.ts";
+import { advanceRoundSetup, proposeNextVariant, scheduleNextRound, startNextRound, toggleNextVariant } from "../src/game/roundCycle.ts";
 import { beginPlay, playTurn } from "../src/game/turn.ts";
 import { DEFAULT_VARIANTS } from "../src/game/variants.ts";
 
@@ -26,6 +26,23 @@ function completedRound(totals: number[], ranks: CardRank[], threshold: number |
     })),
   }, finishedAt);
 }
+
+test("les propositions s’ajoutent aux résultats et le lancement anticipé accorde trois secondes", () => {
+  const results = completedRound([0, 0, 0], ["A", "A", "2"], null);
+  const proposed = proposeNextVariant(results, 1, "bob", "sixCards");
+  assert.equal(proposeNextVariant(proposed, 1, "bob", "sixCards"), proposed);
+  const twoProposals = proposeNextVariant(proposed, 1, "charlie", "infinitePose");
+  assert.deepEqual(getRoundResultView(twoProposals)?.variantProposals, [
+    { playerId: "bob", variant: "sixCards", enabled: true },
+    { playerId: "charlie", variant: "infinitePose", enabled: true },
+  ]);
+  assert.equal(twoProposals.result?.nextVariants.sixCards, false);
+  const countdown = scheduleNextRound(twoProposals, 1, 2_000);
+  assert.equal(countdown.phaseDeadline, 5_000);
+  assert.equal(scheduleNextRound(countdown, 1, 3_000), countdown);
+  assert.equal(advanceRoundSetup(countdown, 1, members, 4_999), countdown);
+  assert.equal(advanceRoundSetup(countdown, 1, members, 5_000).phase, "dealing");
+});
 
 test("au seuil exact, le plus petit total remporte la partie et les égalités sont conservées", () => {
   const result = completedRound([22, 49, 21], ["A", "A", "2"], 50);

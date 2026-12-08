@@ -34,7 +34,8 @@ import { completedRoundsAfter, logDeal, logMatch } from "./game/matchJournal";
 import type { HostRound } from "./game/roundBackup";
 import { matchStatistics } from "./game/matchStatistics";
 
-type CurrentHub = Hub & { memorizationDeadline?: number; pauseDeadline?: number; manualResumeDeadline?: number; manualPauseClock?: number };
+type CurrentHub = Hub & { memorizationDeadline?: number; pauseDeadline?: number; manualResumeDeadline?: number;
+  manualPauseClock?: number; restartDeadline?: number };
 const registrationPath = "/compte/inscription";
 const welcomeSeenKey = "ficodutch-welcome-seen";
 const tutorialProgressKey = "ficodutch-tutorial-progress";
@@ -278,6 +279,8 @@ function App() {
         : previous?.manualPause?.resumeAt === resumeAt && previous.manualResumeDeadline !== undefined
           ? previous.manualResumeDeadline
           : receivedAt + Math.max(0, resumeAt - serverTime);
+      const restartDeadline = update.restartAt === undefined ? undefined : previous?.restartAt === update.restartAt
+        ? previous.restartDeadline : receivedAt + Math.max(0, update.restartAt - serverTime);
 
       const round = hostRoundRef.current;
       if (round?.hubId === update.id && update.gameStarted) {
@@ -302,7 +305,7 @@ function App() {
         state = applyDepartures(state, presentIds, pausedAt.current ?? receivedAt);
         if (state !== round.state) storeHostRound({ ...round, gameNumber: update.gameNumber, state, previousGames });
       }
-      storeHub({ ...update, memorizationDeadline, pauseDeadline, manualResumeDeadline,
+      storeHub({ ...update, memorizationDeadline, pauseDeadline, manualResumeDeadline, restartDeadline,
         manualPauseClock: update.manualPause ? pausedAt.current ?? manualPauseClock : undefined });
       const saved = sessionRef.current;
       if (saved?.hubId === update.id && saved.isHost !== (saved.playerId === update.hostId)) {
@@ -476,10 +479,14 @@ function App() {
   const roundHubId = hostRound?.hubId;
   const roundGameNumber = hostRound?.gameNumber;
   useEffect(() => {
-    if (networkReady && roundNumber && roundNumber > 1 && roundVariants) {
+    if (!networkReady || !roundNumber || !roundVariants) return;
+    if (roundNumber > 1) {
       socket.emit("hub:round-variants", { hubId: roundHubId, gameNumber: roundGameNumber, roundNumber, variants: roundVariants });
     }
-  }, [networkReady, roundNumber, roundVariants, roundHubId, roundGameNumber]);
+    if (roundPhase === "results") {
+      socket.emit("hub:round-results", { hubId: roundHubId, gameNumber: roundGameNumber, roundNumber });
+    }
+  }, [networkReady, roundNumber, roundPhase, roundVariants, roundHubId, roundGameNumber]);
   const pendingRatingMatch = hostRound?.state.matchId;
   useEffect(() => {
     if (!networkReady || !pendingRatingMatch) return;
@@ -613,12 +620,12 @@ function App() {
     const hub = hubRef.current;
     const round = hostRoundRef.current;
     const result = round?.state.result;
-    if (restarting || !readyRef.current || !hub?.gameFinished || hub.hostPause ||
+    if (restarting || !readyRef.current || !hub?.gameFinished || hub.hostPause || hub.restartAt ||
         round?.hubId !== hub.id || round.gameNumber !== hub.gameNumber || !result?.gameWinnerIds.length) return;
 
     const request: RestartHubRequest = { hubId: hub.id, gameNumber: hub.gameNumber, variants: result.nextVariants, endThreshold };
     setRestarting(true);
-    socket.timeout(5_000).emit("hub:restart", request, () => setRestarting(false));
+    socket.timeout(10_000).emit("hub:restart", request, () => setRestarting(false));
   }
 
   async function leaveHub() {
@@ -721,6 +728,9 @@ function App() {
           onLeave={leaveHub}
           onInterrupt={interrupt}
           restarting={restarting}
+          restartDeadline={currentHub.restartDeadline}
+          resultsRound={currentHub.resultsRound}
+          canInviteFriends={!!account && networkReady}
           settings={settings}
           playSound={playSound}
           clockVersion={currentHub.clockVersion}

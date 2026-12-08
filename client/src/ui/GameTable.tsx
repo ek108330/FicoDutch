@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Crown, Megaphone, WifiOff } from "lucide-react";
-import { emojis } from "../../../shared/hubSocial.json";
+import { tableEmojis as emojiChoices } from "../config/tableEmojis";
 import type { HubPlayer } from "../../../shared/hubTypes";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { CardFace } from "../game/cards";
@@ -45,6 +45,7 @@ type GameTableProps = {
   protectedPlayerId?: string;
   tableEmojis?: ReadonlyMap<string, TableEmoji>;
   handGuide?: ReactNode;
+  waitingNotice?: ReactNode;
   onReplace?: (position: number, gesture: "tap" | "drag") => void;
   onDiscardDrawn?: () => void;
   dutchControl?: { armed: boolean; toggle: () => void };
@@ -108,7 +109,7 @@ export default function GameTable({
   protectedPlayerId,
   inert,
   tableEmojis,
-  handGuide,
+  handGuide, waitingNotice,
   onReplace,
   onDiscardDrawn,
   dutchControl,
@@ -276,8 +277,8 @@ export default function GameTable({
                   <Megaphone size={15} aria-hidden="true" />
                 </span>
               )}
-              {emoji && <span key={emoji.until} className="table-emoji" role="status"
-                aria-label={`${pseudo} · ${emojis[emoji.emoji].label}`}>{emojis[emoji.emoji].symbol}</span>}
+              {emoji && <span key={emoji.until} className="table-emoji" role="status" data-emoji={emoji.emoji}
+                aria-label={`${pseudo} · ${emojiChoices[emoji.emoji].label}`}>{emojiChoices[emoji.emoji].symbol}</span>}
             </div>
             <div className="hand-line">
               <div className="player-cards" style={handStyle}>
@@ -339,6 +340,7 @@ export default function GameTable({
         );
       })}
       {handGuide}
+      {waitingNotice}
     </div>
   );
 }

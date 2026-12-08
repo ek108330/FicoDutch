@@ -32,7 +32,7 @@ test("un nouvel invité attend, rejoint la manche suivante et hérite du plus ha
     await start.click();
     await expectLocalTurn(guest, 18_000);
 
-    await expect(hub(newcomer).getByText("En cours", { exact: true })).toBeVisible();
+    await expect(hub(newcomer).getByText(/En cours$/)).toBeVisible();
     await hub(newcomer).getByRole("button", { name: "Aperçu du Hub de AliceEntree" }).click();
     const preview = newcomer.getByRole("dialog", { name: "Hub de AliceEntree" });
     await expect(preview.getByRole("group", { name: "Variantes" }).locator("[data-active]")).toHaveCount(4);
@@ -45,7 +45,9 @@ test("un nouvel invité attend, rejoint la manche suivante et hérite du plus ha
     await newcomer.reload();
     await expect(waiting(newcomer)).toBeVisible();
     await newcomer.screenshot({ path: testInfo.outputPath("01-attente-nouvel-invite-portrait.png") });
-    await expect(host.locator(".game-table").getByText("ChloeEntree", { exact: true })).toHaveCount(0);
+    for (const page of [host, guest]) {
+      await expect(page.locator(".game-table").getByRole("complementary", { name: "Joueurs en attente" })).toContainText("ChloeEntree");
+    }
 
     await playTurn(guest, true);
     await playTurn(host);
@@ -54,6 +56,18 @@ test("un nouvel invité attend, rejoint la manche suivante et hérite du plus ha
     await expect(ranking(newcomer)).toBeVisible();
     await expect(newcomer.getByRole("region", { name: "Main de BobEntree" })).toHaveCount(0);
     await expect(host.getByRole("region", { name: "Main de ChloeEntree" })).toHaveCount(0);
+    await guest.getByRole("button", { name: "Propositions de variantes" }).click();
+    const proposals = guest.getByRole("dialog", { name: "Propositions de variantes" });
+    await proposals.getByRole("button", { name: "Activer Pose infinie" }).click();
+    await proposals.getByRole("button", { name: "Activer 6 cartes" }).click();
+    for (const page of [host, newcomer]) {
+      await expect(page.getByRole("button", { name: "Propositions de variantes · 2 nouvelles" })).toBeVisible();
+    }
+    await host.getByRole("button", { name: "Propositions de variantes · 2 nouvelles" }).click();
+    const hostProposals = host.getByRole("dialog", { name: "Propositions de variantes" });
+    await expect(hostProposals.getByRole("list", { name: "Propositions reçues" })).toContainText("BobEntree · Activer Pose infinie");
+    for (const page of [host, guest]) await page.getByRole("button", { name: "Fermer · Propositions de variantes" }).click();
+    await expect(host.getByRole("button", { name: "Propositions de variantes", exact: true })).toBeVisible();
     await host.screenshot({ path: testInfo.outputPath("02-classement-et-joueuse-en-attente.png") });
 
     await join(late).click();
@@ -69,6 +83,8 @@ test("un nouvel invité attend, rejoint la manche suivante et hérite du plus ha
 
     await host.getByRole("button", { name: "Pose infinie", exact: true }).click();
     await host.getByRole("button", { name: "Lancer la manche suivante" }).click();
+    await Promise.all([host, guest, newcomer].map((page) =>
+      expect(page.getByRole("progressbar", { name: "Manche suivante dans" })).toHaveAttribute("aria-valuenow", "3")));
     await expect(newcomer.getByRole("region", { name: "Distribution des cartes" })).toBeVisible();
     await hub(late).getByRole("button", { name: "Aperçu du Hub de AliceEntree" }).click();
     const latePreview = late.getByRole("dialog", { name: "Hub de AliceEntree" });
@@ -118,7 +134,7 @@ test("un nouvel invité attend, rejoint la manche suivante et hérite du plus ha
     await expect(late.getByRole("heading", { name: "Fin de la partie" })).toBeVisible();
     await expect(ranking(late).getByRole("row")).toHaveText(await ranking(newcomer).getByRole("row").allTextContents());
     await (await openSettings(late)).getByRole("button", { name: "Quitter la table" }).click();
-    await expect(hub(late).getByText("Terminée", { exact: true })).toBeVisible();
+    await expect(hub(late).getByText(/Terminée$/)).toBeVisible();
     await expect(join(late)).toBeDisabled();
   } finally {
     await Promise.all([guest.close(), newcomer.close(), late.close()]);

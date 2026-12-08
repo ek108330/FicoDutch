@@ -39,6 +39,7 @@ export type Power = { kind: PowerKind; selected: SelectedCard[]; pendingSwap?: t
 export type ReactionNotice = { playerId: string; outcome: "played" | "penalty" | "empty-pile" };
 export type ReactionState = { reference: number; presentedAt: number | null; notice: ReactionNotice | null };
 export type Dutch = { announcerId: string; remainingPlayerIds: string[]; announcedAt?: number };
+export type VariantProposal = { playerId: string; variant: keyof GameVariants; enabled: boolean };
 export type RoundResult = {
   emptyHandPlayerId: string | null;
   dutchAnnouncerId: string | null;
@@ -46,6 +47,7 @@ export type RoundResult = {
   winnerIds: string[];
   gameWinnerIds: string[];
   nextVariants: GameVariants;
+  variantProposals?: VariantProposal[];
 };
 
 export type Turn = {

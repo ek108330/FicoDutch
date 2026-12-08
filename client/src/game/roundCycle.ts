@@ -6,6 +6,7 @@ import type { HubPlayer } from "../../../shared/hubTypes";
 import { rankPlayers } from "./hands.ts";
 import { logDeal } from "./matchJournal.ts";
 import { dealAnonymousProfiles } from "./anonymousProfiles.ts";
+import roundTiming from "../../../shared/roundTiming.json" with { type: "json" };
 
 type RoundMember = Pick<HubPlayer, "id" | "pseudo" | "connected" | "accountId">;
 
@@ -17,6 +18,24 @@ export function toggleNextVariant(state: GameState, roundNumber: number, key: ke
     ...state,
     result: { ...result, nextVariants: { ...result.nextVariants, [key]: !result.nextVariants[key] } },
   };
+}
+
+export function proposeNextVariant(state: GameState, roundNumber: number, playerId: string, key: keyof GameVariants): GameState {
+  const { result } = state;
+  if (state.phase !== "results" || state.roundNumber !== roundNumber || !result ||
+      !Object.hasOwn(result.nextVariants, key)) return state;
+  const variantProposals = result.variantProposals ?? [];
+  const enabled = !result.nextVariants[key];
+  if (variantProposals.some((proposal) => proposal.playerId === playerId && proposal.variant === key &&
+      proposal.enabled === enabled)) return state;
+  return { ...state, result: { ...result, variantProposals: [...variantProposals, { playerId, variant: key, enabled }] } };
+}
+
+export function scheduleNextRound(state: GameState, roundNumber: number, now: number): GameState {
+  if (state.phase !== "results" || state.roundNumber !== roundNumber || !state.result ||
+      state.result.gameWinnerIds.length || (state.phaseDeadline !== null && state.phaseDeadline > now &&
+        state.phaseDeadline <= now + roundTiming.roundStartMs)) return state;
+  return { ...state, phaseDeadline: now + roundTiming.roundStartMs };
 }
 
 function chooseOpeningPlayer(players: GamePlayer[], winners: string[], random: () => number) {
@@ -44,7 +63,7 @@ export function startNextRound(
   const previousRanks = new Map(rankPlayers(state.players).map(({ player, rank }) => [player.id, rank]));
   const players = state.players.filter(({ hasLeft }) => !hasLeft)
     .map((player) => ({ ...player, previousRank: previousRanks.get(player.id) }));
-  const previousIds = new Set(state.players.map(({ id }) => id));
+  const previousIds = new Set(players.map(({ id }) => id));
   const startingScore = Math.max(...state.players.map(({ totalScore }) => totalScore));
   const departedScores = { ...state.departedScores };
   for (const { id, hasLeft, totalScore, scoreHistory } of state.players) {
@@ -66,7 +85,7 @@ export function startNextRound(
     phase: "dealing",
     phaseDeadline: now + GAME_CONFIG.round.dealingMs,
     departedScores,
-    openingPlayerId: chooseOpeningPlayer(players, result.winnerIds, random),
+    openingPlayerId: chooseOpeningPlayer(players.length ? players : next.players, result.winnerIds, random),
   };
 }
 

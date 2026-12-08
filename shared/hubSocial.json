@@ -10,5 +10,14 @@
     "angry": { "symbol": "😡", "label": "Furieux" },
     "heartEyes": { "symbol": "😍", "label": "Yeux en cœur" },
     "shush": { "symbol": "🤫", "label": "Chut" }
+  },
+  "tableEmojis": {
+    "pause": { "symbol": "⏸︎", "label": "Demande de pause" },
+    "thumbsUp": { "symbol": "👍", "label": "Pouce en l’air" },
+    "thumbsDown": { "symbol": "👎", "label": "Pouce en bas" },
+    "middleFinger": { "symbol": "🖕", "label": "Doigt d’honneur" },
+    "gift": { "symbol": "🎁", "label": "Cadeau" },
+    "skull": { "symbol": "☠️", "label": "Tête de mort" },
+    "devil": { "symbol": "😈", "label": "Diable" }
   }
 }

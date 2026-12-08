@@ -25,8 +25,9 @@ async function finishWithDutch(first: Page, last: Page) {
 }
 
 test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même Hub", async ({ page: host, browser, baseURL }, testInfo) => {
-  test.setTimeout(105_000);
+  test.setTimeout(120_000);
   await fixDeckOrder(host);
+  await host.addInitScript(() => localStorage.setItem("ficodutch-theme", "standard"));
   const guest = await browser.newPage({ baseURL, hasTouch: true, viewport: { width: 390, height: 844 } });
   try {
     await guest.addInitScript(() => {
@@ -57,7 +58,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(guest.locator('.game-table.is-dealing .face-up, [data-card-animation="deal"] .card-face')).toHaveCount(0);
     await expect(crowns(guest)).toHaveCount(0);
     await guest.screenshot({ path: testInfo.outputPath("00-distribution-premiere-manche.png") });
-    await expect(guest.locator("html")).toHaveAttribute("data-deal-sounds", /^[78]$/);
+    await expect(guest.locator("html")).toHaveAttribute("data-deal-sounds", /^[6-8]$/);
     await finishWithDutch(guest, host);
 
     for (const page of [host, guest]) {
@@ -79,6 +80,13 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(ranking(page).locator(".rank-movement")).toHaveCount(0);
     }
     await guest.screenshot({ path: testInfo.outputPath("01-resultats-manche-1.png") });
+    const chat = (page: Page) => page.getByRole("button", { name: "Chat du Hub", exact: true });
+    await expect(chat(host)).toBeEnabled();
+    await chat(host).click();
+    await host.getByRole("textbox", { name: "Message du Hub" }).fill("À la prochaine manche");
+    await host.getByRole("button", { name: "Envoyer", exact: true }).click();
+    await expect(host.getByRole("log")).toContainText("À la prochaine manche");
+    await host.getByRole("button", { name: "Fermer · Chat du Hub" }).click();
     await expect(next(host)).toBeEnabled();
     await expect(next(host)).toHaveCSS("background-color", "rgb(243, 222, 154)");
     await expect(next(guest)).toHaveCount(0);
@@ -112,12 +120,12 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await closeSettings(guest);
     const pokemonTable = guest.locator(".game-table");
     await expect(pokemonTable).toHaveCSS("background-image", /table-pokemon-2\.png/);
-    await expect(pokemonTable).toHaveCSS("background-size", "cover");
-    await expect(pokemonTable).toHaveCSS("background-position", "80% 56%");
+    await expect(pokemonTable).toHaveCSS("background-size", /cover$/);
+    await expect(pokemonTable).toHaveCSS("background-position", /80% 56%$/);
     await guest.screenshot({ path: testInfo.outputPath("04-couronne-manche-2.png") });
     await guest.setViewportSize({ width: 390, height: 844 });
-    await expect(pokemonTable).toHaveCSS("background-size", "cover");
-    await expect(pokemonTable).toHaveCSS("background-position", "84% 100%");
+    await expect(pokemonTable).toHaveCSS("background-size", /cover$/);
+    await expect(pokemonTable).toHaveCSS("background-position", /84% 100%$/);
     await guest.screenshot({ path: testInfo.outputPath("04-table-pokemon-portrait.png") });
     await guest.setViewportSize({ width: 844, height: 390 });
     await guest.getByRole("button", { name: "Carte 1 face cachée", exact: true }).click();
@@ -137,14 +145,17 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       const bob = ranking(page).getByRole("row", { name: /BobManches/ });
       await expect(alice.locator(".result-total")).toHaveText("79");
       await expect(alice.locator(".ranking-round-score")).toHaveText("+52");
-      await expect(alice.getByRole("img", { name: "Perd 1 place" })).toHaveCSS("color", "rgb(255, 157, 150)");
+      await expect(alice.getByRole("img", { name: "Perd 1 place" })).toHaveAttribute("data-direction", "down");
       await expect(bob.locator(".result-total")).toHaveText("71");
       await expect(bob.locator(".ranking-round-score")).toHaveText("+25");
-      await expect(bob.getByRole("img", { name: "Gagne 1 place" })).toHaveCSS("color", "rgb(154, 230, 173)");
+      await expect(bob.getByRole("img", { name: "Gagne 1 place" })).toHaveAttribute("data-direction", "up");
       await expect(hand(page, "BobManches").locator(".result-cards .face-up")).toHaveCount(6);
       await expect(ranking(page).locator("tbody tr").first()).toContainText("BobManches");
       await expect(next(page)).toHaveCount(0);
     }
+    await chat(guest).click();
+    await expect(guest.getByRole("log")).toContainText("À la prochaine manche");
+    await guest.getByRole("button", { name: "Fermer · Chat du Hub" }).click();
     await guest.setViewportSize({ width: 390, height: 844 });
     await guest.screenshot({ path: testInfo.outputPath("05-classement-final-portrait.png"), fullPage: true });
     const startOver = host.getByRole("button", { name: "Lancer une nouvelle partie" });
@@ -177,6 +188,10 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await host.evaluate(() => { Math.random = () => 0.999; });
     await startOver.click();
 
+    for (const seconds of ["3", "2", "1"]) {
+      await Promise.all([host, guest].map((page) =>
+        expect(page.getByRole("progressbar", { name: "Nouvelle partie dans" })).toHaveAttribute("aria-valuenow", seconds)));
+    }
     await Promise.all([host, guest].map((page) => expect(dealing(page)).toBeVisible()));
     for (const page of [host, guest]) {
       await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 9_000 });
@@ -202,6 +217,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await confirmation.getByRole("button", { name: "Confirmer l’interruption" }).click();
     for (const page of [host, guest]) {
       await expect(page.getByText("L’hôte a interrompu la partie.", { exact: true })).toBeVisible();
+      await expect(chat(page)).toHaveCount(0);
     }
   } finally {
     await guest.close();

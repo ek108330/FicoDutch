@@ -6,7 +6,8 @@ import type { GameState } from "./gameTypes";
 import { getRoundLeaders, getRoundResultView, type RoundResultView } from "./hands";
 import { getBotReactionDelay, getBotStep, playBotStep } from "./bot";
 import { allPlayersMemorized, getMemorizedCards, memorizeCard, setMemorizationReady, type MemorizedCard, type MemorizeRequest } from "./memorization";
-import { advanceRoundSetup, startNextRound, toggleNextVariant } from "./roundCycle";
+import { advanceRoundSetup, proposeNextVariant, scheduleNextRound, toggleNextVariant } from "./roundCycle";
+import { roundStartMs } from "../../../shared/roundTiming.json";
 import {
   beginPlay, dutchAnnouncementRemaining, expireTurn, getCardMotionView, getTurnView, playTurn, SWAP_SETTLE_MS, TURN_DURATION_MS,
   type CardMotionView, type TurnAction, type TurnRequest, type TurnView,
@@ -18,6 +19,7 @@ type RoundView = {
   roundNumber: number;
   clockVersion: number;
   remainingMs: number | null;
+  playerIds: string[];
   leaderIds?: string[];
   variants?: GameVariants;
   anonymousProfiles?: GameState["anonymousProfiles"];
@@ -66,8 +68,10 @@ function projectRound(
   state: GameState, viewer: string, now: number, firstDeadline: number, clockVersion: number
 ): RoundView | null {
   const isPlayingRound = state.players.some(({ id, hasLeft }) => id === viewer && !hasLeft);
+  const playerIds = state.players.filter(({ hasLeft }) => !hasLeft).map(({ id }) => id);
+  const anonymous = state.anonymousProfiles && { anonymousProfiles: state.anonymousProfiles };
   if (!isPlayingRound && state.phase !== "results") {
-    return { phase: "waiting", roundNumber: state.roundNumber, clockVersion, remainingMs: null };
+    return { phase: "waiting", roundNumber: state.roundNumber, clockVersion, remainingMs: null, playerIds, ...anonymous };
   }
   const deadline = getDeadline(state, firstDeadline);
   const base = {
@@ -77,7 +81,8 @@ function projectRound(
       : Math.max(0, Math.min(phaseLength[state.phase] + dutchAnnouncementRemaining(state, now), deadline - now)),
     leaderIds: getRoundLeaders(state),
     variants: state.variants,
-    ...(state.anonymousProfiles && { anonymousProfiles: state.anonymousProfiles }),
+    playerIds,
+    ...anonymous,
   };
   if (state.phase === "playing") {
     const turn = getTurnView(state, viewer, now);
@@ -103,7 +108,8 @@ function readRoundView(value: unknown): RoundView | null {
   if (!value || typeof value !== "object") return null;
   const view = value as RoundView;
   if (!Number.isSafeInteger(view.roundNumber) || view.roundNumber < 1 || !Number.isSafeInteger(view.clockVersion) ||
-      !Object.hasOwn(phaseRank, view.phase) || (view.remainingMs !== null && !Number.isFinite(view.remainingMs))) return null;
+      !Object.hasOwn(phaseRank, view.phase) || !Array.isArray(view.playerIds) ||
+      (view.remainingMs !== null && !Number.isFinite(view.remainingMs))) return null;
   if (view.phase === "waiting") return view.remainingMs === null ? view : null;
   if (view.phase === "playing") return Number.isSafeInteger(view.turn?.number) ? view : null;
   if (view.phase === "results") {
@@ -143,6 +149,7 @@ export function useRoundTurn({
   const [received, setReceived] = useState<ReceivedView | null>(null);
   const botReactions = useRef({ round: 0, reference: 0, delays: new Map<string, number>() });
   const isHost = playerId === hostId;
+  const enoughPlayers = members.filter(({ connected }) => connected).length >= GAME_CONFIG.players.min;
   const hostDeadline = hostRound ? getDeadline(hostRound, firstDeadline) : null;
   const hostRoundNumber = hostRound?.roundNumber;
   const hostPhase = hostRound?.phase;
@@ -153,6 +160,12 @@ export function useRoundTurn({
     const view = projectRound(hostRound, id, performance.now(), firstDeadline, clockVersion);
     if (view) send(id, { type: "round-view", view });
   }, [clockVersion, firstDeadline, hostRound, paused, send]);
+
+  useEffect(() => {
+    if (!paused && hostPhase === "results" && hostDeadline === null && hostRoundNumber !== undefined && enoughPlayers) {
+      updateHostRound(hubId, (state) => scheduleNextRound(state, hostRoundNumber, performance.now()));
+    }
+  }, [enoughPlayers, hostDeadline, hostPhase, hostRoundNumber, hubId, paused, updateHostRound]);
 
   useEffect(() => {
     for (const { id } of members) {
@@ -210,7 +223,8 @@ export function useRoundTurn({
             getDeadline(state, firstDeadline) !== deadline) return state;
         if (phase === "playing" && hostTurnNumber !== undefined) return expireTurn(state, hostTurnNumber, time);
         if (phase === "memorization") return beginPlay(state, time);
-        return advanceRoundSetup(state, roundNumber, currentMembers, time);
+        const next = advanceRoundSetup(state, roundNumber, currentMembers, time);
+        return phase === "results" && next === state ? { ...state, phaseDeadline: null } : next;
       });
     }
     tick();
@@ -220,6 +234,13 @@ export function useRoundTurn({
   const receive = useCallback((senderId: string, message: { type: unknown }) => {
     if (isHost && message.type === "round-sync") {
       if (members.some(({ id, connected }) => id === senderId && connected)) sendView(senderId);
+    } else if (!paused && isHost && message.type === "variant-proposal") {
+      const request = message as { roundNumber?: unknown; variant?: unknown; clockVersion?: unknown };
+      if (request.clockVersion !== clockVersion || typeof request.variant !== "string" ||
+          typeof request.roundNumber !== "number") return;
+      const { roundNumber, variant } = request;
+      updateHostRound(hubId, (state, currentMembers) => currentMembers.some(({ id, connected }) => id === senderId && connected)
+        ? proposeNextVariant(state, roundNumber, senderId, variant as keyof GameVariants) : state);
     } else if (!paused && isHost && message.type === "memorize") {
       const request = message as Partial<MemorizeRequest>;
       if (request.clockVersion !== clockVersion) return;
@@ -263,7 +284,8 @@ export function useRoundTurn({
   const canAnnounceDutch = canAct && !!view?.canAnnounceDutch;
   const canReact = !paused && announcementMs === 0 && !waitingForClock && !!view?.reaction.canAttempt &&
     (!view.finalReaction || remaining > 0) && (isHost || hostConnected);
-  const canStartNext = !paused && isHost && members.filter(({ connected }) => connected).length >= GAME_CONFIG.players.min &&
+  const startingNext = enoughPlayers && scene?.phase === "results" && deadline !== null && remaining <= roundStartMs;
+  const canStartNext = !paused && isHost && enoughPlayers && !startingNext &&
     scene?.phase === "results" && !scene.result.gameWinnerIds.length;
   const roundNumber = scene?.roundNumber ?? 0;
   const finalMotion = scene?.phase === "results" && scene.cardMotion &&
@@ -318,11 +340,16 @@ export function useRoundTurn({
     if (!paused && isHost) updateHostRound(hubId, (state) => toggleNextVariant(state, roundNumber, key));
   }
 
+  function proposeVariant(variant: keyof GameVariants) {
+    if (paused || scene?.phase !== "results") return;
+    if (isHost) updateHostRound(hubId, (state) => proposeNextVariant(state, roundNumber, playerId, variant));
+    else send(hostId, { type: "variant-proposal", roundNumber, variant, clockVersion });
+  }
+
   function startNext() {
-    if (canStartNext) updateHostRound(hubId, (state, currentMembers) =>
-      startNextRound(state, roundNumber, currentMembers, performance.now()));
+    if (canStartNext) updateHostRound(hubId, (state) => scheduleNextRound(state, roundNumber, performance.now()));
   }
 
   return { scene, deadline, view, finalMotion, announcement, remaining, canPlay, canAnnounceDutch, canReact, receive, memorize, confirmMemorization, act, react,
-    canStartNext, toggleVariant, startNext, waitingForClock };
+    canStartNext, startingNext, toggleVariant, proposeVariant, startNext, waitingForClock };
 }

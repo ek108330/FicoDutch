@@ -152,7 +152,7 @@ function PracticeRound({ navigate, playSound, variants }: Pick<Props, "navigate"
   const updateRound: UpdateHostRound = (_id, update) => setRound((state) => {
     const next = update(state, members);
     if (next === state) return state;
-    if ((next.phase === "memorization" || next.phase === "results") && next.phaseDeadline !== null) {
+    if ((next.phase === "memorization" || (next.phase === "results" && state.phase !== "results")) && next.phaseDeadline !== null) {
       return { ...next, phaseDeadline: Infinity };
     }
     const turn = next.turn;
