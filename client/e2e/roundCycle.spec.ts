@@ -78,6 +78,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await closeSettings(guest);
     await host.getByRole("slider").press("Home");
     await expect(guest.getByRole("slider")).toHaveValue("0");
+    await guest.evaluate(() => { Math.random = () => 0.999; });
     await start.click();
     await Promise.all([host, guest].map((page) => expect(dealing(page)).toBeVisible()));
     await expect(host.locator(".game-table")).not.toHaveCSS("background-image", /url\(/);
@@ -91,8 +92,9 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(crowns(guest)).toHaveCount(0);
     await guest.screenshot({ path: testInfo.outputPath("00-distribution-premiere-manche.png") });
     await expect(guest.locator("html")).toHaveAttribute("data-deal-sounds", /^[6-8]$/);
-    const gameTrack = /^game-where-was-i\.mp3$/;
-    await expectMusic(guest, gameTrack, true);
+    await expectMusic(guest, "game-wave.mp3", true);
+    await expect(guest.getByRole("region", { name: "Mémorisation" })).toBeVisible();
+    await guest.screenshot({ path: testInfo.outputPath("musique-wave-manche-1.png") });
     await finishWithDutch(guest, host);
     await expect.poll(() => heardCues(guest)).toContain("countdown-end.mp3");
     await expectMusic(guest, "score-the-battle.mp3", false);
@@ -140,7 +142,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await next(host).click();
     await expect.poll(() => heardCues(guest)).toContain("countdown-start.mp3");
     await expect(dealing(guest)).toBeVisible();
-    await expectMusic(guest, gameTrack, true);
+    await expectMusic(guest, "game-where-was-i.mp3", true);
     await expect(host.locator(".game-table")).not.toHaveCSS("background-image", /url\(/);
     await expect(guest.locator(".game-table")).toHaveCSS("background-image", /table-noel-2/);
     await guest.screenshot({ path: testInfo.outputPath("03-distribution-paysage.png") });
@@ -152,6 +154,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(page.locator(".position-bottom .playing-card.face-down")).toHaveCount(6);
       await expect(page.locator(".position-top .playing-card.face-down")).toHaveCount(6);
     }
+    await guest.screenshot({ path: testInfo.outputPath("musique-where-was-i-manche-2.png") });
     const tableSettings = await openSettings(guest);
     await tableSettings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "Pokémon" });
     await closeSettings(guest);
@@ -231,6 +234,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect.poll(async () => (await heardCues(guest)).filter((cue) => cue === "countdown-start.mp3")).toHaveLength(2);
     await guest.screenshot({ path: testInfo.outputPath("08-compte-a-rebours-nouvelle-partie.png") });
     await Promise.all([host, guest].map((page) => expect(dealing(page)).toBeVisible()));
+    await expectMusic(guest, "game-wave.mp3", true);
     for (const page of [host, guest]) {
       await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 9_000 });
       await expect(crowns(page)).toHaveCount(0);

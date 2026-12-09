@@ -7,7 +7,7 @@ export type MusicScene = "menu" | "game" | "score";
 
 const musicTracks: Record<MusicScene, readonly string[]> = {
   menu: ["menu-loading.mp3", "menu-harp.mp3"],
-  game: ["game-where-was-i.mp3"],
+  game: ["game-where-was-i.mp3", "game-wave.mp3"],
   score: ["score-the-battle.mp3"],
 };
 const cues = {
