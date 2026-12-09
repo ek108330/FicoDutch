@@ -39,11 +39,14 @@ function calculateRatings(players, encounters) {
 function cleanRound(round, seats, previous) {
   if (!Array.isArray(round?.scores) || round.scores.length < 2 || round.scores.length > 6) return null;
   const scores = [...round.scores].sort((a, b) => String(a?.id).localeCompare(String(b?.id)));
+  const hasCardCounts = scores.some((entry) => entry?.remainingCards !== undefined);
   const ids = new Set();
-  for (const { id, score, base, left } of scores.filter(Boolean)) {
+  for (const { id, score, base, left, remainingCards } of scores.filter(Boolean)) {
     const seat = seats.get(id);
     if (!seat || ids.has(id) || !Number.isInteger(base) || base < 0 || base > 702 || !Number.isInteger(score) ||
-        typeof left !== "boolean" || (left && !seat.departure)) return null;
+        typeof left !== "boolean" || (left && !seat.departure) ||
+        (hasCardCounts && (!Number.isInteger(remainingCards) || remainingCards < 0 || remainingCards > 54 ||
+          remainingCards === 0 && base !== 0))) return null;
     if (!previous && !seat.starting) return null;
     ids.add(id);
   }
@@ -52,9 +55,11 @@ function cleanRound(round, seats, previous) {
   if ((announcer !== null && !ids.has(announcer)) || (emptyHand !== null && !ids.has(emptyHand))) return null;
   const dutch = scores.find(({ id }) => id === announcer);
   const empty = scores.find(({ id }) => id === emptyHand);
-  if (empty && empty.base !== 0) return null;
-  const failedDutch = dutch && scores.some((other) => other !== dutch && other.base <= dutch.base);
-  const failedEmpty = empty && scores.some((other) => other !== empty && other.base === 0);
+  if (empty && (empty.base !== 0 || hasCardCounts && empty.remainingCards !== 0)) return null;
+  const failedDutch = dutch && (!hasCardCounts || dutch.remainingCards > 0) &&
+    scores.some((other) => other !== dutch && (other.base < dutch.base || other.base === dutch.base &&
+      (!hasCardCounts || dutch.base !== 0 || other.remainingCards <= dutch.remainingCards)));
+  const failedEmpty = !hasCardCounts && empty && scores.some((other) => other !== empty && other.base === 0);
   if (scores.some((entry) => entry.score !== entry.base +
       (entry === dutch && failedDutch || entry === empty && failedEmpty ? 10 : 0))) return null;
   const required = previous ? previous.filter(({ left }) => !left).map(({ id }) => id) :

@@ -144,4 +144,15 @@ test("le serveur valide les manches et les forfaits, mémorise le RN et départa
     [round(17, [score(denis, 1), score(celine, 3)])], start + 86_800_000);
   const winner = afterWindow.changes.find(({ id }) => id === denis.id);
   assert.ok(winner.after > winner.before);
+
+  const zeroHub = { id: randomUUID(), gameNumber: 1, players: [denis, celine] };
+  const zeroMatch = matchId(zeroHub);
+  await store.register(zeroHub, start);
+  const zero = { ...round(1, [
+    { ...score(denis, 0), remainingCards: 0 },
+    { ...score(celine, 0), remainingCards: 1 },
+  ], denis.id), emptyHand: denis.id };
+  const penalizedEmpty = { ...zero, scores: [{ ...zero.scores[0], score: 10 }, zero.scores[1]] };
+  assert.equal(await store.recordRounds(zeroMatch, [penalizedEmpty], start + 60_000), null);
+  assert.equal((await store.recordRounds(zeroMatch, [zero], start + 60_000)).through, 1);
 });

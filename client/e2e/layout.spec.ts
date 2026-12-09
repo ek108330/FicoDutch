@@ -53,6 +53,10 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     await expect(rules.getByRole("button", { name: "Retour" })).toBeFocused();
     expect(await rules.evaluate((dialog) => dialog.scrollHeight)).toBeGreaterThan(640);
     await page.screenshot({ path: testInfo.outputPath("regles.png") });
+    const zeroTie = rules.getByText(/^À égalité à 0 point/);
+    await expect(zeroTie).toBeVisible();
+    await zeroTie.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("regles-egalite-zero.png") });
     await rules.getByRole("button", { name: "Retour" }).click();
     await closeSettings(page);
     await expect(gear).toBeFocused();
@@ -103,6 +107,33 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
   } finally {
     await guest.close();
   }
+});
+
+test("les cinq tuiles d’accueil changent le thème et l’édition présidentielle renomme les bots", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLobby(page, "AliceThemes");
+  const tiles = page.getByRole("group", { name: "Thèmes", exact: true }).getByRole("button");
+  await expect(tiles).toHaveText(["Standard", "Pokémon", "One Piece", "Noël", "Studio Ghibli"]);
+  const y = (await tiles.first().boundingBox())!.y;
+  const bottom = (await tiles.first().boundingBox())!;
+  expect(844 - bottom.y - bottom.height).toBeLessThan(16);
+  for (const tile of await tiles.all()) {
+    await expect(tile).toBeInViewport({ ratio: 1 });
+    expect((await tile.boundingBox())!.y).toBe(y);
+  }
+  await tiles.getByText("Standard", { exact: true }).click();
+  await expect(tiles.first()).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: testInfo.outputPath("themes-accueil.png") });
+  await page.reload();
+  await expect(tiles.first()).toHaveAttribute("aria-pressed", "true");
+  await (await openSettings(page)).getByRole("combobox", { name: "Thème" }).selectOption({ label: "Présidentielle 2027" });
+  await closeSettings(page);
+  await expect(page.getByRole("heading", { name: "Présidentielle 2027" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("edition-presidentielle.png") });
+  await page.getByRole("button", { name: "Créer un Hub" }).click();
+  await page.getByRole("button", { name: "Ajouter un bot" }).click();
+  await expect(page.getByRole("list", { name: "Joueurs présents" })).toContainText("Édouard Philippe");
+  await page.screenshot({ path: testInfo.outputPath("bot-presidentielle.png") });
 });
 
 test("le fond de l’accueil passe derrière les barres Android et les boutons restent accessibles", async ({ page }, testInfo) => {

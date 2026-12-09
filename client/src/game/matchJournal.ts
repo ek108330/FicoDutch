@@ -3,7 +3,7 @@ import type { GameState, PowerKind } from "./gameTypes";
 
 type JournalCard = { id: string; points: number; blackKing: boolean };
 type HandCard = { playerId: string; card: JournalCard };
-type RoundScore = { id: string; score: number; base: number; total: number; left: boolean };
+type RoundScore = { id: string; score: number; base: number; total: number; left: boolean; remainingCards?: number };
 
 export type MatchEvent =
   | { kind: "deal"; players: { id: string; accountId?: string; name: string; isBot?: true; cards: JournalCard[] }[] }
@@ -60,14 +60,14 @@ export function matchEntries(journal?: MatchJournal): JournalEntry[] {
 
 export function completedRoundsAfter(journal: MatchJournal | undefined, after: number) {
   const rounds: { number: number; announcer: string | null; emptyHand: string | null;
-    scores: { id: string; score: number; base: number; left: boolean }[] }[] = [];
+    scores: Omit<RoundScore, "total">[] }[] = [];
   for (let node = journal; node && node.entry.round > after; node = node.previous) {
     const { entry } = node;
     if (entry.kind === "round-result") rounds.push({
       number: entry.round,
       announcer: entry.announcer,
       emptyHand: entry.emptyHand ?? null,
-      scores: entry.scores.map(({ id, score, base, left }) => ({ id, score, base, left })),
+      scores: entry.scores.map(({ total: _total, ...score }) => score),
     });
   }
   return rounds.reverse().slice(0, 20);

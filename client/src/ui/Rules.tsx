@@ -74,7 +74,7 @@ function Rules({ onBack, titleId }: RulesProps) {
             <li>Il peut masquer et revoir les cartes choisies pendant les 15 secondes.</li>
             <li>Les cartes se cachent automatiquement à la fin du délai.</li>
             <li>Ne pas regarder toutes les cartes autorisées n'entraîne aucune pénalité.</li>
-            <li>Chaque joueur ne peut voir que ses propres cartes pendant cette phase.</li>
+            <li>Les cartes que les autres joueurs retournent se surlignent jusqu’à ce qu’ils les recachent. Seul leur propriétaire voit leur valeur.</li>
           </ul>
         </section>
 
@@ -213,9 +213,9 @@ function Rules({ onBack, titleId }: RulesProps) {
             supplémentaire de 10 points.
           </p>
           <p>
-            En cas d'égalité pour le score le plus faible, le joueur
-            ayant annoncé Dutch n'est pas considéré comme seul
-            détenteur du score minimum : il reçoit donc la pénalité.
+            En cas d’égalité pour le score le plus faible, le Dutch est
+            pénalisé, sauf si l’annonceur a 0 point et moins de cartes
+            que tous les autres joueurs à 0. Une main vide vaut toujours 0 point.
           </p>
         </section>
 
@@ -226,8 +226,8 @@ function Rules({ onBack, titleId }: RulesProps) {
             se termine immédiatement.
           </p>
           <ul>
-            <li>Si ce joueur est le seul à obtenir 0 point, il gagne la manche avec 0 point.</li>
-            <li>Si un autre joueur obtient également 0 point, le joueur ayant vidé sa main reçoit 10 points de pénalité.</li>
+            <li>Un joueur qui vide sa main gagne la manche avec 0 point, sans pénalité.</li>
+            <li>À égalité à 0 point, la main qui compte le moins de cartes gagne. Si plusieurs mains en comptent autant, la victoire est partagée.</li>
             <li>Les autres joueurs comptabilisent la valeur de leurs cartes restantes.</li>
           </ul>
           <p>

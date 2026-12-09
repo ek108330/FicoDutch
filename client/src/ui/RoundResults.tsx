@@ -156,7 +156,7 @@ export default function RoundResults({
   const starting = countdown !== undefined;
   const endButton = onInterrupt && <button type="button" className="hub-danger" aria-haspopup="dialog"
     disabled={isFinal && !gameFinished} onClick={() => interruptDialog.current?.showModal()}>
-    {isFinal ? "Interrompre la partie" : "Fin de partie"}
+    Fin de partie
   </button>;
 
   useEffect(() => {
@@ -197,7 +197,7 @@ export default function RoundResults({
           </section>}
           <div className="result-footer">
             <div className="result-configuration">
-              <fieldset className="result-variants" disabled={isFinal && variantsDisabled}
+              <fieldset className="result-variants"
                 aria-label={isFinal ? "Variantes de la prochaine partie" : "Variantes de la prochaine manche"}>
                 <div className="result-variant-tiles">
                   {variantKeys.map((key) => {
@@ -221,22 +221,22 @@ export default function RoundResults({
                       {otherProposals.length > 0 && <span className="variant-proposal-count" aria-hidden="true">{otherProposals.length}</span>}
                     </button>;
                   })}
-                  {!isFinal && options && <button type="button" className="result-options-toggle" aria-expanded={optionsOpen}
+                  {options && <button type="button" className="result-options-toggle" aria-expanded={optionsOpen}
                     aria-controls={optionsId} onClick={() => setOptionsOpen((open) => !open)}>Options</button>}
                 </div>
-                {isFinal && isHost && <EndThresholdSetting label="Seuil de fin" value={nextEndThreshold} onChange={setNextEndThreshold} />}
               </fieldset>
-              {options && <fieldset id={optionsId} className="result-options" hidden={!isFinal && !optionsOpen} disabled={!onToggleOption}
+              {options && <fieldset id={optionsId} className="result-options" hidden={!optionsOpen} disabled={!onToggleOption}
                 aria-label={isFinal ? "Options de la prochaine partie" : "Options de la prochaine manche"}>
                 <HubOptionTiles options={options} hostHasAccount={hostHasAccount} onToggle={(option) => onToggleOption?.(option)} />
               </fieldset>}
             </div>
             {isHost ? (
               <div className="result-actions">
+                {isFinal && <EndThresholdSetting label="Seuil de fin" value={nextEndThreshold} onChange={setNextEndThreshold} />}
                 {endButton}
                 <button type="button" className="result-primary" disabled={isFinal ? !canRestart : !canStartNext}
                   onClick={isFinal ? () => onRestart(nextEndThreshold) : startNext}>
-                  {isFinal ? "Lancer une nouvelle partie" : "Manche suivante"}
+                  {isFinal ? "Nouvelle partie" : "Manche suivante"}
                 </button>
               </div>
             ) : null}

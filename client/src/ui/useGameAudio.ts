@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 type FeedbackKind = "draw" | "discard" | "power" | "reaction";
 type GameSound = FeedbackKind | "click" | "tap" | "slide" | "flip" | "select" | "swap" | "gift" | "penalty" |
-  "deal" | "emoji" | "dutch" | "turn" | "round-win";
+  "deal" | "emoji" | "dutch" | "turn";
 export type PlayGameSound = (sound: GameSound) => void;
 export type MusicScene = "menu" | "game" | "score";
 
@@ -17,6 +17,8 @@ const cues = {
   "friend-invitation": "friend-invitation.mp3",
   "countdown-start": "countdown-start.mp3",
   "countdown-end": "countdown-end.mp3",
+  "round-win": "round-win.mp3",
+  "dutch-loss": "dutch-loss.mp3",
 };
 type AudioCue = keyof typeof cues;
 export type PlayAudioCue = (kind: AudioCue, getOffset?: () => number) => (() => void) | undefined;
@@ -28,7 +30,7 @@ const audioPath = `${import.meta.env.BASE_URL}audio/`;
 const musicFadeSeconds = 0.3;
 const maximumMusicGain = 0.5;
 type Tone = readonly [from: number, to: number, seconds: number, peak: number];
-const tones: Record<Exclude<GameSound, "dutch" | "round-win">, Tone> = {
+const tones: Record<Exclude<GameSound, "dutch">, Tone> = {
   draw: [360, 490, 0.17, 0.16],
   discard: [295, 180, 0.16, 0.17],
   power: [480, 720, 0.21, 0.16],
@@ -97,8 +99,8 @@ function createAudio() {
   return state;
 }
 
-function playTone(context: AudioContext, output: GainNode, [from, to, seconds, peak]: Tone, offset = 0) {
-  const start = context.currentTime + offset;
+function playTone(context: AudioContext, output: GainNode, [from, to, seconds, peak]: Tone) {
+  const start = context.currentTime;
   const oscillator = context.createOscillator();
   const gain = context.createGain();
   oscillator.type = "triangle";
@@ -116,11 +118,7 @@ function playEffect(state: ReturnType<typeof createAudio>, kind: GameSound) {
   const { context, effectsGain, foreground } = state;
   if (!foreground || document.hidden || context.state !== "running" || effectsGain.gain.value === 0) return;
   if (kind === "dutch") playTrumpet(context, effectsGain);
-  else if (kind === "round-win") {
-    playTone(context, effectsGain, [659.25, 659.25, 0.21, 0.07]);
-    playTone(context, effectsGain, [880, 880, 0.24, 0.075], 0.11);
-    playTone(context, effectsGain, [1_108.73, 1_108.73, 0.34, 0.085], 0.22);
-  } else playTone(context, effectsGain, tones[kind]);
+  else playTone(context, effectsGain, tones[kind]);
 }
 
 function fadeMusic(state: ReturnType<typeof createAudio>, target: number) {

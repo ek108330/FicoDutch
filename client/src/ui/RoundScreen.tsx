@@ -12,6 +12,7 @@ import type { useHubPeers } from "../network/useHubPeers";
 import { useTableEmojis } from "../network/useTableEmojis";
 import GameTable from "./GameTable";
 import TableEmojiPicker from "./TableEmojiPicker";
+import { emojis as emojiChoices } from "../../../shared/hubSocial.json";
 import { ActionCardGuide, ActiveVariants } from "./TableGuide";
 import { useCardFeedback } from "./useCardFeedback";
 import type { PlayAudioCue, PlayGameSound } from "./useGameAudio";
@@ -79,7 +80,7 @@ export default function RoundScreen({
   const visibleMemory = useRef(0);
   const heardDutch = useRef<string>(null);
   const heardTurn = useRef<string>(null);
-  const celebratedRound = useRef(0);
+  const scoredRound = useRef(0);
   const paused = pause !== null;
   const manualPause = pause?.reason === "manual" ? pause : null;
   const turn = useRoundTurn({ hubId, hostId, playerId, members, firstDeadline,
@@ -93,8 +94,9 @@ export default function RoundScreen({
     return Object.fromEntries(Object.entries(sharedAnonymousProfiles).map(([id, profile]) =>
       [id, { ...profile, pseudo: anonymousThemeName(theme, profile.pseudo) }]));
   }, [sharedAnonymousProfiles, theme]);
-  const localMemory = memory.roundNumber === roundNumber ? memory : emptySelection;
   const memorized = scene?.phase === "memorization" ? scene.memorized : [];
+  const localMemory = memory.roundNumber === roundNumber ? memory
+    : { ...emptySelection, visible: memorized.filter(({ revealed }) => revealed).map(({ position }) => position) };
   const chosen = [...new Set([...memorized.map(({ position }) => position), ...localMemory.chosen])];
   const revealed = memorized.filter(({ position }) => localMemory.visible.includes(position));
   const limit = memorizationLimit(scene?.phase === "memorization" && scene.sixCards);
@@ -126,7 +128,7 @@ export default function RoundScreen({
   }, [announcementId, announcement?.id, playerId, playSound, vibrate]);
   const soundEmoji = useCallback(() => playSound("emoji"), [playSound]);
   const { choose: chooseEmoji, receive: receiveEmoji, visible: tableEmojis } = useTableEmojis({
-    playerId, hostId, roundNumber, clockVersion, enabled: emojisEnabled, now, hostRound, members, send, onShow: soundEmoji,
+    playerId, hostId, roundNumber, clockVersion, enabled: emojisEnabled, now, members, send, onShow: soundEmoji,
   });
 
   function displayName(id: string, pseudo: string) {
@@ -136,10 +138,18 @@ export default function RoundScreen({
   }
 
   const waitingMembers = scene ? members.filter(({ id, connected }) => id !== playerId && connected && !scene.playerIds.includes(id)) : [];
+  function waitingEmoji(id: string, name: string) {
+    const reaction = tableEmojis.get(id);
+    if (!reaction) return null;
+    const { label, symbol } = emojiChoices[reaction.emoji];
+    return <span className="waiting-emoji" role="status" aria-label={`${name} · ${label}`}>{symbol}</span>;
+  }
   const waitingNotice = waitingMembers.length > 0 && <aside className="table-waiting" aria-label="Joueurs en attente">
     <Clock3 size={14} aria-hidden="true" />
-    <span>{phase === "results" ? "En attente de la prochaine manche" : "En attente"} · {new Intl.ListFormat("fr").format(waitingMembers.map(({ id, pseudo }, index) =>
-      anonymousProfiles ? anonymousProfiles[id]?.pseudo ?? `Joueur ${index + 1}` : pseudo))}</span>
+    <span>{phase === "results" ? "En attente de la prochaine manche" : "En attente"} · {waitingMembers.map(({ id, pseudo }, index) => {
+      const name = anonymousProfiles ? anonymousProfiles[id]?.pseudo ?? `Joueur ${index + 1}` : pseudo;
+      return <span key={id}>{index > 0 && ", "}{name}{waitingEmoji(id, name)}</span>;
+    })}</span>
   </aside>;
   const countdown = restartDeadline === undefined
     ? turn.startingNext ? turn.remaining : undefined
@@ -147,7 +157,9 @@ export default function RoundScreen({
   const firstCountdown = phase === "dealing" ? Math.max(0, turn.remaining - GAME_CONFIG.round.dealingMs) : 0;
   const firstStartVisible = !paused && connectionReady && !turn.waitingForClock && firstCountdown > 0;
   const scoresVisible = !paused && phase === "results" && !turn.finalMotion && !turn.waitingForClock && connectionReady;
-  const wonRound = scene?.phase === "results" && scoresVisible && !spectating && scene.result.winnerIds.includes(playerId);
+  const localResult = scene?.phase === "results" && scoresVisible && !spectating && countdown === undefined ? scene.result : null;
+  const roundCue = localResult?.winnerIds.includes(playerId) ? "round-win"
+    : localResult?.dutchAnnouncerId === playerId ? "dutch-loss" : null;
   const startCueDeadline = firstStartVisible && deadline !== null ? deadline - GAME_CONFIG.round.dealingMs
     : scoresVisible && countdown !== undefined ? restartDeadline ?? deadline : null;
   const endCueDeadline = !paused && connectionReady && !turn.waitingForClock &&
@@ -158,6 +170,7 @@ export default function RoundScreen({
     startCueDeadline === null ? Infinity : Math.max(0, (roundStartMs + performance.now() - startCueDeadline) / 1000));
   const endCueOffset = useEffectEvent(() =>
     endCueDeadline === null ? Infinity : Math.max(0, (FINAL_REACTION_MS + performance.now() - endCueDeadline) / 1000));
+  const vibrateWin = useEffectEvent(() => vibrate?.(38));
   const chat = !practice && <LobbyChat hubId={hubId}
     connected={connected && (paused || resultsRound === roundNumber || gameFinished)} playerNames={anonymousProfiles} />;
   const pauseChat = chat && <div className="pause-chat">{chat}</div>;
@@ -168,11 +181,11 @@ export default function RoundScreen({
   }, [onScoresVisible, scoresVisible]);
 
   useEffect(() => {
-    if (!wonRound || celebratedRound.current === roundNumber) return;
-    celebratedRound.current = roundNumber;
-    playSound("round-win");
-    vibrate?.(38);
-  }, [playSound, roundNumber, vibrate, wonRound]);
+    if (!roundCue || scoredRound.current === roundNumber) return;
+    scoredRound.current = roundNumber;
+    if (roundCue === "round-win") vibrateWin();
+    return playCue?.(roundCue);
+  }, [playCue, roundCue, roundNumber]);
 
   useEffect(() => {
     if (startCueActive) return playCue?.("countdown-start", () => startCueOffset());
@@ -212,15 +225,14 @@ export default function RoundScreen({
     const { visible } = localMemory;
     const known = memorized.some((card) => card.position === position);
     if (visible.includes(position)) {
-      if (!known) return;
+      if (!known || !turn.memorize(position, false)) return;
       const remaining = visible.filter((card) => card !== position);
       setMemory({ roundNumber, chosen, visible: remaining });
       if (remaining.length === 0 && memorized.length === limit) turn.confirmMemorization(true);
       return;
     }
     if (!chosen.includes(position) && chosen.length >= limit) return;
-    if (!known && !turn.memorize(position)) return;
-    if (known && visible.length === 0 && memorized.length === limit) turn.confirmMemorization(false);
+    if (!turn.memorize(position, true)) return;
     setMemory({ roundNumber, chosen: chosen.includes(position) ? chosen : [...chosen, position], visible: [...visible, position] });
   }
 
@@ -228,7 +240,7 @@ export default function RoundScreen({
   const guideVisible = phase === "playing" && showCardGuide && !paused;
   const toolbar = <div className="table-options">
     {scene?.variants && !finished && <ActiveVariants variants={scene.variants} />}
-    {!practice && !spectating && (emojisEnabled || manualPause || phase === "dealing") &&
+    {!practice && (emojisEnabled || manualPause || phase === "dealing") &&
       <TableEmojiPicker key={emojisEnabled ? "emoji-ready" : "emoji-disabled"} disabled={!emojisEnabled} onChoose={chooseEmoji} />}
     <div className="table-toolbar-actions">
       {phase === "playing" && <button type="button" className="table-guide-trigger"
@@ -380,11 +392,9 @@ export default function RoundScreen({
     <main className="game-screen table-screen" data-spectating={spectating || undefined}>
       {spectating && <header className="spectator-banner">
         <Clock3 size={18} aria-hidden="true" />
-        <div>
-          <h1>En attente de la prochaine manche</h1>
-          <p>Tu entreras en jeu après la manche {roundNumber}.</p>
-        </div>
-        <button type="button" onClick={onLeave}>Annuler et quitter</button>
+        <h1>En attente de la prochaine manche</h1>
+        {waitingEmoji(playerId, "Toi")}
+        <button type="button" onClick={onLeave}>Quitter</button>
       </header>}
       <GameTable
         localPlayerId={playerId}

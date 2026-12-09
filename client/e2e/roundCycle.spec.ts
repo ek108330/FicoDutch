@@ -128,8 +128,10 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect.poll(() => heardCues(guest)).toContain("countdown-end.mp3");
     await expectMusic(guest, "score-the-battle.mp3", false);
     await expect.poll(async () => (await musicMix(guest)).fadeTargets.slice(fadesBeforeScores)).toEqual([0, 1]);
-    await expect.poll(() => heardTone(host, 659.25)).toBe(1);
-    expect(await heardTone(guest, 659.25)).toBe(0);
+    await expect.poll(() => heardCues(host)).toContain("round-win.mp3");
+    await expect.poll(() => heardCues(guest)).toContain("dutch-loss.mp3");
+    expect(await heardCues(host)).not.toContain("dutch-loss.mp3");
+    expect(await heardCues(guest)).not.toContain("round-win.mp3");
     const winner = hand(guest, "AliceManches");
     await expect(winner).toHaveCSS("animation-name", "celebrate-round-winner");
     await winner.evaluate((element) => {
@@ -247,16 +249,25 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(host.locator(".position-top .playing-card.face-up")).toHaveCount(0);
     await finishWithDutch(host, guest);
     await expectMusic(guest, "score-the-battle.mp3", false);
-    await expect.poll(() => heardTone(guest, 659.25)).toBe(1);
+    await expect.poll(() => heardCues(guest)).toContain("round-win.mp3");
     await expect(guest.locator("html")).toHaveAttribute("data-vibrations", /38,/);
-    await expect(botDelay(host)).toHaveAttribute("aria-pressed", "true");
-    await expect(guest.getByRole("group", { name: "Options de la prochaine partie" }).getByRole("button")).toHaveCount(4);
+    for (const page of [host, guest]) {
+      const options = page.getByRole("button", { name: "Options", exact: true });
+      const tiles = page.getByRole("group", { name: "Options de la prochaine partie" });
+      await expect(options).toHaveAttribute("aria-expanded", "false");
+      await expect(tiles).toBeHidden();
+      await options.click();
+      await expect(tiles.getByRole("button")).toHaveCount(4);
+      await expect(botDelay(page)).toHaveAttribute("aria-pressed", "true");
+      await options.click();
+      await expect(tiles).toBeHidden();
+    }
 
     for (const page of [host, guest]) {
       await expect(page.getByRole("heading", { name: "Fin de la partie" })).toBeVisible();
       await expect(page.getByText("BobManches remporte la partie.")).toBeVisible();
       await expect(page.getByText("Seuil de 50 points atteint.")).toHaveCount(0);
-      await expect(page.getByRole("group", { name: "Variantes de la prochaine partie" }).getByRole("button")).toHaveCount(4);
+      await expect(page.getByRole("group", { name: "Variantes de la prochaine partie" }).getByRole("button")).toHaveCount(5);
       await expect(sixCards(page)).toHaveAttribute("data-active", "true");
       expect(await ranking(page).getByRole("columnheader").allTextContents()).toEqual(["Rang", "Joueur", "RN", "Dernière manche", "Total"]);
       await expect(ranking(page).locator("tbody .ranking-rn")).toHaveText(["—", "—"]);
@@ -279,12 +290,12 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await finalSettings.getByRole("checkbox", { name: "Vibrations en jeu" }).uncheck();
     await closeSettings(guest);
     const beforeRestart = await guest.locator("html").getAttribute("data-vibrations");
-    const startOver = host.getByRole("button", { name: "Lancer une nouvelle partie" });
-    const interrupt = host.getByRole("button", { name: "Interrompre la partie", exact: true });
-    await expect(guest.getByRole("button", { name: "Lancer une nouvelle partie" })).toHaveCount(0);
-    await expect(guest.getByRole("button", { name: "Interrompre la partie", exact: true })).toHaveCount(0);
+    const startOver = host.getByRole("button", { name: "Nouvelle partie", exact: true });
+    const interrupt = host.getByRole("button", { name: "Fin de partie", exact: true });
+    await expect(guest.getByRole("button", { name: "Nouvelle partie", exact: true })).toHaveCount(0);
+    await expect(guest.getByRole("button", { name: "Fin de partie", exact: true })).toHaveCount(0);
     await expect(startOver).toBeEnabled();
-    await expect(startOver).toHaveCSS("background-color", "rgb(29, 78, 216)");
+    await expect(startOver).toHaveCSS("background-color", "rgb(243, 222, 154)");
     const infinite = (page: Page) => page.getByRole("button", { name: "Pose infinie", exact: true });
     await expect(infinite(guest)).toBeEnabled();
     await expect(infinite(host)).toHaveAttribute("aria-pressed", "false");
@@ -299,9 +310,25 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await threshold.press("End");
     await expect(threshold).toHaveAttribute("aria-valuetext", "Sans limite");
     await expect(host.getByText("Seuil de 50 points atteint.")).toHaveCount(0);
-    const interruptBox = (await interrupt.boundingBox())!;
-    expect(interruptBox.y + interruptBox.height).toBeLessThan((await startOver.boundingBox())!.y);
-    await host.screenshot({ path: testInfo.outputPath("06-relancer-partie-portrait.png") });
+    for (const [width, height] of [[320, 568], [1280, 800], [844, 390]]) {
+      await host.setViewportSize({ width, height });
+      await startOver.scrollIntoViewIfNeeded();
+      const endBox = (await interrupt.boundingBox())!;
+      const restartBox = (await startOver.boundingBox())!;
+      const thresholdBox = (await threshold.boundingBox())!;
+      expect(endBox.y).toBe(restartBox.y);
+      expect(endBox.x).toBeLessThan(restartBox.x);
+      expect(restartBox.width / endBox.width).toBeCloseTo(2, 2);
+      expect(thresholdBox.y + thresholdBox.height).toBeLessThan(endBox.y);
+      await host.screenshot({ path: testInfo.outputPath(`relancer-partie-${width}.png`) });
+    }
+    const finalOptions = host.getByRole("button", { name: "Options", exact: true });
+    await host.setViewportSize({ width: 1280, height: 800 });
+    await finalOptions.click();
+    await expect(botDelay(host)).toHaveAttribute("aria-pressed", "true");
+    await host.screenshot({ path: testInfo.outputPath("resultats-options-ouvertes.png") });
+    await finalOptions.click();
+    await host.setViewportSize({ width: 320, height: 568 });
     await interrupt.click();
     const confirmation = host.getByRole("dialog", { name: "Interrompre la partie ?" });
     await confirmation.getByRole("button", { name: "Annuler" }).click();

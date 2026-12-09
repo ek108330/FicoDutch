@@ -216,7 +216,7 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
       },
       {
         id: "dutch", title: "Annoncer Dutch et lire le résultat", description: "Armer Dutch avant ou après la défausse et lire le score final.",
-        introduction: "Annonce Dutch avec le mégaphone si tu penses avoir le score le plus bas. Les autres jouent un dernier tour. Tu peux encore réagir. Si quelqu’un a autant ou moins de points, tu prends 10 points.",
+        introduction: "Annonce Dutch avec le mégaphone si tu penses avoir le meilleur score. Les autres jouent un dernier tour. Tu peux encore réagir. Si un adversaire fait aussi bien ou mieux, tu prends 10 points. À 0 point, la main la plus courte l’emporte. Une main vide ne prend aucune pénalité.",
         drills: [
           { title: "Annoncer pendant ton tour", deck: ["Q"], steps: [
             draw(), prompt("Touche le mégaphone à côté de ton nom pour armer Dutch.", "dutch-intent", { hint: "dutch" }),

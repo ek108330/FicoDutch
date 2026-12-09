@@ -246,7 +246,7 @@ export function useRoundTurn({
       if (request.clockVersion !== clockVersion) return;
       updateHostRound(hubId, (state, currentMembers) => state.roundNumber === request.roundNumber &&
         currentMembers.some(({ id, connected }) => id === senderId && connected)
-        ? memorizeCard(state, senderId, request.position, performance.now(), state.phaseDeadline ?? firstDeadline) : state
+        ? memorizeCard(state, senderId, request.position, performance.now(), state.phaseDeadline ?? firstDeadline, request.revealed) : state
       );
     } else if (!paused && isHost && message.type === "memorization-ready") {
       const request = message as { clockVersion?: unknown; roundNumber?: unknown; ready?: unknown };
@@ -292,15 +292,15 @@ export function useRoundTurn({
   const finalMotion = scene?.phase === "results" && scene.cardMotion &&
     (isHost || (received?.receivedAt ?? 0) + scene.cardMotion.remainingMs > now) ? scene.cardMotion : null;
 
-  function memorize(position: number) {
+  function memorize(position: number, revealed: boolean) {
     const time = performance.now();
     if (spectating || paused || waitingForClock || scene?.phase !== "memorization" || deadline === null || time >= deadline) return false;
     if (!isHost) {
-      const request: MemorizeRequest = { type: "memorize", roundNumber, clockVersion, position };
+      const request: MemorizeRequest = { type: "memorize", roundNumber, clockVersion, position, revealed };
       return send(hostId, request);
     }
     updateHostRound(hubId, (state) => state.roundNumber === roundNumber
-      ? memorizeCard(state, playerId, position, time, state.phaseDeadline ?? firstDeadline) : state
+      ? memorizeCard(state, playerId, position, time, state.phaseDeadline ?? firstDeadline, revealed) : state
     );
     return true;
   }

@@ -18,7 +18,7 @@ for (const sixCards of [false, true]) {
     const checked = positions.reduce((state, position) => memorizeCard(state, "guest", position, 14_999, deadline), round);
     assert.deepEqual(getMemorizedCards(checked, "guest"), positions.map((position) => {
       const { rank, suit } = round.players[1].cards[position];
-      return { position, face: { rank, suit } };
+      return { position, face: { rank, suit }, revealed: true };
     }));
     assert.deepEqual(getMemorizedCards(checked, "host"), []);
     assert.deepEqual(getOtherMemorizedPositions(checked, "host"), { guest: positions });
@@ -26,6 +26,11 @@ for (const sixCards of [false, true]) {
     assert.deepEqual(getOtherMemorizedPositions(checked, "spectator"), { host: [], guest: positions });
     assert.equal(memorizeCard(checked, "guest", limit, 14_999, deadline), checked);
     assert.equal(memorizeCard(checked, "guest", 0, 14_999, deadline), checked);
+    const flippedDown = memorizeCard(checked, "guest", 0, 14_999, deadline, false);
+    assert.deepEqual(getOtherMemorizedPositions(flippedDown, "host"), { guest: positions.slice(1) });
+    assert.equal(getMemorizedCards(flippedDown, "guest")[0].revealed, undefined);
+    const flippedUp = memorizeCard(flippedDown, "guest", 0, 14_999, deadline);
+    assert.deepEqual(getOtherMemorizedPositions(flippedUp, "spectator"), { host: [], guest: [...positions.slice(1), 0] });
     assert.equal(memorizeCard(round, "guest", -1, 14_999, deadline), round);
     assert.equal(memorizeCard(round, "guest", 100, 14_999, deadline), round);
     assert.equal(memorizeCard(round, "guest", [0, 1], 14_999, deadline), round);
@@ -36,12 +41,12 @@ for (const sixCards of [false, true]) {
   });
 }
 
-test("les positions affichées pour un bot correspondent aux cartes qu’il mémorise", () => {
+test("les bots mémorisent leurs cartes sans afficher de retournement", () => {
   const round = createRound([...players, { id: "bot", pseudo: "Bot", isBot: true, totalScore: 0 }],
     { ...DEFAULT_VARIANTS, sixCards: true }, 100);
   const bot = round.players[2];
   const positions = getOtherMemorizedPositions(round, "host").bot;
-  assert.deepEqual(positions, [0, 1, 2]);
+  assert.deepEqual(positions, []);
   assert.deepEqual(memorizeBotCards(round)[2].botMemory?.map(({ cardId }) => cardId),
-    positions.map((position) => bot.cards[position].id));
+    bot.cards.slice(0, 3).map(({ id }) => id));
 });

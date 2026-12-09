@@ -3,7 +3,7 @@ import { accountPrefix, themes } from "../../../shared/botThemes.json";
 
 export const themeLabels = {
   standard: "Standard", pokemon: "Pokémon", "one-piece": "One Piece", noel: "Noël",
-  ghibli: "Studio Ghibli",
+  ghibli: "Studio Ghibli", presidentielle: "Présidentielle 2027",
 } as const;
 export type PersonalTheme = keyof typeof themeLabels;
 const defaultPersonalTheme: PersonalTheme = "noel";

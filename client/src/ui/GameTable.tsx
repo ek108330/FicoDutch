@@ -131,7 +131,7 @@ export default function GameTable({
   const lastDealSound = useRef(-1);
   const anonymous = anonymousProfiles !== undefined;
   const theme = usePersonalTheme();
-  const sceneCount = scenesPerTheme[theme];
+  const sceneCount = theme === "presidentielle" ? 0 : scenesPerTheme[theme];
   const sceneIndex = roundNumber && sceneCount ? (roundNumber - 1) % sceneCount + 1 : undefined;
   const artExtension = theme === "pokemon" ? "png" : "webp";
   const sceneArt = sceneIndex ? tableArt[`../assets/table-${theme}-${sceneIndex}.${artExtension}`] : undefined;

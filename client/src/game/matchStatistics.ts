@@ -161,14 +161,17 @@ export function matchStatistics(journal: MatchJournal | undefined, status: Match
         const announcer = event.announcer && lookUp(event.announcer);
         const announcedScore = event.scores.find(({ id }) => id === event.announcer);
         if (announcer && !event.dutchPenalty) announcer.player.dutchWon++;
-        for (const { id, score, base } of event.scores) {
+        for (const { id, score, base, remainingCards } of event.scores) {
           const entry = lookUp(id)!;
           const player = entry.player;
           player.rounds++;
           player.scoreSum += score;
           player.bestScore = Math.min(player.bestScore ?? score, score);
           if (event.winners.includes(id)) player.wins++;
-          if (event.dutchPenalty && announcedScore && id !== event.announcer && base <= announcedScore.base) entry.blocked++;
+          if (event.dutchPenalty && announcedScore && id !== event.announcer &&
+              (base < announcedScore.base || base === announcedScore.base &&
+                (base !== 0 || remainingCards === undefined || announcedScore.remainingCards === undefined ||
+                  remainingCards <= announcedScore.remainingCards))) entry.blocked++;
         }
         break;
       }

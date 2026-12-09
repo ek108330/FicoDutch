@@ -2,9 +2,9 @@
 import { useState, useEffect, useCallback, useLayoutEffect, useRef } from "react";
 import { GAME_CONFIG, hubStatusLabels } from "./config/gameConfig";
 import { updateHomeLayout } from "./config/homeLayout";
-import { hubPlayerName, PersonalThemeContext, readPersonalTheme, savePersonalTheme,
+import { hubPlayerName, PersonalThemeContext, readPersonalTheme, savePersonalTheme, themeLabels,
   type PersonalTheme } from "./config/personalTheme";
-import { BookOpen, Plus, Settings, X } from "lucide-react";
+import { Anchor, BookOpen, Leaf, Plus, Settings, Snowflake, Spade, X, Zap } from "lucide-react";
 import "./App.css";
 import { socket, connectToServer, disconnectFromServer } from "./network/socket";
 import { useHubPeers } from "./network/useHubPeers";
@@ -43,6 +43,9 @@ const registrationPath = "/compte/inscription";
 const welcomeSeenKey = "ficodutch-welcome-seen";
 const tutorialProgressKey = "ficodutch-tutorial-progress";
 const tutorialHiddenKey = "ficodutch-tutorial-hidden";
+const homeThemes = [
+  ["standard", Spade], ["pokemon", Zap], ["one-piece", Anchor], ["noel", Snowflake], ["ghibli", Leaf],
+] as const;
 
 function readTutorialProgress(): string[] {
   try {
@@ -115,6 +118,7 @@ function App() {
   const [themePreference, setThemePreference] = useState<{ accountId?: string; theme: PersonalTheme }>(
     () => ({ theme: readPersonalTheme() }));
   const theme = themePreference.accountId === account?.id ? themePreference.theme : readPersonalTheme(account?.id);
+  const visualTheme = theme === "presidentielle" ? "standard" : theme;
 
   useEffect(() => {
     const heardInvitations = new Set<string>();
@@ -147,9 +151,9 @@ function App() {
   useLayoutEffect(() => updateHomeLayout(homeEntry), [homeEntry]);
 
   useEffect(() => {
-    document.body.dataset.personalTheme = theme;
+    document.body.dataset.personalTheme = visualTheme;
     return () => { delete document.body.dataset.personalTheme; };
-  }, [theme]);
+  }, [visualTheme]);
 
   function changeTheme(value: PersonalTheme) {
     savePersonalTheme(value, account?.id);
@@ -802,7 +806,7 @@ function App() {
     const isHost = currentHub?.hostId === playerId;
     const previewHub = hubs.find((hub): hub is Hub => hub.id === previewHubId && !hub.isPrivate && "variants" in hub);
     return (
-      <main className="home-page" data-theme={theme} data-home-entry={homeEntry || undefined}>
+      <main className="home-page" data-theme={visualTheme} data-home-entry={homeEntry || undefined}>
         {theme === "noel" && <div className="home-snow" aria-hidden="true" />}
         <header className="top-bar home-top-bar">
           <div className="brand">
@@ -825,6 +829,7 @@ function App() {
               onDecision={(requestId, accept) => socket.emit("hub:admission-decision", { hubId: currentHub.id, requestId, accept })} />
           ) : (
             <div className="home-entry-layout">
+              {theme === "presidentielle" && <h1 className="home-edition">{themeLabels[theme]}</h1>}
               {!tutorialHidden && tutorialProgress.length < tutorialChapters.length && <div className="home-tutorial">
                 <button type="button" className="home-tutorial-open" onClick={() => navigate(tutorialPath)}>
                   <BookOpen size={16} aria-hidden="true" /> Didacticiel
@@ -903,6 +908,14 @@ function App() {
             </div>
           )}
         </div>
+        {homeEntry && <footer className="home-themes" role="group" aria-label="Thèmes">
+          {homeThemes.map(([id, Icon]) => (
+            <button type="button" key={id} aria-pressed={theme === id} onClick={() => changeTheme(id)}>
+              <Icon size={16} aria-hidden="true" />
+              <span>{themeLabels[id]}</span>
+            </button>
+          ))}
+        </footer>}
       </main>
     );
   }

@@ -46,7 +46,9 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
     await newcomer.screenshot({ path: testInfo.outputPath("apercu-variantes-en-cours.png") });
     await preview.getByRole("button", { name: "Rejoindre" }).click();
     await expect(waiting(newcomer)).toBeVisible();
-    await expect(newcomer.getByText("Tu entreras en jeu après la manche 1.")).toBeVisible();
+    const banner = newcomer.locator(".spectator-banner");
+    await expect(banner.getByRole("button", { name: "Quitter", exact: true })).toBeVisible();
+    await expect(banner.locator("p")).toHaveCount(0);
     await expect(ranking(newcomer)).toHaveCount(0);
     const spectatorTable = newcomer.locator(".game-table");
     await expect(spectatorTable.locator(".table-player")).toHaveCount(2);
@@ -56,10 +58,16 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
     await expectScreenFits(newcomer);
     await newcomer.reload();
     await expect(waiting(newcomer)).toBeVisible();
-    await newcomer.screenshot({ path: testInfo.outputPath("01-attente-nouvel-invite-portrait.png") });
+    await newcomer.getByRole("button", { name: "Émojis de la table" }).click();
+    await newcomer.getByRole("button", { name: "Pouce en l’air" }).click();
     for (const page of [host, guest]) {
       await expect(page.locator(".game-table").getByRole("complementary", { name: "Joueurs en attente" })).toContainText("ChloeEntree");
+      await expect(page.getByRole("status", { name: "ChloeEntree · Pouce en l’air" })).toBeVisible();
     }
+    await Promise.all([
+      newcomer.screenshot({ path: testInfo.outputPath("01-attente-nouvel-invite-portrait.png") }),
+      host.screenshot({ path: testInfo.outputPath("emoji-spectateur-recu.png") }),
+    ]);
 
     await playTurn(guest, true, newcomer);
     await playTurn(host);
@@ -112,11 +120,11 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
     await expect(latePreview.getByRole("group", { name: "Variantes" }).locator("[data-active=true]"))
       .toHaveText("Pose infinie, activée");
     await latePreview.getByRole("button", { name: "Rejoindre" }).click();
-    await expect(late.getByText("Tu entreras en jeu après la manche 2.")).toBeVisible();
-    await late.getByRole("button", { name: "Annuler et quitter" }).click();
+    await expect(waiting(late)).toBeVisible();
+    await late.locator(".spectator-banner").getByRole("button", { name: "Quitter", exact: true }).click();
     await expect(join(late)).toBeEnabled();
     await join(late).click();
-    await expect(late.getByRole("button", { name: "Annuler et quitter" })).toBeVisible();
+    await expect(late.locator(".spectator-banner").getByRole("button", { name: "Quitter", exact: true })).toBeVisible();
     await expectScreenFits(late);
     await expect(newcomer.getByRole("region", { name: "Mémorisation" })).toHaveText("Mémorisation", { timeout: 9_000 });
     await expect(newcomer.locator(".playing-card.face-down")).toHaveCount(12);
@@ -132,6 +140,11 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
     await expect(newcomer.locator(".position-bottom [data-memorized]")).toHaveCount(0);
     await expect(late.locator("button.playing-card")).toHaveCount(0);
     await late.screenshot({ path: testInfo.outputPath("memorisation-en-spectateur-paysage.png") });
+    await newcomer.locator(".position-bottom button.playing-card.face-up").click();
+    for (const observer of [host, guest, late]) {
+      await expect(observer.locator(".playing-card[data-memorized]")).toHaveCount(0);
+    }
+    await late.screenshot({ path: testInfo.outputPath("memorisation-carte-refermee.png") });
     const center = (await newcomer.locator(".table-center").boundingBox())!;
     const own = (await newcomer.locator(".position-bottom").boundingBox())!;
     for (const seat of [".position-left", ".position-right"]) {

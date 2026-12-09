@@ -42,28 +42,17 @@ export function getRoundLeaders(state: GameState) {
 
 export function finishRound(state: GameState, now: number, emptyHandPlayerId: string | null = null): GameState {
   if (state.phase !== "playing") return state;
-  const baseScores = state.players.map(({ id, cards }) => ({
-    id,
-    points: handPoints(cards),
-  }));
+  const baseScores = state.players.map(({ id, cards }) => ({ id, points: handPoints(cards), remainingCards: cards.length }));
   const dutchAnnouncerId = state.dutch?.announcerId ?? null;
-  const announcerPoints = baseScores.find(({ id }) => id === dutchAnnouncerId)?.points;
-  const dutchPenalty = announcerPoints !== undefined &&
-    baseScores.some(({ id, points }) => id !== dutchAnnouncerId && points <= announcerPoints);
-  const otherZeroIds = emptyHandPlayerId
-    ? baseScores.filter(({ id, points }) => id !== emptyHandPlayerId && points === 0).map(({ id }) => id)
-    : [];
-
-  // En cas de main vide, la priorité du score nul s'applique avant les pénalités.
-  const scored = baseScores.map(({ id, points }) => {
-    const penalized = (id === dutchAnnouncerId && dutchPenalty) ||
-      (id === emptyHandPlayerId && otherZeroIds.length > 0);
-    return points + (penalized ? 10 : 0);
-  });
+  const announcer = baseScores.find(({ id }) => id === dutchAnnouncerId);
+  const dutchPenalty = !!announcer?.remainingCards && baseScores.some((other) =>
+    other !== announcer && (other.points < announcer.points || other.points === announcer.points &&
+      (announcer.points !== 0 || other.remainingCards <= announcer.remainingCards)));
+  const scored = baseScores.map(({ id, points }) => points + (id === dutchAnnouncerId && dutchPenalty ? 10 : 0));
   const best = Math.min(...scored);
-  const winnerIds = emptyHandPlayerId
-    ? otherZeroIds.length ? otherZeroIds : [emptyHandPlayerId]
-    : baseScores.filter((_, index) => scored[index] === best).map(({ id }) => id);
+  const tied = baseScores.filter((_, index) => scored[index] === best);
+  const fewestCards = Math.min(...tied.map(({ remainingCards }) => remainingCards));
+  const winnerIds = tied.filter(({ remainingCards }) => best !== 0 || remainingCards === fewestCards).map(({ id }) => id);
   const players = state.players.map((player, index) => {
     const totalScore = player.totalScore + scored[index];
     return {
@@ -97,8 +86,10 @@ export function finishRound(state: GameState, now: number, emptyHandPlayerId: st
   };
   return logMatch(next, now, {
     kind: "round-result", announcer: dutchAnnouncerId, dutchPenalty, winners: winnerIds, emptyHand: emptyHandPlayerId,
-    scores: players.map(({ id, roundScore, totalScore, hasLeft }, index) =>
-      ({ id, score: roundScore, base: baseScores[index].points, total: totalScore, left: hasLeft })),
+    scores: players.map(({ id, roundScore, totalScore, hasLeft }, index) => ({
+      id, score: roundScore, base: baseScores[index].points, total: totalScore, left: hasLeft,
+      remainingCards: baseScores[index].remainingCards,
+    })),
   });
 }
 

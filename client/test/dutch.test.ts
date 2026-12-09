@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Card, CardRank } from "../src/game/cards.ts";
 import { createRound } from "../src/game/createRound.ts";
-import { getRoundResultView } from "../src/game/hands.ts";
+import { finishRound, getRoundResultView } from "../src/game/hands.ts";
 import { beginPlay, DUTCH_GRACE_MS, expireTurn, FINAL_REACTION_MS, getTurnView, playTurn, TURN_DURATION_MS } from "../src/game/turn.ts";
 import { DEFAULT_VARIANTS } from "../src/game/variants.ts";
 import type { GameState, PowerKind } from "../src/game/gameTypes.ts";
@@ -98,6 +98,15 @@ test("une égalité au plus bas donne dix points à l’annonceur", () => {
   assert.deepEqual(result.result?.winnerIds, ["bob"]);
 });
 
+test("à zéro point, la main la plus courte départage les joueurs", () => {
+  const start = setup([["K"], ["K", "K"], ["K"]]);
+  assert.deepEqual(finishRound(start, 1_000).result?.winnerIds, ["alice", "charlie"]);
+  const dutch = discardFromDeck(armDutch(setup([["K"], ["K", "K"], ["7"]])), "alice", 600);
+  const result = finishRound(dutch, 4_000);
+  assert.equal(result.result?.dutchPenalty, false);
+  assert.deepEqual(result.result?.winnerIds, ["alice"]);
+});
+
 test("la dernière défausse laisse une fenêtre de réaction fixe de trois secondes avant les scores", () => {
   const start = setup([["A", "3"], ["4"], ["7"]]);
   const announced = discardFromDeck(armDutch(start), "alice", 600);
@@ -161,8 +170,8 @@ test("vider sa main pendant Dutch arrête les derniers tours et applique la règ
   }, 3_500);
   const view = getRoundResultView(result);
   assert.equal(view?.emptyHandPlayerId, "alice");
-  assert.equal(view?.dutchPenalty, true);
-  assert.equal(view?.players[0].roundScore, 10);
-  assert.deepEqual(view?.winnerIds, ["bob"]);
+  assert.equal(view?.dutchPenalty, false);
+  assert.equal(view?.players[0].roundScore, 0);
+  assert.deepEqual(view?.winnerIds, ["alice"]);
   assert.equal(result.turn, null);
 });

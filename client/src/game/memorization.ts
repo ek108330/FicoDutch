@@ -6,6 +6,7 @@ import { journalCard, logMatch } from "./matchJournal.ts";
 export type MemorizedCard = {
   position: number;
   face: CardFace;
+  revealed?: true;
 };
 
 export type MemorizeRequest = {
@@ -13,6 +14,7 @@ export type MemorizeRequest = {
   roundNumber: number;
   clockVersion: number;
   position: number;
+  revealed: boolean;
 };
 
 export function setMemorizationReady(round: GameState, playerId: string, ready: unknown, now: number, deadline: number): GameState {
@@ -50,9 +52,7 @@ export function memorizeBotCards(state: GameState) {
 export function getOtherMemorizedPositions(round: GameState, viewerId: string): Record<string, number[]> {
   if (round.phase !== "memorization") return {};
   return Object.fromEntries(round.players.filter(({ id, hasLeft }) => id !== viewerId && !hasLeft)
-    .map((player) => [player.id, player.isBot
-      ? botMemorizationPositions(player, round.variants.sixCards)
-      : player.memorizedPositions ?? []]));
+    .map((player) => [player.id, player.revealedMemorizationPositions ?? []]));
 }
 
 export function memorizeCard(
@@ -60,21 +60,28 @@ export function memorizeCard(
   playerId: string,
   position: unknown,
   now: number,
-  deadline: number
+  deadline: number,
+  revealed: unknown = true,
 ): GameState {
   if (round.phase !== "memorization" || now >= deadline ||
-      typeof position !== "number" || !Number.isInteger(position)) return round;
+      typeof position !== "number" || !Number.isInteger(position) || typeof revealed !== "boolean") return round;
 
   const player = round.players.find(({ id, hasLeft }) => id === playerId && !hasLeft);
   if (!player?.cards[position]) return round;
   const chosen = player.memorizedPositions ?? [];
-  if (chosen.includes(position) || chosen.length >= memorizationLimit(round.variants.sixCards)) return round;
+  const visible = player.revealedMemorizationPositions ?? [];
+  const known = chosen.includes(position);
+  if (visible.includes(position) === revealed ||
+      (!known && chosen.length >= memorizationLimit(round.variants.sixCards))) return round;
 
-  return logMatch({
+  const next = {
     ...round,
     players: round.players.map((entry) => entry === player
-      ? { ...player, memorizedPositions: [...chosen, position] } : entry),
-  }, now, { kind: "look", playerId, cards: [{ playerId, card: journalCard(player.cards[position]) }] });
+      ? { ...player, memorizedPositions: known ? chosen : [...chosen, position],
+        revealedMemorizationPositions: revealed ? [...visible, position] : visible.filter((index) => index !== position),
+        memorizationReady: revealed ? false : player.memorizationReady } : entry),
+  };
+  return known ? next : logMatch(next, now, { kind: "look", playerId, cards: [{ playerId, card: journalCard(player.cards[position]) }] });
 }
 
 export function getMemorizedCards(round: GameState, playerId: string): MemorizedCard[] {
@@ -82,5 +89,6 @@ export function getMemorizedCards(round: GameState, playerId: string): Memorized
   const player = round.players.find(({ id, hasLeft }) => id === playerId && !hasLeft);
   return player?.memorizedPositions?.map((position) => ({
     position, face: getCardFace(player.cards[position]),
+    ...(player.revealedMemorizationPositions?.includes(position) && { revealed: true as const }),
   })) ?? [];
 }

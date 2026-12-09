@@ -181,7 +181,7 @@ test("un Valet aux deux cibles validées garde la priorité sur ces cartes", () 
   assert.equal(swapped.players[1].cards[0].id, "a-2");
 });
 
-test("la dernière carte met fin à la manche et un autre score nul gagne", () => {
+test("la dernière carte met fin à la manche et la main vide départage les scores nuls", () => {
   const start = setup(
     [[card("black-king", "K", "clubs")], [card("emptying", "K", "hearts")], [card("queen", "Q")]],
     card("top", "K", "diamonds"), []
@@ -192,8 +192,8 @@ test("la dernière carte met fin à la manche et un autre score nul gagne", () =
   assert.equal(expireTurn(result, 1, 60_000), result);
   assert.equal(getTurnView(result, "alice", 1_001), null);
   assert.deepEqual(result.players.map(({ roundScore, totalScore }) => [roundScore, totalScore]),
-    [[0, 0], [10, 10], [12, 12]]);
-  assert.deepEqual(getRoundResultView(result)?.winnerIds, ["alice"]);
-  assert.deepEqual(getRoundResultView(result)?.players.map(({ penaltyPoints }) => penaltyPoints), [0, 10, 0]);
+    [[0, 0], [0, 0], [12, 12]]);
+  assert.deepEqual(getRoundResultView(result)?.winnerIds, ["bob"]);
+  assert.deepEqual(getRoundResultView(result)?.players.map(({ penaltyPoints }) => penaltyPoints), [0, 0, 0]);
   assert.equal(result.cardMotion?.move.kind, "reaction");
 });

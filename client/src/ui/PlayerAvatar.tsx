@@ -34,7 +34,7 @@ export default function PlayerAvatar({ id, name, style, photoId, mini = false, i
   const choice = getAvatarStyle(id, style);
   const mark = isBot ? "robot" : choice.symbol;
   const botIndex = isBot ? botThemeIndex(id, name) : undefined;
-  const ThemeIcon = theme !== "standard" && botIndex !== undefined ? themeIcons[theme][botIndex] : undefined;
+  const ThemeIcon = theme !== "standard" && theme !== "presidentielle" && botIndex !== undefined ? themeIcons[theme][botIndex] : undefined;
   const initials = Array.from(isBot ? botThemeName(theme, id, name, true) : name).slice(0, 2).join("").toLocaleUpperCase("fr");
   return <span className={`player-avatar${mini ? " player-avatar-mini" : ""}`} aria-hidden="true"
     data-bot-theme={ThemeIcon ? theme : undefined}

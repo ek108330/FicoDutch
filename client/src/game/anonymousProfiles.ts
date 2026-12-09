@@ -18,10 +18,10 @@ const extraAnonymousNames = {
     "Écharpe", "Cloche", "Pomme de pin", "Praline", "Noisette", "Truffe"],
   ghibli: ["Catbus", "Kanta", "Lin", "Boh", "Kamaji", "Ursula",
     "Fio", "Gina", "Dola", "Baron", "Haru", "Shizuku"],
-} satisfies Record<Exclude<PersonalTheme, "standard">, readonly string[]>;
+} satisfies Record<Exclude<PersonalTheme, "standard" | "presidentielle">, readonly string[]>;
 
 export function anonymousThemeName(theme: PersonalTheme, pseudo: string): string {
-  if (theme === "standard") return pseudo;
+  if (theme === "standard" || theme === "presidentielle") return pseudo;
   // The shared profile holds the original alias. Its position also identifies the local themed alias.
   const index = anonymousNames.indexOf(pseudo);
   return themes[theme][index] ?? extraAnonymousNames[theme][index - themes[theme].length] ?? pseudo;

@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { emojis } from "../../../shared/hubSocial.json";
 import type { HubEmoji, HubPlayer } from "../../../shared/hubTypes";
-import type { GameState } from "../game/gameTypes";
 import type { useHubPeers } from "./useHubPeers";
 
 const EMOJI_DURATION_MS = 5_000;
@@ -17,14 +16,13 @@ type Options = {
   clockVersion: number;
   enabled: boolean;
   now: number;
-  hostRound: GameState | null;
   members: HubPlayer[];
   send: ReturnType<typeof useHubPeers>["send"];
   onShow: () => void;
 };
 
 export function useTableEmojis({
-  playerId, hostId, roundNumber, clockVersion, enabled, now, hostRound, members, send, onShow,
+  playerId, hostId, roundNumber, clockVersion, enabled, now, members, send, onShow,
 }: Options) {
   const [recent, setRecent] = useState<Map<string, VisibleEmoji>>(() => new Map());
   const lastSentAt = useRef(new Map<string, number>());
@@ -40,8 +38,7 @@ export function useTableEmojis({
   }, [clockVersion, onShow, roundNumber]);
 
   const broadcast = useCallback((senderId: string, emoji: HubEmoji) => {
-    if (!enabled || !hostRound?.players.some(({ id, hasLeft }) => id === senderId && !hasLeft) ||
-        !members.some(({ id, connected }) => id === senderId && connected)) return;
+    if (!enabled || !members.some(({ id, connected, isBot }) => id === senderId && connected && !isBot)) return;
     const sentAt = performance.now();
     const last = lastSentAt.current;
     if (sentAt - (last.get(senderId) ?? -Infinity) < EMOJI_INTERVAL_MS) return;
@@ -55,7 +52,7 @@ export function useTableEmojis({
         send(id, { type: "table-emoji", playerId: senderId, emoji, roundNumber, clockVersion });
       }
     }
-  }, [clockVersion, enabled, hostRound, members, playerId, roundNumber, send, show]);
+  }, [clockVersion, enabled, members, playerId, roundNumber, send, show]);
 
   const receive = useCallback((senderId: string, message: EmojiMessage) => {
     const { emoji } = message;

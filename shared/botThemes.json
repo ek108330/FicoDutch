@@ -24,6 +24,12 @@
       "Jiji", "Nausicaä", "Haku", "San", "Calcifer",
       "Sophie", "Ashitaka", "Sheeta", "Pazu", "Porco Rosso",
       "Arrietty", "Satsuki", "Mei", "Sans-Visage", "Yubaba"
+    ],
+    "presidentielle": [
+      "Édouard Philippe", "Marine Tondelier", "Jean-Luc Mélenchon", "Marine Le Pen", "Raphaël Glucksmann",
+      "Gabriel Attal", "Nathalie Arthaud", "Bruno Retailleau", "Dominique de Villepin", "Fabien Roussel",
+      "Éric Zemmour", "Delphine Batho", "David Lisnard", "Selma Labib", "Nicolas Dupont-Aignan",
+      "Mira Markovic", "Florian Philippot", "Natacha Polony", "Teddy Riner", "François Asselineau"
     ]
   }
 }
