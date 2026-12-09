@@ -2918,9 +2918,9 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   box-sizing: border-box;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  height: clamp(92px, 20dvh, 156px);
-  margin-block: 4px 7px;
-  padding: 3px 4px;
+  height: clamp(86px, 16dvh, 120px);
+  margin-block: 4px 10px;
+  padding: 2px 4px;
   border: 1px solid #91bca6;
   border-radius: 8px;
   background: var(--tile-background);
@@ -2929,7 +2929,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 
 .result-chat .lobby-chat {
   position: relative;
-  gap: 4px;
+  gap: 2px;
 }
 
 .result-chat .chat-log {
@@ -2937,7 +2937,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   display: flex;
   flex-direction: column;
   height: auto;
-  padding-block: 2px;
+  padding-block: 1px;
 }
 
 .result-chat .chat-log > :is(ol, p) {
@@ -3087,6 +3087,16 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 }
 
 .result-details > .score-ranking:only-child { grid-column: 1 / -1; }
+
+.result-departed ul { margin: 0; padding: 0; list-style: none; }
+.result-departed li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 4px;
+  border-bottom: 1px solid #64957a;
+  font-size: 0.8rem;
+}
 
 .round-results .result-section-title {
   margin: 2px 0 4px;
@@ -3276,9 +3286,11 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 }
 
 .result-screen:not([data-final]) .result-actions:has(.hub-danger) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   width: min(100%, 340px);
 }
+
+.result-screen:not([data-final]) .result-actions .hub-danger { padding-inline: 4px; }
 
 .round-results .result-actions .result-primary { margin-top: 0; }
 .round-results .result-actions .hub-danger { border-color: #e8a59a; background: #893a30; color: #fff; }
@@ -3335,15 +3347,9 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 
 :is(.result-variants, .result-options) {
   min-width: 0;
-  padding: 3px 5px 5px;
+  padding: 0;
   margin: 6px 0 0;
-  border: 1px solid #64957a;
-  border-radius: 9px;
-}
-
-:is(.result-variants, .result-options) legend {
-  padding: 0 6px;
-  font-size: 0.82rem;
+  border: 0;
 }
 
 .result-variant-tiles {
@@ -3389,7 +3395,6 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   .score-ranking :is(th, td) { padding-block: 1px; }
   .result-summary p { margin: 3px 0; font-size: 0.89rem; line-height: 1.2; }
 
-  :is(.result-variants, .result-options) legend { font-size: 0.72rem; }
   .round-results .result-variants button { min-height: 26px; }
   .result-hands { gap: 4px; }
   .result-hand { padding-block: 3px; }
@@ -3411,8 +3416,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   .result-screen[data-final] .result-tools .settings-trigger { width: 26px; height: 26px; }
   .result-screen[data-final] .result-summary p { margin-block: 1px; }
   .result-screen[data-final] .result-details { row-gap: 3px; }
-  .result-screen[data-final] .result-variants { margin-top: 3px; padding-block: 1px 3px; }
-  .result-screen[data-final] .result-options { margin-top: 3px; padding-block: 1px 3px; }
+  .result-screen[data-final] :is(.result-variants, .result-options) { margin-top: 3px; }
   .result-screen[data-final] .result-actions button { min-height: 25px; }
 }
 
@@ -3451,7 +3455,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
     width: clamp(18px, calc((100cqi - 18px) / 7), 23px);
   }
 
-  :is(.result-variants, .result-options) { padding: 1px 4px 3px; margin-top: 4px; }
+  :is(.result-variants, .result-options) { margin-top: 4px; }
   .round-results .result-variants button { min-height: 25px; }
 
   .round-results :is(.result-primary, .result-actions button) {

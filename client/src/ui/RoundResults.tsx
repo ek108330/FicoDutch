@@ -3,6 +3,8 @@ import { ArrowDown, ArrowUp, Megaphone, Trophy } from "lucide-react";
 import type { Hub, HubOption, HubOptions } from "../../../shared/hubTypes";
 import { roundStartMs } from "../../../shared/roundTiming.json";
 import { GAME_CONFIG } from "../config/gameConfig";
+import { usePersonalTheme } from "../config/personalTheme";
+import { anonymousThemeName } from "../game/anonymousProfiles";
 import type { AnonymousProfiles } from "../game/gameTypes";
 import { rankPlayers, type RoundResultView } from "../game/hands";
 import { VARIANT_LABELS, type GameVariants } from "../game/variants";
@@ -137,6 +139,7 @@ export default function RoundResults({
   onRestart, onInterrupt, canRestart, gameFinished,
 }: Props) {
   const interruptDialog = useRef<HTMLDialogElement>(null);
+  const theme = usePersonalTheme();
   const scorePane = useRef<HTMLDivElement>(null);
   const interruptTitle = useId();
   const [nextEndThreshold, setNextEndThreshold] = useState(result.endThreshold);
@@ -184,10 +187,16 @@ export default function RoundResults({
             {!waitingForNextRound && <ResultHands result={result} />}
             <Ranking result={result} ratingDeltas={ratingDeltas} />
           </div>
+          {!!result.departed?.length && <section className="result-departed" aria-label="Joueurs sortis de la table">
+            <h2 className="result-section-title">Joueurs sortis de la table</h2>
+            <ul>{result.departed.map(({ id, name, totalScore, anonymous }) => (
+              <li key={id}><span>{anonymous ? anonymousThemeName(theme, name) : name}</span><strong>{totalScore} pts</strong></li>
+            ))}</ul>
+          </section>}
           <div className="result-footer">
             <div className="result-configuration">
-              <fieldset className="result-variants" disabled={isHost ? !canEditVariants : !proposeVariant}>
-                <legend>{isFinal ? "Variantes de la prochaine partie" : "Variantes de la prochaine manche"}</legend>
+              <fieldset className="result-variants" disabled={isHost ? !canEditVariants : !proposeVariant}
+                aria-label={isFinal ? "Variantes de la prochaine partie" : "Variantes de la prochaine manche"}>
                 <div className="result-variant-tiles">
                   {variantKeys.map((key) => {
                     const active = result.nextVariants[key];
@@ -213,19 +222,18 @@ export default function RoundResults({
                 </div>
                 {isFinal && isHost && <EndThresholdSetting label="Seuil de fin" value={nextEndThreshold} onChange={setNextEndThreshold} />}
               </fieldset>
-              {options && <fieldset className="result-options" disabled={!onToggleOption}>
-                <legend>{isFinal ? "Options de la prochaine partie" : "Options de la prochaine manche"}</legend>
+              {options && <fieldset className="result-options" disabled={!onToggleOption}
+                aria-label={isFinal ? "Options de la prochaine partie" : "Options de la prochaine manche"}>
                 <HubOptionTiles options={options} hostHasAccount={hostHasAccount} onToggle={(option) => onToggleOption?.(option)} />
               </fieldset>}
             </div>
             {isHost ? (
               <div className="result-actions">
-                {isFinal && endButton}
+                {endButton}
                 <button type="button" className="result-primary" disabled={isFinal ? !canRestart : !canStartNext}
                   onClick={isFinal ? () => onRestart(nextEndThreshold) : startNext}>
                   {isFinal ? "Lancer une nouvelle partie" : "Manche suivante"}
                 </button>
-                {!isFinal && endButton}
               </div>
             ) : null}
           </div>

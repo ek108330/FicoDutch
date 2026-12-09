@@ -190,6 +190,20 @@ function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Naviga
       <p>{plural(activity.reactions, "réaction valide", "réactions valides")} · {plural(activity.penalties, "pénalité")} · {plural(activity.exchanges, "échange")} · {plural(activity.gifts, "carte donnée", "cartes données")} (Joker +)</p>
     </section>}
     <MatchRanking match={match} navigate={navigate} />
+    {match.players.some(({ rank }) => rank === undefined) &&
+      <section className="archive-card archive-ranking" aria-labelledby="archive-unranked-title">
+        <h2 id="archive-unranked-title">Participants hors classement</h2>
+        <table aria-labelledby="archive-unranked-title">
+          <thead><tr><th scope="col">Joueur</th><th scope="col">Manches</th>
+            <th scope="col">Victoires</th><th scope="col">Points cumulés</th></tr></thead>
+          <tbody>{match.players.filter(({ rank }) => rank === undefined).map((player) => (
+            <tr key={player.id}>
+              <th scope="row"><PlayerName player={player} navigate={navigate} /></th>
+              <td>{player.rounds}</td><td>{player.wins}</td><td>{player.scoreSum}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </section>}
     <section aria-labelledby="individual-title">
       <h2 id="individual-title">Récompenses individuelles</h2>
       <div className="archive-awards">{individual.map(([id, title, Icon]) => {

@@ -43,8 +43,10 @@ function FriendIdentity({ player, navigate, selection, skipClick }: {
   </a>;
 }
 
-export default function FriendsPanel({ navigate, connected }: { navigate: (path: string) => void; connected: boolean }) {
-  const { data, setData, listError } = useFriends();
+export default function FriendsPanel({ navigate, connected, directory }: {
+  navigate: (path: string) => void; connected: boolean; directory: ReturnType<typeof useFriends>;
+}) {
+  const { data, setData, listError } = directory;
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [selection, setSelection] = useState<string[] | null>(null);
@@ -189,8 +191,8 @@ export default function FriendsPanel({ navigate, connected }: { navigate: (path:
   </section>;
 }
 
-export function TableFriends({ hubId, memberAccounts, full }: {
-  hubId: string; memberAccounts: Set<string | undefined>; full: boolean;
+export function TableFriends({ hubId, memberAccounts, full, botCanLeave }: {
+  hubId: string; memberAccounts: Set<string | undefined>; full: boolean; botCanLeave?: boolean;
 }) {
   const { data, listError } = useFriends();
   const [sending, setSending] = useState<string>();
@@ -212,7 +214,7 @@ export function TableFriends({ hubId, memberAccounts, full }: {
   }
 
   return <>
-    {full && <p>La table est complète.</p>}
+    {full && <p>{botCanLeave ? "Un bot libérera sa place si un ami rejoint la table." : "La table est complète."}</p>}
     {online?.length ? <ul className="table-social-list">
       {online.map((friend) => {
         const joined = memberAccounts.has(friend.id);
@@ -221,7 +223,7 @@ export function TableFriends({ hubId, memberAccounts, full }: {
           <PlayerAvatar id={friend.id} name={friend.name} style={friend.avatarStyle} photoId={friend.avatarPhotoId} mini />
           <span>{friend.name}</span>
           <button type="button" aria-label={`Inviter ${friend.name}`}
-            disabled={full || !!sending || joined || invited || !canInvite(friend)} onClick={() => invite(friend)}>
+            disabled={(full && !botCanLeave) || !!sending || joined || invited || !canInvite(friend)} onClick={() => invite(friend)}>
             {joined ? "À la table" : invited ? "Invité" : friend.playing ? "En partie" : sending === friend.id ? "Envoi…" : "Inviter"}
           </button>
         </li>;

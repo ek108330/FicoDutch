@@ -5,6 +5,7 @@ import type { HubPlayer } from "../../../shared/hubTypes";
 export type HubManagementOptions = {
   members: HubPlayer[];
   onRemove: (playerId: string) => void;
+  onAddBot?: () => void;
   onInterrupt?: () => void;
 };
 
@@ -33,7 +34,7 @@ export function InterruptConfirmation({ titleId, onCancel, onConfirm,
   );
 }
 
-export default function HubManagement({ members, onRemove, onInterrupt, titleId, onBack, onClose }: Props) {
+export default function HubManagement({ members, onRemove, onAddBot, onInterrupt, titleId, onBack, onClose }: Props) {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const description = useId();
   const guests = members.filter(({ isHost }) => !isHost);
@@ -84,6 +85,7 @@ export default function HubManagement({ members, onRemove, onInterrupt, titleId,
             </ul>
           ) : <p>Aucun invité à cette table.</p>}
           <div className="hub-management-actions">
+            {onAddBot && <button type="button" onClick={onAddBot}>Ajouter un bot</button>}
             <button type="button" onClick={onClose}>Fermer</button>
             {onInterrupt && <button type="button" className="hub-danger"
               onClick={() => setConfirmation({ kind: "interrupt" })}>Interrompre la partie</button>}

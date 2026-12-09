@@ -26,9 +26,9 @@ async function expectChatAboveScores(page: Page) {
   const heading = await resultTitle(page).boundingBox();
   const details = await results(page).boundingBox();
   const { height } = page.viewportSize()!;
-  expect(panel!.height).toBeCloseTo(Math.min(156, Math.max(92, height * 0.2)), 0);
+  expect(panel!.height).toBeCloseTo(Math.min(120, Math.max(86, height * 0.16)), 0);
   expect(panel!.y).toBeGreaterThan(heading!.y + heading!.height);
-  expect(panel!.y + panel!.height).toBeLessThan(details!.y);
+  expect(details!.y - panel!.y - panel!.height).toBeGreaterThanOrEqual(10);
   const rows = chat(page).getByRole("log").getByRole("listitem");
   await expect(rows).toHaveCount(3);
   for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 });
@@ -164,7 +164,10 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await host.setViewportSize({ width: 360, height: 740 });
     const [nextBox, endBox] = await Promise.all([next(host).boundingBox(), interruptRound.boundingBox()]);
     expect(nextBox!.y).toBeCloseTo(endBox!.y, 0);
-    expect(nextBox!.x + nextBox!.width).toBeLessThan(endBox!.x);
+    expect(endBox!.x + endBox!.width).toBeLessThan(nextBox!.x);
+    expect(nextBox!.width / endBox!.width).toBeCloseTo(2, 1);
+    await expect(host.getByText("Options de la prochaine manche", { exact: true })).toHaveCount(0);
+    await expect(host.getByText("Variantes de la prochaine manche", { exact: true })).toHaveCount(0);
     await expect(next(host)).toBeInViewport({ ratio: 1 });
     await host.screenshot({ path: testInfo.outputPath("options-et-boutons-fin-de-manche.png") });
     await host.setViewportSize({ width: 1280, height: 720 });

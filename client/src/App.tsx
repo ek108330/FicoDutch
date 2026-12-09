@@ -26,6 +26,7 @@ import RoundScreen from "./ui/RoundScreen";
 import { useGameAudio } from "./ui/useGameAudio";
 import AccountScreen from "./ui/AccountScreen";
 import FriendsPanel from "./ui/FriendsPanel";
+import { useFriends } from "./network/useFriends";
 import FriendHubInvitations from "./ui/FriendHubInvitations";
 import TutorialScreen, { tutorialPath } from "./ui/TutorialScreen";
 import { tutorialChapters } from "./game/tutorial";
@@ -79,7 +80,7 @@ function App() {
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const welcomeDialog = useRef<HTMLDialogElement>(null);
   const [hubs, setHubs] = useState<HubListing[]>([]);
-  const [pendingAdmission, setPendingAdmission] = useState<string | null>(null);
+  const [pendingAdmission, setPendingAdmission] = useState<{ hubId: string; nextRound: boolean } | null>(null);
   const [previewHubId, setPreviewHubId] = useState<string | null>(null);
   const [currentHub, setCurrentHub] = useState<CurrentHub | null>(null);
   const [session, setSession] = useState(readHubSession);
@@ -109,6 +110,7 @@ function App() {
   const leaving = useRef(false);
   const playerId = session?.playerId;
   const account = accountSession?.account ?? null;
+  const friends = useFriends(!!account);
   const [themePreference, setThemePreference] = useState<{ accountId?: string; theme: PersonalTheme }>(
     () => ({ theme: readPersonalTheme() }));
   const theme = themePreference.accountId === account?.id ? themePreference.theme : readPersonalTheme(account?.id);
@@ -259,6 +261,7 @@ function App() {
     if (current?.hubId !== hubId || hub?.id !== hubId || current.gameNumber !== hub.gameNumber || !readyRef.current || leaving.current ||
         pausedAt.current !== null || !socket.connected || sealed.current === current.state.matchId) return;
     const state = update(current.state, hub.players, hub.nextOptions?.isAnonymous ?? !!hub.isAnonymous);
+    if (hub.seatingFriends && current.state.phase === "results" && state.phase !== "results") return;
     if (state !== current.state) storeHostRound({ ...current, state });
   }, [storeHostRound]);
 
@@ -430,7 +433,9 @@ function App() {
     }
 
     function onAdmission({ hubId, status }: HubAdmission) {
-      setPendingAdmission((pending) => status === "waiting" ? hubId : pending === hubId ? null : pending);
+      setPendingAdmission((pending) => status === "waiting" || status === "next-round"
+        ? { hubId, nextRound: status === "next-round" } : pending?.hubId === hubId ? null : pending);
+      if (status === "next-round") setPreviewHubId(null);
       setSessionNotice(status === "closed" ? "La demande d’admission a été clôturée."
         : status === "refused" ? "L’hôte a refusé la demande d’admission." : null);
     }
@@ -698,13 +703,18 @@ function App() {
       return { ...player, pseudo: profile ? anonymousThemeName(theme, profile.pseudo) : hubPlayerName(theme, player) };
     }),
     onRemove: (playerId: string) => socket.emit("hub:remove-guest", { hubId: currentHub.id, playerId }),
+    onAddBot: currentHub.players.length < currentHub.maxPlayers && !currentHub.restartAt && !currentHub.hostPause && !currentHub.seatingFriends
+      ? () => socket.emit("hub:add-bot", { hubId: currentHub.id }) : undefined,
     onInterrupt: interrupt,
   } : undefined;
 
   function canJoinHub(hub: HubListing) {
+    const hostAccount = "hostId" in hub && hub.players.find(({ isHost }) => isHost)?.accountId;
+    const canReplaceBot = !hub.isPrivate && !!account && (hub.status === "full" || hub.status === "finished") &&
+      hub.players.some(({ isBot }) => isBot) && friends.data?.friends.some(({ id }) => id === hostAccount);
     return networkReady && !pendingAdmission && (!!account || !!pseudo.trim()) &&
       (!hub.isFriendsOnly || !!account || !!readHubReturnToken(hub.id)) &&
-      (hub.status === "waiting" || (hub.status === "in-progress" && (!hub.isPrivate || !!readHubReturnToken(hub.id))));
+      (canReplaceBot || hub.status === "waiting" || (hub.status === "in-progress" && (!hub.isPrivate || !!readHubReturnToken(hub.id))));
   }
 
   const settings = (
@@ -767,6 +777,7 @@ function App() {
           restarting={restarting}
           restartDeadline={currentHub.restartDeadline}
           resultsRound={currentHub.resultsRound}
+          seatingFriends={currentHub.seatingFriends}
           canInviteFriends={!!account && networkReady}
           settings={settings}
           playSound={playSound}
@@ -862,12 +873,13 @@ function App() {
                           {hub.isPrivate
                             ? <span>Hub Privé{hub.isFriendsOnly && " · Amis"} · {hub.gameFinished ? "Terminée" : hub.gameStarted ? "En partie" : "En attente"}</span>
                             : <span>{hub.isFriendsOnly ? "Hub Amis · " : `${hub.players.length}/${hub.maxPlayers} joueurs · `}{hubStatusLabels[hub.status]}</span>}
-                          {pendingAdmission === hub.id && <span role="status">En attente de validation</span>}
+                          {pendingAdmission?.hubId === hub.id && <span role="status">{pendingAdmission.nextRound
+                            ? "En attente de la prochaine manche" : "En attente de validation"}</span>}
                         </div>
                         <div className="hub-actions">
                           {!hub.isPrivate && <button type="button" className="preview-button" aria-label={`Aperçu du ${hub.name}`}
                             onClick={() => setPreviewHubId(hub.id)}>Aperçu</button>}
-                          {pendingAdmission === hub.id
+                          {pendingAdmission?.hubId === hub.id
                             ? <button type="button" className="join-button"
                                 onClick={() => socket.emit("hub:cancel-admission", { hubId: hub.id })}>Annuler</button>
                             : <button type="button" className="join-button" disabled={!canJoinHub(hub)}
@@ -883,7 +895,7 @@ function App() {
                   <button type="button" onClick={() => navigate("/mes-stats")}>Mes stats</button>
                   <button type="button" onClick={() => navigate("/joueurs")}>Classement</button>
                 </nav>
-                {account && <FriendsPanel key={account.id} navigate={navigate} connected={networkReady} />}
+                {account && <FriendsPanel key={account.id} navigate={navigate} connected={networkReady} directory={friends} />}
                 <RatingPodium navigate={navigate} />
               </>}
             </div>

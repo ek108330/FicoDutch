@@ -45,6 +45,7 @@ type RoundScreenProps = {
   restarting: boolean;
   restartDeadline?: number;
   resultsRound?: number;
+  seatingFriends?: boolean;
   canInviteFriends?: boolean;
   settings: ReactNode;
   playSound: PlayGameSound;
@@ -63,7 +64,7 @@ const emptySelection: Memorization = { roundNumber: 0, chosen: [], visible: [] }
 export default function RoundScreen({
   hubId, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
-  peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, restartDeadline, resultsRound, canInviteFriends,
+  peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, restartDeadline, resultsRound, seatingFriends, canInviteFriends,
   settings, playSound, playCue, onScoresVisible, connected, clockVersion, pause, onTogglePause, practice,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
@@ -304,7 +305,7 @@ export default function RoundScreen({
         settings={<>
           {inviting && <TablePanel label="Amis connectés" icon={<UserRoundPlus aria-hidden="true" />}>
             <TableFriends hubId={hubId} memberAccounts={new Set(members.map(({ accountId }) => accountId))}
-              full={members.length >= GAME_CONFIG.players.max} />
+              full={members.length >= GAME_CONFIG.players.max} botCanLeave={members.some(({ isBot }) => isBot)} />
           </TablePanel>}
           {settings}
         </>}
@@ -319,7 +320,7 @@ export default function RoundScreen({
         hostHasAccount={!!membersById.get(hostId)?.accountId}
         onToggleOption={playerId === hostId && resultsRound === roundNumber && !restarting && countdown === undefined && onToggleRoundOption
           ? (option) => onToggleRoundOption(option, roundNumber) : undefined}
-        canStartNext={turn.canStartNext}
+        canStartNext={turn.canStartNext && !seatingFriends && (practice || resultsRound === roundNumber)}
         waitingNotice={waitingNotice}
         countdown={countdown}
         playerId={playerId}
@@ -334,7 +335,7 @@ export default function RoundScreen({
         onRestart={onRestart}
         onInterrupt={onInterrupt}
         gameFinished={gameFinished}
-        canRestart={gameFinished && !restarting && countdown === undefined &&
+        canRestart={gameFinished && !seatingFriends && !restarting && countdown === undefined &&
           members.filter(({ connected }) => connected).length >= GAME_CONFIG.players.min}
       />
     );

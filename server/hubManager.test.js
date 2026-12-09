@@ -131,7 +131,33 @@ test("seul l’hôte peut ajouter des bots dans les places libres de son Hub", (
   const participants = full.players.filter(({ id }) => id !== bots[0].id);
   const cardCounts = Object.fromEntries(participants.map(({ id }) => [id, 4]));
   assert.ok(startHubGame("bot-host", { hubId: hub.id, cardCounts, variants: hub.variants, endThreshold: hub.endThreshold }).hub);
+  assert.equal(addHubBot("bot-host", hub.id), true);
   assert.equal(addHubBot("bot-host", hub.id), false);
+  assert.equal(getHub(hub.id).players.at(-1).isBot, true);
+  assert.equal(cardCounts[getHub(hub.id).players.at(-1).id], undefined);
+});
+
+test("un ami vérifié prend la place d’un bot uniquement à la fin de la manche", (t) => {
+  const { hub, session } = createHub("friend-seat-host", "Alice", "owner");
+  t.after(() => removePlayer("friend-seat-host"));
+  for (let index = 0; index < 5; index++) assert.equal(addHubBot("friend-seat-host", hub.id), true);
+  const live = getHub(hub.id);
+  const [originalBot] = live.players.filter(({ isBot }) => isBot);
+  const cardCounts = Object.fromEntries(live.players.map(({ id }) => [id, 4]));
+  assert.ok(startHubGame("friend-seat-host", { hubId: hub.id, cardCounts, variants: hub.variants, endThreshold: hub.endThreshold }).hub);
+  const join = (hostId, approved = false) => joinHub(hub.id, "friend-seat-guest", "Benoit", "friend", undefined, undefined,
+    undefined, approved, undefined, hostId, true);
+  assert.equal(join(session.playerId), null);
+  assert.equal(openRoundResults("friend-seat-host", { hubId: hub.id, gameNumber: 1, roundNumber: 1 }), true);
+  assert.equal(join("another-hub"), null);
+  live.isPrivate = true;
+  assert.equal(join(session.playerId), null);
+  const replacement = join(session.playerId, true);
+  assert.equal(replacement.replacedBot.id, originalBot.id);
+  assert.equal(replacement.hub.players.length, hub.maxPlayers);
+  assert.equal(replacement.hub.players.filter(({ isBot }) => isBot).length, 4);
+  assert.equal(replacement.hub.initialCardCounts[originalBot.id], 4);
+  assert.equal(replacement.hub.initialCardCounts[replacement.session.playerId], undefined);
 });
 
 test("seul l’hôte peut publier la distribution pour les joueurs et paramètres courants", (t) => {

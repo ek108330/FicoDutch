@@ -71,7 +71,7 @@ export type GameState = {
   openingPlayerId: string | null;
   players: GamePlayer[];
   anonymousProfiles?: AnonymousProfiles;
-  departedScores?: Record<string, Pick<GamePlayer, "totalScore" | "scoreHistory">>;
+  departedScores?: Record<string, Pick<GamePlayer, "totalScore" | "scoreHistory"> & { displayName?: string; anonymous?: true }>;
   drawPile: Card[];
   discardPile: Card[];
   currentPlayerId: string | null;

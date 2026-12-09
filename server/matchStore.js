@@ -421,7 +421,15 @@ function createMatchStore(db) {
     ON CONFLICT (reporter_id, account_id) DO UPDATE SET reported_at = EXCLUDED.reported_at
     WHERE rating_reports.reported_at <= EXCLUDED.reported_at - 86400000
   `, [reporter, target, now]);
-  return { register, addSeat: (id, seat) => addSeat(db, id, seat), hasSeat, nameReserved, checkpoint, finish, recordDeparture, getRating,
+  async function replaceBotSeat(id, seat, botId) {
+    await db.transaction(async (tx) => {
+      await addSeat(tx, id, seat);
+      await tx.query("UPDATE match_seats SET departure = 'removed' WHERE match_id = $1 AND seat_id = $2", [id, botId]);
+    });
+  }
+
+  return { register, addSeat: (id, seat) => addSeat(db, id, seat), replaceBotSeat,
+    hasSeat, nameReserved, checkpoint, finish, recordDeparture, getRating,
     recordRounds: (id, rounds, now) => recordRatedRounds(db, id, rounds, now), reportHistory,
     getMatch, getRatingMovements, getTableSummary, getProfile, listPlayers, listSortedPlayers, listMatches, listBots, staleMatches };
 }

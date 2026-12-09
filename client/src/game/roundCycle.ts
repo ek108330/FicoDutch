@@ -8,7 +8,7 @@ import { logDeal } from "./matchJournal.ts";
 import { dealAnonymousProfiles } from "./anonymousProfiles.ts";
 import roundTiming from "../../../shared/roundTiming.json" with { type: "json" };
 
-type RoundMember = Pick<HubPlayer, "id" | "pseudo" | "connected" | "accountId">;
+type RoundMember = Pick<HubPlayer, "id" | "pseudo" | "connected" | "accountId" | "isBot">;
 
 export function toggleNextVariant(state: GameState, roundNumber: number, key: keyof GameVariants): GameState {
   const { result } = state;
@@ -73,14 +73,16 @@ export function startNextRound(
   const previousIds = new Set(players.map(({ id }) => id));
   const startingScore = Math.max(...state.players.map(({ totalScore }) => totalScore));
   const departedScores = { ...state.departedScores };
-  for (const { id, hasLeft, totalScore, scoreHistory } of state.players) {
-    if (hasLeft) departedScores[id] = { totalScore, scoreHistory };
+  for (const { id, pseudo, hasLeft, totalScore, scoreHistory } of state.players) {
+    if (!hasLeft) continue;
+    const alias = state.anonymousProfiles?.[id]?.pseudo;
+    departedScores[id] = { totalScore, scoreHistory, displayName: alias ?? pseudo, ...(alias && { anonymous: true }) };
   }
   const arrivals = members.filter(({ id, connected }) => connected && !previousIds.has(id))
-    .map(({ id, pseudo, accountId }) => {
+    .map(({ id, pseudo, accountId, isBot }) => {
       const score = departedScores[id] ?? { totalScore: startingScore, scoreHistory: [startingScore] };
       delete departedScores[id];
-      return { id, pseudo, accountId, ...score };
+      return { id, pseudo, accountId, isBot, ...score };
     });
   const participants = [...players, ...arrivals];
   const onlineIds = new Set(members.filter(({ connected }) => connected).map(({ id }) => id));

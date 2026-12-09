@@ -39,6 +39,7 @@ export type Hub = {
   gameFinished: boolean;
   gameNumber: number;
   resultsRound?: number;
+  seatingFriends?: true;
   restartAt?: number;
   hostPause: { startedAt: number; until: number; transfer?: true } | null;
   manualPause?: { startedAt: number; resumeAt?: number };
@@ -66,7 +67,7 @@ export type HubListing = Hub | (Pick<Hub, "id" | "name" | "creatorAvatar" | "sta
 
 export type HubSession = { hubId: string; playerId: string; token: string; isHost: boolean; matchId?: string };
 export type HubMembership = { hub: Hub; session: HubSession };
-export type HubAdmission = { hubId: string; status: "waiting" | "closed" | "refused" | "cancelled" };
+export type HubAdmission = { hubId: string; status: "waiting" | "next-round" | "closed" | "refused" | "cancelled" };
 export type HubEnd = { hubId: string; reason: "removed" | "interrupted"; matchId?: string; tableSummary?: boolean };
 export type HubEmoji = keyof typeof hubSocial.emojis;
 export type LobbyChatContent = { kind: "text"; text: string } | { kind: "emoji"; emoji: HubEmoji };

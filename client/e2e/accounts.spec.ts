@@ -1166,6 +1166,80 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   await page.screenshot({ path: testInfo.outputPath("bilan-interactions-portrait.png"), fullPage: true });
 });
 
+test("un ami rejoint une table pleine après la manche et le bilan garde le bot remplacé", async ({ page: host, browser, baseURL }, testInfo) => {
+  test.setTimeout(110_000);
+  const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
+  const server = "http://127.0.0.1:15301";
+  try {
+    await fixDeckOrder(host);
+    await host.setViewportSize({ width: 390, height: 844 });
+    await signIn(host, "HoteSwapBot", true);
+    await signIn(guest, "AmiSwapBot", true);
+    const hostId = (await (await host.request.get(`${server}/api/session`)).json()).account.id;
+    const guestId = (await (await guest.request.get(`${server}/api/session`)).json()).account.id;
+    expect((await host.request.post(`${server}/api/friends/${guestId}`,
+      { headers: { Origin: baseURL! }, data: { action: "request" } })).ok()).toBe(true);
+    expect((await guest.request.post(`${server}/api/friends/${hostId}`,
+      { headers: { Origin: baseURL! }, data: { action: "accept" } })).ok()).toBe(true);
+    for (const page of [host, guest]) {
+      const settings = await openSettings(page);
+      await settings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "Standard" });
+      await settings.getByRole("button", { name: "Fermer les paramètres" }).click();
+    }
+
+    await host.getByRole("button", { name: "Créer un Hub" }).click();
+    const lobbyAdd = host.getByRole("button", { name: "Ajouter un bot" });
+    for (let count = 2; count <= 5; count++) {
+      await lobbyAdd.click();
+      await expect(host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(count);
+    }
+    await host.getByRole("slider", { name: "Fin de partie" }).press("End");
+    await game(host).click();
+    await expect(host.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 10_000 });
+    await host.evaluate(() => { Math.random = () => 0; });
+    const management = await openManagement(host);
+    const bots = management.getByRole("listitem");
+    await expect(bots).toHaveCount(4);
+    const replacedBot = await bots.first().locator("strong").innerText();
+    await management.screenshot({ path: testInfo.outputPath("ajouter-un-bot-en-jeu.png") });
+    await management.getByRole("button", { name: "Ajouter un bot" }).click();
+    await expect(bots).toHaveCount(5);
+    await expect(management.getByRole("button", { name: "Ajouter un bot" })).toHaveCount(0);
+    await management.screenshot({ path: testInfo.outputPath("gestion-table-avec-bots.png") });
+    await management.getByRole("button", { name: "Fermer", exact: true }).click();
+
+    const availableHub = guest.locator(".hub-item").filter({ hasText: "Hub de HoteSwapBot" });
+    await expect(availableHub).toContainText("6/6 joueurs");
+    await availableHub.getByRole("button", { name: "Rejoindre", exact: true }).click();
+    await expect(availableHub.getByRole("status")).toHaveText("En attente de la prochaine manche");
+    await expect(host.locator(".table-player")).toHaveCount(5);
+    await guest.screenshot({ path: testInfo.outputPath("ami-en-attente-dans-un-hub-plein.png") });
+
+    await expectLocalTurn(host, 25_000);
+    await drawDeck(host).click();
+    await host.getByRole("button", { name: "Annoncer Dutch en fin de tour" }).click();
+    await discardDrawn(host);
+    await expect(guest.getByText("Tu entreras en jeu à la prochaine manche.")).toBeVisible({ timeout: 40_000 });
+    await expect(host.getByRole("region", { name: `Main de ${replacedBot}`, exact: true })).toBeVisible();
+    await expect(host.getByRole("complementary", { name: "Joueurs en attente" })).toContainText("AmiSwapBot");
+    await host.screenshot({ path: testInfo.outputPath("ami-admis-et-score-du-bot.png") });
+    await host.getByRole("button", { name: "Manche suivante", exact: true }).click();
+    await expect(guest.locator(".game-table")).toHaveAttribute("data-player-count", "6");
+    await expect(guest.locator(".position-bottom .player-name-text")).toHaveText("AmiSwapBot");
+    await expect(guest.locator(".game-table").getByText(replacedBot, { exact: true })).toHaveCount(0);
+
+    const controls = await openManagement(host);
+    await controls.getByRole("button", { name: "Interrompre la partie" }).click();
+    await controls.getByRole("button", { name: "Confirmer l’interruption" }).click();
+    await expect(host).toHaveURL(/\/bilans\//);
+    const report = host.getByRole("table", { name: "Participants hors classement" });
+    const bot = report.getByRole("row", { name: new RegExp(replacedBot) });
+    await expect(bot.getByRole("cell").first()).toHaveText("1");
+    await expect(report.getByRole("row", { name: /AmiSwapBot/ })).toBeVisible();
+    await report.screenshot({ path: testInfo.outputPath("bilan-avec-le-bot-remplace.png") });
+  } finally { await guest.close(); }
+});
+
 test("la disparition du dernier humain ferme la table des bots avec un bilan partiel", async ({ page: host, browser, baseURL }, testInfo) => {
   test.setTimeout(40_000);
   await fixDeckOrder(host);

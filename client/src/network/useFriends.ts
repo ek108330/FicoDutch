@@ -3,11 +3,12 @@ import type { FriendPresence, FriendsList } from "../../../shared/friends";
 import { readFriends } from "./accountApi";
 import { socket } from "./socket";
 
-export function useFriends() {
+export function useFriends(enabled = true) {
   const [data, setData] = useState<FriendsList>();
   const [listError, setListError] = useState(false);
 
   useEffect(() => {
+    if (!enabled) return;
     let pending: AbortController | undefined;
     const latestPresence = new Map<string, FriendPresence>();
     function load() {
@@ -44,7 +45,7 @@ export function useFriends() {
       socket.off("friends:changed", load);
       socket.off("friends:presence", presence);
     };
-  }, []);
+  }, [enabled]);
 
   return { data, setData, listError };
 }
