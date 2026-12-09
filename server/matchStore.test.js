@@ -123,3 +123,29 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   const migrated = (await store.getProfile(bot.accountId)).fastestReaction;
   assert.deepEqual(migrated, { ...botRecord, date: botDate + 1_000, dateIsMatchEnd: true });
 });
+
+test("un ancien bilan reconstitue le score des participants absents de la dernière partie", async (t) => {
+  const db = await openDatabase({ local: "memory://" });
+  t.after(() => db.close());
+  const store = createMatchStore(db);
+  const [host, departed, newcomer] = ["Hôte", "Parti", "Arrivé"].map((pseudo, index) =>
+    ({ id: randomUUID(), pseudo, token: String(index).repeat(43) }));
+  const first = { id: randomUUID(), gameNumber: 1, players: [host, departed] };
+  const second = { ...first, gameNumber: 2, players: [host, newcomer] };
+  await store.register(first, 1_000);
+  await store.finish(matchId(first), "finished", { rounds: 1, players: [
+    { id: host.id, rounds: 1, wins: 1, scoreSum: 9, rank: 1, total: 9 },
+    { id: departed.id, rounds: 1, wins: 0, scoreSum: 18, rank: 2, total: 18 },
+  ] }, 2_000);
+  await store.register(second, 3_000);
+  await store.finish(matchId(second), "finished", { rounds: 1, players: [
+    { id: host.id, rounds: 1, wins: 0, scoreSum: 15, rank: 2, total: 15 },
+    { id: newcomer.id, rounds: 1, wins: 1, scoreSum: 7, rank: 1, total: 7 },
+  ] }, 4_000);
+  const match = await store.getMatch(matchId(second), null, host.token);
+  const summary = await store.getTableSummary(match);
+  assert.equal(summary.scopeIncomplete, true);
+  assert.deepEqual(summary.players.map(({ name, rounds, wins, scoreSum, rank }) => [name, rounds, wins, scoreSum, rank]), [
+    ["Hôte", 2, 1, 24, 2], ["Arrivé", 1, 1, 7, 1], ["Parti", 1, 0, 18, undefined],
+  ]);
+});

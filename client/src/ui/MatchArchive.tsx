@@ -10,6 +10,7 @@ import RatingBadge from "./RatingBadge";
 import RatingChange from "./RatingChange";
 import { describeCardFace, suits } from "./cardLabels";
 import type { CardRank } from "../game/cards";
+import { rankPlayers } from "../game/hands";
 import { botThemeName, usePersonalTheme } from "../config/personalTheme";
 
 type Navigate = (path: string) => void;
@@ -131,38 +132,54 @@ function Interaction({ id, award, roster, navigate }: {
 }
 
 function MatchRanking({ match, navigate }: { match: SavedMatch; navigate: Navigate }) {
-  const ranked = match.players.filter(({ rank }) => rank !== undefined).sort((a, b) => a.rank! - b.rank!);
   const movements = new Map(match.ratingMovements?.map((entry) => [entry.accountId, entry]));
-  const rows = ranked.map((player) => {
+  const participants = match.players.map((player) => {
     const movement = player.accountId ? movements.get(player.accountId) : undefined;
     if (player.accountId) movements.delete(player.accountId);
-    return { ...player, delta: movement?.delta };
+    return { record: player, totalScore: player.rounds ? player.scoreSum / player.rounds : 0, delta: movement?.delta };
   });
-  const unranked = [...movements.values()].sort((a, b) => b.delta - a.delta);
-  const official = ranked.length > 0;
-  const title = official ? "Classement officiel" : "Variations de l’indice RN";
-  if (!official && !unranked.length) return null;
+  const remainingMovements = [...movements.values()].sort((a, b) => b.delta - a.delta);
+  if (!participants.length && !remainingMovements.length) return null;
+
+  const hasParticipants = participants.length > 0;
+  const showStats = hasParticipants && (participants.some(({ record }) => record.rank === undefined) || remainingMovements.length > 0);
+  const title = showStats ? "Classement des participants" : hasParticipants ? "Classement officiel" : "Variations de l’indice RN";
+  const rows = showStats
+    ? [...rankPlayers(participants.filter(({ record }) => record.rounds > 0)),
+      ...participants.filter(({ record }) => !record.rounds).map((player) => ({ player, rank: undefined }))]
+    : participants.sort((a, b) => a.record.rank! - b.record.rank!).map((player) => ({ player, rank: player.record.rank }));
 
   return <section className="archive-card archive-ranking" aria-labelledby="archive-ranking-title">
     <h2 id="archive-ranking-title">{title}</h2>
-    {official && match.status === "interrupted" && <p>Dernière partie terminée</p>}
-    <table aria-labelledby="archive-ranking-title">
+    {showStats ? <p id="archive-ranking-description" className="archive-muted">
+      La moyenne de points par manche terminée détermine le rang, de la plus basse à la plus haute.
+      Le total figure sous la moyenne. Les participants sans manche terminée figurent en bas du tableau.
+    </p> : hasParticipants && match.status === "interrupted" && <p>Dernière partie terminée</p>}
+    <table aria-labelledby="archive-ranking-title" aria-describedby={showStats ? "archive-ranking-description" : undefined}
+      className={showStats ? "archive-participants-ranking" : undefined}>
       <thead><tr>
-        {official && <th scope="col">Rang</th>}
-        <th scope="col">Joueur</th><th scope="col" className="archive-ranking-rn">RN</th>
-        {official && <th scope="col">Total</th>}
+        {hasParticipants && <th scope="col">Rang</th>}
+        <th scope="col">Joueur</th>
+        {showStats && <><th scope="col">Manches</th><th scope="col">Moyenne</th></>}
+        <th scope="col" className="archive-ranking-rn">RN</th>
+        {hasParticipants && !showStats && <th scope="col">Total</th>}
       </tr></thead>
       <tbody>
-        {rows.map(({ delta, ...player }) => <tr key={player.id}>
-          <td>{player.rank}</td><th scope="row"><PlayerName player={player} navigate={navigate} /></th>
+        {rows.map(({ player: { record, totalScore, delta }, rank }) => <tr key={record.id}>
+          <td>{rank ?? "—"}</td><th scope="row"><PlayerName player={record} navigate={navigate} /></th>
+          {showStats && <>
+            <td><span>{record.rounds}</span><small>{plural(record.wins, "victoire")}</small></td>
+            <td>{record.rounds ? number.format(totalScore) : "—"}<small>{number.format(record.scoreSum)} pts</small></td>
+          </>}
           <td className="archive-ranking-rn">{delta === undefined ? "—" : <RatingChange delta={delta} />}</td>
-          <td>{player.total}</td>
+          {!showStats && <td>{record.total}</td>}
         </tr>)}
-        {unranked.map(({ accountId, name, delta }) => <tr key={accountId}>
-          {official && <td>—</td>}
+        {remainingMovements.map(({ accountId, name, delta }) => <tr key={`movement-${accountId}`}>
+          {hasParticipants && <td>—</td>}
           <th scope="row"><Link path={profilePath(accountId)} navigate={navigate}>{name}</Link></th>
+          {showStats && <><td>—</td><td>—</td></>}
           <td className="archive-ranking-rn"><RatingChange delta={delta} /></td>
-          {official && <td>—</td>}
+          {hasParticipants && !showStats && <td>—</td>}
         </tr>)}
       </tbody>
     </table>
@@ -182,7 +199,7 @@ function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Naviga
       <span>{plural(rounds, "manche")}</span>
       <span>{plural(match.games ?? 1, "partie")}</span>
     </div>
-    {match.scopeIncomplete && <p className="archive-note">Seules les statistiques de la dernière partie sont disponibles pour cette ancienne table.</p>}
+    {match.scopeIncomplete && <p className="archive-note">Certaines récompenses et interactions des parties précédentes peuvent manquer dans ce bilan.</p>}
     {match.partial && <p className="archive-note">Bilan partiel établi avec les dernières données reçues. Certaines actions et valeurs peuvent manquer.</p>}
     {activity && !!(activity.reactions || activity.penalties || activity.exchanges || activity.gifts) &&
       <section className="archive-card" aria-label={`Activité de la manche ${activity.round} interrompue`}>
@@ -190,25 +207,6 @@ function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Naviga
       <p>{plural(activity.reactions, "réaction valide", "réactions valides")} · {plural(activity.penalties, "pénalité")} · {plural(activity.exchanges, "échange")} · {plural(activity.gifts, "carte donnée", "cartes données")} (Joker +)</p>
     </section>}
     <MatchRanking match={match} navigate={navigate} />
-    {match.players.some(({ rank }) => rank === undefined) &&
-      <section className="archive-card archive-ranking" aria-labelledby="archive-unranked-title">
-        <h2 id="archive-unranked-title">Participants hors classement</h2>
-        <p id="archive-unranked-description" className="archive-muted">
-          Le bilan reprend le classement de la dernière partie terminée. Les joueurs et les bots absents de ce
-          résultat figurent ici, par exemple un bot remplacé avant la dernière manche. Si aucune partie n’a
-          été terminée, tous les participants figurent ici. Leurs statistiques restent visibles.
-        </p>
-        <table aria-labelledby="archive-unranked-title" aria-describedby="archive-unranked-description">
-          <thead><tr><th scope="col">Joueur</th><th scope="col">Manches</th>
-            <th scope="col">Victoires</th><th scope="col">Points cumulés</th></tr></thead>
-          <tbody>{match.players.filter(({ rank }) => rank === undefined).map((player) => (
-            <tr key={player.id}>
-              <th scope="row"><PlayerName player={player} navigate={navigate} /></th>
-              <td>{player.rounds}</td><td>{player.wins}</td><td>{player.scoreSum}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-      </section>}
     <section aria-labelledby="individual-title">
       <h2 id="individual-title">Récompenses individuelles</h2>
       <div className="archive-awards">{individual.map(([id, title, Icon]) => {

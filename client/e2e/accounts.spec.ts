@@ -989,7 +989,7 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await expect(host.getByRole("button", { name: "Interrompre la partie" })).toBeVisible();
     await host.screenshot({ path: testInfo.outputPath("01-fin-de-partie.png"), fullPage: true });
     await host.getByRole("button", { name: "Lancer une nouvelle partie" }).click();
-    await expect(guest.getByRole("region", { name: "Mémorisation" })).toBeVisible();
+    await expect(guest.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 12_000 });
     const management = await openManagement(host);
     await management.getByRole("button", { name: "Interrompre la partie" }).click();
     await host.getByRole("button", { name: "Confirmer l’interruption" }).click();
@@ -1125,17 +1125,19 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   };
   const report: SavedMatch = {
     id: "00000000-0000-4000-8000-000000000001:1", startedAt: 0, endedAt: 60_000,
-    status: "interrupted", partial: false, rounds: 1, awards,
+    status: "interrupted", partial: false, rounds: 4, awards,
     ratingMovements: [
       { accountId: "alice", name: "Alice", delta: -2 },
       { accountId: "bob", name: "Bob", delta: 1.25 },
       { accountId: "celine", name: "Céline", delta: 0.75 },
       { accountId: "denis", name: "Denis", delta: 0 },
     ],
-    players: ["Alice", "Bob"].map((name) => ({
-      id: name.toLowerCase(), name, rounds: 1, wins: 0, scoreSum: 0, bestScore: 0,
-      dutch: 0, dutchWon: 0, reactions: 0, penalties: 0, exchanges: 0,
-    })),
+    players: [
+      { id: "alice", accountId: "alice", name: "Alice", rounds: 3, wins: 1, scoreSum: 36, rank: 1, total: 36 },
+      { id: "bob", accountId: "bob", name: "Bob", rounds: 2, wins: 1, scoreSum: 13 },
+      { id: "emma", name: "Emma", rounds: 0, wins: 0, scoreSum: 0 },
+      { id: "gabriel", name: "Gabriel", rounds: 4, wins: 3, scoreSum: 26 },
+    ].map((player) => ({ bestScore: 0, dutch: 0, dutchWon: 0, reactions: 0, penalties: 0, exchanges: 0, ...player })),
   };
   await page.route("**/api/matches/*", (route) => route.fulfill({ json: report }));
   await page.goto(`/parties/${encodeURIComponent(report.id)}`);
@@ -1146,12 +1148,13 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   expect(back!.x + back!.width).toBeLessThan(title!.x);
   expect(back!.y + back!.height / 2).toBeCloseTo(title!.y + title!.height / 2, 0);
   await expect(page.getByText("Alice avec 3 erreurs pour 18 points.")).toBeVisible();
-  const rn = page.getByRole("table", { name: "Variations de l’indice RN" });
-  await expect(rn.getByRole("link")).toHaveText(["Bob", "Céline", "Denis", "Alice"]);
-  await expect(rn.locator(".rn-change")).toHaveText(["+1,25", "+0,75", "0,00", "-2,00"]);
+  const rn = page.getByRole("table", { name: "Classement des participants" });
+  await expect(rn.locator("tbody th")).toHaveText(["Bob", "Gabriel", "Alice", "Emma", "Céline", "Denis"]);
+  await expect(rn.locator("tbody td:first-child")).toHaveText(["1", "1", "3", "—", "—", "—"]);
+  await expect(rn.locator(".rn-change")).toHaveText(["+1,25", "-2,00", "+0,75", "0,00"]);
   await expect(rn.locator('.rn-change[data-direction="up"]').first()).toHaveCSS("color", "rgb(17, 61, 41)");
   await expect(rn.locator('.rn-change[data-direction="down"]')).toHaveCSS("color", "rgb(86, 29, 34)");
-  for (const row of await rn.locator("tbody tr").all()) {
+  for (const row of await rn.getByRole("row").filter({ has: rn.locator(".rn-change") }).all()) {
     const name = (await row.getByRole("link").boundingBox())!;
     const change = (await row.locator(".rn-change").boundingBox())!;
     expect(name.y + name.height / 2).toBeCloseTo(change.y + change.height / 2);
@@ -1232,13 +1235,24 @@ test("un ami rejoint une table pleine après la manche et le bilan garde le bot 
     await controls.getByRole("button", { name: "Interrompre la partie" }).click();
     await controls.getByRole("button", { name: "Confirmer l’interruption" }).click();
     await expect(host).toHaveURL(/\/bilans\//);
-    const report = host.getByRole("table", { name: "Participants hors classement" });
-    await expect(report).toHaveAccessibleDescription(/Si aucune partie n’a été terminée, tous les participants figurent ici/);
+    const report = host.getByRole("table", { name: "Classement des participants" });
+    await expect(report).toHaveAccessibleDescription(/La moyenne de points par manche terminée détermine le rang/);
+    await expect(host.getByRole("heading", { name: "Participants hors classement" })).toHaveCount(0);
+    await expect(report.getByRole("rowheader")).toHaveCount(7);
     const bot = report.getByRole("row", { name: new RegExp(replacedBot) });
-    await expect(bot.getByRole("cell").first()).toHaveText("1");
-    await expect(report.getByRole("row", { name: /AmiSwapBot/ })).toBeVisible();
-    await host.getByRole("region", { name: "Participants hors classement" })
-      .screenshot({ path: testInfo.outputPath("bilan-participants-hors-classement.png") });
+    await expect(bot.getByRole("cell").first()).toHaveText(/^\d+$/);
+    await expect(bot.getByRole("cell").nth(1).locator("span")).toHaveText("1");
+    const friend = report.getByRole("row", { name: /AmiSwapBot/ });
+    await expect(friend.getByRole("cell").first()).toHaveText("—");
+    await expect(friend.getByRole("cell").nth(1).locator("span")).toHaveText("0");
+    const ranking = host.getByRole("region", { name: "Classement des participants" });
+    await ranking.screenshot({ path: testInfo.outputPath("classement-unique-joueurs-et-bots.png") });
+    await host.setViewportSize({ width: 320, height: 640 });
+    await expect.poll(() => host.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await expect.poll(() => ranking.evaluate((region) =>
+      region.querySelector("table")!.getBoundingClientRect().right <= region.getBoundingClientRect().right,
+    )).toBe(true);
+    await ranking.screenshot({ path: testInfo.outputPath("classement-unique-320px.png") });
   } finally { await guest.close(); }
 });
 

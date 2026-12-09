@@ -253,8 +253,22 @@ function createMatchStore(db) {
     const summary = table ? { ...report, ...table, status: report.status } : report;
     const official = rows.find(({ status }) => status === "finished");
     const playerKey = ({ accountId, id }) => accountId ?? id;
+    const participants = new Map(summary.players.map((player) => [playerKey(player), player]));
+    if (!table) {
+      for (const previous of rows) {
+        if (previous.id === match.id) continue;
+        for (const { rank, total, eligible, ...player } of previous.players) {
+          const key = playerKey(player);
+          const existing = participants.get(key);
+          participants.set(key, existing ? {
+            ...existing, rounds: existing.rounds + player.rounds, wins: existing.wins + player.wins,
+            scoreSum: existing.scoreSum + player.scoreSum,
+          } : player);
+        }
+      }
+    }
     const ranks = new Map(official?.players.filter(({ rank }) => rank !== undefined).map((player) => [playerKey(player), player]));
-    const players = summary.players.map((player) => {
+    const players = [...participants.values()].map((player) => {
       const key = playerKey(player);
       const ranked = ranks.get(key);
       ranks.delete(key);
