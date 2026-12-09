@@ -14,6 +14,8 @@ const sixCards = (page: Page) => page.getByRole("button", { name: "6 cartes", ex
 const restartThreshold = (page: Page) => page.getByRole("slider", { name: "Seuil de fin" });
 const chat = (page: Page) => page.getByRole("region", { name: "Chat du Hub" });
 const botDelay = (page: Page) => page.getByRole("button", { name: "Bot +1s" });
+const optionsToggle = (page: Page) => page.getByRole("button", { name: "Options", exact: true });
+const roundOptions = (page: Page) => page.getByRole("group", { name: "Options de la prochaine manche", exact: true });
 
 async function sendMessage(page: Page, text: string) {
   await chat(page).getByRole("textbox", { name: "Message du Hub" }).fill(text);
@@ -130,7 +132,9 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       const alice = ranking(page).getByRole("row", { name: /AliceManches/ });
       await expect(alice.locator(".result-total")).toHaveText("27");
       await expect(alice.locator(".ranking-round-score")).toHaveText("+27");
-      await expect(page.getByRole("group", { name: "Variantes de la prochaine manche" }).getByRole("button")).toHaveCount(4);
+      await expect(page.getByRole("group", { name: "Variantes de la prochaine manche" }).getByRole("button")).toHaveCount(5);
+      await expect(optionsToggle(page)).toHaveAttribute("aria-expanded", "false");
+      await expect(roundOptions(page)).toBeHidden();
       await expect(restartThreshold(page)).toHaveCount(0);
       await expect(hand(page, "AliceManches").locator(".result-cards .face-up")).toHaveCount(4);
       await expect(hand(page, "AliceManches")).toHaveCSS("background-color", "rgb(243, 222, 154)");
@@ -155,13 +159,20 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(sixCards(guest)).toBeEnabled();
     await sixCards(host).click();
     await expect(sixCards(guest)).toHaveAttribute("data-active", "true");
-    await expect(host.getByRole("group", { name: "Options de la prochaine manche" }).getByRole("button")).toHaveCount(4);
+    await host.setViewportSize({ width: 360, height: 740 });
+    await expect(optionsToggle(host)).toHaveCSS("background-color", "rgb(37, 67, 101)");
+    await host.screenshot({ path: testInfo.outputPath("options-masquees-mobile.png") });
+    await optionsToggle(host).press("Enter");
+    await expect(optionsToggle(host)).toHaveAttribute("aria-expanded", "true");
+    await expect(roundOptions(host).getByRole("button")).toHaveCount(4);
+    await expect(roundOptions(guest)).toBeHidden();
+    await optionsToggle(guest).click();
+    await expect(botDelay(host)).toHaveAttribute("aria-pressed", "false");
     await expect(botDelay(guest)).toBeDisabled();
     await botDelay(host).click();
     await expect(botDelay(guest)).toHaveAttribute("aria-pressed", "true");
     await expect(botDelay(host)).toHaveCSS("background-color", "rgb(164, 223, 244)");
     await expect(sixCards(host)).toHaveCSS("background-color", "rgb(255, 221, 133)");
-    await host.setViewportSize({ width: 360, height: 740 });
     const [nextBox, endBox] = await Promise.all([next(host).boundingBox(), interruptRound.boundingBox()]);
     expect(nextBox!.y).toBeCloseTo(endBox!.y, 0);
     expect(endBox!.x + endBox!.width).toBeLessThan(nextBox!.x);
@@ -170,6 +181,11 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(host.getByText("Variantes de la prochaine manche", { exact: true })).toHaveCount(0);
     await expect(next(host)).toBeInViewport({ ratio: 1 });
     await host.screenshot({ path: testInfo.outputPath("options-et-boutons-fin-de-manche.png") });
+    await optionsToggle(host).click();
+    await expect(roundOptions(host)).toBeHidden();
+    await expect(botDelay(guest)).toHaveAttribute("aria-pressed", "true");
+    await optionsToggle(host).click();
+    await expect(botDelay(host)).toHaveAttribute("aria-pressed", "true");
     await host.setViewportSize({ width: 1280, height: 720 });
     await host.screenshot({ path: testInfo.outputPath("02-classement-et-variantes.png") });
 
@@ -295,6 +311,8 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(infinite(page)).toHaveAttribute("data-active", "true");
     }
     await host.screenshot({ path: testInfo.outputPath("08-scores-reinitialises.png") });
+    await expect(optionsToggle(host)).toHaveAttribute("aria-expanded", "false");
+    await expect(roundOptions(host)).toBeHidden();
     await interruptRound.click();
     await confirmation.getByRole("button", { name: "Confirmer l’interruption" }).click();
     for (const page of [host, guest]) {

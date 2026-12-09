@@ -142,10 +142,13 @@ export default function RoundResults({
   const theme = usePersonalTheme();
   const scorePane = useRef<HTMLDivElement>(null);
   const interruptTitle = useId();
+  const optionsId = useId();
   const [nextEndThreshold, setNextEndThreshold] = useState(result.endThreshold);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const proposals = result.variantProposals ?? [];
   const gameWinners = result.players.filter(({ id }) => result.gameWinnerIds.includes(id));
   const isFinal = gameWinners.length > 0;
+  const variantsDisabled = isHost ? !canEditVariants : !proposeVariant;
   const seconds = Math.ceil(remaining / 1_000);
   const winnerNames = new Intl.ListFormat("fr").format(gameWinners.map(({ id, pseudo }) => anonymousProfiles?.[id]?.pseudo ?? pseudo));
   const startLabel = isFinal ? "Nouvelle partie dans" : "Manche suivante dans";
@@ -195,7 +198,7 @@ export default function RoundResults({
           </section>}
           <div className="result-footer">
             <div className="result-configuration">
-              <fieldset className="result-variants" disabled={isHost ? !canEditVariants : !proposeVariant}
+              <fieldset className="result-variants" disabled={isFinal && variantsDisabled}
                 aria-label={isFinal ? "Variantes de la prochaine partie" : "Variantes de la prochaine manche"}>
                 <div className="result-variant-tiles">
                   {variantKeys.map((key) => {
@@ -211,7 +214,7 @@ export default function RoundResults({
                         : `Clique pour proposer ${active ? "de désactiver" : "d’activer"} la variante.`),
                       names && `Proposition de ${names} pour ${action} la variante.`,
                     ].filter(Boolean).join(" ");
-                    return <button key={key} type="button" data-active={active}
+                    return <button key={key} type="button" disabled={variantsDisabled} data-active={active}
                       data-proposed={proposed.length > 0 || undefined} data-own-proposal={ownProposal || undefined}
                       aria-pressed={isHost ? active : ownProposal} aria-description={description} title={description}
                       onClick={() => isHost ? toggleVariant(key) : proposeVariant?.(key)}>
@@ -219,10 +222,12 @@ export default function RoundResults({
                       {otherProposals.length > 0 && <span className="variant-proposal-count" aria-hidden="true">{otherProposals.length}</span>}
                     </button>;
                   })}
+                  {!isFinal && options && <button type="button" className="result-options-toggle" aria-expanded={optionsOpen}
+                    aria-controls={optionsId} onClick={() => setOptionsOpen((open) => !open)}>Options</button>}
                 </div>
                 {isFinal && isHost && <EndThresholdSetting label="Seuil de fin" value={nextEndThreshold} onChange={setNextEndThreshold} />}
               </fieldset>
-              {options && <fieldset className="result-options" disabled={!onToggleOption}
+              {options && <fieldset id={optionsId} className="result-options" hidden={!isFinal && !optionsOpen} disabled={!onToggleOption}
                 aria-label={isFinal ? "Options de la prochaine partie" : "Options de la prochaine manche"}>
                 <HubOptionTiles options={options} hostHasAccount={hostHasAccount} onToggle={(option) => onToggleOption?.(option)} />
               </fieldset>}

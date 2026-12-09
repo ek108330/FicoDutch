@@ -195,7 +195,7 @@ for (const count of [4, 5, 6]) {
           await expect(host.getByRole("region", { name: `Main de ${guestNames.at(-1)}` }).getByRole("img", { name: /Annonce Dutch/ })).toBeVisible();
           const variants = host.getByRole("group", { name: "Variantes de la prochaine manche", exact: true }).getByRole("button");
           const rows = await variants.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
-          expect(rows).toHaveLength(4);
+          expect(rows).toHaveLength(5);
           expect(new Set(rows).size).toBe(1);
           for (const total of await host.locator(".result-total").all()) await expect(total).toBeInViewport({ ratio: 1 });
           const next = host.getByRole("button", { name: "Manche suivante" });
@@ -203,6 +203,9 @@ for (const count of [4, 5, 6]) {
           await expect(next).toBeInViewport({ ratio: 1 });
           await expect(end).toBeInViewport({ ratio: 1 });
           await host.screenshot({ path: testInfo.outputPath(`resultats-six-${width}.png`) });
+          const toggle = host.getByRole("button", { name: "Options", exact: true });
+          await expect(toggle).toHaveAttribute("aria-expanded", "false");
+          await toggle.click();
           await pane.evaluate((element) => { element.scrollTop = element.scrollHeight; });
           const options = host.getByRole("group", { name: "Options de la prochaine manche" }).getByRole("button");
           await expect(options).toHaveCount(4);
@@ -210,6 +213,7 @@ for (const count of [4, 5, 6]) {
           await expect(next).toBeInViewport({ ratio: 1 });
           await expect(end).toBeInViewport({ ratio: 1 });
           await host.screenshot({ path: testInfo.outputPath(`options-six-${width}.png`) });
+          await toggle.click();
         }
       } finally {
         await Promise.all(guests.map((guest) => guest.close()));

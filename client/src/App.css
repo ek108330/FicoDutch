@@ -1158,7 +1158,8 @@ input {
   color: #24190c;
 }
 
-.hub-option-tiles button {
+.hub-option-tiles button,
+.round-results .result-variant-tiles .result-options-toggle {
   min-height: 27px;
   border-color: #789cc3;
   background: #254365;
@@ -1166,7 +1167,8 @@ input {
   font-size: 0.7rem;
 }
 
-.hub-option-tiles button[aria-pressed="true"] {
+.hub-option-tiles button[aria-pressed="true"],
+.round-results .result-variant-tiles .result-options-toggle[aria-expanded="true"] {
   border-color: #77bddf;
   background: #a4dff4;
   color: #102b45;
@@ -3358,6 +3360,10 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   gap: 4px;
 }
 
+.result-variant-tiles:has(> .result-options-toggle) {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .result-variants .threshold-setting { margin-top: 4px; }
 .result-variants .threshold-setting span { color: var(--tile-accent); }
 .result-variants .threshold-setting input { height: 20px; accent-color: #f3de9a; }
@@ -3484,14 +3490,6 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   .result-screen[data-chat]:not([data-final]) .round-results:has(.result-hand:nth-child(6))
     .score-ranking tbody :is(th, td) {
     padding-block: 0;
-  }
-}
-
-@media (orientation: landscape) and (min-width: 585px) and (max-height: 450px) {
-  .result-screen[data-chat]:not([data-final]) .result-configuration {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
   }
 }
 
