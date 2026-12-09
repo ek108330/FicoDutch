@@ -395,6 +395,12 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await signIn(host, "MarieBadges", true);
     await signIn(guest, "InviteBadges", true);
     await signIn(mobile, "MarieBadges");
+    const hostSettings = await openSettings(host);
+    await hostSettings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "Standard" });
+    await hostSettings.getByRole("button", { name: "Fermer les paramètres" }).click();
+    const mobileSettings = await openSettings(mobile);
+    await mobileSettings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "One Piece" });
+    await mobileSettings.getByRole("button", { name: "Fermer les paramètres" }).click();
     const soundSettings = await openSettings(guest);
     await soundSettings.getByRole("slider", { name: "Volume des effets sonores" }).press("Home");
     await soundSettings.getByRole("button", { name: "Fermer les paramètres" }).click();
@@ -438,7 +444,10 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await expect(banner.getByRole("listitem")).toHaveCount(5);
     await expect(banner.locator(".reward-card-number").last()).toHaveText("1");
     await expect.poll(() => heardTone(host, 698.46)).toBeGreaterThan(0);
-    await expect(roundRewards(guest).getByRole("listitem")).toHaveCount(2);
+    const guestBanner = roundRewards(guest);
+    await expect(guestBanner.getByRole("listitem")).toHaveCount(2);
+    const standardBackground = await banner.evaluate((element) => getComputedStyle(element).backgroundColor);
+    await expect(guestBanner).not.toHaveCSS("background-color", standardBackground);
     expect(await heardTone(guest, 698.46)).toBe(0);
     await host.waitForTimeout(4_000); // Vérifie la persistance au-delà de l’ancienne notification temporaire.
     for (const [width, height] of [[1280, 800], [360, 640]]) {
@@ -450,6 +459,9 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
       expect(bannerBox.width).toBeCloseTo(chatBox.width, 0);
       await host.screenshot({ path: testInfo.outputPath(`recompense-fin-de-manche-${width}.png`) });
     }
+    await guest.setViewportSize({ width: 360, height: 640 });
+    await expect(guestBanner).toBeInViewport({ ratio: 1 });
+    await guest.screenshot({ path: testInfo.outputPath("recompense-fin-de-manche-noel.png") });
     await guest.reload();
     await expect(roundRewards(guest).getByRole("listitem")).toHaveCount(2);
     await expect(rewardHome(mobile).locator(dot)).toBeVisible();
@@ -463,6 +475,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     const details = mobile.getByRole("dialog", { name: "Victoires", exact: true });
     const hand = details.getByRole("group", { name: "Sept paliers" });
     await expect(hand.getByRole("button")).toHaveCount(7);
+    await expect(details).toHaveCSS("background-image", /home-one-piece/);
     await expect(details.getByRole("button", { name: "Fermer les paliers" })).toBeFocused();
     expect(await details.evaluate((element) => getComputedStyle(element, "::backdrop").backdropFilter)).toContain("blur(8px)");
     const bronze = hand.getByRole("button", { name: "Bronze · 1 · Débloqué" });
