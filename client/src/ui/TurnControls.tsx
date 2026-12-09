@@ -25,12 +25,14 @@ const powerLabels: Record<PowerKind, { title: string; instruction: string }> = {
   "give-card": { title: "Pouvoir du Joker+", instruction: "Glisse sur un joueur." },
 };
 
-function PowerControls({ power, act }: {
+function PowerControls({ power, act, protectedPlayerId }: {
   power: PowerView;
   act: TurnControlsProps["act"];
+  protectedPlayerId?: string;
 }) {
   const selected = power.selection?.targets.length ?? 0;
-  const valetPair = power.kind === "look-and-swap" && power.selection?.remaining === 0;
+  const isValet = power.kind === "look-and-swap";
+  const valetPair = isValet && power.selection?.remaining === 0;
   const canSwap = valetPair && power.selection?.canSwap === true;
   const swapTap = useTapAction(canSwap ? () => act({ kind: "power-swap" }) : undefined);
   const cancelTap = useTapAction(valetPair
@@ -39,7 +41,7 @@ function PowerControls({ power, act }: {
   let instruction = powerLabels[power.kind].instruction;
   if (power.lookTarget) instruction = "Retourne la carte pour terminer.";
   else if (power.pendingSwap) instruction = "Échange en cours.";
-  else if (valetPair) instruction = canSwap ? "Échange les cartes ou annule." : "La protection Dutch empêche l’échange.";
+  else if (valetPair) instruction = canSwap ? "Échange les cartes ou annule." : "Annule pour laisser les cartes en place.";
   else if (selected === 1 && powerCardCount(power.kind) === 2) instruction = "Choisis la deuxième carte.";
 
   return (
@@ -54,6 +56,9 @@ function PowerControls({ power, act }: {
           {power.kind === "give-card" ? "Joker+" : powerLabels[power.kind].title}
         </h2>
         <p>{instruction}</p>
+        {isValet && protectedPlayerId && <p className="power-warning" aria-live="polite">
+          {power.selection?.targets.some(({ playerId }) => playerId === protectedPlayerId) && "La protection Dutch empêche l’échange."}
+        </p>}
       </div>
       {valetPair && <button type="button" className="turn-swap" aria-label="Échanger les cartes" disabled={!canSwap}
         title={canSwap ? "Échanger les deux cartes retournées" : "Échange bloqué par la protection Dutch"} {...swapTap}>
@@ -95,7 +100,7 @@ export function TurnPanel({
         {!power?.lookTarget && <PerimeterClock key={`${view.number}:${power?.kind ?? "turn"}:${view.finalReaction}:${!!power?.pendingSwap}`}
           remaining={remaining} duration={view.finalReaction ? FINAL_REACTION_MS : power?.pendingSwap ? BLIND_SWAP_PREVIEW_MS : TURN_DURATION_MS}
           label={view.finalReaction ? "Temps pour réagir" : "Temps restant"} />}
-        {power ? <PowerControls power={power} act={act} />
+        {power ? <PowerControls power={power} act={act} protectedPlayerId={view.dutch?.announcerId} />
           : <strong className="turn-player" role="status">{turnLabel}</strong>}
       </div> : <strong className="sr-only" role="status">{turnLabel}</strong>}
       {feedback && <p className="sr-only" aria-live="polite">{feedback}</p>}

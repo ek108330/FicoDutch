@@ -21,6 +21,7 @@ test("annonce Dutch, protection du Valet et scores", async ({ page: host, browse
     await announce(guest).click();
     await expect(announce(guest)).toHaveAttribute("aria-pressed", "true");
     await expect(host.getByRole("img", { name: "BobDutch a annoncé Dutch" })).toHaveCount(0);
+    for (const page of [host, guest]) await expect(page.locator("[data-dutch-protected]")).toHaveCount(0);
     await expect(guest.getByText("Dernier tour", { exact: true })).toHaveCount(0);
     await expectTableFits(guest);
     await guest.screenshot({ path: testInfo.outputPath("01-annonce-preparee.png") });
@@ -44,6 +45,11 @@ test("annonce Dutch, protection du Valet et scores", async ({ page: host, browse
       expect(label!.x + label!.width / 2).toBeCloseTo(piles!.x + piles!.width / 2, 0);
       await expect(announce(page)).toHaveCount(0);
     }
+    for (const [page, protectedSeat, otherSeat] of [[host, "top", "bottom"], [guest, "bottom", "top"]] as const) {
+      await expect(page.locator(`.position-${protectedSeat} [data-dutch-protected] .playing-card`)).toHaveCount(4);
+      await expect(page.locator(`.position-${protectedSeat} .playing-card`).first()).toHaveCSS("filter", "grayscale(0.5) brightness(0.96)");
+      await expect(page.locator(`.position-${otherSeat} .playing-card`).first()).toHaveCSS("filter", "none");
+    }
     await expectLocalTurn(host);
     await expect(drawDeck(guest)).toBeDisabled();
     await expect(guest.locator(".position-bottom [data-reactable]")).toHaveCount(4);
@@ -54,21 +60,31 @@ test("annonce Dutch, protection du Valet et scores", async ({ page: host, browse
     await drawDeck(host).click();
     await host.getByRole("button", { name: "Remplacer la carte 2", exact: true }).click();
     await expect(host.getByRole("heading", { name: "Pouvoir du Valet" })).toBeVisible();
+    await expect(discard(host)).toHaveAccessibleName("Défausse, Valet de pique");
+    const warning = (page: Page) => page.getByText("La protection Dutch empêche l’échange.", { exact: true });
+    await expect(warning(host)).toHaveCount(0);
     await host.getByRole("button", { name: "Choisir la carte 1 de BobDutch" }).click();
+    await expect(host.getByText("Choisis la deuxième carte.", { exact: true })).toBeVisible();
+    await expect(warning(host)).toBeVisible();
+    await expect(warning(guest)).toHaveCount(0);
+    await expect(host.getByRole("button", { name: "Échanger les cartes" })).toHaveCount(0);
+    await host.screenshot({ path: testInfo.outputPath("avertissement-valet-premiere-carte.png") });
     await host.getByRole("button", { name: "Choisir la carte 1 de AliceDutch" }).click();
     await expect(host.locator(".position-top .face-up")).toHaveAttribute("aria-label", "Carte 1 Dame de pique");
     await expect(host.getByRole("button", { name: "Échanger les cartes" })).toBeDisabled();
     await expect(host.getByRole("button", { name: "Échanger les cartes" })).toHaveCSS("color", "rgb(84, 69, 43)");
     await expect(host.getByRole("button", { name: "Annuler l’échange" })).toHaveCSS("color", "rgb(36, 25, 12)");
-    await expect(host.getByText("La protection Dutch empêche l’échange.")).toHaveCSS("color", "rgb(36, 25, 12)");
-    await expect(host.getByText("La protection Dutch empêche l’échange.")).toBeVisible();
+    await expect(warning(host)).toHaveCSS("color", "rgb(36, 25, 12)");
+    await expect(warning(host)).toBeVisible();
+    await expect(host.locator(".position-top .face-up")).toHaveCSS("filter", "grayscale(0.5) brightness(0.96)");
     await expect(guest.locator(".player-cards .face-up")).toHaveCount(0);
     await expectTableFits(host);
-    await host.screenshot({ path: testInfo.outputPath("03-protection-valet.png") });
+    await host.screenshot({ path: testInfo.outputPath("03-protection-valet.png"), animations: "disabled" });
     await host.locator(".power-controls").getByRole("button", { name: "Annuler l’échange" }).click();
 
     for (const page of [host, guest]) {
       await expect(page.getByRole("heading", { name: "Manche 1", exact: true })).toBeVisible();
+      await expect(page.locator("[data-dutch-protected]")).toHaveCount(0);
       await expect(page.getByRole("region", { name: "Main de AliceDutch" }).getByRole("img", { name: "Manche remportée" })).toBeVisible();
       await expect(page.getByRole("region", { name: "Main de BobDutch" }).getByRole("img", { name: "Annonce Dutch, pénalité de 10 points" })).toBeVisible();
       await expect(page.getByRole("region", { name: "Main de AliceDutch" }).locator(".result-points")).toHaveText("20");
@@ -161,6 +177,7 @@ test("glisser la carte, annoncer Dutch et réagir après le dernier tour", async
     await expect(guest.getByRole("progressbar", { name: "Temps pour réagir" })).toHaveAttribute("aria-valuemax", "3");
     await expectClockFromTop(guest.getByRole("progressbar", { name: "Temps pour réagir" }));
     await expect(discard(guest)).toHaveAccessibleName("Défausse, 7 de pique");
+    await expect(guest.locator(".position-bottom [data-dutch-protected] > .playing-card")).toHaveCount(4);
     await guest.locator('.position-bottom [data-hand-slot="3"]').click({ clickCount: 3 });
     await expect(discard(host)).toHaveAccessibleName("Défausse, 6 de pique");
     await expect(guest.locator(".position-bottom .playing-card")).toHaveCount(3);

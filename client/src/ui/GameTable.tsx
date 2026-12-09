@@ -224,6 +224,7 @@ export default function GameTable({
         const replace = isLocal ? onReplace : undefined;
         const react = isLocal ? reaction : undefined;
         const active = player.id === activePlayerId;
+        const dutchProtected = player.id === protectedPlayerId;
         const clock = active && opponentClock;
         const giveToPlayer = power?.kind === "give-card" && canTargetCard(power.kind, localPlayerId, player.id, protectedPlayerId);
         const canChooseFromHand = power && power.selection.remaining > 0 &&
@@ -273,7 +274,7 @@ export default function GameTable({
                 </span>
               </span>
               {announce && <DutchButton {...announce} />}
-              {player.id === protectedPlayerId && (
+              {dutchProtected && (
                 <span className="dutch-icon dutch-announced" role="img" aria-label={`${pseudo} a annoncé Dutch`}
                   title={`${pseudo} a annoncé Dutch`}>
                   <Megaphone size={15} aria-hidden="true" />
@@ -283,7 +284,7 @@ export default function GameTable({
                 aria-label={`${pseudo} · ${emojiChoices[emoji.emoji].label}`}>{emojiChoices[emoji.emoji].symbol}</span>}
             </div>
             <div className="hand-line">
-              <div className="player-cards" style={handStyle}>
+              <div className="player-cards" style={handStyle} data-dutch-protected={dutchProtected || undefined}>
                 {Array.from({ length: player.cardCount }, (_, index) => {
                   const target = { playerId: player.id, position: index };
                   const viewed = look && sameTarget(look.target, target);

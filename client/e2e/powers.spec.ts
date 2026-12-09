@@ -84,7 +84,8 @@ test("vision et échange des cartes spéciales", async ({ page: host, browser, b
     await expect(guest.locator(".position-bottom .playing-card[data-selected=true]")).toHaveCount(1);
     await expect(host.locator(".position-top .playing-card[data-exchange-selected=true]")).toHaveCount(1);
     await expect(host.locator(".position-top .playing-card[data-exchange-selected=true]")).toHaveCSS("background-color", "rgb(242, 206, 103)");
-    await expect(host.locator(".position-top [data-exchange-selected=true] .card-back-pattern span")).toHaveCSS("color", "rgb(72, 52, 19)");
+    const emblem = host.locator(".position-top [data-exchange-selected=true] .card-back-pattern span");
+    await expect.poll(() => emblem.evaluate((mark) => getComputedStyle(mark, "::after").color)).toBe("rgb(72, 52, 19)");
     await expect(faceUpHands(guest)).toHaveCount(0);
     await expect(faceUpHands(host)).toHaveCount(0);
     await expectTableFits(guest);
@@ -123,6 +124,8 @@ test("vision et échange des cartes spéciales", async ({ page: host, browser, b
     await guest.setViewportSize({ width: 390, height: 844 });
     const swapValet = host.locator(".power-controls").getByRole("button", { name: "Échanger les cartes" });
     await expect(swapValet).toBeVisible();
+    await expect(swapValet).toBeEnabled();
+    await expect(host.getByText("La protection Dutch empêche l’échange.", { exact: true })).toHaveCount(0);
     await expect(swapValet).toHaveCSS("color", "rgb(36, 25, 12)");
     await expect(host.locator(".power-controls").getByRole("button", { name: "Annuler l’échange" })).toBeVisible();
     await expect(guest.getByRole("button", { name: "Échanger les cartes" })).toHaveCount(0);

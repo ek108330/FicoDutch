@@ -2221,6 +2221,8 @@ input {
 .power-controls .turn-swap { grid-column: 3; }
 .game-table .power-heading { margin: 0; color: inherit; font: inherit; font-weight: 800; white-space: nowrap; }
 .turn-panel .power-controls p { margin: 1px 0 0; color: inherit; overflow-wrap: anywhere; }
+.turn-panel .power-controls .power-warning { font-weight: 750; }
+.turn-panel .power-controls .power-warning:empty { margin: 0; }
 
 .perimeter-clock {
   position: absolute;
@@ -2714,6 +2716,10 @@ button.pile-slot:not(:disabled) .pile-card,
   background: #ffe39a;
   border-color: #f0c661;
   color: #352a16;
+}
+
+.game-table .player-cards[data-dutch-protected] > .playing-card {
+  filter: grayscale(0.5) brightness(0.96);
 }
 
 .table-player.is-active-player .player-name {
