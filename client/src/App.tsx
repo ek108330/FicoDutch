@@ -12,6 +12,7 @@ import { useHostTransfer } from "./network/useHostTransfer";
 import { readHubReturnToken, readHubSession, saveHubSession } from "./network/hubSession";
 import type { Hub, HubAdmission, HubEnd, HubListing, HubMembership, HubSession, LobbyChatMessage, RestartHubRequest, StartHubRequest } from "../../shared/hubTypes";
 import type { FriendHubInvitation, FriendPresence } from "../../shared/friends";
+import type { RewardRound } from "../../shared/rewardTypes";
 import { createRound } from "./game/createRound";
 import { anonymousThemeName, dealAnonymousProfiles } from "./game/anonymousProfiles";
 import { resumeGameClock } from "./game/gameClock";
@@ -97,10 +98,12 @@ function App() {
   const [restarting, setRestarting] = useState(false);
   const [accountSession, setAccountSession] = useState<AccountSession>();
   const [path, setPath] = useState(() => window.location.pathname);
-  const [showingScores, setShowingScores] = useState(false);
+  const [scoreRound, setScoreRound] = useState<RewardRound | null>(null);
   const atGame = path === "/" && currentHub?.gameStarted;
+  const activeMatchId = currentHub?.gameStarted ? `${currentHub.id}:${currentHub.gameNumber}` : undefined;
+  const visibleScoreRound = atGame && scoreRound?.matchId === activeMatchId ? scoreRound : null;
   const { musicVolume, effectsVolume, changeMusicVolume, changeEffectsVolume, playSound, playCue } =
-    useGameAudio(atGame ? showingScores ? "score" : "game" : "menu");
+    useGameAudio(atGame ? visibleScoreRound ? "score" : "game" : "menu");
   const { hapticsEnabled, changeHapticsEnabled, vibrate } = useGameHaptics();
   const [tutorialProgress, setTutorialProgress] = useState(readTutorialProgress);
   const [tutorialHidden, setTutorialHidden] = useState(() => localStorage.getItem(tutorialHiddenKey) === "1");
@@ -118,7 +121,10 @@ function App() {
   const playerId = session?.playerId;
   const account = accountSession?.account ?? null;
   const friends = useFriends(!!account);
-  const rewards = useRewards(account?.id, !showTutorial && (!currentHub?.gameStarted || showingScores), playSound);
+  const rewards = useRewards(account?.id, !showTutorial && !currentHub?.gameStarted, visibleScoreRound, playSound);
+  const showScoreRound = useCallback((number: number | null) => {
+    setScoreRound(activeMatchId && number !== null ? { matchId: activeMatchId, number } : null);
+  }, [activeMatchId]);
   const unseenRewards = rewards.data?.badges.some(({ unseen }) => unseen);
   const [themePreference, setThemePreference] = useState<{ accountId?: string; theme: PersonalTheme }>(
     () => ({ theme: readPersonalTheme() }));
@@ -795,7 +801,8 @@ function App() {
           playSound={playSound}
           playCue={playCue}
           vibrate={vibrate}
-          onScoresVisible={setShowingScores}
+          onScoresVisible={showScoreRound}
+          rewards={rewards.roundAwards}
           clockVersion={currentHub.clockVersion}
           onTogglePause={currentHub.hostId === playerId && networkReady && !currentHub.gameFinished
             ? () => socket.emit("hub:pause", { hubId: currentHub.id, gameNumber: currentHub.gameNumber,

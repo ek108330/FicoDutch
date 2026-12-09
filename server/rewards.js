@@ -7,21 +7,22 @@ const tierDefinitions = JSON.stringify(tiers);
 const validReward = (badge) => badge && typeof badge.category === "string" && Object.hasOwn(categories, badge.category) &&
   Number.isInteger(badge.tier) && badge.tier >= 0 && badge.tier < thresholds[categories[badge.category].maximum].length;
 
-const badgeView = (row) => ({
+const badgeView = (row, owner = false) => ({
   category: row.category, tier: row.tier, unlockedAt: Number(row.unlocked_at), historical: row.historical,
+  ...(owner && row.match_id && { round: { matchId: row.match_id, number: row.round_number } }),
 });
 
-async function unlockTiers(tx, ids, at, historical = false) {
+async function unlockTiers(tx, ids, at, round) {
   const { rows } = await tx.query(`
-    INSERT INTO reward_badges (account_id, category, tier, unlocked_at, historical)
-    SELECT t.account_id, t.category, d.tier, $3, $4
+    INSERT INTO reward_badges (account_id, category, tier, unlocked_at, historical, match_id, round_number)
+    SELECT t.account_id, t.category, d.tier, $3, $4, $5, $6
     FROM reward_totals t
     JOIN jsonb_to_recordset($2::jsonb) d(category text, tier smallint, threshold bigint) USING (category)
     WHERE t.account_id = ANY($1::uuid[]) AND t.total >= d.threshold
     ON CONFLICT (account_id, category, tier) DO NOTHING
     RETURNING *
-  `, [ids, tierDefinitions, at, historical]);
-  return rows.map((row) => ({ accountId: row.account_id, ...badgeView(row) }));
+  `, [ids, tierDefinitions, at, !round, round?.matchId ?? null, round?.number ?? null]);
+  return rows.map((row) => ({ accountId: row.account_id, ...badgeView(row, true) }));
 }
 
 function cardCounts(value) {
@@ -30,7 +31,7 @@ function cardCounts(value) {
   return { discards: clean("discards"), exchanges, blackKings: Math.min(exchanges, clean("blackKings")) };
 }
 
-async function recordRoundRewards(tx, round, seats, humans, at) {
+async function recordRoundRewards(tx, matchId, round, seats, humans, at) {
   const best = Math.min(...round.scores.map(({ score }) => score));
   const leaders = round.scores.filter(({ score }) => score === best);
   const smallestHand = best === 0 && leaders.every(({ remainingCards }) => remainingCards !== undefined)
@@ -60,7 +61,7 @@ async function recordRoundRewards(tx, round, seats, humans, at) {
     ORDER BY account_id, category
     ON CONFLICT (account_id, category) DO UPDATE SET total = reward_totals.total + EXCLUDED.total
   `, [JSON.stringify(credited)]);
-  return { updated, unlocked: await unlockTiers(tx, updated, at) };
+  return { updated, unlocked: await unlockTiers(tx, updated, at, { matchId, number: round.number }) };
 }
 
 async function backfillRewards(db, at = Date.now()) {
@@ -105,7 +106,7 @@ async function backfillRewards(db, at = Date.now()) {
       RETURNING account_id
     `);
     const updated = [...new Set(rows.map(({ account_id }) => account_id))];
-    if (updated.length) await unlockTiers(tx, updated, at, true);
+    if (updated.length) await unlockTiers(tx, updated, at);
     return updated;
   });
 }
@@ -126,7 +127,7 @@ function createRewardStore(db) {
     }
     return {
       counters: result.counters, population,
-      badges: result.badges.filter(validReward).map((row) => ({ ...badgeView(row), ...(owner && { unseen: row.viewed_at === null }) })),
+      badges: result.badges.filter(validReward).map((row) => ({ ...badgeView(row, owner), ...(owner && { unseen: row.viewed_at === null }) })),
     };
   }
 

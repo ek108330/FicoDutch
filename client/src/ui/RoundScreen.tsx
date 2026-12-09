@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useStat
 import { CircleHelp, Clock3, Pause, Play, UserRoundPlus } from "lucide-react";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { Hub, HubOption, HubOptions, HubPlayer } from "../../../shared/hubTypes";
+import type { RewardBadge } from "../../../shared/rewardTypes";
 import { pauseResumeMs, roundStartMs } from "../../../shared/roundTiming.json";
 import { memorizationLimit } from "../game/memorization";
 import { anonymousThemeName } from "../game/anonymousProfiles";
@@ -53,7 +54,8 @@ type RoundScreenProps = {
   playSound: PlayGameSound;
   playCue?: PlayAudioCue;
   vibrate?: PlayHaptic;
-  onScoresVisible?: (visible: boolean) => void;
+  onScoresVisible?: (round: number | null) => void;
+  rewards?: RewardBadge[];
   connected: boolean;
   clockVersion: number;
   pause: { reason: "host" | "transfer" | "local" | "manual"; deadline?: number; startedAt?: number } | null;
@@ -68,7 +70,7 @@ export default function RoundScreen({
   hubId, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
   peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, restartDeadline, resultsRound, seatingFriends, canInviteFriends,
-  settings, playSound, playCue, vibrate, onScoresVisible, connected, clockVersion, pause, onTogglePause, practice,
+  settings, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
   const theme = usePersonalTheme();
@@ -176,9 +178,10 @@ export default function RoundScreen({
   const pauseChat = chat && <div className="pause-chat">{chat}</div>;
 
   useEffect(() => {
-    onScoresVisible?.(scoresVisible);
-    return () => { if (scoresVisible) onScoresVisible?.(false); };
-  }, [onScoresVisible, scoresVisible]);
+    if (!scoresVisible) return;
+    onScoresVisible?.(roundNumber);
+    return () => onScoresVisible?.(null);
+  }, [onScoresVisible, roundNumber, scoresVisible]);
 
   useEffect(() => {
     if (!roundCue || scoredRound.current === roundNumber) return;
@@ -328,6 +331,7 @@ export default function RoundScreen({
           }),
         }}
         chat={chat}
+        rewards={rewards?.filter((badge) => badge.round?.number === roundNumber)}
         settings={<>
           {inviting && <TablePanel label="Amis connectés" icon={<UserRoundPlus aria-hidden="true" />}>
             <TableFriends hubId={hubId} memberAccounts={new Set(members.map(({ accountId }) => accountId))}

@@ -148,6 +148,8 @@ CREATE TABLE IF NOT EXISTS reward_badges (
   historical boolean NOT NULL DEFAULT false,
   PRIMARY KEY (account_id, category, tier)
 );
+ALTER TABLE reward_badges ADD COLUMN IF NOT EXISTS match_id text;
+ALTER TABLE reward_badges ADD COLUMN IF NOT EXISTS round_number integer;
 CREATE INDEX IF NOT EXISTS reward_badges_population ON reward_badges (category, tier);
 
 CREATE TABLE IF NOT EXISTS rating_flags (

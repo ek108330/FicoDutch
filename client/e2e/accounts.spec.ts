@@ -433,13 +433,25 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await drawDeck(host).click();
     await discardDrawn(host);
     await expect(scores).toBeVisible({ timeout: 15_000 });
-    const toast = host.getByRole("status", { name: "Récompense débloquée" });
-    await expect(toast).toContainText("Bronze");
-    await expect(toast.locator(".reward-card-number").last()).toHaveText("1");
+    const roundRewards = (page: Page) => page.getByRole("status", { name: "Récompenses débloquées", exact: true });
+    const banner = roundRewards(host);
+    await expect(banner.getByRole("listitem")).toHaveCount(5);
+    await expect(banner.locator(".reward-card-number").last()).toHaveText("1");
     await expect.poll(() => heardTone(host, 698.46)).toBeGreaterThan(0);
-    await expect(guest.getByRole("status", { name: "Récompense débloquée" })).toContainText("Bronze");
+    await expect(roundRewards(guest).getByRole("listitem")).toHaveCount(2);
     expect(await heardTone(guest, 698.46)).toBe(0);
-    await host.screenshot({ path: testInfo.outputPath("recompense-debloquee.png") });
+    await host.waitForTimeout(4_000); // Vérifie la persistance au-delà de l’ancienne notification temporaire.
+    for (const [width, height] of [[1280, 800], [360, 640]]) {
+      await host.setViewportSize({ width, height });
+      await expect(banner).toBeInViewport({ ratio: 1 });
+      const bannerBox = (await banner.boundingBox())!;
+      const chatBox = (await host.locator(".result-chat").boundingBox())!;
+      expect(bannerBox.x).toBeCloseTo(chatBox.x, 0);
+      expect(bannerBox.width).toBeCloseTo(chatBox.width, 0);
+      await host.screenshot({ path: testInfo.outputPath(`recompense-fin-de-manche-${width}.png`) });
+    }
+    await guest.reload();
+    await expect(roundRewards(guest).getByRole("listitem")).toHaveCount(2);
     await expect(rewardHome(mobile).locator(dot)).toBeVisible();
     await mobile.screenshot({ path: testInfo.outputPath("accueil-recompenses-pastille.png") });
     await rewardHome(mobile).click();
@@ -448,18 +460,38 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await mobile.reload();
     await expect(category(mobile, "Victoires").locator(dot)).toBeVisible();
     await category(mobile, "Victoires").click();
-    const details = mobile.getByRole("region", { name: "Paliers · Victoires" });
-    await expect(details.getByRole("article")).toHaveCount(7);
-    const bronze = details.getByRole("article", { name: "Bronze · 1 · Débloqué" });
-    await expect(bronze.getByRole("img", { name: "1 joueur a obtenu ce badge" })).toBeVisible();
+    const details = mobile.getByRole("dialog", { name: "Victoires", exact: true });
+    const hand = details.getByRole("group", { name: "Sept paliers" });
+    await expect(hand.getByRole("button")).toHaveCount(7);
+    await expect(details.getByRole("button", { name: "Fermer les paliers" })).toBeFocused();
+    expect(await details.evaluate((element) => getComputedStyle(element, "::backdrop").backdropFilter)).toContain("blur(8px)");
+    const bronze = hand.getByRole("button", { name: "Bronze · 1 · Débloqué" });
+    await expect(bronze).toHaveAttribute("aria-pressed", "true");
+    const population = details.locator(".reward-detail-population");
+    await expect(population.locator("strong")).toHaveText("1");
+    await expect(population.locator("p")).toHaveText("joueur a obtenu ce badge");
     await expect(bronze.locator(dot)).toBeVisible();
     await expect(bronze.locator(".reward-card-number")).toHaveText("1");
-    const legend = details.getByRole("article", { name: "Légende · 5 000 · Verrouillé" }).locator(".reward-card");
+    const legendButton = hand.getByRole("button", { name: "Légende · 5 000 · Verrouillé" });
+    const legend = legendButton.locator(".reward-card");
     await expect(legend.locator(".reward-card-number")).toHaveText("5 000");
     await expect(legend.locator("linearGradient stop")).toHaveCount(6);
-    await expect(legend)
-      .toHaveAttribute("data-locked", "true");
-    await mobile.screenshot({ path: testInfo.outputPath("recompenses-paliers-mobile.png"), fullPage: true });
+    await expect(legend).toHaveAttribute("data-locked", "true");
+    const featured = details.locator(".reward-featured .reward-card");
+    expect((await featured.boundingBox())!.width).toBeGreaterThan((await bronze.boundingBox())!.width);
+    await legendButton.click();
+    await expect(legendButton).toHaveAttribute("aria-pressed", "true");
+    await expect(featured.locator(".reward-card-number")).toHaveText("5 000");
+    await expect(featured).toHaveAttribute("data-locked", "true");
+    for (const [width, height] of [[320, 568], [844, 390], [1280, 800]]) {
+      await mobile.setViewportSize({ width, height });
+      for (const card of await hand.getByRole("button").all()) await expect(card).toBeInViewport({ ratio: .95 });
+      await mobile.screenshot({ path: testInfo.outputPath(`recompenses-eventail-${width}.png`) });
+    }
+    await mobile.setViewportSize({ width: 360, height: 640 });
+    await bronze.click();
+    await expect(featured.locator(".reward-card-number")).toHaveText("1");
+    await mobile.screenshot({ path: testInfo.outputPath("recompenses-carte-au-premier-plan.png") });
     const session = await host.request.get("http://127.0.0.1:15301/api/session");
     const { account } = await session.json();
     await expect.poll(async () => {
@@ -467,11 +499,14 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
       return (await result.json()).badges.find(({ category }: { category: string }) => category === "wins")?.unseen;
     }).toBe(false);
     await expect(bronze.locator(dot)).toBeVisible();
-    await category(mobile, "Contre-Dutch").click();
+    await mobile.keyboard.press("Escape");
     await expect(details).toHaveCount(0);
+    await expect(category(mobile, "Victoires")).toBeFocused();
     await expect(category(mobile, "Victoires").locator(dot)).toHaveCount(0);
     await category(mobile, "Contre-Dutch").click();
-    await expect(mobile.getByRole("region", { name: "Paliers · Contre-Dutch" })).toHaveCount(0);
+    const counter = mobile.getByRole("dialog", { name: "Contre-Dutch", exact: true });
+    await counter.getByRole("button", { name: "Fermer les paliers" }).click();
+    await expect(counter).toHaveCount(0);
 
     await viewer.goto(`/joueurs/${account.id}`);
     await expect(panel(viewer)).toContainText("5 / 70 récompenses débloquées");
@@ -479,7 +514,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     expect(await panel(viewer).evaluate((element) => element.nextElementSibling?.querySelector("h2")?.textContent))
       .toBe("Évolution de l’indice RN");
     const publicResponse = await viewer.request.get(`http://127.0.0.1:15301/api/players/${account.id}/rewards`);
-    expect((await publicResponse.json()).badges.every((badge: object) => !Object.hasOwn(badge, "unseen"))).toBe(true);
+    expect((await publicResponse.json()).badges.every((badge: object) => !Object.hasOwn(badge, "unseen") && !Object.hasOwn(badge, "round"))).toBe(true);
     await viewer.screenshot({ path: testInfo.outputPath("recompenses-profil-public.png"), fullPage: true });
 
     await mobile.getByRole("link", { name: "Retour à l’accueil" }).click();
@@ -489,13 +524,12 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     const remaining = ["Manches jouées", "Contre-Dutch", "Cartes défaussées", "+10"];
     for (const [index, name] of remaining.entries()) {
       await category(mobile, name).click();
-      const categoryDetails = mobile.getByRole("region", { name: `Paliers · ${name}` });
-      await categoryDetails.getByRole("article").first().scrollIntoViewIfNeeded();
+      const categoryDetails = mobile.getByRole("dialog", { name, exact: true });
       await expect.poll(async () => {
         const response = await mobile.request.get(`http://127.0.0.1:15301/api/players/${account.id}/rewards`);
         return (await response.json()).badges.filter(({ unseen }: { unseen: boolean }) => unseen).length;
       }).toBeLessThan(remaining.length - index);
-      await category(mobile, name).click();
+      await categoryDetails.getByRole("button", { name: "Fermer les paliers" }).click();
     }
     await mobile.setViewportSize({ width: 1280, height: 800 });
     await mobile.screenshot({ path: testInfo.outputPath("recompenses-mes-stats.png"), fullPage: true });
@@ -503,6 +537,12 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await expect(rewardHome(mobile).locator(dot)).toHaveCount(0);
     await mobile.reload();
     await expect(rewardHome(mobile).locator(dot)).toHaveCount(0);
+    await expect(banner).toBeVisible();
+    await host.getByRole("button", { name: "Manche suivante", exact: true }).click();
+    await expect(host.getByRole("progressbar", { name: "Manche suivante dans" })).toBeVisible();
+    await expect(banner).toBeVisible();
+    await expect(host.getByRole("region", { name: "Distribution des cartes" })).toBeVisible();
+    await expect(banner).toHaveCount(0);
     await host.goto("/recompenses");
     await expect(panel(host)).toContainText("5 / 70 récompenses débloquées");
     await expect(panel(host).locator(dot)).toHaveCount(0);

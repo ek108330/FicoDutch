@@ -143,7 +143,7 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime) {
       await tx.query("INSERT INTO rated_rounds (match_id, number, scores, rewards_counted) VALUES ($1, $2, $3, true)",
         [matchId, round.number, JSON.stringify(round.scores)]);
       const humans = new Set(stats.filter(({ is_demo_bot }) => !is_demo_bot).map(({ account_id }) => account_id));
-      const rewards = await recordRoundRewards(tx, round, seats, humans, at);
+      const rewards = await recordRoundRewards(tx, matchId, round, seats, humans, at);
       for (const id of rewards.updated) updated.add(id);
       unlocked.push(...rewards.unlocked);
       if (changes.length) {

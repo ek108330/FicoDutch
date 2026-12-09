@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Megaphone, Trophy } from "lucide-react";
 import type { Hub, HubOption, HubOptions } from "../../../shared/hubTypes";
+import type { RewardBadge } from "../../../shared/rewardTypes";
 import { roundStartMs } from "../../../shared/roundTiming.json";
 import { GAME_CONFIG } from "../config/gameConfig";
 import { usePersonalTheme } from "../config/personalTheme";
@@ -14,12 +15,14 @@ import { InterruptConfirmation } from "./HubManagement";
 import RatingChange from "./RatingChange";
 import EndThresholdSetting from "./EndThresholdSetting";
 import HubOptionTiles from "./HubOptionTiles";
+import { RoundRewards } from "./RewardsPanel";
 
 type Props = {
   result: RoundResultView;
   anonymousProfiles?: AnonymousProfiles;
   settings: ReactNode;
   chat?: ReactNode;
+  rewards?: RewardBadge[];
   roundNumber: number;
   ratingDeltas?: Record<string, number>;
   remaining: number;
@@ -133,7 +136,7 @@ function Ranking({ result, ratingDeltas }: Pick<Props, "result" | "ratingDeltas"
 }
 
 export default function RoundResults({
-  result, anonymousProfiles, settings, chat, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants,
+  result, anonymousProfiles, settings, chat, rewards, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants,
   options, hostHasAccount, onToggleOption, canStartNext, waitingNotice, countdown, playerId, proposalPlayerName,
   proposeVariant, toggleVariant, startNext,
   onRestart, onInterrupt, canRestart, gameFinished,
@@ -178,6 +181,7 @@ export default function RoundResults({
             {startLabel} <strong>{startSeconds}</strong>
           </p>}
           {chat && <div className="result-chat">{chat}</div>}
+          {!!rewards?.length && <RoundRewards badges={rewards} />}
           {isFinal ? (
             <div className="result-summary">
               <p className="round-winners">{winnerNames} {gameWinners.length > 1 ? "remportent" : "remporte"} la partie.</p>

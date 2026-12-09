@@ -44,9 +44,14 @@ test("les manches validées débloquent les 70 badges, une seule fois, avec une 
     ]);
     assert.equal(saved.rewards.unlocked.length + duplicate.rewards.unlocked.length, 10);
     assert.ok([...saved.rewards.unlocked, ...duplicate.rewards.unlocked].every((badge) => badge.unlockedAt === at && !badge.historical));
+    const earned = [...saved.rewards.unlocked, ...duplicate.rewards.unlocked];
+    assert.deepEqual(earned.find(({ category }) => category === "first").round, { matchId: id, number: first.number });
+    assert.deepEqual(earned.find(({ category }) => category === "counterDutch").round, { matchId: id, number: counter.number });
     const profile = await rewards.get(alice.accountId, true);
     assert.equal(profile.badges.length, (tier + 1) * 10);
     assert.ok(profile.badges.every((badge) => badge.unseen));
+    const latest = profile.badges.find((badge) => badge.tier === tier && badge.category === "first");
+    assert.deepEqual(latest.round, { matchId: id, number: first.number });
     for (const category of Object.keys(categories)) {
       assert.equal(profile.population[category][tier], 1);
     }
@@ -62,7 +67,7 @@ test("les manches validées débloquent les 70 badges, une seule fois, avec une 
   assert.deepEqual(await rewards.markViewed(alice.accountId, [{ category: "wins", tier: 0 }]), []);
   const again = createRewardStore(db);
   assert.equal((await again.get(alice.accountId, true)).badges.filter(({ unseen }) => unseen).length, 68);
-  assert.ok((await again.get(alice.accountId, false)).badges.every((badge) => !Object.hasOwn(badge, "unseen")));
+  assert.ok((await again.get(alice.accountId, false)).badges.every((badge) => !Object.hasOwn(badge, "unseen") && !Object.hasOwn(badge, "round")));
 });
 
 test("la reprise historique n’invente aucun exploit et se joue une seule fois", async (t) => {

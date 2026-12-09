@@ -2,7 +2,8 @@ import type { categories } from "./rewards.json";
 
 export type RewardCategory = keyof typeof categories;
 export type RewardKey = { category: RewardCategory; tier: number };
-export type RewardBadge = RewardKey & { unlockedAt: number; historical: boolean; unseen?: boolean };
+export type RewardRound = { matchId: string; number: number };
+export type RewardBadge = RewardKey & { unlockedAt: number; historical: boolean; unseen?: boolean; round?: RewardRound };
 export type Rewards = {
   counters: Partial<Record<RewardCategory, number>>;
   population: Partial<Record<RewardCategory, number[]>>;
