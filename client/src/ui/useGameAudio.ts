@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type FeedbackKind = "draw" | "discard" | "power" | "reaction";
-type GameSound = FeedbackKind | "tap" | "slide" | "flip" | "select" | "swap" | "gift" | "penalty" | "deal" | "emoji" | "dutch" | "turn";
+type GameSound = FeedbackKind | "click" | "tap" | "slide" | "flip" | "select" | "swap" | "gift" | "penalty" |
+  "deal" | "emoji" | "dutch" | "turn" | "round-win";
 export type PlayGameSound = (sound: GameSound) => void;
 export type MusicScene = "menu" | "game" | "score";
 
@@ -26,11 +27,13 @@ const soundKey = "ficodutch-game-sound";
 const audioPath = `${import.meta.env.BASE_URL}audio/`;
 const musicFadeSeconds = 0.3;
 const maximumMusicGain = 0.5;
-const tones: Record<Exclude<GameSound, "dutch">, readonly [start: number, end: number, seconds: number, peak: number]> = {
+type Tone = readonly [from: number, to: number, seconds: number, peak: number];
+const tones: Record<Exclude<GameSound, "dutch" | "round-win">, Tone> = {
   draw: [360, 490, 0.17, 0.16],
   discard: [295, 180, 0.16, 0.17],
   power: [480, 720, 0.21, 0.16],
   reaction: [540, 360, 0.19, 0.18],
+  click: [1_280, 940, 0.042, 0.055],
   tap: [670, 540, 0.07, 0.12],
   slide: [280, 510, 0.14, 0.15],
   flip: [610, 420, 0.16, 0.16],
@@ -40,7 +43,7 @@ const tones: Record<Exclude<GameSound, "dutch">, readonly [start: number, end: n
   penalty: [260, 115, 0.32, 0.21],
   deal: [550, 300, 0.038, 0.13],
   emoji: [720, 900, 0.12, 0.12],
-  turn: [880, 1175, 0.18, 0.095],
+  turn: [880, 1175, 0.18, 0.065],
 };
 
 function readVolume(key: string, defaultValue: number) {
@@ -92,6 +95,32 @@ function createAudio() {
     else if (state.switchTimer === undefined) fadeMusic(state, 1);
   });
   return state;
+}
+
+function playTone(context: AudioContext, output: GainNode, [from, to, seconds, peak]: Tone, offset = 0) {
+  const start = context.currentTime + offset;
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = "triangle";
+  oscillator.frequency.setValueAtTime(from, start);
+  oscillator.frequency.exponentialRampToValueAtTime(to, start + seconds * 0.72);
+  gain.gain.setValueAtTime(0.001, start);
+  gain.gain.linearRampToValueAtTime(peak, start + 0.014);
+  gain.gain.exponentialRampToValueAtTime(0.001, start + seconds);
+  oscillator.connect(gain).connect(output);
+  oscillator.start(start);
+  oscillator.stop(start + seconds + 0.01);
+}
+
+function playEffect(state: ReturnType<typeof createAudio>, kind: GameSound) {
+  const { context, effectsGain, foreground } = state;
+  if (!foreground || document.hidden || context.state !== "running" || effectsGain.gain.value === 0) return;
+  if (kind === "dutch") playTrumpet(context, effectsGain);
+  else if (kind === "round-win") {
+    playTone(context, effectsGain, [659.25, 659.25, 0.21, 0.07]);
+    playTone(context, effectsGain, [880, 880, 0.24, 0.075], 0.11);
+    playTone(context, effectsGain, [1_108.73, 1_108.73, 0.34, 0.085], 0.22);
+  } else playTone(context, effectsGain, tones[kind]);
 }
 
 function fadeMusic(state: ReturnType<typeof createAudio>, target: number) {
@@ -197,12 +226,18 @@ export function useGameAudio(scene: MusicScene) {
       syncMusic(state, scene, musicVolume);
     }
 
-    function unlock() {
+    function unlock(event: Event) {
       updateAudio();
       const state = audio.current;
-      if (state?.foreground && effectsVolume > 0 && state.buffers.size === 0) {
+      if (!state?.foreground || effectsVolume === 0) return;
+      if (state.buffers.size === 0) {
         for (const kind of Object.keys(cues) as AudioCue[]) void prepareCue(state, kind);
       }
+      if (event.type !== "click" || !event.isTrusted || !(event.target instanceof Element)) return;
+      const button = event.target.closest('button, input[type="button"], input[type="submit"], input[type="reset"], [role="button"]');
+      if (!button || button.matches(':disabled, [aria-disabled="true"]')) return;
+      if (state.context.state === "running") playEffect(state, "click");
+      else void state.context.resume().then(() => playEffect(state, "click")).catch(() => {});
     }
 
     function pageHidden() {
@@ -252,41 +287,26 @@ export function useGameAudio(scene: MusicScene) {
 
   const playSound = useCallback<PlayGameSound>((kind) => {
     const state = audio.current;
-    if (!state || state.context.state !== "running" || state.effectsGain.gain.value === 0) return;
-    const { context, effectsGain } = state;
-    if (kind === "dutch") {
-      playTrumpet(context, effectsGain);
-      return;
-    }
-    const start = context.currentTime;
-    const [from, to, seconds, peak] = tones[kind];
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = "triangle";
-    oscillator.frequency.setValueAtTime(from, start);
-    oscillator.frequency.exponentialRampToValueAtTime(to, start + seconds * 0.72);
-    gain.gain.setValueAtTime(0.001, start);
-    gain.gain.linearRampToValueAtTime(peak, start + 0.014);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + seconds);
-    oscillator.connect(gain).connect(effectsGain);
-    oscillator.start();
-    oscillator.stop(start + seconds + 0.01);
+    if (state) playEffect(state, kind);
   }, []);
 
   const playCue = useCallback<PlayAudioCue>((kind, getOffset) => {
     const state = audio.current;
-    if (!state || state.context.state !== "running" || state.effectsGain.gain.value === 0) return;
+    if (!state?.foreground || state.context.state !== "running" || state.effectsGain.gain.value === 0) return;
     const received = performance.now();
     let active = true;
     let source: AudioBufferSourceNode | undefined;
     void prepareCue(state, kind).then((buffer) => {
-      if (!active || !buffer || state.context.state !== "running" || state.effectsGain.gain.value === 0) return;
+      if (!active || !buffer || !state.foreground || document.hidden ||
+          state.context.state !== "running" || state.effectsGain.gain.value === 0) return;
       const offset = getOffset?.() ?? 0;
       if (offset >= buffer.duration || (!getOffset && performance.now() - received > 1_000)) return;
       source = state.context.createBufferSource();
       source.buffer = buffer;
-      source.connect(state.effectsGain);
-      source.onended = () => { source?.disconnect(); source = undefined; };
+      const cueGain = state.context.createGain();
+      cueGain.gain.value = kind === "countdown-start" ? 0.5 : 1;
+      source.connect(cueGain).connect(state.effectsGain);
+      source.onended = () => { source?.disconnect(); cueGain.disconnect(); source = undefined; };
       source.start(0, offset);
     });
     return () => {

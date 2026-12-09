@@ -15,6 +15,7 @@ import TableEmojiPicker from "./TableEmojiPicker";
 import { ActionCardGuide, ActiveVariants } from "./TableGuide";
 import { useCardFeedback } from "./useCardFeedback";
 import type { PlayAudioCue, PlayGameSound } from "./useGameAudio";
+import type { PlayHaptic } from "./useGameHaptics";
 import { TurnPanel, TurnPiles } from "./TurnControls";
 import RoundResults from "./RoundResults";
 import PerimeterClock from "./PerimeterClock";
@@ -50,6 +51,7 @@ type RoundScreenProps = {
   settings: ReactNode;
   playSound: PlayGameSound;
   playCue?: PlayAudioCue;
+  vibrate?: PlayHaptic;
   onScoresVisible?: (visible: boolean) => void;
   connected: boolean;
   clockVersion: number;
@@ -65,7 +67,7 @@ export default function RoundScreen({
   hubId, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
   peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, restartDeadline, resultsRound, seatingFriends, canInviteFriends,
-  settings, playSound, playCue, onScoresVisible, connected, clockVersion, pause, onTogglePause, practice,
+  settings, playSound, playCue, vibrate, onScoresVisible, connected, clockVersion, pause, onTogglePause, practice,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
   const theme = usePersonalTheme();
@@ -77,6 +79,7 @@ export default function RoundScreen({
   const visibleMemory = useRef(0);
   const heardDutch = useRef<string>(null);
   const heardTurn = useRef<string>(null);
+  const celebratedRound = useRef(0);
   const paused = pause !== null;
   const manualPause = pause?.reason === "manual" ? pause : null;
   const turn = useRoundTurn({ hubId, hostId, playerId, members, firstDeadline,
@@ -104,6 +107,7 @@ export default function RoundScreen({
     (phase === "memorization" || phase === "playing");
   const feedback = useCardFeedback(
     !paused && !turn.waitingForClock && connectionReady ? turn.view : null, roundNumber, clockVersion, playSound,
+    spectating ? undefined : playerId, vibrate,
   );
   const announcement = !paused && !turn.waitingForClock && connectionReady ? turn.announcement : undefined;
   const announcementId = announcement ? `${roundNumber}:${announcement.id}` : null;
@@ -112,12 +116,14 @@ export default function RoundScreen({
     if (!localTurn || heardTurn.current === localTurn) return;
     heardTurn.current = localTurn;
     playSound("turn");
-  }, [localTurn, playSound]);
+    vibrate?.(18);
+  }, [localTurn, playSound, vibrate]);
   useEffect(() => {
     if (!announcementId || heardDutch.current === announcementId) return;
     heardDutch.current = announcementId;
     playSound("dutch");
-  }, [announcementId, playSound]);
+    if (announcement?.id === playerId) vibrate?.(28);
+  }, [announcementId, announcement?.id, playerId, playSound, vibrate]);
   const soundEmoji = useCallback(() => playSound("emoji"), [playSound]);
   const { choose: chooseEmoji, receive: receiveEmoji, visible: tableEmojis } = useTableEmojis({
     playerId, hostId, roundNumber, clockVersion, enabled: emojisEnabled, now, hostRound, members, send, onShow: soundEmoji,
@@ -141,6 +147,7 @@ export default function RoundScreen({
   const firstCountdown = phase === "dealing" ? Math.max(0, turn.remaining - GAME_CONFIG.round.dealingMs) : 0;
   const firstStartVisible = !paused && connectionReady && !turn.waitingForClock && firstCountdown > 0;
   const scoresVisible = !paused && phase === "results" && !turn.finalMotion && !turn.waitingForClock && connectionReady;
+  const wonRound = scene?.phase === "results" && scoresVisible && !spectating && scene.result.winnerIds.includes(playerId);
   const startCueDeadline = firstStartVisible && deadline !== null ? deadline - GAME_CONFIG.round.dealingMs
     : scoresVisible && countdown !== undefined ? restartDeadline ?? deadline : null;
   const endCueDeadline = !paused && connectionReady && !turn.waitingForClock &&
@@ -159,6 +166,13 @@ export default function RoundScreen({
     onScoresVisible?.(scoresVisible);
     return () => { if (scoresVisible) onScoresVisible?.(false); };
   }, [onScoresVisible, scoresVisible]);
+
+  useEffect(() => {
+    if (!wonRound || celebratedRound.current === roundNumber) return;
+    celebratedRound.current = roundNumber;
+    playSound("round-win");
+    vibrate?.(38);
+  }, [playSound, roundNumber, vibrate, wonRound]);
 
   useEffect(() => {
     if (startCueActive) return playCue?.("countdown-start", () => startCueOffset());

@@ -1046,6 +1046,8 @@ input {
 }
 
 .settings-volume output { font-variant-numeric: tabular-nums; }
+.settings-haptics { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.settings-haptics input { accent-color: var(--tile-accent); }
 
 .settings-volume input {
   grid-column: 1 / -1;
@@ -3139,6 +3141,15 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   color: #273224;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .result-hand[data-winner="true"] { animation: celebrate-round-winner 900ms ease-out both; }
+}
+
+@keyframes celebrate-round-winner {
+  0%, 100% { translate: 0 0; box-shadow: 0 0 0 0 rgb(255 224 145 / 0%); }
+  30% { translate: 0 -3px; box-shadow: 0 0 0 3px rgb(255 224 145 / 75%), 0 3px 14px rgb(244 200 93 / 65%); }
+}
+
 .result-player-heading {
   display: flex;
   align-items: center;
@@ -4097,18 +4108,11 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 .archive-muted { color: #b8d3c5; }
 :is(.archive-card, .account-card) .archive-muted { color: var(--tile-muted); }
 .archive-ranking, .profile-numbers, .archive-screen > .archive-card { margin-top: 11px; }
-.archive-ranking .archive-muted { margin: 0 0 8px; }
 .archive-ranking table { width: 100%; border-collapse: collapse; }
 .archive-ranking :is(th, td) { text-align: left; padding: 4px; border-bottom: 1px solid #507260; }
 .archive-ranking :is(th, td):is(:last-child, .archive-ranking-rn) { text-align: right; }
 .archive-ranking-rn { white-space: nowrap; font-weight: 750; }
-.archive-ranking .archive-participants-ranking :is(th, td) {
-  padding-inline: 3px;
-  font-size: clamp(0.73rem, 3.25vw, 1rem);
-}
-.archive-participants-ranking :is(th, td):not(:nth-child(2)) { text-align: right; }
-.archive-participants-ranking th[scope="row"] { overflow-wrap: anywhere; }
-.archive-participants-ranking small { display: block; color: var(--tile-muted); white-space: nowrap; }
+.archive-ranking th[scope="row"] { overflow-wrap: anywhere; }
 .directory-screen h1 { text-align: center; }
 .player-search { min-height: 37px; padding: 6px 9px; border: 1px solid #aacbb5; border-radius: 7px; font: inherit; width: 100%; }
 .directory-bots { display: flex; align-items: center; gap: 7px; width: fit-content; min-height: 30px; margin-top: 5px; cursor: pointer; }

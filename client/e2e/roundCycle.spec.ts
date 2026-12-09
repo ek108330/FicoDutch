@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectMusic, heardCues, musicMix, observeAudio } from "./audioFlow";
+import { cueLevels, expectMusic, heardCues, heardTone, musicMix, observeAudio, observeVibration } from "./audioFlow";
 import { closeSettings, discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openSettings,
   openTwoPlayerHub, expectLocalTurn, expectClockFromTop } from "./tableFlow";
 
@@ -55,7 +55,9 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
   await host.addInitScript(() => localStorage.setItem("ficodutch-theme", "standard"));
   const guest = await browser.newPage({ baseURL, hasTouch: true, viewport: { width: 390, height: 844 } });
   try {
+    await observeAudio(host);
     await observeAudio(guest);
+    await observeVibration(guest);
     await guest.addInitScript(() => {
       const setFrequency = AudioParam.prototype.setValueAtTime;
       AudioParam.prototype.setValueAtTime = function (value, at) {
@@ -102,6 +104,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     }
     await Promise.all([host, guest].map((page) => expect(dealing(page)).toBeVisible()));
     await expect.poll(() => heardCues(guest)).toContain("countdown-start.mp3");
+    expect(await cueLevels(guest)).toHaveProperty(["countdown-start.mp3"], 0.5);
     await expect(host.locator(".game-table")).not.toHaveCSS("background-image", /url\(/);
     await expect(guest.locator(".game-table")).toHaveCSS("background-image", /table-noel-1/);
     await expect(guest.getByRole("heading", { name: "Manche 1" })).toHaveCount(0);
@@ -118,10 +121,24 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(guest.getByRole("region", { name: "Mémorisation" })).toBeVisible();
     await guest.screenshot({ path: testInfo.outputPath("musique-wave-manche-1.png") });
     const fadesBeforeScores = (await musicMix(guest)).fadeTargets.length;
+    await expectLocalTurn(guest, 20_000);
+    await expect.poll(() => heardTone(guest, 880)).toBe(1);
+    await expect(guest.locator("html")).toHaveAttribute("data-vibrations", "18,");
     await finishWithDutch(guest, host);
     await expect.poll(() => heardCues(guest)).toContain("countdown-end.mp3");
     await expectMusic(guest, "score-the-battle.mp3", false);
     await expect.poll(async () => (await musicMix(guest)).fadeTargets.slice(fadesBeforeScores)).toEqual([0, 1]);
+    await expect.poll(() => heardTone(host, 659.25)).toBe(1);
+    expect(await heardTone(guest, 659.25)).toBe(0);
+    const winner = hand(guest, "AliceManches");
+    await expect(winner).toHaveCSS("animation-name", "celebrate-round-winner");
+    await winner.evaluate((element) => {
+      const animation = element.getAnimations()[0];
+      animation.pause();
+      animation.currentTime = 270;
+    });
+    await guest.screenshot({ path: testInfo.outputPath("animation-vainqueur.png") });
+    await winner.evaluate((element) => { element.getAnimations()[0].play(); });
 
     for (const page of [host, guest]) {
       await expect(resultTitle(page)).toHaveText("Manche 1");
@@ -230,13 +247,15 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(host.locator(".position-top .playing-card.face-up")).toHaveCount(0);
     await finishWithDutch(host, guest);
     await expectMusic(guest, "score-the-battle.mp3", false);
+    await expect.poll(() => heardTone(guest, 659.25)).toBe(1);
+    await expect(guest.locator("html")).toHaveAttribute("data-vibrations", /38,/);
     await expect(botDelay(host)).toHaveAttribute("aria-pressed", "true");
     await expect(guest.getByRole("group", { name: "Options de la prochaine partie" }).getByRole("button")).toHaveCount(4);
 
     for (const page of [host, guest]) {
       await expect(page.getByRole("heading", { name: "Fin de la partie" })).toBeVisible();
       await expect(page.getByText("BobManches remporte la partie.")).toBeVisible();
-      await expect(page.getByText("Seuil de 50 points atteint.")).toBeVisible();
+      await expect(page.getByText("Seuil de 50 points atteint.")).toHaveCount(0);
       await expect(page.getByRole("group", { name: "Variantes de la prochaine partie" }).getByRole("button")).toHaveCount(4);
       await expect(sixCards(page)).toHaveAttribute("data-active", "true");
       expect(await ranking(page).getByRole("columnheader").allTextContents()).toEqual(["Rang", "Joueur", "RN", "Dernière manche", "Total"]);
@@ -256,6 +275,10 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(chat(guest).getByRole("log")).toContainText("À la prochaine manche");
     await guest.setViewportSize({ width: 390, height: 844 });
     await guest.screenshot({ path: testInfo.outputPath("05-classement-final-portrait.png"), fullPage: true });
+    const finalSettings = await openSettings(guest);
+    await finalSettings.getByRole("checkbox", { name: "Vibrations en jeu" }).uncheck();
+    await closeSettings(guest);
+    const beforeRestart = await guest.locator("html").getAttribute("data-vibrations");
     const startOver = host.getByRole("button", { name: "Lancer une nouvelle partie" });
     const interrupt = host.getByRole("button", { name: "Interrompre la partie", exact: true });
     await expect(guest.getByRole("button", { name: "Lancer une nouvelle partie" })).toHaveCount(0);
@@ -275,7 +298,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(threshold).toHaveAttribute("aria-valuetext", "50 points");
     await threshold.press("End");
     await expect(threshold).toHaveAttribute("aria-valuetext", "Sans limite");
-    await expect(host.getByText("Seuil de 50 points atteint.")).toBeVisible();
+    await expect(host.getByText("Seuil de 50 points atteint.")).toHaveCount(0);
     const interruptBox = (await interrupt.boundingBox())!;
     expect(interruptBox.y + interruptBox.height).toBeLessThan((await startOver.boundingBox())!.y);
     await host.screenshot({ path: testInfo.outputPath("06-relancer-partie-portrait.png") });
@@ -302,6 +325,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     }
     await guest.screenshot({ path: testInfo.outputPath("07-nouvelle-partie-memorisation.png") });
     await finishWithDutch(guest, host);
+    await expect(guest.locator("html")).toHaveAttribute("data-vibrations", beforeRestart!);
     for (const page of [host, guest]) {
       await expect(resultTitle(page)).toHaveText("Manche 1");
       await expect(restartThreshold(page)).toHaveCount(0);

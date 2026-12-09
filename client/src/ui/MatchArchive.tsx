@@ -151,35 +151,25 @@ function MatchRanking({ match, navigate }: { match: SavedMatch; navigate: Naviga
 
   return <section className="archive-card archive-ranking" aria-labelledby="archive-ranking-title">
     <h2 id="archive-ranking-title">{title}</h2>
-    {showStats ? <p id="archive-ranking-description" className="archive-muted">
-      La moyenne de points par manche terminée détermine le rang, de la plus basse à la plus haute.
-      Le total figure sous la moyenne. Les participants sans manche terminée figurent en bas du tableau.
-    </p> : hasParticipants && match.status === "interrupted" && <p>Dernière partie terminée</p>}
-    <table aria-labelledby="archive-ranking-title" aria-describedby={showStats ? "archive-ranking-description" : undefined}
-      className={showStats ? "archive-participants-ranking" : undefined}>
+    {hasParticipants && !showStats && match.status === "interrupted" && <p>Dernière partie terminée</p>}
+    <table aria-labelledby="archive-ranking-title">
       <thead><tr>
-        {hasParticipants && <th scope="col">Rang</th>}
+        {hasParticipants && <th scope="col" title={showStats ? "Rang selon la moyenne par manche terminée" : undefined}>Rang</th>}
         <th scope="col">Joueur</th>
-        {showStats && <><th scope="col">Manches</th><th scope="col">Moyenne</th></>}
         <th scope="col" className="archive-ranking-rn">RN</th>
-        {hasParticipants && !showStats && <th scope="col">Total</th>}
+        {hasParticipants && <th scope="col">Total</th>}
       </tr></thead>
       <tbody>
-        {rows.map(({ player: { record, totalScore, delta }, rank }) => <tr key={record.id}>
+        {rows.map(({ player: { record, delta }, rank }) => <tr key={record.id}>
           <td>{rank ?? "—"}</td><th scope="row"><PlayerName player={record} navigate={navigate} /></th>
-          {showStats && <>
-            <td><span>{record.rounds}</span><small>{plural(record.wins, "victoire")}</small></td>
-            <td>{record.rounds ? number.format(totalScore) : "—"}<small>{number.format(record.scoreSum)} pts</small></td>
-          </>}
           <td className="archive-ranking-rn">{delta === undefined ? "—" : <RatingChange delta={delta} />}</td>
-          {!showStats && <td>{record.total}</td>}
+          <td>{showStats ? record.scoreSum : record.total}</td>
         </tr>)}
         {remainingMovements.map(({ accountId, name, delta }) => <tr key={`movement-${accountId}`}>
           {hasParticipants && <td>—</td>}
           <th scope="row"><Link path={profilePath(accountId)} navigate={navigate}>{name}</Link></th>
-          {showStats && <><td>—</td><td>—</td></>}
           <td className="archive-ranking-rn"><RatingChange delta={delta} /></td>
-          {hasParticipants && !showStats && <td>—</td>}
+          {hasParticipants && <td>—</td>}
         </tr>)}
       </tbody>
     </table>

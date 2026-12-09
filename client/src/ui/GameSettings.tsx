@@ -10,6 +10,8 @@ type Props = {
   effectsVolume: number;
   onMusicVolumeChange: (value: number) => void;
   onEffectsVolumeChange: (value: number) => void;
+  hapticsEnabled: boolean;
+  onHapticsChange: (enabled: boolean) => void;
   theme: PersonalTheme;
   onThemeChange: (theme: PersonalTheme) => void;
   management?: HubManagementOptions;
@@ -30,7 +32,7 @@ function VolumeSlider({ label, value, onChange }: { label: string; value: number
 }
 
 export default function GameSettings({ dialog, musicVolume, effectsVolume, onMusicVolumeChange, onEffectsVolumeChange,
-  theme, onThemeChange, management, onAccount, onTutorial, onSignOut, onLeave }: Props) {
+  hapticsEnabled, onHapticsChange, theme, onThemeChange, management, onAccount, onTutorial, onSignOut, onLeave }: Props) {
   const title = useId();
   const [panel, setPanel] = useState<"settings" | "rules" | "table" | "end">("settings");
   const showRules = panel === "rules";
@@ -77,6 +79,10 @@ export default function GameSettings({ dialog, musicVolume, effectsVolume, onMus
           <div className="settings-audio" role="group" aria-label="Audio">
             <VolumeSlider label="Volume des musiques" value={musicVolume} onChange={onMusicVolumeChange} />
             <VolumeSlider label="Volume des effets sonores" value={effectsVolume} onChange={onEffectsVolumeChange} />
+            <label className="settings-haptics">
+              <input type="checkbox" checked={hapticsEnabled} onChange={(event) => onHapticsChange(event.target.checked)} />
+              Vibrations en jeu
+            </label>
             <a href={`${import.meta.env.BASE_URL}audio/credits.txt`} target="_blank" rel="noopener">Crédits audio</a>
           </div>
           <div className="settings-links">

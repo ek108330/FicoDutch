@@ -1,5 +1,5 @@
 import { chromium, expect, test } from "@playwright/test";
-import { expectMusic, musicMix, musicPosition, musicState, observeAudio } from "./audioFlow";
+import { expectMusic, heardTone, musicMix, musicPosition, musicState, observeAudio } from "./audioFlow";
 import { closeSettings, openLobby, openSettings } from "./tableFlow";
 
 const menuTracks = /^menu-(harp|loading)\.mp3$/;
@@ -11,6 +11,7 @@ test("les musiques et les effets ont des volumes indépendants et persistants", 
   await page.setViewportSize({ width: 390, height: 844 });
   await openLobby(page, "AudioMenu");
   const settings = await openSettings(page);
+  await expect.poll(() => heardTone(page, 1_280)).toBeGreaterThan(0);
   await expectMusic(page, menuTracks, true);
   const selected = (await musicState(page)).track;
   const music = settings.getByRole("slider", { name: "Volume des musiques" });
@@ -25,6 +26,11 @@ test("les musiques et les effets ont des volumes indépendants et persistants", 
   await effects.fill("42");
   await expect(music).toHaveValue("0");
   await expect(effects).toHaveValue("42");
+  const haptics = settings.getByRole("checkbox", { name: "Vibrations en jeu" });
+  await expect(haptics).toBeChecked();
+  await haptics.uncheck();
+  const theme = settings.getByRole("combobox", { name: "Thème" });
+  await theme.selectOption("standard");
   await expect(settings.getByRole("link", { name: "Crédits audio" })).toHaveAttribute("href", "/audio/credits.txt");
   await page.screenshot({ path: testInfo.outputPath("parametres-audio-menu-mobile.png") });
   await music.fill("24");
@@ -35,6 +41,13 @@ test("les musiques et les effets ont des volumes indépendants et persistants", 
   await openSettings(page);
   await expect(music).toHaveValue("24");
   await expect(effects).toHaveValue("42");
+  await expect(haptics).not.toBeChecked();
+  await expect(theme).toHaveValue("standard");
+  await effects.press("Home");
+  const clicks = await heardTone(page, 1_280);
+  await closeSettings(page);
+  await openSettings(page);
+  expect(await heardTone(page, 1_280)).toBe(clicks);
 });
 
 test.describe("lecture automatique autorisée", () => {

@@ -24,6 +24,7 @@ import HubName from "./ui/HubName";
 import PlayerAvatar from "./ui/PlayerAvatar";
 import RoundScreen from "./ui/RoundScreen";
 import { useGameAudio } from "./ui/useGameAudio";
+import { useGameHaptics } from "./ui/useGameHaptics";
 import AccountScreen from "./ui/AccountScreen";
 import FriendsPanel from "./ui/FriendsPanel";
 import { useFriends } from "./network/useFriends";
@@ -94,6 +95,7 @@ function App() {
   const atGame = path === "/" && currentHub?.gameStarted;
   const { musicVolume, effectsVolume, changeMusicVolume, changeEffectsVolume, playSound, playCue } =
     useGameAudio(atGame ? showingScores ? "score" : "game" : "menu");
+  const { hapticsEnabled, changeHapticsEnabled, vibrate } = useGameHaptics();
   const [tutorialProgress, setTutorialProgress] = useState(readTutorialProgress);
   const [tutorialHidden, setTutorialHidden] = useState(() => localStorage.getItem(tutorialHiddenKey) === "1");
   const showTutorial = path === tutorialPath || path.startsWith(`${tutorialPath}/`);
@@ -781,6 +783,7 @@ function App() {
           settings={settings}
           playSound={playSound}
           playCue={playCue}
+          vibrate={vibrate}
           onScoresVisible={setShowingScores}
           clockVersion={currentHub.clockVersion}
           onTogglePause={currentHub.hostId === playerId && networkReady && !currentHub.gameFinished
@@ -929,6 +932,7 @@ function App() {
       </dialog>
       <GameSettings dialog={settingsDialog} musicVolume={musicVolume} onMusicVolumeChange={changeMusicVolume}
         effectsVolume={effectsVolume} onEffectsVolumeChange={changeEffectsVolume}
+        hapticsEnabled={hapticsEnabled} onHapticsChange={changeHapticsEnabled}
         theme={theme} onThemeChange={changeTheme} management={management}
         onTutorial={() => navigate(tutorialPath)}
         onLeave={currentHub?.gameStarted && networkReady ? leaveHub : undefined}

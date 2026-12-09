@@ -181,7 +181,6 @@ export default function RoundResults({
           {isFinal ? (
             <div className="result-summary">
               <p className="round-winners">{winnerNames} {gameWinners.length > 1 ? "remportent" : "remporte"} la partie.</p>
-              <p>Seuil de {result.endThreshold} points atteint.</p>
             </div>
           ) : waitingForNextRound ? <p role="status">Tu entreras en jeu à la prochaine manche.</p>
             : seconds === 0 && <p role="status">En attente de joueurs disponibles.</p>}

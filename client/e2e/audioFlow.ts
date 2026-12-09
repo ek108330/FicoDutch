@@ -7,12 +7,14 @@ type AudioObservation = {
   volume?: GainNode;
   fadeTargets: number[];
   cues: string[];
+  cueLevels: Record<string, number>;
+  frequencies: number[];
 };
 type AudioTestWindow = Window & { audioObservation: AudioObservation };
 
 export async function observeAudio(page: Page) {
   await page.addInitScript(() => {
-    const observation: AudioObservation = { cues: [], fadeTargets: [] };
+    const observation: AudioObservation = { cues: [], cueLevels: {}, fadeTargets: [], frequencies: [] };
     (window as AudioTestWindow).audioObservation = observation;
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
@@ -25,10 +27,12 @@ export async function observeAudio(page: Page) {
       return observation.source;
     };
     const connect = AudioNode.prototype.connect;
+    const cueGains = new WeakMap<AudioBufferSourceNode, GainNode>();
     AudioNode.prototype.connect = function (this: AudioNode, destination: AudioNode | AudioParam, ...args: number[]) {
       if (destination instanceof GainNode) {
         if (this === observation.source) observation.fade = destination;
         if (this === observation.fade) observation.volume = destination;
+        if (this instanceof AudioBufferSourceNode) cueGains.set(this, destination);
       }
       return Reflect.apply(connect, this, [destination, ...args]);
     } as typeof connect;
@@ -63,7 +67,15 @@ export async function observeAudio(page: Page) {
     AudioBufferSourceNode.prototype.start = function (...args) {
       start.apply(this, args);
       const name = this.buffer && decoded.get(this.buffer);
-      if (name) observation.cues.push(name);
+      if (name) {
+        observation.cues.push(name);
+        observation.cueLevels[name] = cueGains.get(this)?.gain.value ?? 1;
+      }
+    };
+    const setValueAtTime = AudioParam.prototype.setValueAtTime;
+    AudioParam.prototype.setValueAtTime = function (value, time) {
+      observation.frequencies.push(value);
+      return setValueAtTime.call(this, value, time);
     };
   });
 }
@@ -91,6 +103,24 @@ export async function expectMusic(page: Page, track: string | RegExp, loop: bool
 
 export function heardCues(page: Page) {
   return page.evaluate(() => (window as AudioTestWindow).audioObservation.cues);
+}
+
+export function cueLevels(page: Page) {
+  return page.evaluate(() => (window as AudioTestWindow).audioObservation.cueLevels);
+}
+
+export function heardTone(page: Page, frequency: number) {
+  return page.evaluate((note) => (window as AudioTestWindow).audioObservation.frequencies.filter((value) => value === note).length, frequency);
+}
+
+export async function observeVibration(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "vibrate", { value: (duration: number) => {
+      const { dataset } = document.documentElement;
+      if (duration > 0) dataset.vibrations = `${dataset.vibrations ?? ""}${duration},`;
+      return true;
+    } });
+  });
 }
 
 export function musicMix(page: Page) {
