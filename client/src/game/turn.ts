@@ -69,8 +69,12 @@ export type TurnRequest = {
   action: TurnAction;
 };
 
-function nextTurn(number: number, now: number): Turn {
-  return { number, deadline: now + TURN_DURATION_MS, drawnCard: null, power: null, dutchArmed: false };
+function startTurn(state: GameState, playerId: string, number: number, now: number): GameState {
+  return logMatch({
+    ...state,
+    currentPlayerId: playerId,
+    turn: { number, deadline: now + TURN_DURATION_MS, drawnCard: null, power: null, dutchArmed: false },
+  }, now, { kind: "turn-start", playerId });
 }
 
 export function beginPlay(state: GameState, now: number, random = Math.random) {
@@ -80,14 +84,12 @@ export function beginPlay(state: GameState, now: number, random = Math.random) {
     activePlayers[Math.floor(random() * activePlayers.length)];
   if (!first) return state;
 
-  return {
+  return startTurn({
     ...state,
     phase: "playing",
     phaseDeadline: null,
     players: memorizeBotCards(state),
-    currentPlayerId: first.id,
-    turn: nextTurn(1, now),
-  } satisfies GameState;
+  }, first.id, 1, now);
 }
 
 function moveToNextPlayer(state: GameState, turn: Turn, now: number, discarded: boolean): GameState {
@@ -114,18 +116,11 @@ function moveToNextPlayer(state: GameState, turn: Turn, now: number, discarded: 
         turn: { ...turn, drawnCard: null, power: null, deadline: now + pause + FINAL_REACTION_MS, finalReaction: true },
       } : finishRound(nextState, now);
     }
-    return {
-      ...nextState,
-      currentPlayerId: remainingPlayerIds[0],
-      turn: nextTurn(turn.number + 1, now + pause),
-    };
+    return startTurn(nextState, remainingPlayerIds[0], turn.number + 1, now + pause);
   }
   const nextId = activeOrder[0];
-  return {
-    ...state,
-    currentPlayerId: nextId ?? null,
-    turn: nextId ? nextTurn(turn.number + 1, now) : null,
-  };
+  return nextId ? startTurn(state, nextId, turn.number + 1, now)
+    : { ...state, currentPlayerId: null, turn: null };
 }
 
 function completeTurn(state: GameState, turn: Turn, now: number, discarded: boolean, swapped = false): GameState {

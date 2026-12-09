@@ -1,5 +1,6 @@
 const DAY = 86_400_000;
 const { dealingMs, memorizationMs } = require("../shared/roundTiming.json");
+const { recordRoundRewards } = require("./rewards");
 const minimumRoundMs = dealingMs + memorizationMs;
 
 function repetitionFactor(count) {
@@ -65,7 +66,7 @@ function cleanRound(round, seats, previous) {
   const required = previous ? previous.filter(({ left }) => !left).map(({ id }) => id) :
     [...seats.values()].filter(({ starting }) => starting).map(({ seat_id }) => seat_id);
   if (required.some((id) => !ids.has(id) && !(previous && seats.get(id)?.departure))) return null;
-  return scores.map(({ id, score, left }) => ({ id, score, left }));
+  return scores.map(({ id, score, left, remainingCards }) => ({ id, score, left, remainingCards }));
 }
 
 async function recordRatedRounds(db, matchId, rounds, referenceTime) {
@@ -87,10 +88,12 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime) {
       if ((referenceTime ?? Date.now()) + 1_000 < Number(match.started_at) + round.number * minimumRoundMs) return null;
       const scores = cleanRound(round, seats, previous);
       if (!scores) return null;
-      validated.push({ number: ++number, scores });
+      validated.push({ number: ++number, scores, announcer: round.announcer, activity: round.activity });
       previous = scores;
     }
     const results = [];
+    const updated = new Set();
+    const unlocked = [];
     if (validated.length) {
       await tx.query("SELECT account_id FROM player_stats WHERE account_id = ANY($1::uuid[]) ORDER BY account_id FOR UPDATE",
         [registered.flatMap(({ account_id }) => account_id ? [account_id] : [])]);
@@ -103,7 +106,7 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime) {
       });
       const ids = players.map(({ accountId }) => accountId);
       const { rows: stats } = await tx.query(`
-        SELECT account_id, rn, rn_rounds, registered_at FROM player_stats JOIN accounts ON accounts.id = account_id
+        SELECT account_id, rn, rn_rounds, registered_at, is_demo_bot FROM player_stats JOIN accounts ON accounts.id = account_id
         WHERE account_id = ANY($1::uuid[])
       `, [ids]);
       const at = referenceTime ?? Date.now();
@@ -137,7 +140,12 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime) {
       const snapshot = new Map(stats.map(({ account_id, rn, rn_rounds }) =>
         [account_id, { rating: rn, ratedRounds: rn_rounds }]));
       const changes = calculateRatings(players.map((player) => ({ ...player, ...snapshot.get(player.accountId) })), encounters);
-      await tx.query("INSERT INTO rated_rounds VALUES ($1, $2, $3)", [matchId, round.number, JSON.stringify(round.scores)]);
+      await tx.query("INSERT INTO rated_rounds (match_id, number, scores, rewards_counted) VALUES ($1, $2, $3, true)",
+        [matchId, round.number, JSON.stringify(round.scores)]);
+      const humans = new Set(stats.filter(({ is_demo_bot }) => !is_demo_bot).map(({ account_id }) => account_id));
+      const rewards = await recordRoundRewards(tx, round, seats, humans, at);
+      for (const id of rewards.updated) updated.add(id);
+      unlocked.push(...rewards.unlocked);
       if (changes.length) {
         const affected = changes.map(({ accountId }) => accountId);
         const after = changes.map((change) => change.after);
@@ -160,7 +168,7 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime) {
       }
       results.push({ number: round.number, changes });
     }
-    return { through: number, results };
+    return { through: number, results, rewards: { updated: [...updated], unlocked } };
   });
 }
 

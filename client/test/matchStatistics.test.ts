@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRound } from "../src/game/createRound.ts";
-import { journalCard, logDeal, logMatch, matchEntries, type MatchEvent } from "../src/game/matchJournal.ts";
+import { completedRoundsAfter, journalCard, logDeal, logMatch, matchEntries, type MatchEvent } from "../src/game/matchJournal.ts";
 import { matchStatistics } from "../src/game/matchStatistics.ts";
 import { beginPlay, getTurnView, playTurn } from "../src/game/turn.ts";
 import { DEFAULT_VARIANTS } from "../src/game/variants.ts";
@@ -78,6 +78,7 @@ test("les actions au milieu d’une manche restent distinctes du résultat et de
   ]);
   const report = matchStatistics(state.journal, "interrupted");
   assert.equal(report.rounds, 0);
+  assert.deepEqual(completedRoundsAfter(state.journal, 0), []);
   assert.ok(report.players.every(({ rank, dutchWon, wins }) => rank === undefined && dutchWon === 0 && wins === 0));
   assert.equal(report.players.find(({ id }) => id === "alice")?.dutch, 1);
   assert.deepEqual(report.unfinished, { round: 1, reactions: 0, penalties: 1, exchanges: 0, gifts: 1 });
@@ -90,6 +91,29 @@ test("les actions au milieu d’une manche restent distinctes du résultat et de
   assert.equal(partial.awards.distributeur?.[0].extra, undefined);
   assert.equal(partial.awards.distributeur?.[0].value, 1);
   assert.deepEqual(matchStatistics(undefined, "interrupted").awards, {});
+});
+
+test("les récompenses utilisent les tours personnels, les vraies défausses et les destinataires des échanges", () => {
+  const finish: MatchEvent = { kind: "round-result", announcer: "bob", dutchPenalty: false, winners: ["bob"],
+    scores: [{ id: "alice", base: 13, score: 13, total: 13, left: false }, { id: "bob", base: 0, score: 0, total: 0, left: false }] };
+  const actions: MatchEvent[] = [
+    { kind: "turn-start", playerId: "alice" },
+    { kind: "discard", playerId: "alice", card: fit, reference: 1 },
+    { kind: "turn-start", playerId: "bob" },
+    { kind: "reaction", playerId: "bob", card: fit, reference: 1, openedAt: 10 },
+    { kind: "swap", playerId: "chloe", cards: [hand("alice", black), hand("bob", red)] },
+    { kind: "dutch", playerId: "bob" }, finish,
+  ];
+  const journal = (events: MatchEvent[]) => sample(events.map((event, at) => ({ at, event })), true).journal;
+  const [round] = completedRoundsAfter(journal(actions), 0);
+  assert.equal(round.activity.firstDutch, true);
+  assert.deepEqual({ ...round.activity.cards }, {
+    alice: { discards: 1, exchanges: 1, blackKings: 0 },
+    bob: { discards: 1, exchanges: 1, blackKings: 1 },
+  });
+  assert.deepEqual(completedRoundsAfter(journal(actions), 1), []);
+  const [second] = completedRoundsAfter(journal([actions[2], ...actions]), 0);
+  assert.equal(second.activity.firstDutch, false);
 });
 
 test("les prix du Hub cumulent les échanges, réactions et erreurs de plusieurs parties", () => {

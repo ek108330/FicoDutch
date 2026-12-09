@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SavedMatch } from "../../shared/statistics";
 import anonymousNames from "../../shared/anonymousNames.json" with { type: "json" };
 import { anonymousThemeName } from "../src/game/anonymousProfiles";
-import { heardCues, observeAudio } from "./audioFlow";
+import { heardCues, heardTone, observeAudio } from "./audioFlow";
 import { discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, openManagement, openSettings } from "./tableFlow";
 
 const password = "essai";
@@ -377,6 +377,134 @@ async function signIn(page: Page, handle: string, register = false) {
 async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
 }
+
+test("les récompenses débloquées en jeu se synchronisent entre appareils et profils", async ({ page: host, browser, baseURL }, testInfo) => {
+  test.setTimeout(75_000);
+  const guest = await browser.newPage({ baseURL });
+  const mobile = await browser.newPage({ baseURL, viewport: { width: 360, height: 640 } });
+  const viewer = await browser.newPage({ baseURL });
+  const rewardHome = (page: Page) => page.getByRole("button", { name: "Récompenses", exact: true });
+  const panel = (page: Page) => page.getByRole("region", { name: "Récompenses", exact: true });
+  const dot = ".reward-dot";
+  const category = (page: Page, name: string) => panel(page).getByRole("button", { name, exact: true });
+  const scores = host.getByRole("table", { name: "Classement cumulé" });
+  try {
+    await observeAudio(host);
+    await observeAudio(guest);
+    await fixDeckOrder(host);
+    await signIn(host, "MarieBadges", true);
+    await signIn(guest, "InviteBadges", true);
+    await signIn(mobile, "MarieBadges");
+    const soundSettings = await openSettings(guest);
+    await soundSettings.getByRole("slider", { name: "Volume des effets sonores" }).press("Home");
+    await soundSettings.getByRole("button", { name: "Fermer les paramètres" }).click();
+    await expect(mobile.getByRole("navigation", { name: "Statistiques" }).getByRole("button"))
+      .toHaveText(["Mes stats", "Récompenses", "Classement"]);
+    await expect(rewardHome(mobile).locator(dot)).toHaveCount(0);
+    await rewardHome(mobile).click();
+    await expect(panel(mobile).getByRole("progressbar", { name: "Progression globale des récompenses" })).toHaveAttribute("max", "70");
+    await expect(panel(mobile)).toContainText("0 / 70 récompenses débloquées");
+    for (const index of [1, 2]) {
+      const tiles = panel(mobile).getByRole("group", { name: `Catégories de récompenses · rangée ${index}` }).getByRole("button");
+      await expect(tiles).toHaveCount(5);
+      const first = (await tiles.first().boundingBox())!;
+      for (const tile of await tiles.all()) {
+        const box = (await tile.boundingBox())!;
+        expect(box.y).toBe(first.y);
+        expect(box.height).toBe(first.height);
+        expect(box.width).toBeCloseTo(first.width, 0);
+      }
+    }
+    await expectScreenFits(mobile);
+    await mobile.screenshot({ path: testInfo.outputPath("recompenses-initiales-mobile.png") });
+    await mobile.getByRole("link", { name: "Retour à l’accueil" }).click();
+
+    await host.getByRole("button", { name: "Créer un Hub" }).click();
+    await join(guest, "MarieBadges");
+    await host.getByRole("button", { name: "6 cartes", exact: true }).click();
+    await expect(game(host)).toBeEnabled();
+    await game(host).click();
+    await expectLocalTurn(guest, 25_000);
+    await expect(host.getByRole("status", { name: "Récompense débloquée" })).toHaveCount(0);
+    await drawDeck(guest).click();
+    await guest.getByRole("button", { name: "Annoncer Dutch en fin de tour" }).click();
+    await discardDrawn(guest);
+    await expectLocalTurn(host);
+    await drawDeck(host).click();
+    await discardDrawn(host);
+    await expect(scores).toBeVisible({ timeout: 15_000 });
+    const toast = host.getByRole("status", { name: "Récompense débloquée" });
+    await expect(toast).toContainText("Bronze");
+    await expect.poll(() => heardTone(host, 698.46)).toBeGreaterThan(0);
+    await expect(guest.getByRole("status", { name: "Récompense débloquée" })).toContainText("Bronze");
+    expect(await heardTone(guest, 698.46)).toBe(0);
+    await host.screenshot({ path: testInfo.outputPath("recompense-debloquee.png") });
+    await expect(rewardHome(mobile).locator(dot)).toBeVisible();
+    await mobile.screenshot({ path: testInfo.outputPath("accueil-recompenses-pastille.png") });
+    await rewardHome(mobile).click();
+    await expect(panel(mobile)).toContainText("5 / 70 récompenses débloquées");
+    await expect(category(mobile, "Victoires").locator(dot)).toBeVisible();
+    await mobile.reload();
+    await expect(category(mobile, "Victoires").locator(dot)).toBeVisible();
+    await category(mobile, "Victoires").click();
+    const details = mobile.getByRole("region", { name: "Paliers · Victoires" });
+    await expect(details.getByRole("article")).toHaveCount(7);
+    const bronze = details.getByRole("article", { name: "Bronze · 1 · Débloqué" });
+    await expect(bronze.getByRole("img", { name: "1 joueur a obtenu ce badge" })).toBeVisible();
+    await expect(bronze.locator(dot)).toBeVisible();
+    await expect(details.getByRole("article", { name: "Légende · 5 000 · Verrouillé" }).locator(".reward-medal"))
+      .toHaveAttribute("data-locked", "true");
+    await mobile.screenshot({ path: testInfo.outputPath("recompenses-paliers-mobile.png"), fullPage: true });
+    const session = await host.request.get("http://127.0.0.1:15301/api/session");
+    const { account } = await session.json();
+    await expect.poll(async () => {
+      const result = await mobile.request.get(`http://127.0.0.1:15301/api/players/${account.id}/rewards`);
+      return (await result.json()).badges.find(({ category }: { category: string }) => category === "wins")?.unseen;
+    }).toBe(false);
+    await expect(bronze.locator(dot)).toBeVisible();
+    await category(mobile, "Contre-Dutch").click();
+    await expect(details).toHaveCount(0);
+    await expect(category(mobile, "Victoires").locator(dot)).toHaveCount(0);
+    await category(mobile, "Contre-Dutch").click();
+    await expect(mobile.getByRole("region", { name: "Paliers · Contre-Dutch" })).toHaveCount(0);
+
+    await viewer.goto(`/joueurs/${account.id}`);
+    await expect(panel(viewer)).toContainText("5 / 70 récompenses débloquées");
+    await expect(panel(viewer).locator(dot)).toHaveCount(0);
+    expect(await panel(viewer).evaluate((element) => element.nextElementSibling?.querySelector("h2")?.textContent))
+      .toBe("Évolution de l’indice RN");
+    const publicResponse = await viewer.request.get(`http://127.0.0.1:15301/api/players/${account.id}/rewards`);
+    expect((await publicResponse.json()).badges.every((badge: object) => !Object.hasOwn(badge, "unseen"))).toBe(true);
+    await viewer.screenshot({ path: testInfo.outputPath("recompenses-profil-public.png"), fullPage: true });
+
+    await mobile.getByRole("link", { name: "Retour à l’accueil" }).click();
+    await expect(rewardHome(mobile).locator(dot)).toBeVisible();
+    await mobile.getByRole("button", { name: "Mes stats", exact: true }).click();
+    await expect(category(mobile, "Victoires").locator(dot)).toHaveCount(0);
+    const remaining = ["Manches jouées", "Contre-Dutch", "Cartes défaussées", "+10"];
+    for (const [index, name] of remaining.entries()) {
+      await category(mobile, name).click();
+      const categoryDetails = mobile.getByRole("region", { name: `Paliers · ${name}` });
+      await categoryDetails.getByRole("article").first().scrollIntoViewIfNeeded();
+      await expect.poll(async () => {
+        const response = await mobile.request.get(`http://127.0.0.1:15301/api/players/${account.id}/rewards`);
+        return (await response.json()).badges.filter(({ unseen }: { unseen: boolean }) => unseen).length;
+      }).toBeLessThan(remaining.length - index);
+      await category(mobile, name).click();
+    }
+    await mobile.setViewportSize({ width: 1280, height: 800 });
+    await mobile.screenshot({ path: testInfo.outputPath("recompenses-mes-stats.png"), fullPage: true });
+    await mobile.getByRole("link", { name: "Retour à l’accueil" }).click();
+    await expect(rewardHome(mobile).locator(dot)).toHaveCount(0);
+    await mobile.reload();
+    await expect(rewardHome(mobile).locator(dot)).toHaveCount(0);
+    await host.goto("/recompenses");
+    await expect(panel(host)).toContainText("5 / 70 récompenses débloquées");
+    await expect(panel(host).locator(dot)).toHaveCount(0);
+  } finally {
+    await Promise.all([guest.close(), mobile.close(), viewer.close()]);
+  }
+});
 
 test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque manche", async ({ page: host, browser, baseURL }, testInfo) => {
   test.setTimeout(65_000);

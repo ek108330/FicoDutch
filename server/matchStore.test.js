@@ -42,7 +42,7 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
     scores: players.map(({ id: seat }, index) => ({ id: seat, base: 41 + index, score: 41 + index, left: false })) };
   assert.equal((await store.recordRounds(id, [firstResult])).through, 1);
   assert.equal((await store.getProfile(players[0].accountId)).rating, 52);
-  assert.deepEqual(await store.recordRounds(id, [firstResult]), { through: 1, results: [] });
+  assert.deepEqual(await store.recordRounds(id, [firstResult]), { through: 1, results: [], rewards: { updated: [], unlocked: [] } });
   assert.equal(await store.finish(id, "finished", stats), true);
   assert.equal(await store.finish(id, "interrupted", null), true);
   const read = await store.getMatch(id, players[0].accountId);

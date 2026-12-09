@@ -117,6 +117,8 @@ CREATE TABLE IF NOT EXISTS rated_rounds (
   scores jsonb NOT NULL,
   PRIMARY KEY (match_id, number)
 );
+ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS rewards_counted boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS rated_rounds_rewards_pending ON rated_rounds (match_id, number) WHERE NOT rewards_counted;
 CREATE TABLE IF NOT EXISTS round_rating_entries (
   match_id text NOT NULL,
   number integer NOT NULL,
@@ -129,6 +131,24 @@ CREATE TABLE IF NOT EXISTS round_rating_entries (
   FOREIGN KEY (match_id, number) REFERENCES rated_rounds(match_id, number) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS round_rating_account_time ON round_rating_entries (account_id, at DESC);
+
+CREATE TABLE IF NOT EXISTS reward_totals (
+  account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  category text NOT NULL,
+  total bigint NOT NULL CHECK (total >= 0),
+  PRIMARY KEY (account_id, category)
+);
+
+CREATE TABLE IF NOT EXISTS reward_badges (
+  account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  category text NOT NULL,
+  tier smallint NOT NULL CHECK (tier >= 0),
+  unlocked_at bigint NOT NULL,
+  viewed_at bigint,
+  historical boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (account_id, category, tier)
+);
+CREATE INDEX IF NOT EXISTS reward_badges_population ON reward_badges (category, tier);
 
 CREATE TABLE IF NOT EXISTS rating_flags (
   account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

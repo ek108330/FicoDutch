@@ -1,6 +1,7 @@
 import type { Account, DirectoryPlayer, MatchStatus, Profile, SavedMatch } from "../../../shared/statistics";
 import type { PersonalTheme } from "../config/personalTheme";
 import type { Friendship, FriendsList } from "../../../shared/friends";
+import type { RewardKey, Rewards } from "../../../shared/rewardTypes";
 import { SERVER_URL } from "./socket";
 
 export type AccountSession = { enabled: boolean; account: Account | null; demo?: boolean };
@@ -18,6 +19,12 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const readAccount = (signal?: AbortSignal) => request<AccountSession>("/session", { signal });
+export const readRewards = (id: string, signal?: AbortSignal) =>
+  request<Rewards>(`/players/${encodeURIComponent(id)}/rewards`, { signal });
+export const markRewardsSeen = (badges: RewardKey[]) =>
+  request<{ viewed: RewardKey[] }>("/account/rewards/seen", {
+    method: "POST", body: JSON.stringify({ badges }), keepalive: true,
+  });
 export const readFriends = (signal?: AbortSignal) => request<FriendsList>("/friends", { signal });
 const friendPath = (id: string) => `/friends/${encodeURIComponent(id)}`;
 export const readFriendship = (id: string, signal?: AbortSignal) =>

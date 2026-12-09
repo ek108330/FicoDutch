@@ -1,0 +1,29 @@
+{
+  "thresholds": {
+    "500": [1, 10, 25, 50, 100, 200, 500],
+    "1000": [1, 10, 50, 100, 200, 500, 1000],
+    "5000": [1, 10, 100, 500, 1000, 2000, 5000],
+    "10000": [1, 10, 100, 500, 1000, 5000, 10000]
+  },
+  "levels": [
+    { "name": "Bronze", "color": "#B77B50" },
+    { "name": "Argent", "color": "#A4ADB9" },
+    { "name": "Or", "color": "#D6AC37" },
+    { "name": "Platine", "color": "#73B4A7" },
+    { "name": "Diamant", "color": "#62B6E9" },
+    { "name": "Maître", "color": "#A17BDA" },
+    { "name": "Légende", "color": "#E3A34A" }
+  ],
+  "categories": {
+    "rounds": { "name": "Manches jouées", "description": "Terminer des manches", "maximum": "5000" },
+    "wins": { "name": "Victoires", "description": "Remporter des manches", "maximum": "5000" },
+    "dutch": { "name": "Dutch gagnés", "description": "Gagner après avoir annoncé Dutch", "maximum": "5000" },
+    "counterDutch": { "name": "Contre-Dutch", "description": "Gagner face à un autre joueur qui a annoncé Dutch", "maximum": "1000" },
+    "perfect": { "name": "Perfect-0", "description": "Terminer des manches avec exactement 0 point", "maximum": "500" },
+    "blackKings": { "name": "Rois Noirs volés", "description": "Récupérer des rois noirs lors d’échanges avec des adversaires", "maximum": "1000" },
+    "discards": { "name": "Cartes défaussées", "description": "Défausser des cartes pendant des manches validées", "maximum": "10000" },
+    "exchanges": { "name": "Cartes échangées", "description": "Échanger des cartes avec des adversaires", "maximum": "5000" },
+    "overTen": { "name": "+10", "description": "Remporter des manches avec plus de 10 points", "maximum": "1000" },
+    "first": { "name": "First !", "description": "Gagner après avoir annoncé Dutch dès son premier tour personnel", "maximum": "500" }
+  }
+}

@@ -1,5 +1,6 @@
 import { getCardValue, type Card } from "./cards.ts";
 import type { GameState, PowerKind } from "./gameTypes";
+import type { CardRewardCounts, RoundRewardActivity } from "../../../shared/rewardTypes";
 
 type JournalCard = { id: string; points: number; blackKing: boolean };
 type HandCard = { playerId: string; card: JournalCard };
@@ -16,6 +17,7 @@ export type MatchEvent =
   | { kind: "gift"; playerId: string; recipient: string; card: JournalCard }
   | { kind: "power"; playerId: string; power: PowerKind; stage: "start" | "execute" }
   | { kind: "look"; playerId: string; cards: HandCard[] }
+  | { kind: "turn-start"; playerId: string }
   | { kind: "dutch"; playerId: string }
   | { kind: "round-result"; scores: RoundScore[]; winners: string[]; announcer: string | null;
       dutchPenalty: boolean; emptyHand?: string | null }
@@ -60,15 +62,39 @@ export function matchEntries(journal?: MatchJournal): JournalEntry[] {
 
 export function completedRoundsAfter(journal: MatchJournal | undefined, after: number) {
   const rounds: { number: number; announcer: string | null; emptyHand: string | null;
-    scores: Omit<RoundScore, "total">[] }[] = [];
+    scores: Omit<RoundScore, "total">[]; activity: RoundRewardActivity }[] = [];
+  let current: (typeof rounds)[number] | undefined;
+  let announcerTurns = 0;
+  const counts = (id: string): CardRewardCounts =>
+    current!.activity.cards[id] ??= { discards: 0, exchanges: 0, blackKings: 0 };
   for (let node = journal; node && node.entry.round > after; node = node.previous) {
     const { entry } = node;
-    if (entry.kind === "round-result") rounds.push({
-      number: entry.round,
-      announcer: entry.announcer,
-      emptyHand: entry.emptyHand ?? null,
-      scores: entry.scores.map(({ total: _total, ...score }) => score),
-    });
+    if (entry.kind === "round-result") {
+      current = {
+        number: entry.round,
+        announcer: entry.announcer,
+        emptyHand: entry.emptyHand ?? null,
+        scores: entry.scores.map(({ total: _total, ...score }) => score),
+        activity: { cards: Object.create(null), firstDutch: false },
+      };
+      announcerTurns = 0;
+      rounds.push(current);
+    } else if (current?.number === entry.round) {
+      if (entry.kind === "discard" || entry.kind === "reaction") counts(entry.playerId).discards++;
+      if (entry.kind === "swap") {
+        const [one, two] = entry.cards;
+        if (one.playerId !== two.playerId) {
+          for (const [given, received] of [[one, two], [two, one]]) {
+            const tally = counts(given.playerId);
+            tally.exchanges++;
+            if (received.card.blackKing) tally.blackKings++;
+          }
+        }
+      }
+      if (entry.kind === "turn-start" && entry.playerId === current.announcer) {
+        current.activity.firstDutch = ++announcerTurns === 1;
+      }
+    }
   }
   return rounds.reverse().slice(0, 20);
 }

@@ -12,6 +12,8 @@ import { describeCardFace, suits } from "./cardLabels";
 import type { CardRank } from "../game/cards";
 import { rankPlayers } from "../game/hands";
 import { botThemeName, usePersonalTheme } from "../config/personalTheme";
+import type { OwnRewards } from "../network/useRewards";
+import RewardsPanel from "./RewardsPanel";
 
 type Navigate = (path: string) => void;
 type RouteProps = { navigate: Navigate; backToTable?: boolean; leaveTable?: () => void };
@@ -328,7 +330,9 @@ function RivalResults({ wins, losses }: Pick<Profile["rivals"][number], "wins" |
   </div>;
 }
 
-function ProfileContent({ profile, navigate, viewerId }: { profile: Profile; navigate: Navigate; viewerId?: string }) {
+function ProfileContent({ profile, navigate, viewerId, rewards }: {
+  profile: Profile; navigate: Navigate; viewerId?: string; rewards?: OwnRewards;
+}) {
   const theme = usePersonalTheme();
   const [ratingDays, setRatingDays] = useState<7 | 30>(7);
   const [today] = useState(Date.now);
@@ -388,6 +392,7 @@ function ProfileContent({ profile, navigate, viewerId }: { profile: Profile; nav
         </> : "—"}</dd>
       </div>
     </dl>
+    <RewardsPanel key={profile.id} id={profile.id} own={rewards} />
     <section className="archive-card">
       <h2>Évolution de l’indice RN</h2>
       <fieldset className="rating-period" aria-label="Période du graphique RN">
@@ -414,10 +419,18 @@ function ProfileContent({ profile, navigate, viewerId }: { profile: Profile; nav
   </>;
 }
 
-export function PublicProfile({ id, personal, viewerId, ...props }: RouteProps & { id: string; personal?: boolean; viewerId?: string }) {
+export function PublicProfile({ id, personal, viewerId, rewards, ...props }: RouteProps & {
+  id: string; personal?: boolean; viewerId?: string; rewards?: OwnRewards;
+}) {
   const [loader] = useState(() => (signal: AbortSignal) => readProfile(id, signal));
   return <ArchiveFrame title={personal ? "Mes stats" : "Profil public"} compactHeader {...props}>
-    <Load loader={loader}>{(profile) => <ProfileContent profile={profile} navigate={props.navigate} viewerId={viewerId} />}</Load>
+    <Load loader={loader}>{(profile) => <ProfileContent profile={profile} navigate={props.navigate} viewerId={viewerId} rewards={rewards} />}</Load>
+  </ArchiveFrame>;
+}
+
+export function RewardsScreen({ id, rewards, ...props }: RouteProps & { id: string; rewards: OwnRewards }) {
+  return <ArchiveFrame title="Récompenses" compactHeader {...props}>
+    <RewardsPanel id={id} own={rewards} standalone />
   </ArchiveFrame>;
 }
 

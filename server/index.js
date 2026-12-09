@@ -8,6 +8,7 @@ const { openDatabase } = require("./database");
 const { mountAccounts, uuidPattern } = require("./accounts");
 const { mountFriends, acceptedFriends, profileRoom } = require("./friends");
 const { createMatchStore, mountMatchRoutes, matchId } = require("./matchStore");
+const { backfillRewards, createRewardStore, mountRewardRoutes } = require("./rewards");
 const { roundStartMs } = require("../shared/roundTiming.json");
 const {
   getAllHubs, createHub, joinHub, updateHubSettings, startHubGame, scheduleFirstRound, resolvePeerRelay, removePlayer,
@@ -61,7 +62,7 @@ if (process.env.SERVE_CLIENT === "1") {
       if (path.extname(file) === ".html") response.setHeader("Cache-Control", "no-store");
     },
   }));
-  app.get(["/parties/:id", "/bilans/:id", "/joueurs/:id", "/joueurs", "/mes-parties", "/mes-stats", "/compte", "/compte/inscription", "/bots", "/didacticiel", "/didacticiel/:section"], (_request, response) =>
+  app.get(["/parties/:id", "/bilans/:id", "/joueurs/:id", "/joueurs", "/mes-parties", "/mes-stats", "/recompenses", "/compte", "/compte/inscription", "/bots", "/didacticiel", "/didacticiel/:section"], (_request, response) =>
     response.set("Cache-Control", "no-store").sendFile(path.join(clientFiles, "index.html")));
 }
 
@@ -255,6 +256,13 @@ function invitationSockets(id) {
   const connections = io.sockets.adapter.rooms.get(profileRoom(id));
   if (member?.connected && connections?.has(member.socketId)) return [member.socketId];
   return [...(connections ?? [])];
+}
+
+function notifyRewards(id, update) {
+  for (const socketId of io.sockets.adapter.rooms.get(profileRoom(id)) ?? []) {
+    const peer = io.sockets.sockets.get(socketId);
+    if (peer && accountIdentity(peer)?.id === id) peer.emit("rewards:updated", update);
+  }
 }
 
 function availableInvitationHub(invite) {
@@ -487,6 +495,10 @@ async function persistRatings(hub, rounds) {
   const gameNumber = hub.gameNumber;
   const saved = await matchStore.recordRounds(matchId(hub), rounds);
   if (!saved) return null;
+  for (const id of saved.rewards.updated) {
+    const unlocked = saved.rewards.unlocked.flatMap(({ accountId, ...badge }) => accountId === id ? [badge] : []);
+    notifyRewards(id, { unlocked });
+  }
   if (hub.gameNumber === gameNumber && saved.results.length &&
       saved.through > (hub.roundRating?.number ?? 0)) {
     for (const { number, changes } of saved.results) {
@@ -974,6 +986,13 @@ async function start() {
     const profileIds = new Set(profiles.map(({ id }) => id));
     botProfiles = (await matchStore.listBots()).filter(({ id }) => profileIds.has(id));
     const readAccount = mountAccounts(app, io, db, acceptsOrigin, broadcastHubs);
+    await backfillRewards(db);
+    // The previous server can still write old-format rounds while Render switches traffic.
+    setTimeout(() => void backfillRewards(db).then((ids) => {
+      for (const id of ids) notifyRewards(id, {});
+    }).catch((error) => console.error("Rattrapage des récompenses impossible :", error.message)), 90_000).unref();
+    mountRewardRoutes(app, createRewardStore(db), readAccount, acceptsOrigin,
+      (id, viewed) => notifyRewards(id, { viewed }));
     publishFriendPresence = mountFriends(app, io, db, readAccount, acceptsOrigin, (id) => playingAccounts.has(id));
     mountMatchRoutes(app, matchStore, readAccount, acceptsOrigin);
     setInterval(async () => {

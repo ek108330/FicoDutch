@@ -10,13 +10,14 @@ type Props = {
   onChange: (session: AccountSession) => void;
   navigate: (path: string) => void;
   forStats?: boolean;
+  forRewards?: boolean;
   startRegistration?: boolean;
 };
 
 const namePattern = "[A-Za-z][A-Za-z0-9]{4,14}";
 const validName = new RegExp(`^${namePattern}$`);
 
-export default function AccountScreen({ account, onChange, navigate, forStats, startRegistration = false }: Props) {
+export default function AccountScreen({ account, onChange, navigate, forStats, forRewards, startRegistration = false }: Props) {
   const [creating, setCreating] = useState(startRegistration);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -67,7 +68,7 @@ export default function AccountScreen({ account, onChange, navigate, forStats, s
       });
     }
     else void run(() => signIn(String(data.get("handle")), String(data.get("password")), creating),
-      () => { if (!forStats && !/^\/(parties|bilans|mes-parties)(\/|$)/.test(location.pathname)) navigate("/"); });
+      () => { if (!forStats && !forRewards && !/^\/(parties|bilans|mes-parties)(\/|$)/.test(location.pathname)) navigate("/"); });
   }
 
   return (
@@ -78,6 +79,7 @@ export default function AccountScreen({ account, onChange, navigate, forStats, s
         </a>
         <h1><UserRound aria-hidden="true" /> {account ? "Mon compte" : creating ? "Créer un compte" : "Connexion"}</h1>
         {forStats && <p>Connecte-toi pour retrouver tes statistiques personnelles.</p>}
+        {forRewards && <p>Connecte-toi pour retrouver tes récompenses.</p>}
         {account && <section className="account-avatar-form" aria-label="Icône du profil">
           <PlayerAvatar id={account.id} name={account.name} style={account.avatarStyle} photoId={account.avatarPhotoId} />
           <button type="button" disabled={busy} onClick={() =>

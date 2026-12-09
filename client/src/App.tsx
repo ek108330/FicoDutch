@@ -28,10 +28,12 @@ import { useGameHaptics } from "./ui/useGameHaptics";
 import AccountScreen from "./ui/AccountScreen";
 import FriendsPanel from "./ui/FriendsPanel";
 import { useFriends } from "./network/useFriends";
+import { useRewards } from "./network/useRewards";
+import { RewardDot, RewardUnlocked } from "./ui/RewardsPanel";
 import FriendHubInvitations from "./ui/FriendHubInvitations";
 import TutorialScreen, { tutorialPath } from "./ui/TutorialScreen";
 import { tutorialChapters } from "./game/tutorial";
-import { DemoBots, MatchArchive, PlayersDirectory, PublicProfile, RatingPodium, RecentMatches } from "./ui/MatchArchive";
+import { DemoBots, MatchArchive, PlayersDirectory, PublicProfile, RatingPodium, RecentMatches, RewardsScreen } from "./ui/MatchArchive";
 import { guestMatchToken, matchPath, readAccount, readMatch, rememberGuestMatch, signOut, tableSummaryPath, type AccountSession } from "./network/accountApi";
 import { completedRoundsAfter, logDeal, logMatch } from "./game/matchJournal";
 import type { HostRound } from "./game/roundBackup";
@@ -116,6 +118,8 @@ function App() {
   const playerId = session?.playerId;
   const account = accountSession?.account ?? null;
   const friends = useFriends(!!account);
+  const rewards = useRewards(account?.id, !showTutorial && (!currentHub?.gameStarted || showingScores), playSound);
+  const unseenRewards = rewards.data?.badges.some(({ unseen }) => unseen);
   const [themePreference, setThemePreference] = useState<{ accountId?: string; theme: PersonalTheme }>(
     () => ({ theme: readPersonalTheme() }));
   const theme = themePreference.accountId === account?.id ? themePreference.theme : readPersonalTheme(account?.id);
@@ -183,7 +187,7 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    if (["/compte", registrationPath, "/mes-stats"].includes(pathRef.current) && !window.history.state?.ficoDutch) {
+    if (["/compte", registrationPath, "/mes-stats", "/recompenses"].includes(pathRef.current) && !window.history.state?.ficoDutch) {
       const destination = window.location.href;
       window.history.replaceState({ ficoDutch: true }, "", "/");
       window.history.pushState({ ficoDutch: true, previous: "/" }, "", destination);
@@ -737,13 +741,16 @@ function App() {
       navigate, backToTable: !!currentHub,
       ...(currentHub?.gameFinished && { leaveTable: () => { leaveHub(); navigate("/"); } }),
     };
-    if (profile) return <PublicProfile key={profile} id={profile} viewerId={account?.id} {...archiveProps} />;
+    if (profile) return <PublicProfile key={profile} id={profile} viewerId={account?.id}
+      rewards={profile === account?.id ? rewards : undefined} {...archiveProps} />;
     if (path === "/joueurs") return <PlayersDirectory {...archiveProps} />;
     if (path === "/bots") return <DemoBots {...archiveProps} />;
-    if (path === "/mes-stats" && account) return <PublicProfile key={account.id} id={account.id} personal {...archiveProps} />;
-    if (path === "/compte" || path === registrationPath || (accountSession?.enabled && !account && ((match && !guestMatchToken(match)) || path === "/mes-parties" || path === "/mes-stats"))) {
+    if (path === "/mes-stats" && account) return <PublicProfile key={account.id} id={account.id} personal rewards={rewards} {...archiveProps} />;
+    if (path === "/recompenses" && account) return <RewardsScreen key={account.id} id={account.id} rewards={rewards} {...archiveProps} />;
+    if (path === "/compte" || path === registrationPath || (accountSession?.enabled && !account &&
+        ((match && !guestMatchToken(match)) || ["/mes-parties", "/mes-stats", "/recompenses"].includes(path)))) {
       return <AccountScreen key={path} account={account} onChange={changeAccount} navigate={navigate}
-        forStats={path === "/mes-stats"} startRegistration={path === registrationPath} />;
+        forStats={path === "/mes-stats"} forRewards={path === "/recompenses"} startRegistration={path === registrationPath} />;
     }
     if (match && accountSession) return <MatchArchive key={path} id={match} tableSummary={!!tableMatch} {...archiveProps} />;
     if (path === "/mes-parties" && accountSession) return <RecentMatches {...archiveProps} />;
@@ -900,6 +907,10 @@ function App() {
               {accountSession?.enabled && <>
                 <nav className="home-stats" aria-label="Statistiques">
                   <button type="button" onClick={() => navigate("/mes-stats")}>Mes stats</button>
+                  <button type="button" className="home-rewards-tile" aria-label="Récompenses"
+                    aria-description={unseenRewards ? "Nouvelles récompenses à consulter" : undefined} onClick={() => navigate("/recompenses")}>
+                    Récompenses{unseenRewards && <RewardDot />}
+                  </button>
                   <button type="button" onClick={() => navigate("/joueurs")}>Classement</button>
                 </nav>
                 {account && <FriendsPanel key={account.id} navigate={navigate} connected={networkReady} directory={friends} />}
@@ -923,6 +934,7 @@ function App() {
   return (
     <PersonalThemeContext.Provider value={theme}>
       <div className="screen-content" hidden={showTutorial}>{renderScreen()}</div>
+      {rewards.toast && <RewardUnlocked badge={rewards.toast} />}
       {showTutorial && <TutorialScreen key={path} section={routeId(path, `${tutorialPath}/`)} navigate={navigate}
         playSound={playSound} completed={tutorialProgress} onChapterComplete={recordTutorialChapter} />}
       <FriendHubInvitations available={!!account && networkReady && !(currentHub?.gameStarted && !currentHub.gameFinished)}

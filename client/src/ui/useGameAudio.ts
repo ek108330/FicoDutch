@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 type FeedbackKind = "draw" | "discard" | "power" | "reaction";
 type GameSound = FeedbackKind | "click" | "tap" | "slide" | "flip" | "select" | "swap" | "gift" | "penalty" |
-  "deal" | "emoji" | "dutch" | "turn";
+  "deal" | "emoji" | "dutch" | "turn" | "reward";
 export type PlayGameSound = (sound: GameSound) => void;
 export type MusicScene = "menu" | "game" | "score";
 
@@ -30,7 +30,7 @@ const audioPath = `${import.meta.env.BASE_URL}audio/`;
 const musicFadeSeconds = 0.3;
 const maximumMusicGain = 0.5;
 type Tone = readonly [from: number, to: number, seconds: number, peak: number];
-const tones: Record<Exclude<GameSound, "dutch">, Tone> = {
+const tones: Record<Exclude<GameSound, "dutch" | "reward">, Tone> = {
   draw: [360, 490, 0.17, 0.16],
   discard: [295, 180, 0.16, 0.17],
   power: [480, 720, 0.21, 0.16],
@@ -99,8 +99,8 @@ function createAudio() {
   return state;
 }
 
-function playTone(context: AudioContext, output: GainNode, [from, to, seconds, peak]: Tone) {
-  const start = context.currentTime;
+function playTone(context: AudioContext, output: GainNode, [from, to, seconds, peak]: Tone, delay = 0) {
+  const start = context.currentTime + delay;
   const oscillator = context.createOscillator();
   const gain = context.createGain();
   oscillator.type = "triangle";
@@ -118,6 +118,11 @@ function playEffect(state: ReturnType<typeof createAudio>, kind: GameSound) {
   const { context, effectsGain, foreground } = state;
   if (!foreground || document.hidden || context.state !== "running" || effectsGain.gain.value === 0) return;
   if (kind === "dutch") playTrumpet(context, effectsGain);
+  else if (kind === "reward") {
+    playTone(context, effectsGain, [698.46, 698.46, 0.18, 0.066]);
+    playTone(context, effectsGain, [932.33, 932.33, 0.18, 0.064], 0.09);
+    playTone(context, effectsGain, [1_174.66, 1_174.66, 0.31, 0.071], 0.19);
+  }
   else playTone(context, effectsGain, tones[kind]);
 }
 
