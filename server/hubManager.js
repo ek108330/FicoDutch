@@ -73,7 +73,7 @@ async function withPlayerName(name, action) {
     if (nameOperations.get(key) === next) nameOperations.delete(key);
   }
 }
-const { dealingMs, memorizationMs, pauseResumeMs } = require("../shared/roundTiming.json");
+const { dealingMs, memorizationMs, pauseResumeMs, roundStartMs } = require("../shared/roundTiming.json");
 const HOST_GRACE_MS = 120_000;
 const CHAT_INTERVAL_MS = 3_000;
 
@@ -422,9 +422,12 @@ function startHubGame(socketId, request) {
   }
 
   hub.initialCardCounts = Object.fromEntries(hub.players.map(({ id }) => [id, cardCounts[id]]));
-  hub.memorizationEndsAt = Date.now() + dealingMs + memorizationMs;
   hub.gameStarted = true;
   return { hub: getPublicHub(hub) };
+}
+
+function scheduleFirstRound(hub, now = Date.now()) {
+  hub.memorizationEndsAt = now + roundStartMs + dealingMs + memorizationMs;
 }
 
 function canRestartHubGame(socketId, request) {
@@ -510,7 +513,7 @@ module.exports = {
   guestNameInUse, withPlayerName, returningPlayer, publishRoundVariants, openRoundResults,
   findPlayerHub, findAccountHub, getPlayingAccounts, getHub: (id) => hubs.get(id),
   getActiveMatchIds: () => [...hubs.values()].filter((hub) => hub.gameStarted).map((hub) => `${hub.id}:${hub.gameNumber}`),
-  getAllHubs, privateHubMembers, createHub, joinHub, updateHubSettings, startHubGame, removePlayer,
+  getAllHubs, privateHubMembers, createHub, joinHub, updateHubSettings, startHubGame, scheduleFirstRound, removePlayer,
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, resolvePeerRelay, changeManualPause, finishManualResume,
   finishHubGame, canRestartHubGame, restartHubGame, resolveEncryptedRelay,
   addHubBot, removeHubGuest, interruptHub, readHubChat, relayLobbyMessage, applyRoundRating, nextHumanHost, promoteHost,

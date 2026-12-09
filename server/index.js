@@ -10,7 +10,7 @@ const { mountFriends, acceptedFriends, profileRoom } = require("./friends");
 const { createMatchStore, mountMatchRoutes, matchId } = require("./matchStore");
 const { roundStartMs } = require("../shared/roundTiming.json");
 const {
-  getAllHubs, createHub, joinHub, updateHubSettings, startHubGame, resolvePeerRelay, removePlayer,
+  getAllHubs, createHub, joinHub, updateHubSettings, startHubGame, scheduleFirstRound, resolvePeerRelay, removePlayer,
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, finishHubGame, canRestartHubGame, restartHubGame,
   changeManualPause, finishManualResume,
   addHubBot, removeHubGuest, interruptHub, relayLobbyMessage, resolveEncryptedRelay, findPlayerHub, getHub, getActiveMatchIds,
@@ -790,6 +790,7 @@ io.on("connection", (socket) => {
     closing.add(hub.id);
     try {
       if (tracksMatches(hub)) await matchStore.register(hub);
+      scheduleFirstRound(hub);
       broadcastHubs();
       if (typeof acknowledge === "function") acknowledge(true);
     } catch (error) {

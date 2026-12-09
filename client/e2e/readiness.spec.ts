@@ -35,6 +35,7 @@ test("la version affiche le commit et le serveur signale un onglet ancien", asyn
 test("l’aperçu du Hub et les sons de jeu avec commande de coupure", async ({
   page: host, browser, baseURL,
 }, testInfo) => {
+  test.setTimeout(40_000);
   await fixDeckOrder(host);
   const guest = await browser.newPage({ baseURL, hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   try {

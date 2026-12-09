@@ -1669,6 +1669,15 @@ input {
 }
 .table-pause-panel h1 { margin: 0; color: inherit; font-size: 1.08rem; }
 .pause-countdown-number { display: block; margin-top: 4px; color: var(--tile-accent); font-size: 2rem; line-height: 1; }
+.first-game-countdown {
+  width: min(100%, 340px);
+  padding: clamp(20px, 5vw, 36px);
+}
+.first-game-countdown .pause-countdown-number {
+  margin-top: 10px;
+  font-size: clamp(2.6rem, 11vw, 4rem);
+  font-variant-numeric: tabular-nums;
+}
 .pause-chat { position: relative; z-index: 1; margin-top: 8px; }
 .pause-chat .chat-log { height: clamp(65px, 24dvh, 155px); }
 

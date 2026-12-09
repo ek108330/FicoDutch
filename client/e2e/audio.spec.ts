@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectMusic, musicState, observeAudio } from "./audioFlow";
+import { expectMusic, musicMix, musicState, observeAudio } from "./audioFlow";
 import { closeSettings, openLobby, openSettings } from "./tableFlow";
 
 test("les musiques et les effets ont des volumes indépendants et persistants", async ({ page }, testInfo) => {
@@ -14,6 +14,8 @@ test("les musiques et les effets ont des volumes indépendants et persistants", 
   const effects = settings.getByRole("slider", { name: "Volume des effets sonores" });
   await expect(music).toHaveValue("30");
   await expect(effects).toHaveValue("100");
+  expect((await musicMix(page)).level).toBeCloseTo(0.15);
+  await page.screenshot({ path: testInfo.outputPath("volume-musiques-reduit.png") });
   await music.press("Home");
   await expect.poll(() => musicState(page)).toEqual({ track: selected, loop: true, playing: false });
   await expect(effects).toHaveValue("100");
@@ -24,9 +26,26 @@ test("les musiques et les effets ont des volumes indépendants et persistants", 
   await page.screenshot({ path: testInfo.outputPath("parametres-audio-menu-mobile.png") });
   await music.fill("24");
   await expectMusic(page, selected!, true);
+  expect((await musicMix(page)).level).toBeCloseTo(0.12);
   await closeSettings(page);
   await page.reload();
   await openSettings(page);
   await expect(music).toHaveValue("24");
   await expect(effects).toHaveValue("42");
+});
+
+test("la musique baisse puis remonte à l’entrée et à la sortie du Hub", async ({ page }) => {
+  await observeAudio(page);
+  await openLobby(page, "AudioFondu");
+  await openSettings(page);
+  await expectMusic(page, /^menu-(harp|loading)\.mp3$/, true);
+  const menuTrack = (await musicState(page)).track;
+  const hubTrack = menuTrack === "menu-harp.mp3" ? "menu-loading.mp3" : "menu-harp.mp3";
+  await closeSettings(page);
+  await page.getByRole("button", { name: "Créer un Hub" }).click();
+  await expectMusic(page, hubTrack, true);
+  await expect.poll(async () => (await musicMix(page)).fadeTargets).toEqual([1, 0, 1]);
+  await page.getByRole("button", { name: "Annuler", exact: true }).click();
+  await expectMusic(page, menuTrack!, true);
+  await expect.poll(async () => (await musicMix(page)).fadeTargets).toEqual([1, 0, 1, 0, 1]);
 });

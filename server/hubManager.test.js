@@ -1,10 +1,10 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { dealingMs, memorizationMs } = require("../shared/roundTiming.json");
+const { dealingMs, memorizationMs, roundStartMs } = require("../shared/roundTiming.json");
 const {
-  addHubBot, completeHostResume, createHub, disconnectPlayer, expireHostPause, finishHubGame, getAllHubs, interruptHub, joinHub,
+  addHubBot, completeHostResume, createHub, disconnectPlayer, expireHostPause, finishHubGame, getAllHubs, getHub, interruptHub, joinHub,
   relayLobbyMessage, removeHubGuest, removePlayer, resolveEncryptedRelay, resolvePeerRelay, restartHubGame, resumeHub, startHubGame, updateHubSettings,
-  changeManualPause, finishManualResume, openRoundResults, publishRoundVariants, readHubChat,
+  changeManualPause, finishManualResume, openRoundResults, publishRoundVariants, readHubChat, scheduleFirstRound,
 } = require("./hubManager");
 
 function openTable(t, hostSocket, guestSocket) {
@@ -148,15 +148,15 @@ test("seul l’hôte peut publier la distribution pour les joueurs et paramètre
   assert.equal(updated.gameStarted, false);
   assert.ok(startHubGame("host", request).error);
 
-  t.mock.method(Date, "now", () => 1_000);
   const result = startHubGame("host", { ...request, variants: updated.variants });
   assert.deepEqual(result.hub, {
     ...updated,
     status: "in-progress",
     gameStarted: true,
     initialCardCounts: request.cardCounts,
-    memorizationEndsAt: 1_000 + dealingMs + memorizationMs,
   });
+  scheduleFirstRound(getHub(result.hub.id), 1_000);
+  assert.equal(getHub(result.hub.id).memorizationEndsAt, 1_000 + roundStartMs + dealingMs + memorizationMs);
   assert.ok(startHubGame("host", request).error);
 });
 

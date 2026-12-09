@@ -134,8 +134,11 @@ export default function RoundScreen({
   const countdown = restartDeadline === undefined
     ? turn.startingNext ? turn.remaining : undefined
     : Math.max(0, Math.min(roundStartMs, restartDeadline - now));
+  const firstCountdown = phase === "dealing" ? Math.max(0, turn.remaining - GAME_CONFIG.round.dealingMs) : 0;
+  const firstStartVisible = !paused && connectionReady && !turn.waitingForClock && firstCountdown > 0;
   const scoresVisible = !paused && phase === "results" && !turn.finalMotion && !turn.waitingForClock && connectionReady;
-  const startCueDeadline = scoresVisible && countdown !== undefined ? restartDeadline ?? deadline : null;
+  const startCueDeadline = firstStartVisible && deadline !== null ? deadline - GAME_CONFIG.round.dealingMs
+    : scoresVisible && countdown !== undefined ? restartDeadline ?? deadline : null;
   const endCueDeadline = !paused && connectionReady && !turn.waitingForClock &&
     turn.view?.finalReaction && !turn.announcement ? deadline : null;
   const startCueActive = startCueDeadline !== null;
@@ -257,6 +260,17 @@ export default function RoundScreen({
         </section>
       </main>
     );
+  }
+
+  if (firstStartVisible) {
+    return <main className="game-screen">
+      <div className="game-actions">{settings}</div>
+      <section className="table-pause-panel first-game-countdown" aria-labelledby="first-game-title">
+        <h1 id="first-game-title">La partie va commencer</h1>
+        <PerimeterClock remaining={firstCountdown} duration={roundStartMs} label="Début de la partie dans" />
+        <strong className="pause-countdown-number" aria-hidden="true">{Math.ceil(firstCountdown / 1_000)}</strong>
+      </section>
+    </main>;
   }
 
   if (scene.phase === "results") {

@@ -55,7 +55,7 @@ const phaseRank: Record<RoundView["phase"], number> = {
   dealing: 0, memorization: 1, playing: 2, results: 3,
 };
 const phaseLength: Record<RoundView["phase"], number> = {
-  dealing: GAME_CONFIG.round.dealingMs,
+  dealing: roundStartMs + GAME_CONFIG.round.dealingMs,
   memorization: GAME_CONFIG.round.memorizationMs,
   playing: TURN_DURATION_MS,
   results: GAME_CONFIG.round.resultsMs,

@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type FeedbackKind = "draw" | "discard" | "power" | "reaction";
 type GameSound = FeedbackKind | "tap" | "slide" | "flip" | "select" | "swap" | "gift" | "penalty" | "deal" | "emoji" | "dutch" | "turn";
 export type PlayGameSound = (sound: GameSound) => void;
-export type MusicScene = "menu" | "game" | "score";
+export type MusicScene = "menu" | "hub" | "game" | "score";
+type MusicPlaylist = Exclude<MusicScene, "hub">;
 
-const musicTracks: Record<MusicScene, readonly string[]> = {
+const musicTracks: Record<MusicPlaylist, readonly string[]> = {
   menu: ["menu-loading.mp3", "menu-harp.mp3"],
   game: ["game-where-was-i.mp3", "game-wave.mp3"],
   score: ["score-the-battle.mp3"],
@@ -24,6 +25,8 @@ const musicKey = "ficodutch-music-volume";
 const effectsKey = "ficodutch-effects-volume";
 const soundKey = "ficodutch-game-sound";
 const audioPath = `${import.meta.env.BASE_URL}audio/`;
+const musicFadeSeconds = 0.3;
+const maximumMusicGain = 0.5;
 const tones: Record<Exclude<GameSound, "dutch">, readonly [start: number, end: number, seconds: number, peak: number]> = {
   draw: [360, 490, 0.17, 0.16],
   discard: [295, 180, 0.16, 0.17],
@@ -75,13 +78,83 @@ function playTrumpet(context: AudioContext, output: GainNode) {
 function createAudio() {
   const context = new AudioContext();
   const music = new Audio();
+  const fade = context.createGain();
   const musicGain = context.createGain();
   const effectsGain = context.createGain();
   music.preload = "none";
-  context.createMediaElementSource(music).connect(musicGain).connect(context.destination);
+  fade.gain.value = 0;
+  context.createMediaElementSource(music).connect(fade).connect(musicGain).connect(context.destination);
   effectsGain.connect(context.destination);
-  return { context, music, musicGain, effectsGain, musicScene: null as MusicScene | null,
-    previousTracks: new Map<MusicScene, string>(), buffers: new Map<AudioCue, Promise<AudioBuffer | null>>() };
+  const state = { context, music, fade, musicGain, effectsGain, musicScene: null as MusicScene | null,
+    requestedScene: "menu" as MusicScene, switchTimer: undefined as number | undefined,
+    previousTracks: new Map<MusicPlaylist, string>(), buffers: new Map<AudioCue, Promise<AudioBuffer | null>>() };
+  music.addEventListener("playing", () => {
+    if (state.switchTimer === undefined) fadeMusic(state, 1);
+  });
+  return state;
+}
+
+function fadeMusic(state: ReturnType<typeof createAudio>, target: number) {
+  const time = state.context.currentTime;
+  const gain = state.fade.gain;
+  if (typeof gain.cancelAndHoldAtTime === "function") {
+    gain.cancelAndHoldAtTime(time);
+  } else {
+    const currentGain = gain.value;
+    gain.cancelScheduledValues(time);
+    gain.setValueAtTime(currentGain, time);
+  }
+  gain.linearRampToValueAtTime(target, time + musicFadeSeconds);
+}
+
+function cancelMusicSwitch(state: ReturnType<typeof createAudio>) {
+  window.clearTimeout(state.switchTimer);
+  state.switchTimer = undefined;
+}
+
+function playMusic(state: ReturnType<typeof createAudio>) {
+  if (state.musicGain.gain.value > 0 && state.music.paused && !state.music.ended) {
+    void state.music.play().catch(() => {});
+  }
+}
+
+function switchMusic(state: ReturnType<typeof createAudio>) {
+  const { music, requestedScene, previousTracks } = state;
+  const playlist = requestedScene === "hub" ? "menu" : requestedScene;
+  const tracks = musicTracks[playlist];
+  const choices = tracks.length > 1 ? tracks.filter((track) => track !== previousTracks.get(playlist)) : tracks;
+  const track = choices[Math.floor(Math.random() * choices.length)];
+  previousTracks.set(playlist, track);
+  state.musicScene = requestedScene;
+  state.fade.gain.cancelScheduledValues(state.context.currentTime);
+  state.fade.gain.setValueAtTime(0, state.context.currentTime);
+  music.loop = requestedScene !== "score";
+  music.src = audioPath + track;
+  playMusic(state);
+}
+
+function syncMusic(state: ReturnType<typeof createAudio>, scene: MusicScene, volume: number) {
+  const { music, context } = state;
+  state.requestedScene = scene;
+  state.musicGain.gain.value = volume / 100 * maximumMusicGain;
+  if (volume === 0) music.pause();
+
+  if (scene === state.musicScene) {
+    if (state.switchTimer !== undefined) {
+      cancelMusicSwitch(state);
+      fadeMusic(state, 1);
+    }
+    playMusic(state);
+  } else if (music.paused || music.ended || context.state !== "running") {
+    cancelMusicSwitch(state);
+    switchMusic(state);
+  } else if (state.switchTimer === undefined) {
+    fadeMusic(state, 0);
+    state.switchTimer = window.setTimeout(() => {
+      state.switchTimer = undefined;
+      switchMusic(state);
+    }, musicFadeSeconds * 1_000);
+  }
 }
 
 function prepareCue(audio: ReturnType<typeof createAudio>, kind: AudioCue) {
@@ -103,25 +176,9 @@ export function useGameAudio(scene: MusicScene) {
   const [effectsVolume, setEffectsVolume] = useState(() => readVolume(effectsKey, localStorage.getItem(soundKey) === "off" ? 0 : 100));
   const audio = useRef<ReturnType<typeof createAudio> | null>(null);
 
-  const updateMusic = useCallback((state: ReturnType<typeof createAudio>) => {
-    const { music, musicGain, previousTracks } = state;
-    musicGain.gain.value = musicVolume / 100;
-    if (scene !== state.musicScene) {
-      state.musicScene = scene;
-      const tracks = musicTracks[scene];
-      const choices = tracks.length > 1 ? tracks.filter((track) => track !== previousTracks.get(scene)) : tracks;
-      const track = choices[Math.floor(Math.random() * choices.length)];
-      previousTracks.set(scene, track);
-      music.loop = scene !== "score";
-      music.src = audioPath + track;
-    }
-    if (musicVolume === 0) music.pause();
-    else if (music.paused && !music.ended) void music.play().catch(() => {});
-  }, [musicVolume, scene]);
-
   useEffect(() => {
-    if (audio.current) updateMusic(audio.current);
-  }, [updateMusic]);
+    if (audio.current) syncMusic(audio.current, scene, musicVolume);
+  }, [musicVolume, scene]);
   useEffect(() => {
     const state = audio.current;
     if (state) state.effectsGain.gain.value = effectsVolume / 100;
@@ -138,16 +195,17 @@ export function useGameAudio(scene: MusicScene) {
         for (const kind of Object.keys(cues) as AudioCue[]) void prepareCue(state, kind);
       }
       state.effectsGain.gain.value = effectsVolume / 100;
-      updateMusic(state);
+      syncMusic(state, scene, musicVolume);
     }
     const events = ["pointerup", "touchend", "keydown", "click"];
     for (const event of events) window.addEventListener(event, unlock, true);
     return () => { for (const event of events) window.removeEventListener(event, unlock, true); };
-  }, [effectsVolume, updateMusic]);
+  }, [effectsVolume, musicVolume, scene]);
 
   useEffect(() => () => {
     const state = audio.current;
     if (!state) return;
+    cancelMusicSwitch(state);
     state.music.pause();
     state.music.removeAttribute("src");
     state.music.load();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectMusic, heardCues, musicState, observeAudio } from "./audioFlow";
+import { expectMusic, heardCues, musicMix, observeAudio } from "./audioFlow";
 import { closeSettings, discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openSettings,
   openTwoPlayerHub, expectLocalTurn, expectClockFromTop } from "./tableFlow";
 
@@ -66,7 +66,6 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     const start = await openTwoPlayerHub(host, guest, "AliceManches", "BobManches");
     const menuTrack = /^menu-(harp|loading)\.mp3$/;
     await expectMusic(guest, menuTrack, true);
-    const firstMenuTrack = (await musicState(guest)).track;
     await sendMessage(host, "Prêts pour la première manche ?");
     await expect.poll(() => heardCues(guest)).toEqual(["chat-message.mp3"]);
     await sendMessage(guest, "Oui, on peut lancer.");
@@ -79,8 +78,18 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await host.getByRole("slider").press("Home");
     await expect(guest.getByRole("slider")).toHaveValue("0");
     await guest.evaluate(() => { Math.random = () => 0.999; });
+    const fadesBeforeGame = (await musicMix(guest)).fadeTargets.length;
     await start.click();
+    const firstCountdown = (page: Page) => page.getByRole("progressbar", { name: "Début de la partie dans" });
+    for (const seconds of ["3", "2", "1"]) {
+      await Promise.all([host, guest].map((page) => expect(firstCountdown(page)).toHaveAttribute("aria-valuenow", seconds)));
+      if (seconds === "2") {
+        await expect(dealing(guest)).toHaveCount(0);
+        await guest.screenshot({ path: testInfo.outputPath("premier-decompte-mobile.png") });
+      }
+    }
     await Promise.all([host, guest].map((page) => expect(dealing(page)).toBeVisible()));
+    await expect.poll(() => heardCues(guest)).toContain("countdown-start.mp3");
     await expect(host.locator(".game-table")).not.toHaveCSS("background-image", /url\(/);
     await expect(guest.locator(".game-table")).toHaveCSS("background-image", /table-noel-1/);
     await expect(guest.getByRole("heading", { name: "Manche 1" })).toHaveCount(0);
@@ -93,11 +102,14 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await guest.screenshot({ path: testInfo.outputPath("00-distribution-premiere-manche.png") });
     await expect(guest.locator("html")).toHaveAttribute("data-deal-sounds", /^[6-8]$/);
     await expectMusic(guest, "game-wave.mp3", true);
+    await expect.poll(async () => (await musicMix(guest)).fadeTargets.slice(fadesBeforeGame)).toEqual([0, 1]);
     await expect(guest.getByRole("region", { name: "Mémorisation" })).toBeVisible();
     await guest.screenshot({ path: testInfo.outputPath("musique-wave-manche-1.png") });
+    const fadesBeforeScores = (await musicMix(guest)).fadeTargets.length;
     await finishWithDutch(guest, host);
     await expect.poll(() => heardCues(guest)).toContain("countdown-end.mp3");
     await expectMusic(guest, "score-the-battle.mp3", false);
+    await expect.poll(async () => (await musicMix(guest)).fadeTargets.slice(fadesBeforeScores)).toEqual([0, 1]);
 
     for (const page of [host, guest]) {
       await expect(resultTitle(page)).toHaveText("Manche 1");
@@ -231,7 +243,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await Promise.all([host, guest].map((page) =>
         expect(page.getByRole("progressbar", { name: "Nouvelle partie dans" })).toHaveAttribute("aria-valuenow", seconds)));
     }
-    await expect.poll(async () => (await heardCues(guest)).filter((cue) => cue === "countdown-start.mp3")).toHaveLength(2);
+    await expect.poll(async () => (await heardCues(guest)).filter((cue) => cue === "countdown-start.mp3")).toHaveLength(3);
     await guest.screenshot({ path: testInfo.outputPath("08-compte-a-rebours-nouvelle-partie.png") });
     await Promise.all([host, guest].map((page) => expect(dealing(page)).toBeVisible()));
     await expectMusic(guest, "game-wave.mp3", true);
@@ -262,7 +274,6 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(chat(page)).toHaveCount(0);
     }
     await expectMusic(guest, menuTrack, true);
-    expect((await musicState(guest)).track).not.toEqual(firstMenuTrack);
   } finally {
     await guest.close();
   }

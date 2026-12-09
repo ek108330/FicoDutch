@@ -1,16 +1,41 @@
 import { expect, type Page } from "@playwright/test";
 
-type AudioObservation = { music?: HTMLMediaElement; cues: string[] };
+type AudioObservation = {
+  music?: HTMLMediaElement;
+  source?: MediaElementAudioSourceNode;
+  fade?: GainNode;
+  volume?: GainNode;
+  fadeTargets: number[];
+  cues: string[];
+};
 type AudioTestWindow = Window & { audioObservation: AudioObservation };
 
 export async function observeAudio(page: Page) {
   await page.addInitScript(() => {
-    const observation: AudioObservation = { cues: [] };
+    const observation: AudioObservation = { cues: [], fadeTargets: [] };
     (window as AudioTestWindow).audioObservation = observation;
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
       observation.music = this;
       return play.call(this);
+    };
+    const createMediaSource = AudioContext.prototype.createMediaElementSource;
+    AudioContext.prototype.createMediaElementSource = function (element) {
+      observation.source = createMediaSource.call(this, element);
+      return observation.source;
+    };
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (this: AudioNode, destination: AudioNode | AudioParam, ...args: number[]) {
+      if (destination instanceof GainNode) {
+        if (this === observation.source) observation.fade = destination;
+        if (this === observation.fade) observation.volume = destination;
+      }
+      return Reflect.apply(connect, this, [destination, ...args]);
+    } as typeof connect;
+    const ramp = AudioParam.prototype.linearRampToValueAtTime;
+    AudioParam.prototype.linearRampToValueAtTime = function (value, time) {
+      if (this === observation.fade?.gain) observation.fadeTargets.push(value);
+      return ramp.call(this, value, time);
     };
 
     const downloaded = new WeakMap<ArrayBuffer, string>();
@@ -62,4 +87,11 @@ export async function expectMusic(page: Page, track: string | RegExp, loop: bool
 
 export function heardCues(page: Page) {
   return page.evaluate(() => (window as AudioTestWindow).audioObservation.cues);
+}
+
+export function musicMix(page: Page) {
+  return page.evaluate(() => {
+    const { volume, fadeTargets } = (window as AudioTestWindow).audioObservation;
+    return { level: volume?.gain.value, fadeTargets };
+  });
 }
