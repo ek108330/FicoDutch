@@ -60,7 +60,8 @@ export function startNextRound(
   roundNumber: number,
   members: readonly RoundMember[],
   now: number,
-  random = Math.random
+  random = Math.random,
+  anonymous = !!state.anonymousProfiles,
 ): GameState {
   const { result } = state;
   if (state.phase !== "results" || state.roundNumber !== roundNumber ||
@@ -87,7 +88,7 @@ export function startNextRound(
   const next = createRound(participants, result.nextVariants, state.endThreshold, roundNumber + 1);
   return {
     ...(state.journal ? logDeal({ ...next, matchId: state.matchId, journal: state.journal }, now) : next),
-    ...(state.anonymousProfiles && { anonymousProfiles: dealAnonymousProfiles(participants, state.anonymousProfiles) }),
+    ...(anonymous && { anonymousProfiles: dealAnonymousProfiles(participants, state.anonymousProfiles) }),
     phase: "dealing",
     phaseDeadline: now + GAME_CONFIG.round.dealingMs,
     departedScores,
@@ -96,10 +97,10 @@ export function startNextRound(
 }
 
 export function advanceRoundSetup(
-  state: GameState, roundNumber: number, members: readonly RoundMember[], now: number
+  state: GameState, roundNumber: number, members: readonly RoundMember[], now: number, anonymous?: boolean
 ): GameState {
   if (state.roundNumber !== roundNumber || state.phaseDeadline === null || now < state.phaseDeadline) return state;
-  if (state.phase === "results") return startNextRound(state, roundNumber, members, now);
+  if (state.phase === "results") return startNextRound(state, roundNumber, members, now, Math.random, anonymous);
   if (state.phase === "dealing") {
     return { ...state, phase: "memorization", phaseDeadline: now + GAME_CONFIG.round.memorizationMs };
   }

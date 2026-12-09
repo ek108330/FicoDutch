@@ -1158,7 +1158,19 @@ input {
   color: #24190c;
 }
 
-.hub-option-tiles button { min-height: 27px; font-size: 0.7rem; }
+.hub-option-tiles button {
+  min-height: 27px;
+  border-color: #789cc3;
+  background: #254365;
+  color: #eef6ff;
+  font-size: 0.7rem;
+}
+
+.hub-option-tiles button[aria-pressed="true"] {
+  border-color: #77bddf;
+  background: #a4dff4;
+  color: #102b45;
+}
 
 .preview-variants { margin-bottom: 16px; }
 .preview-variants > span { display: grid; place-items: center; text-align: center; cursor: default; }
@@ -3219,7 +3231,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   color: #a42236;
 }
 
-.round-results button:where(:not(.chat-composer button, .result-variant-tiles button)) {
+.round-results button:where(:not(.chat-composer button, .result-variant-tiles button, .hub-option-tiles button)) {
   padding: 6px 10px;
   border: 1px solid #91bca6;
   border-radius: 7px;
@@ -3261,6 +3273,11 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   gap: 5px;
   width: min(100%, 245px);
   margin: 7px auto 0;
+}
+
+.result-screen:not([data-final]) .result-actions:has(.hub-danger) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 340px);
 }
 
 .round-results .result-actions .result-primary { margin-top: 0; }
@@ -3316,7 +3333,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 .rank-movement[data-direction="up"] { color: var(--tile-positive); }
 .rank-movement[data-direction="down"] { color: var(--tile-negative); }
 
-.result-variants {
+:is(.result-variants, .result-options) {
   min-width: 0;
   padding: 3px 5px 5px;
   margin: 6px 0 0;
@@ -3324,7 +3341,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   border-radius: 9px;
 }
 
-.result-variants legend {
+:is(.result-variants, .result-options) legend {
   padding: 0 6px;
   font-size: 0.82rem;
 }
@@ -3372,7 +3389,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   .score-ranking :is(th, td) { padding-block: 1px; }
   .result-summary p { margin: 3px 0; font-size: 0.89rem; line-height: 1.2; }
 
-  .result-variants legend { font-size: 0.72rem; }
+  :is(.result-variants, .result-options) legend { font-size: 0.72rem; }
   .round-results .result-variants button { min-height: 26px; }
   .result-hands { gap: 4px; }
   .result-hand { padding-block: 3px; }
@@ -3395,6 +3412,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   .result-screen[data-final] .result-summary p { margin-block: 1px; }
   .result-screen[data-final] .result-details { row-gap: 3px; }
   .result-screen[data-final] .result-variants { margin-top: 3px; padding-block: 1px 3px; }
+  .result-screen[data-final] .result-options { margin-top: 3px; padding-block: 1px 3px; }
   .result-screen[data-final] .result-actions button { min-height: 25px; }
 }
 
@@ -3422,6 +3440,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   }
 
   .result-screen .result-actions { width: auto; }
+  .result-screen:not([data-final]) .result-actions:has(.hub-danger) { width: auto; }
 
   .result-hands { gap: 4px; }
   .result-hand { padding-block: 3px; }
@@ -3432,7 +3451,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
     width: clamp(18px, calc((100cqi - 18px) / 7), 23px);
   }
 
-  .result-variants { padding: 1px 4px 3px; margin-top: 4px; }
+  :is(.result-variants, .result-options) { padding: 1px 4px 3px; margin-top: 4px; }
   .round-results .result-variants button { min-height: 25px; }
 
   .round-results :is(.result-primary, .result-actions button) {
@@ -3440,6 +3459,35 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
     padding: 4px 10px;
     font-size: 0.84rem;
     line-height: 1.2;
+  }
+}
+
+@media (max-height: 600px) {
+  .result-screen[data-chat]:not([data-final]) .result-footer {
+    display: contents;
+  }
+
+  .result-screen[data-chat]:not([data-final]) .result-actions:has(.hub-danger) {
+    position: sticky;
+    z-index: 1;
+    bottom: 4px;
+    width: 100%;
+    padding: 3px;
+    border-radius: 9px;
+    background: rgb(var(--tile-tint));
+  }
+
+  .result-screen[data-chat]:not([data-final]) .round-results:has(.result-hand:nth-child(6))
+    .score-ranking tbody :is(th, td) {
+    padding-block: 0;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 585px) and (max-height: 450px) {
+  .result-screen[data-chat]:not([data-final]) .result-configuration {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
   }
 }
 

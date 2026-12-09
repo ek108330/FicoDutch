@@ -89,14 +89,14 @@ export default function GameSettings({ dialog, musicVolume, effectsVolume, onMus
             {onAccount && <button type="button" onClick={() => { dialog.current?.close(); onAccount(); }}>
               <UserRound size={19} aria-hidden="true" /> Mon compte
             </button>}
-            {onSignOut && <button className="account-danger" type="button" disabled={signingOut} onClick={() => void disconnect()}>
-              <LogOut size={19} aria-hidden="true" /> Se déconnecter
-            </button>}
             {management && (
-              <button type="button" className="settings-management" onClick={() => setPanel("table")}>
+              <button type="button" className={onAccount ? undefined : "settings-management"} onClick={() => setPanel("table")}>
                 <Users size={19} aria-hidden="true" /> Gérer la table
               </button>
             )}
+            {onSignOut && <button className="account-danger" type="button" disabled={signingOut} onClick={() => void disconnect()}>
+              <LogOut size={19} aria-hidden="true" /> Se déconnecter
+            </button>}
             {onLeave && <button type="button" onClick={() => { dialog.current?.close(); onLeave(); }}>
               <LogOut size={19} aria-hidden="true" /> Quitter la table
             </button>}

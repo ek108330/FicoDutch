@@ -92,7 +92,7 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
       await expect(ranking(observer).getByRole("row")).toHaveText(await ranking(host).getByRole("row").allTextContents());
       await expect(observer.getByRole("status")).toHaveText("Tu entreras en jeu à la prochaine manche.");
       await expect(observer.getByRole("region", { name: "Détail de la manche" })).toHaveCount(0);
-      await expect(observer.getByRole("button", { name: "Lancer la manche suivante" })).toHaveCount(0);
+      await expect(observer.getByRole("button", { name: "Manche suivante" })).toHaveCount(0);
     }
     await newcomer.screenshot({ path: testInfo.outputPath("02-classement-nouvel-invite-portrait.png") });
     await (await openSettings(late)).getByRole("button", { name: "Quitter la table" }).click();
@@ -102,7 +102,7 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
     await expect(variant(guest, "Pose infinie")).toHaveAttribute("data-active", "true");
     await expect(badge(guest, "Pose infinie")).toHaveCount(0);
     await expect(badge(host, "6 cartes")).toHaveText("1");
-    await host.getByRole("button", { name: "Lancer la manche suivante" }).click();
+    await host.getByRole("button", { name: "Manche suivante" }).click();
     await Promise.all([host, guest, newcomer].map((page) =>
       expect(page.getByRole("progressbar", { name: "Manche suivante dans" })).toHaveAttribute("aria-valuenow", "3")));
     await expect(newcomer.getByRole("region", { name: "Distribution des cartes" })).toBeVisible();

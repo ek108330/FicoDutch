@@ -180,6 +180,8 @@ for (const count of [4, 5, 6]) {
         await expect(host.locator(".result-screen").getByRole("heading", { name: "Manche 1" })).toBeVisible();
         for (const [width, height] of [[320, 568], [740, 360]]) {
           await host.setViewportSize({ width, height });
+          const pane = host.locator(".result-score-pane");
+          await pane.evaluate((element) => { element.scrollTop = 0; });
           const hands = host.getByRole("region", { name: /^Main de / });
           await expect(hands).toHaveCount(6);
           for (const hand of await hands.all()) await expect(hand).toBeInViewport({ ratio: 1 });
@@ -196,8 +198,18 @@ for (const count of [4, 5, 6]) {
           expect(rows).toHaveLength(4);
           expect(new Set(rows).size).toBe(1);
           for (const total of await host.locator(".result-total").all()) await expect(total).toBeInViewport({ ratio: 1 });
-          await expect(host.getByRole("button", { name: "Lancer la manche suivante" })).toBeInViewport({ ratio: 1 });
+          const next = host.getByRole("button", { name: "Manche suivante" });
+          const end = host.getByRole("button", { name: "Fin de partie", exact: true });
+          await expect(next).toBeInViewport({ ratio: 1 });
+          await expect(end).toBeInViewport({ ratio: 1 });
           await host.screenshot({ path: testInfo.outputPath(`resultats-six-${width}.png`) });
+          await pane.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+          const options = host.getByRole("group", { name: "Options de la prochaine manche" }).getByRole("button");
+          await expect(options).toHaveCount(4);
+          for (const option of await options.all()) await expect(option).toBeInViewport({ ratio: 1 });
+          await expect(next).toBeInViewport({ ratio: 1 });
+          await expect(end).toBeInViewport({ ratio: 1 });
+          await host.screenshot({ path: testInfo.outputPath(`options-six-${width}.png`) });
         }
       } finally {
         await Promise.all(guests.map((guest) => guest.close()));

@@ -106,6 +106,17 @@ test("les thèmes anonymes associent un alias distinct à chaque personnalité",
   assert.deepEqual(anonymousNames.map((pseudo) => anonymousThemeName("standard", pseudo)), anonymousNames);
 });
 
+test("l’option anonyme s’active ou se désactive à la distribution de la manche suivante", () => {
+  const result = completedRound([5, 5, 0], ["2", "2", "6"], 100);
+  const deadline = result.phaseDeadline!;
+  assert.equal(advanceRoundSetup(result, 1, members, deadline - 1, true), result);
+  const anonymous = advanceRoundSetup(result, 1, members, deadline, true);
+  assert.deepEqual(Object.keys(anonymous.anonymousProfiles ?? {}), ids);
+  const named = advanceRoundSetup({ ...result, anonymousProfiles: anonymous.anonymousProfiles }, 1, members, deadline, false);
+  assert.equal(named.anonymousProfiles, undefined);
+  assert.deepEqual(named.players.map(({ pseudo }) => pseudo), ids);
+});
+
 test("en illimité les résultats durent soixante secondes et les variantes s'appliquent à la manche suivante", () => {
   const result = completedRound([110, 120, 130], ["2", "2", "5"], null);
   const deadline = finishedAt + GAME_CONFIG.round.resultsMs;

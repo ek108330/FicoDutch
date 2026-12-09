@@ -378,8 +378,8 @@ async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
 }
 
-test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque manche", async ({ page: host, browser, baseURL }) => {
-  test.setTimeout(55_000);
+test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque manche", async ({ page: host, browser, baseURL }, testInfo) => {
+  test.setTimeout(65_000);
   const guest = await browser.newPage({ baseURL });
   try {
     await fixDeckOrder(host);
@@ -452,7 +452,7 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
       await expect(page.getByRole("region", { name: "Main de HoteAnonyme" })).toBeVisible();
       await expect(page.getByRole("region", { name: "Main de InviteAnonyme" })).toBeVisible();
     }
-    await host.getByRole("button", { name: "Lancer la manche suivante" }).click();
+    await host.getByRole("button", { name: "Manche suivante" }).click();
     for (const page of [host, guest]) {
       await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 9_000 });
       await expect(page.getByRole("img", { name: "En tête du classement" })).toHaveCount(0);
@@ -489,11 +489,16 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
     await expect(playerName(guest, "top")).toHaveText(nextHostAlias);
 
     const settings = await openSettings(host);
+    const accountButton = settings.getByRole("button", { name: "Mon compte", exact: true });
     const manage = settings.getByRole("button", { name: "Gérer la table" });
     const leave = settings.getByRole("button", { name: "Quitter la table" });
     const endGame = settings.getByRole("button", { name: "Terminer la partie" });
     await expect(settings.getByRole("button", { name: "Se déconnecter" })).toHaveCount(0);
-    const [manageBox, leaveBox, endBox] = await Promise.all([manage.boundingBox(), leave.boundingBox(), endGame.boundingBox()]);
+    const [accountBox, manageBox, leaveBox, endBox] = await Promise.all(
+      [accountButton, manage, leave, endGame].map((button) => button.boundingBox()));
+    expect(accountBox!.y).toBeCloseTo(manageBox!.y, 0);
+    expect(accountBox!.x + accountBox!.width).toBeLessThan(manageBox!.x);
+    await settings.screenshot({ path: testInfo.outputPath("compte-et-gestion-cote-a-cote.png") });
     expect(manageBox!.y + manageBox!.height).toBeLessThan(leaveBox!.y);
     expect(leaveBox!.y).toBe(endBox!.y);
     expect(leaveBox!.x).toBeLessThan(endBox!.x);
@@ -687,7 +692,7 @@ test("une sélection d’amis crée le Hub, une acceptation le rejoint et les jo
     await dialog(decline).getByRole("button", { name: "Rejoindre le Hub" }).click();
     await expect(decline.getByText("Tu entreras en jeu à la prochaine manche.")).toBeVisible();
     await expect(guest.getByRole("complementary", { name: "Joueurs en attente" })).toContainText("InviteQuiRefuse");
-    await inviter.getByRole("button", { name: "Lancer la manche suivante" }).click();
+    await inviter.getByRole("button", { name: "Manche suivante" }).click();
     await expect(decline.getByRole("region", { name: "Distribution des cartes" })).toBeVisible();
   } finally {
     await Promise.all([guest.close(), decline.close(), busy.close()]);

@@ -4,7 +4,7 @@ const { dealingMs, memorizationMs, roundStartMs } = require("../shared/roundTimi
 const {
   addHubBot, completeHostResume, createHub, disconnectPlayer, expireHostPause, finishHubGame, getAllHubs, getHub, interruptHub, joinHub,
   relayLobbyMessage, removeHubGuest, removePlayer, resolveEncryptedRelay, resolvePeerRelay, restartHubGame, resumeHub, startHubGame, updateHubSettings,
-  changeManualPause, finishManualResume, openRoundResults, publishRoundVariants, readHubChat, scheduleFirstRound,
+  changeManualPause, finishManualResume, openRoundResults, publishRoundVariants, readHubChat, scheduleFirstRound, toggleRoundOption,
 } = require("./hubManager");
 
 function openTable(t, hostSocket, guestSocket) {
@@ -158,6 +158,38 @@ test("seul l’hôte peut publier la distribution pour les joueurs et paramètre
   scheduleFirstRound(getHub(result.hub.id), 1_000);
   assert.equal(getHub(result.hub.id).memorizationEndsAt, 1_000 + roundStartMs + dealingMs + memorizationMs);
   assert.ok(startHubGame("host", request).error);
+});
+
+test("les choix d’options de l’hôte s’appliquent à la manche suivante et à la relance", (t) => {
+  const { hub, request } = openTable(t, "options-host", "options-guest");
+  const live = getHub(hub.id);
+  const results = { hubId: hub.id, gameNumber: 1, roundNumber: 1 };
+  const privateOption = { ...results, option: "isPrivate" };
+  assert.ok(startHubGame("options-host", request).hub);
+  assert.equal(toggleRoundOption("options-host", privateOption), false);
+  assert.equal(openRoundResults("options-host", results), true);
+  assert.equal(toggleRoundOption("options-guest", privateOption), false);
+  assert.equal(toggleRoundOption("options-host", { ...privateOption, roundNumber: 2 }), false);
+  assert.equal(toggleRoundOption("options-host", { ...privateOption, option: "isFriendsOnly" }), false);
+  assert.equal(toggleRoundOption("options-host", { ...privateOption, option: "__proto__" }), false);
+  assert.equal(toggleRoundOption("options-host", privateOption), true);
+  assert.equal(live.nextOptions.isPrivate, true);
+  assert.equal(toggleRoundOption("options-host", privateOption), true);
+  assert.equal(live.nextOptions.isPrivate, false);
+  assert.equal(toggleRoundOption("options-host", { ...results, option: "extraBotDiscardDelay" }), true);
+  assert.equal(live.extraBotDiscardDelay, undefined);
+  assert.equal(publishRoundVariants("options-host", { ...results, roundNumber: 2, variants: hub.variants }), true);
+  assert.equal(live.extraBotDiscardDelay, true);
+  assert.equal(live.isPrivate, undefined);
+  assert.equal(live.nextOptions, undefined);
+
+  assert.equal(openRoundResults("options-host", { ...results, roundNumber: 2 }), true);
+  assert.equal(finishHubGame("options-host", 1), true);
+  assert.equal(toggleRoundOption("options-host", { ...privateOption, roundNumber: 2 }), true);
+  assert.equal(restartHubGame("options-host", { ...results, variants: hub.variants }), true);
+  assert.equal(live.isPrivate, true);
+  assert.equal(live.extraBotDiscardDelay, true);
+  assert.equal(live.nextOptions, undefined);
 });
 
 test("la signalisation WebRTC se limite à l’hôte et à chaque invité de son Hub", (t) => {

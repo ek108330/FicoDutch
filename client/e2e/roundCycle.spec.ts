@@ -3,7 +3,7 @@ import { expectMusic, heardCues, musicMix, observeAudio } from "./audioFlow";
 import { closeSettings, discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openSettings,
   openTwoPlayerHub, expectLocalTurn, expectClockFromTop } from "./tableFlow";
 
-const next = (page: Page) => page.getByRole("button", { name: "Lancer la manche suivante" });
+const next = (page: Page) => page.getByRole("button", { name: "Manche suivante" });
 const resultTitle = (page: Page) => page.locator(".result-screen").getByRole("heading", { level: 1 });
 const results = (page: Page) => page.getByRole("region", { name: "Détail de la manche" });
 const hand = (page: Page, pseudo: string) => results(page).getByRole("region", { name: `Main de ${pseudo}` });
@@ -13,6 +13,7 @@ const dealing = (page: Page) => page.getByRole("region", { name: "Distribution d
 const sixCards = (page: Page) => page.getByRole("button", { name: "6 cartes", exact: true });
 const restartThreshold = (page: Page) => page.getByRole("slider", { name: "Seuil de fin" });
 const chat = (page: Page) => page.getByRole("region", { name: "Chat du Hub" });
+const botDelay = (page: Page) => page.getByRole("button", { name: "Bot +1s" });
 
 async function sendMessage(page: Page, text: string) {
   await chat(page).getByRole("textbox", { name: "Message du Hub" }).fill(text);
@@ -64,6 +65,15 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       };
     });
     const start = await openTwoPlayerHub(host, guest, "AliceManches", "BobManches");
+    const lobbyOptions = host.getByRole("group", { name: "Options du Hub" });
+    await expect(lobbyOptions.getByRole("button")).toHaveCount(4);
+    await expect(botDelay(host)).toHaveCSS("background-color", "rgb(37, 67, 101)");
+    await expect(sixCards(host)).toHaveCSS("background-color", "rgb(25, 61, 45)");
+    await botDelay(host).click();
+    await expect(botDelay(host)).toHaveCSS("background-color", "rgb(164, 223, 244)");
+    await host.screenshot({ path: testInfo.outputPath("options-et-variantes-hub.png") });
+    await botDelay(host).click();
+    await expect(botDelay(guest)).toHaveAttribute("aria-pressed", "false");
     const menuTrack = /^menu-(harp|loading)\.mp3$/;
     await expectMusic(guest, menuTrack, true);
     await sendMessage(host, "Prêts pour la première manche ?");
@@ -137,14 +147,27 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(next(host)).toBeEnabled();
     await expect(next(host)).toHaveCSS("background-color", "rgb(243, 222, 154)");
     await expect(next(guest)).toHaveCount(0);
-    const interruptRound = host.getByRole("button", { name: "Interrompre la partie", exact: true });
-    await expect(guest.getByRole("button", { name: "Interrompre la partie", exact: true })).toHaveCount(0);
+    const interruptRound = host.getByRole("button", { name: "Fin de partie", exact: true });
+    await expect(guest.getByRole("button", { name: "Fin de partie", exact: true })).toHaveCount(0);
     await interruptRound.click();
     await host.getByRole("dialog", { name: "Interrompre la partie ?" }).getByRole("button", { name: "Annuler" }).click();
     await expect(next(host)).toBeEnabled();
     await expect(sixCards(guest)).toBeEnabled();
     await sixCards(host).click();
     await expect(sixCards(guest)).toHaveAttribute("data-active", "true");
+    await expect(host.getByRole("group", { name: "Options de la prochaine manche" }).getByRole("button")).toHaveCount(4);
+    await expect(botDelay(guest)).toBeDisabled();
+    await botDelay(host).click();
+    await expect(botDelay(guest)).toHaveAttribute("aria-pressed", "true");
+    await expect(botDelay(host)).toHaveCSS("background-color", "rgb(164, 223, 244)");
+    await expect(sixCards(host)).toHaveCSS("background-color", "rgb(255, 221, 133)");
+    await host.setViewportSize({ width: 360, height: 740 });
+    const [nextBox, endBox] = await Promise.all([next(host).boundingBox(), interruptRound.boundingBox()]);
+    expect(nextBox!.y).toBeCloseTo(endBox!.y, 0);
+    expect(nextBox!.x + nextBox!.width).toBeLessThan(endBox!.x);
+    await expect(next(host)).toBeInViewport({ ratio: 1 });
+    await host.screenshot({ path: testInfo.outputPath("options-et-boutons-fin-de-manche.png") });
+    await host.setViewportSize({ width: 1280, height: 720 });
     await host.screenshot({ path: testInfo.outputPath("02-classement-et-variantes.png") });
 
     await host.evaluate(() => { Math.random = () => 0.02; });
@@ -185,6 +208,8 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(host.locator(".position-top .playing-card.face-up")).toHaveCount(0);
     await finishWithDutch(host, guest);
     await expectMusic(guest, "score-the-battle.mp3", false);
+    await expect(botDelay(host)).toHaveAttribute("aria-pressed", "true");
+    await expect(guest.getByRole("group", { name: "Options de la prochaine partie" }).getByRole("button")).toHaveCount(4);
 
     for (const page of [host, guest]) {
       await expect(page.getByRole("heading", { name: "Fin de la partie" })).toBeVisible();
@@ -267,7 +292,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(infinite(page)).toHaveAttribute("data-active", "true");
     }
     await host.screenshot({ path: testInfo.outputPath("08-scores-reinitialises.png") });
-    await interrupt.click();
+    await interruptRound.click();
     await confirmation.getByRole("button", { name: "Confirmer l’interruption" }).click();
     for (const page of [host, guest]) {
       await expect(page.getByText("L’hôte a interrompu la partie.", { exact: true })).toBeVisible();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { CircleHelp, Clock3, Pause, Play, UserRoundPlus } from "lucide-react";
 import { GAME_CONFIG } from "../config/gameConfig";
-import type { Hub, HubPlayer } from "../../../shared/hubTypes";
+import type { Hub, HubOption, HubOptions, HubPlayer } from "../../../shared/hubTypes";
 import { pauseResumeMs, roundStartMs } from "../../../shared/roundTiming.json";
 import { memorizationLimit } from "../game/memorization";
 import { anonymousThemeName } from "../game/anonymousProfiles";
@@ -32,6 +32,8 @@ type RoundScreenProps = {
   deadline: number;
   members: HubPlayer[];
   extraBotDiscardDelay: boolean;
+  roundOptions?: HubOptions;
+  onToggleRoundOption?: (option: HubOption, roundNumber: number) => void;
   roundRating: Hub["roundRating"];
   gameFinished: boolean;
   hostRound: GameState | null;
@@ -59,7 +61,8 @@ type Memorization = { roundNumber: number; chosen: number[]; visible: number[] }
 const emptySelection: Memorization = { roundNumber: 0, chosen: [], visible: [] };
 
 export default function RoundScreen({
-  hubId, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundRating, gameFinished, hostRound,
+  hubId, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundOptions, onToggleRoundOption,
+  roundRating, gameFinished, hostRound,
   peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, restartDeadline, resultsRound, canInviteFriends,
   settings, playSound, playCue, onScoresVisible, connected, clockVersion, pause, onTogglePause, practice,
 }: RoundScreenProps) {
@@ -312,6 +315,10 @@ export default function RoundScreen({
         waitingForNextRound={spectating}
         isHost={playerId === hostId}
         canEditVariants={playerId === hostId && !restarting && countdown === undefined}
+        options={roundOptions}
+        hostHasAccount={!!membersById.get(hostId)?.accountId}
+        onToggleOption={playerId === hostId && resultsRound === roundNumber && !restarting && countdown === undefined && onToggleRoundOption
+          ? (option) => onToggleRoundOption(option, roundNumber) : undefined}
         canStartNext={turn.canStartNext}
         waitingNotice={waitingNotice}
         countdown={countdown}

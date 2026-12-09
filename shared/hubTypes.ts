@@ -1,6 +1,9 @@
 import type hubSocial from "./hubSocial.json";
+import type hubOptions from "./hubOptions.json";
 
 export type HubStatus = "waiting" | "in-progress" | "full" | "finished";
+export type HubOption = keyof typeof hubOptions;
+export type HubOptions = Partial<Record<HubOption, boolean>>;
 
 export type HubPlayer = {
   id: string;
@@ -25,6 +28,7 @@ export type Hub = {
   isFriendsOnly?: true;
   isAnonymous?: true;
   extraBotDiscardDelay?: true;
+  nextOptions?: HubOptions;
   joinRequests?: { id: string; pseudo: string }[];
   hostId: string;
   hostPseudo: string;

@@ -258,7 +258,7 @@ function App() {
     const hub = hubRef.current;
     if (current?.hubId !== hubId || hub?.id !== hubId || current.gameNumber !== hub.gameNumber || !readyRef.current || leaving.current ||
         pausedAt.current !== null || !socket.connected || sealed.current === current.state.matchId) return;
-    const state = update(current.state, hub.players);
+    const state = update(current.state, hub.players, hub.nextOptions?.isAnonymous ?? !!hub.isAnonymous);
     if (state !== current.state) storeHostRound({ ...current, state });
   }, [storeHostRound]);
 
@@ -752,6 +752,10 @@ function App() {
           deadline={memorizationDeadline}
           members={currentHub.players}
           extraBotDiscardDelay={!!currentHub.extraBotDiscardDelay}
+          roundOptions={{ ...currentHub, ...currentHub.nextOptions }}
+          onToggleRoundOption={(option, roundNumber) => socket.emit("hub:round-option", {
+            hubId: currentHub.id, gameNumber: currentHub.gameNumber, roundNumber, option,
+          })}
           roundRating={currentHub.roundRating}
           gameFinished={currentHub.gameFinished}
           hostRound={hostRound?.hubId === currentHub.id && hostRound.gameNumber === currentHub.gameNumber ? hostRound.state : null}

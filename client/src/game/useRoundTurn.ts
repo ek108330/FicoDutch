@@ -34,7 +34,8 @@ type RoundView = {
   | { phase: "results"; result: RoundResultView; cardMotion: CardMotionView | null }
 );
 type ReceivedView = { view: RoundView; deadline: number | null; receivedAt: number };
-export type UpdateHostRound = (hubId: string, update: (state: GameState, members: HubPlayer[]) => GameState) => void;
+export type UpdateHostRound = (hubId: string,
+  update: (state: GameState, members: HubPlayer[], anonymous?: boolean) => GameState) => void;
 
 type Options = {
   hubId: string;
@@ -217,12 +218,12 @@ export function useRoundTurn({
         timer = window.setTimeout(tick, Math.ceil(deadline - time));
         return;
       }
-      updateHostRound(hubId, (state, currentMembers) => {
+      updateHostRound(hubId, (state, currentMembers, anonymous) => {
         if (state.roundNumber !== roundNumber || state.phase !== phase ||
             getDeadline(state, firstDeadline) !== deadline) return state;
         if (phase === "playing" && hostTurnNumber !== undefined) return expireTurn(state, hostTurnNumber, time);
         if (phase === "memorization") return beginPlay(state, time);
-        const next = advanceRoundSetup(state, roundNumber, currentMembers, time);
+        const next = advanceRoundSetup(state, roundNumber, currentMembers, time, anonymous);
         return phase === "results" && next === state ? { ...state, phaseDeadline: null } : next;
       });
     }

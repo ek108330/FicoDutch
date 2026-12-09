@@ -15,7 +15,7 @@ const {
   changeManualPause, finishManualResume,
   addHubBot, removeHubGuest, interruptHub, relayLobbyMessage, resolveEncryptedRelay, findPlayerHub, getHub, getActiveMatchIds,
   guestNameInUse, withPlayerName, applyRoundRating, nextHumanHost, promoteHost, privateHubMembers, returningPlayer, publishRoundVariants,
-  findAccountHub, getPlayingAccounts, openRoundResults, readHubChat,
+  findAccountHub, getPlayingAccounts, openRoundResults, readHubChat, toggleRoundOption,
 } = require("./hubManager");
 
 const app = express();
@@ -562,6 +562,10 @@ io.on("connection", (socket) => {
     if (openRoundResults(socket.id, request)) broadcastHubs();
   });
 
+  socket.on("hub:round-option", (request) => {
+    if (toggleRoundOption(socket.id, request)) broadcastHubs();
+  });
+
   socket.on("hub:cancel-admission", (request) => {
     const hubId = request?.hubId;
     if (!hubId || privateRequests.get(socket.id)?.hubId !== hubId) return;
@@ -716,6 +720,7 @@ io.on("connection", (socket) => {
       if (tracksMatches(hub)) await matchStore.register(hub);
       if (typeof acknowledge === "function") acknowledge(true);
     } catch (error) {
+      for (const key of Object.keys(hub)) if (!Object.hasOwn(previous, key)) delete hub[key];
       Object.assign(hub, previous);
       socketError(socket, error, acknowledge);
     } finally {

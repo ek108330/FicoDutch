@@ -1,11 +1,40 @@
 const { randomBytes, randomUUID } = require("crypto");
 const { emojis, maxMessageLength } = require("../shared/hubSocial.json");
 const endThresholds = require("../shared/endThresholds.json");
+const optionLabels = require("../shared/hubOptions.json");
 
 const hubs = new Map();
 const departedPlayers = new WeakMap();
 const publishedVariantRounds = new WeakMap();
 const chatHistories = new WeakMap();
+
+function applyHubOptions(hub, settings) {
+  const hostHasAccount = !!hub.players.find(({ isHost }) => isHost)?.accountId;
+  for (const option of Object.keys(optionLabels)) {
+    if (settings[option] === true && (option !== "isFriendsOnly" || hostHasAccount)) hub[option] = true;
+    if (settings[option] === false) delete hub[option];
+  }
+}
+
+function applyNextOptions(hub) {
+  if (!hub.nextOptions) return false;
+  applyHubOptions(hub, hub.nextOptions);
+  delete hub.nextOptions;
+  return true;
+}
+
+function toggleRoundOption(socketId, request) {
+  const current = findPlayerHub(socketId);
+  const hub = current?.hub;
+  if (!current?.player.isHost || hub.id !== request?.hubId || !hub.gameStarted || hub.hostPause || hub.manualPause ||
+      hub.gameNumber !== request.gameNumber || hub.resultsRound === undefined || hub.resultsRound !== request.roundNumber ||
+      hub.restartAt || typeof request.option !== "string" || !Object.hasOwn(optionLabels, request.option)) return false;
+  const { option } = request;
+  const enabled = !(hub.nextOptions?.[option] ?? hub[option]);
+  if (enabled && option === "isFriendsOnly" && !current.player.accountId) return false;
+  hub.nextOptions = { ...hub.nextOptions, [option]: enabled };
+  return true;
+}
 
 function openRoundResults(socketId, request) {
   const current = findPlayerHub(socketId);
@@ -28,9 +57,10 @@ function publishRoundVariants(socketId, request) {
   publishedVariantRounds.set(hub, request.roundNumber);
   const resultsWereOpen = hub.resultsRound !== undefined;
   delete hub.resultsRound;
+  const optionsChanged = applyNextOptions(hub);
   const changed = keys.some((key) => hub.variants[key] !== request.variants[key]);
   if (changed) hub.variants = Object.fromEntries(keys.map((key) => [key, request.variants[key]]));
-  return changed || resultsWereOpen;
+  return changed || optionsChanged || resultsWereOpen;
 }
 
 function reserveReturn(hub, player) {
@@ -251,14 +281,7 @@ function updateHubSettings(socketId, settings) {
     jokerPlus: Boolean(settings.variants?.jokerPlus),
   };
   hub.endThreshold = threshold;
-  if (settings.isPrivate === true) hub.isPrivate = true;
-  if (settings.isPrivate === false) delete hub.isPrivate;
-  if (settings.isAnonymous === true) hub.isAnonymous = true;
-  if (settings.isAnonymous === false) delete hub.isAnonymous;
-  if (settings.isFriendsOnly === true && current.player.accountId) hub.isFriendsOnly = true;
-  if (settings.isFriendsOnly === false) delete hub.isFriendsOnly;
-  if (settings.extraBotDiscardDelay === true) hub.extraBotDiscardDelay = true;
-  if (settings.extraBotDiscardDelay === false) delete hub.extraBotDiscardDelay;
+  applyHubOptions(hub, settings);
   return getPublicHub(hub);
 }
 
@@ -445,6 +468,7 @@ function canRestartHubGame(socketId, request) {
 function restartHubGame(socketId, request) {
   if (!canRestartHubGame(socketId, request)) return false;
   const { hub } = findPlayerHub(socketId);
+  applyNextOptions(hub);
   hub.variants = Object.fromEntries(Object.keys(hub.variants).map((key) => [key, request.variants[key]]));
   hub.endThreshold = request.endThreshold === undefined ? hub.endThreshold : request.endThreshold;
   const cardsPerPlayer = hub.variants.sixCards ? 6 : 4;
@@ -510,7 +534,7 @@ function resolveEncryptedRelay(socketId, request) {
 }
 
 module.exports = {
-  guestNameInUse, withPlayerName, returningPlayer, publishRoundVariants, openRoundResults,
+  guestNameInUse, withPlayerName, returningPlayer, publishRoundVariants, openRoundResults, toggleRoundOption,
   findPlayerHub, findAccountHub, getPlayingAccounts, getHub: (id) => hubs.get(id),
   getActiveMatchIds: () => [...hubs.values()].filter((hub) => hub.gameStarted).map((hub) => `${hub.id}:${hub.gameNumber}`),
   getAllHubs, privateHubMembers, createHub, joinHub, updateHubSettings, startHubGame, scheduleFirstRound, removePlayer,

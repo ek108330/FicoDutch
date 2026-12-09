@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, Crown, Search, UserRound, WifiOff, X } from "lucide-react";
-import type { Hub } from "../../../shared/hubTypes";
+import type { Hub, HubOptions } from "../../../shared/hubTypes";
 import { VARIANT_LABELS } from "../game/variants";
 import EndThresholdSetting from "./EndThresholdSetting";
+import HubOptionTiles from "./HubOptionTiles";
 import LobbyChat from "./LobbyChat";
 import PlayerAvatar from "./PlayerAvatar";
 import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
@@ -18,20 +19,12 @@ type Props = {
   onStart: () => void;
   onAddBot: () => void;
   onLeave: () => void;
-  onUpdate: (variants: Hub["variants"], endThreshold: Hub["endThreshold"], access?: {
-    isPrivate?: boolean; isFriendsOnly?: boolean; isAnonymous?: boolean; extraBotDiscardDelay?: boolean;
-  }) => void;
+  onUpdate: (variants: Hub["variants"], endThreshold: Hub["endThreshold"], options?: HubOptions) => void;
   onRemove: (playerId: string) => void;
   onDecision: (requestId: string, accept: boolean) => void;
 };
 
 const variantKeys = Object.keys(VARIANT_LABELS) as (keyof Hub["variants"])[];
-const hubOptions = [
-  { key: "isPrivate", label: "Hub Privé" },
-  { key: "isFriendsOnly", label: "Hub Amis" },
-  { key: "isAnonymous", label: "Partie anonyme", title: "Des noms de personnalités sont attribués au hasard pendant la partie." },
-  { key: "extraBotDiscardDelay", label: "Bot +1s", title: "Ajoute une seconde avant les réactions, défausses et remplacements des bots." },
-] as const;
 
 function PlayerConnectionNotice() {
   const [delayed, setDelayed] = useState(false);
@@ -119,18 +112,8 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
             </button>
           ))}
         </div>
-        <div className="variant-grid hub-option-tiles" role="group" aria-label="Options du Hub">
-          {hubOptions.map((option) => {
-            const { key, label } = option;
-            const needsAccount = key === "isFriendsOnly" && !hostHasAccount;
-            const title = "title" in option ? option.title : undefined;
-            return <button key={key} type="button" aria-pressed={!!hub[key]} disabled={needsAccount}
-              title={needsAccount ? "Connecte-toi à un compte pour créer un Hub Amis." : title}
-              onClick={() => onUpdate(hub.variants, hub.endThreshold, { [key]: !hub[key] })}>
-              {label}
-            </button>;
-          })}
-        </div>
+        <HubOptionTiles options={hub} hostHasAccount={hostHasAccount} label="Options du Hub"
+          onToggle={(option) => onUpdate(hub.variants, hub.endThreshold, { [option]: !hub[option] })} />
       </fieldset>
       <div className="lobby-body">
         <div className="lobby-roster">

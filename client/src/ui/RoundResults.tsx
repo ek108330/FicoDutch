@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Megaphone, Trophy } from "lucide-react";
-import type { Hub } from "../../../shared/hubTypes";
+import type { Hub, HubOption, HubOptions } from "../../../shared/hubTypes";
 import { roundStartMs } from "../../../shared/roundTiming.json";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { AnonymousProfiles } from "../game/gameTypes";
@@ -11,6 +11,7 @@ import PerimeterClock from "./PerimeterClock";
 import { InterruptConfirmation } from "./HubManagement";
 import RatingChange from "./RatingChange";
 import EndThresholdSetting from "./EndThresholdSetting";
+import HubOptionTiles from "./HubOptionTiles";
 
 type Props = {
   result: RoundResultView;
@@ -23,6 +24,9 @@ type Props = {
   waitingForNextRound?: boolean;
   isHost: boolean;
   canEditVariants: boolean;
+  options?: HubOptions;
+  hostHasAccount: boolean;
+  onToggleOption?: (option: HubOption) => void;
   canStartNext: boolean;
   waitingNotice: ReactNode;
   countdown?: number;
@@ -128,7 +132,8 @@ function Ranking({ result, ratingDeltas }: Pick<Props, "result" | "ratingDeltas"
 
 export default function RoundResults({
   result, anonymousProfiles, settings, chat, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants,
-  canStartNext, waitingNotice, countdown, playerId, proposalPlayerName, proposeVariant, toggleVariant, startNext,
+  options, hostHasAccount, onToggleOption, canStartNext, waitingNotice, countdown, playerId, proposalPlayerName,
+  proposeVariant, toggleVariant, startNext,
   onRestart, onInterrupt, canRestart, gameFinished,
 }: Props) {
   const interruptDialog = useRef<HTMLDialogElement>(null);
@@ -143,6 +148,10 @@ export default function RoundResults({
   const startLabel = isFinal ? "Nouvelle partie dans" : "Manche suivante dans";
   const startSeconds = countdown === undefined ? undefined : Math.max(1, Math.ceil(countdown / 1_000));
   const starting = countdown !== undefined;
+  const endButton = onInterrupt && <button type="button" className="hub-danger" aria-haspopup="dialog"
+    disabled={isFinal && !gameFinished} onClick={() => interruptDialog.current?.showModal()}>
+    {isFinal ? "Interrompre la partie" : "Fin de partie"}
+  </button>;
 
   useEffect(() => {
     if (starting && scorePane.current) scorePane.current.scrollTop = 0;
@@ -176,43 +185,47 @@ export default function RoundResults({
             <Ranking result={result} ratingDeltas={ratingDeltas} />
           </div>
           <div className="result-footer">
-            <fieldset className="result-variants" disabled={isHost ? !canEditVariants : !proposeVariant}>
-              <legend>{isFinal ? "Variantes de la prochaine partie" : "Variantes de la prochaine manche"}</legend>
-              <div className="result-variant-tiles">
-                {variantKeys.map((key) => {
-                  const active = result.nextVariants[key];
-                  const proposed = proposals.filter(({ variant }) => variant === key);
-                  const ownProposal = proposed.some((proposal) => proposal.playerId === playerId);
-                  const otherProposals = proposed.filter((proposal) => proposal.playerId !== playerId);
-                  const action = active ? "désactiver" : "activer";
-                  const names = new Intl.ListFormat("fr").format(otherProposals.map((proposal) => proposalPlayerName(proposal.playerId)));
-                  const description = [
-                    active ? "Variante activée." : "Variante désactivée.",
-                    !isHost && (ownProposal ? "Clique pour retirer ta proposition."
-                      : `Clique pour proposer ${active ? "de désactiver" : "d’activer"} la variante.`),
-                    names && `Proposition de ${names} pour ${action} la variante.`,
-                  ].filter(Boolean).join(" ");
-                  return <button key={key} type="button" data-active={active}
-                    data-proposed={proposed.length > 0 || undefined} data-own-proposal={ownProposal || undefined}
-                    aria-pressed={isHost ? active : ownProposal} aria-description={description} title={description}
-                    onClick={() => isHost ? toggleVariant(key) : proposeVariant?.(key)}>
-                    {VARIANT_LABELS[key]}
-                    {otherProposals.length > 0 && <span className="variant-proposal-count" aria-hidden="true">{otherProposals.length}</span>}
-                  </button>;
-                })}
-              </div>
-              {isFinal && isHost && <EndThresholdSetting label="Seuil de fin" value={nextEndThreshold} onChange={setNextEndThreshold} />}
-            </fieldset>
+            <div className="result-configuration">
+              <fieldset className="result-variants" disabled={isHost ? !canEditVariants : !proposeVariant}>
+                <legend>{isFinal ? "Variantes de la prochaine partie" : "Variantes de la prochaine manche"}</legend>
+                <div className="result-variant-tiles">
+                  {variantKeys.map((key) => {
+                    const active = result.nextVariants[key];
+                    const proposed = proposals.filter(({ variant }) => variant === key);
+                    const ownProposal = proposed.some((proposal) => proposal.playerId === playerId);
+                    const otherProposals = proposed.filter((proposal) => proposal.playerId !== playerId);
+                    const action = active ? "désactiver" : "activer";
+                    const names = new Intl.ListFormat("fr").format(otherProposals.map((proposal) => proposalPlayerName(proposal.playerId)));
+                    const description = [
+                      active ? "Variante activée." : "Variante désactivée.",
+                      !isHost && (ownProposal ? "Clique pour retirer ta proposition."
+                        : `Clique pour proposer ${active ? "de désactiver" : "d’activer"} la variante.`),
+                      names && `Proposition de ${names} pour ${action} la variante.`,
+                    ].filter(Boolean).join(" ");
+                    return <button key={key} type="button" data-active={active}
+                      data-proposed={proposed.length > 0 || undefined} data-own-proposal={ownProposal || undefined}
+                      aria-pressed={isHost ? active : ownProposal} aria-description={description} title={description}
+                      onClick={() => isHost ? toggleVariant(key) : proposeVariant?.(key)}>
+                      {VARIANT_LABELS[key]}
+                      {otherProposals.length > 0 && <span className="variant-proposal-count" aria-hidden="true">{otherProposals.length}</span>}
+                    </button>;
+                  })}
+                </div>
+                {isFinal && isHost && <EndThresholdSetting label="Seuil de fin" value={nextEndThreshold} onChange={setNextEndThreshold} />}
+              </fieldset>
+              {options && <fieldset className="result-options" disabled={!onToggleOption}>
+                <legend>{isFinal ? "Options de la prochaine partie" : "Options de la prochaine manche"}</legend>
+                <HubOptionTiles options={options} hostHasAccount={hostHasAccount} onToggle={(option) => onToggleOption?.(option)} />
+              </fieldset>}
+            </div>
             {isHost ? (
               <div className="result-actions">
-                {onInterrupt && <button type="button" className="hub-danger" aria-haspopup="dialog" disabled={isFinal && !gameFinished}
-                  onClick={() => interruptDialog.current?.showModal()}>
-                  Interrompre la partie
-                </button>}
+                {isFinal && endButton}
                 <button type="button" className="result-primary" disabled={isFinal ? !canRestart : !canStartNext}
                   onClick={isFinal ? () => onRestart(nextEndThreshold) : startNext}>
-                  {isFinal ? "Lancer une nouvelle partie" : "Lancer la manche suivante"}
+                  {isFinal ? "Lancer une nouvelle partie" : "Manche suivante"}
                 </button>
+                {!isFinal && endButton}
               </div>
             ) : null}
           </div>
