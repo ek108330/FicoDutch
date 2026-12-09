@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { usePersonalTheme } from "../config/personalTheme";
 import type { CardFace } from "../game/cards";
 import { LOOK_DURATION_MS } from "../game/powers";
 import { describeCardFace, suits } from "./cardLabels";
@@ -25,8 +26,21 @@ type PlayingCardProps = {
 };
 
 export function CardFaceMark({ face }: { face: CardFace }) {
+  const theme = usePersonalTheme();
   const suit = face.suit ? suits[face.suit] : undefined;
   const joker = face.rank === "JOKER";
+  if (theme === "presidentielle" && suit) {
+    const art = face.rank === "A" && face.suit === "spades" ? "ace"
+      : face.rank === "Q" && face.suit === "hearts" ? "queen" : undefined;
+    return (
+      <span className={`card-face election-card-face${suit.red ? " red-suit" : ""}`} aria-hidden="true">
+        <span className="election-card-index">{face.rank}<span>{suit.symbol}</span></span>
+        <span className="election-card-value">{face.rank}<span>{suit.symbol}</span></span>
+        <span className="election-card-index">{face.rank}<span>{suit.symbol}</span></span>
+        {art && <span className="election-card-art" data-illustration={art} />}
+      </span>
+    );
+  }
   return (
     <span className={`card-face${suit?.red ? " red-suit" : ""}${joker ? " joker-face" : ""}`} aria-hidden="true">
       <b>{joker ? "Joker" : face.rank}</b>

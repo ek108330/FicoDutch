@@ -196,7 +196,7 @@ input {
 
 .home-page:not([data-theme="standard"]) {
   background: linear-gradient(180deg, rgb(8 20 24 / 22%), rgb(8 20 24 / 9%) 42%, rgb(8 20 24 / 30%)) center / cover no-repeat,
-    var(--theme-art) var(--theme-art-position, center) / cover no-repeat #102f29;
+    var(--theme-art) var(--theme-art-position, center) / var(--theme-art-size, cover) no-repeat #102f29;
 }
 
 .home-page[data-theme="pokemon"] {
@@ -269,14 +269,20 @@ input {
 
 .home-themes {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.55fr);
   justify-self: center;
   gap: 5px;
   width: min(100%, 542px);
   padding: 4px clamp(10px, 4vw, 26px) clamp(6px, 1.7dvh, 14px);
 }
 
-.home-edition { margin: 0; color: var(--tile-ink); font-size: 1.25rem; text-align: center; }
+.home-edition {
+  margin: 0;
+  color: #f5f8ff;
+  font-size: 1.25rem;
+  text-align: center;
+  text-shadow: 0 1px 3px #08152f;
+}
 
 .home-themes button {
   display: grid;
@@ -300,6 +306,11 @@ input {
   background: #f3de9a;
   color: #243428;
   backdrop-filter: none;
+}
+
+@media (max-width: 370px) {
+  .home-themes { gap: 4px; }
+  .home-themes button { padding-inline: 1px; font-size: 0.56rem; }
 }
 
 .home-tutorial {
@@ -4724,6 +4735,26 @@ body[data-personal-theme="ghibli"] {
   --card-trim: #87958a;
 }
 
+body[data-personal-theme="presidentielle"] {
+  /* The approved sheet contains the table at left and the card artwork at right. */
+  --theme-art: url("./assets/presidentielle-soiree-electorale.png");
+  --theme-art-position: left center;
+  --theme-art-size: 160.15% 100%;
+  --card-paper: #f5f7fb;
+  --card-trim: #577baf;
+  --card-face-emblem: "";
+}
+
+body[data-personal-theme="presidentielle"] .game-table[data-theme="presidentielle"] {
+  background-image: linear-gradient(rgb(6 18 42 / 10%), rgb(6 18 42 / 24%)), var(--theme-art);
+  background-position: center, var(--theme-art-position);
+  background-size: cover, var(--theme-art-size);
+  background-repeat: no-repeat;
+  background-color: #101f46;
+  border-color: #223b67;
+  box-shadow: inset 0 0 0 2px #879cbe, 0 8px 0 #091631, 0 12px 24px rgb(3 9 23 / 45%);
+}
+
 body[data-personal-theme="ghibli"]
   :is(.home-stats button, .home-friends, .home-podium, .archive-card, .account-card,
     .round-results, .archive-actions a, .settings-trigger, .hub-management) {
@@ -4756,7 +4787,7 @@ body[data-personal-theme]:not([data-personal-theme="standard"])::before {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: var(--panel-shade), var(--theme-art) var(--theme-art-position, center) / cover no-repeat;
+  background: var(--panel-shade), var(--theme-art) var(--theme-art-position, center) / var(--theme-art-size, cover) no-repeat;
 }
 
 body[data-personal-theme]:not([data-personal-theme="standard"]) :is(.archive-screen, .rules-page, .game-screen) {
@@ -4766,7 +4797,7 @@ body[data-personal-theme]:not([data-personal-theme="standard"]) :is(.archive-scr
 body[data-personal-theme]:not([data-personal-theme="standard"]) :is(.hub-management, .rules-dialog) {
   background-image: var(--panel-shade), var(--theme-art);
   background-position: center, var(--theme-art-position, center);
-  background-size: cover;
+  background-size: cover, var(--theme-art-size, cover);
   background-repeat: no-repeat;
 }
 
@@ -4813,6 +4844,16 @@ body[data-personal-theme="pokemon"] .card-back-pattern > span::after {
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 27%), 0 1px 3px #162826;
 }
 
+body[data-personal-theme="presidentielle"] .card-back-pattern {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #f5f7fb;
+  outline: none;
+  background: var(--theme-art) 87.6% 83.64% / 603.6% 237% no-repeat #0a235e;
+}
+
+body[data-personal-theme="presidentielle"] .card-back-pattern > span { display: none; }
+
 :where(body[data-personal-theme]) :is(.playing-card.face-up, .pile-card.face-up, .drawn-card-front, .discard-cover.face-up, .action-card-guide-face) {
   background-image:
     radial-gradient(circle at 13% 11%, var(--card-trim) 0 1px, transparent 2px),
@@ -4840,4 +4881,53 @@ body[data-personal-theme="pokemon"] .card-back-pattern > span::after {
 .game-table .playing-card.face-up[data-selected="true"]:not([data-power-reveal]),
 .game-table .playing-card[data-selected="true"] .power-card-turn .drawn-card-front {
   background-image: linear-gradient(150deg, #ffe39a, var(--card-paper));
+}
+
+.election-card-face {
+  container-type: inline-size;
+  width: 100%;
+  height: 100%;
+  color: #0c2355;
+  font-family: var(--sans);
+}
+
+.election-card-face.red-suit,
+.game-table .election-card-face.red-suit { color: #d20d2b; }
+
+.game-table .table-player:not(.position-top) .playing-card.face-up .election-card-face { transform: none; }
+
+.election-card-index {
+  position: absolute;
+  top: 5%;
+  left: 7%;
+  display: grid;
+  justify-items: center;
+  font: 800 17cqw/0.85 var(--sans);
+}
+
+.election-card-index:nth-child(3) {
+  inset: auto 7% 5% auto;
+  rotate: 180deg;
+}
+
+.election-card-value {
+  display: grid;
+  justify-items: center;
+  font: 800 38cqw/0.9 var(--sans);
+}
+
+.election-card-art {
+  display: none;
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-corner);
+  background-image: var(--theme-art);
+  background-repeat: no-repeat;
+}
+
+@container (min-width: 43px) {
+  .election-card-face:has(.election-card-art) > :is(.election-card-index, .election-card-value) { visibility: hidden; }
+  .election-card-art { display: block; }
+  .election-card-art[data-illustration="ace"] { background-position: 77.15% 6.97%; background-size: 635.7% 256.4%; }
+  .election-card-art[data-illustration="queen"] { background-position: 98.22% 6.97%; background-size: 617% 256.4%; }
 }

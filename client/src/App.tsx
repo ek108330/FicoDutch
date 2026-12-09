@@ -4,7 +4,7 @@ import { GAME_CONFIG, hubStatusLabels } from "./config/gameConfig";
 import { updateHomeLayout } from "./config/homeLayout";
 import { hubPlayerName, PersonalThemeContext, readPersonalTheme, savePersonalTheme, themeLabels,
   type PersonalTheme } from "./config/personalTheme";
-import { Anchor, BookOpen, Leaf, Plus, Settings, Snowflake, Spade, X, Zap } from "lucide-react";
+import { Anchor, BookOpen, Landmark, Leaf, Plus, Settings, Snowflake, Spade, X, Zap } from "lucide-react";
 import "./App.css";
 import { socket, connectToServer, disconnectFromServer } from "./network/socket";
 import { useHubPeers } from "./network/useHubPeers";
@@ -45,6 +45,7 @@ const tutorialProgressKey = "ficodutch-tutorial-progress";
 const tutorialHiddenKey = "ficodutch-tutorial-hidden";
 const homeThemes = [
   ["standard", Spade], ["pokemon", Zap], ["one-piece", Anchor], ["noel", Snowflake], ["ghibli", Leaf],
+  ["presidentielle", Landmark],
 ] as const;
 
 function readTutorialProgress(): string[] {
@@ -118,7 +119,6 @@ function App() {
   const [themePreference, setThemePreference] = useState<{ accountId?: string; theme: PersonalTheme }>(
     () => ({ theme: readPersonalTheme() }));
   const theme = themePreference.accountId === account?.id ? themePreference.theme : readPersonalTheme(account?.id);
-  const visualTheme = theme === "presidentielle" ? "standard" : theme;
 
   useEffect(() => {
     const heardInvitations = new Set<string>();
@@ -151,9 +151,9 @@ function App() {
   useLayoutEffect(() => updateHomeLayout(homeEntry), [homeEntry]);
 
   useEffect(() => {
-    document.body.dataset.personalTheme = visualTheme;
+    document.body.dataset.personalTheme = theme;
     return () => { delete document.body.dataset.personalTheme; };
-  }, [visualTheme]);
+  }, [theme]);
 
   function changeTheme(value: PersonalTheme) {
     savePersonalTheme(value, account?.id);
@@ -806,7 +806,7 @@ function App() {
     const isHost = currentHub?.hostId === playerId;
     const previewHub = hubs.find((hub): hub is Hub => hub.id === previewHubId && !hub.isPrivate && "variants" in hub);
     return (
-      <main className="home-page" data-theme={visualTheme} data-home-entry={homeEntry || undefined}>
+      <main className="home-page" data-theme={theme} data-home-entry={homeEntry || undefined}>
         {theme === "noel" && <div className="home-snow" aria-hidden="true" />}
         <header className="top-bar home-top-bar">
           <div className="brand">
