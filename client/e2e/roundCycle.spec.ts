@@ -161,6 +161,9 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(sixCards(guest)).toHaveAttribute("data-active", "true");
     await host.setViewportSize({ width: 360, height: 740 });
     await expect(optionsToggle(host)).toHaveCSS("background-color", "rgb(37, 67, 101)");
+    const variants = host.getByRole("group", { name: "Variantes de la prochaine manche" });
+    await expect(variants).toHaveCSS("margin-block-start", "11.1px");
+    await expect(variants).toHaveCSS("margin-block-end", "11.1px");
     await host.screenshot({ path: testInfo.outputPath("options-masquees-mobile.png") });
     await optionsToggle(host).press("Enter");
     await expect(optionsToggle(host)).toHaveAttribute("aria-expanded", "true");

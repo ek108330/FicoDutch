@@ -55,6 +55,7 @@ public final class MainActivity extends Activity {
     private int keyboardBottom;
     private WebMessagePort homeLayout;
     private boolean homeBehindBars;
+    private boolean foreground;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -224,6 +225,7 @@ public final class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -310,13 +312,24 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        foreground = true;
         if (browser != null) browser.onResume();
+        sendAudioVisibility();
     }
 
     @Override
     protected void onPause() {
+        foreground = false;
+        sendAudioVisibility();
         if (browser != null) browser.onPause();
         super.onPause();
+    }
+
+    private void sendAudioVisibility() {
+        if (browser == null) return;
+        String page = browser.getUrl();
+        if (page == null || !isGameUrl(Uri.parse(page))) return;
+        browser.postWebMessage(new WebMessage(foreground ? "ficodutch:foreground" : "ficodutch:background"), GAME_ORIGIN);
     }
 
     private void destroyBrowser() {
@@ -361,6 +374,7 @@ public final class MainActivity extends Activity {
             loading.setVisibility(View.GONE);
             if (view == browser && loadError.getVisibility() != View.VISIBLE && isGameUrl(Uri.parse(url))) {
                 connectHomeLayout(view);
+                sendAudioVisibility();
             }
         }
 

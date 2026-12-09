@@ -79,6 +79,10 @@ export function musicState(page: Page) {
   });
 }
 
+export function musicPosition(page: Page) {
+  return page.evaluate(() => (window as AudioTestWindow).audioObservation.music?.currentTime ?? 0);
+}
+
 export async function expectMusic(page: Page, track: string | RegExp, loop: boolean) {
   await expect.poll(() => musicState(page)).toEqual({
     track: typeof track === "string" ? track : expect.stringMatching(track), loop, playing: true,

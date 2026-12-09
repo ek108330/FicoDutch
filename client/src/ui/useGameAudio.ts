@@ -3,10 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type FeedbackKind = "draw" | "discard" | "power" | "reaction";
 type GameSound = FeedbackKind | "tap" | "slide" | "flip" | "select" | "swap" | "gift" | "penalty" | "deal" | "emoji" | "dutch" | "turn";
 export type PlayGameSound = (sound: GameSound) => void;
-export type MusicScene = "menu" | "hub" | "game" | "score";
-type MusicPlaylist = Exclude<MusicScene, "hub">;
+export type MusicScene = "menu" | "game" | "score";
 
-const musicTracks: Record<MusicPlaylist, readonly string[]> = {
+const musicTracks: Record<MusicScene, readonly string[]> = {
   menu: ["menu-loading.mp3", "menu-harp.mp3"],
   game: ["game-where-was-i.mp3", "game-wave.mp3"],
   score: ["score-the-battle.mp3"],
@@ -85,11 +84,12 @@ function createAudio() {
   fade.gain.value = 0;
   context.createMediaElementSource(music).connect(fade).connect(musicGain).connect(context.destination);
   effectsGain.connect(context.destination);
-  const state = { context, music, fade, musicGain, effectsGain, musicScene: null as MusicScene | null,
+  const state = { context, music, fade, musicGain, effectsGain, foreground: true, musicScene: null as MusicScene | null,
     requestedScene: "menu" as MusicScene, switchTimer: undefined as number | undefined,
-    previousTracks: new Map<MusicPlaylist, string>(), buffers: new Map<AudioCue, Promise<AudioBuffer | null>>() };
+    previousTracks: new Map<MusicScene, string>(), buffers: new Map<AudioCue, Promise<AudioBuffer | null>>() };
   music.addEventListener("playing", () => {
-    if (state.switchTimer === undefined) fadeMusic(state, 1);
+    if (!state.foreground || document.hidden) music.pause();
+    else if (state.switchTimer === undefined) fadeMusic(state, 1);
   });
   return state;
 }
@@ -113,18 +113,18 @@ function cancelMusicSwitch(state: ReturnType<typeof createAudio>) {
 }
 
 function playMusic(state: ReturnType<typeof createAudio>) {
-  if (state.musicGain.gain.value > 0 && state.music.paused && !state.music.ended) {
+  if (state.foreground && !document.hidden &&
+      state.musicGain.gain.value > 0 && state.music.paused && !state.music.ended) {
     void state.music.play().catch(() => {});
   }
 }
 
 function switchMusic(state: ReturnType<typeof createAudio>) {
   const { music, requestedScene, previousTracks } = state;
-  const playlist = requestedScene === "hub" ? "menu" : requestedScene;
-  const tracks = musicTracks[playlist];
-  const choices = tracks.length > 1 ? tracks.filter((track) => track !== previousTracks.get(playlist)) : tracks;
+  const tracks = musicTracks[requestedScene];
+  const choices = tracks.length > 1 ? tracks.filter((track) => track !== previousTracks.get(requestedScene)) : tracks;
   const track = choices[Math.floor(Math.random() * choices.length)];
-  previousTracks.set(playlist, track);
+  previousTracks.set(requestedScene, track);
   state.musicScene = requestedScene;
   state.fade.gain.cancelScheduledValues(state.context.currentTime);
   state.fade.gain.setValueAtTime(0, state.context.currentTime);
@@ -137,7 +137,11 @@ function syncMusic(state: ReturnType<typeof createAudio>, scene: MusicScene, vol
   const { music, context } = state;
   state.requestedScene = scene;
   state.musicGain.gain.value = volume / 100 * maximumMusicGain;
-  if (volume === 0) music.pause();
+  if (!state.foreground || volume === 0) {
+    cancelMusicSwitch(state);
+    music.pause();
+    return;
+  }
 
   if (scene === state.musicScene) {
     if (state.switchTimer !== undefined) {
@@ -175,31 +179,64 @@ export function useGameAudio(scene: MusicScene) {
   const [musicVolume, setMusicVolume] = useState(() => readVolume(musicKey, 30));
   const [effectsVolume, setEffectsVolume] = useState(() => readVolume(effectsKey, localStorage.getItem(soundKey) === "off" ? 0 : 100));
   const audio = useRef<ReturnType<typeof createAudio> | null>(null);
+  const visibility = useRef({ pageShown: true, nativeForeground: true });
 
   useEffect(() => {
-    if (audio.current) syncMusic(audio.current, scene, musicVolume);
-  }, [musicVolume, scene]);
-  useEffect(() => {
-    const state = audio.current;
-    if (state) state.effectsGain.gain.value = effectsVolume / 100;
-  }, [effectsVolume]);
-
-  useEffect(() => {
-    function unlock() {
+    function updateAudio() {
       if (!window.AudioContext) return;
+      const { pageShown, nativeForeground } = visibility.current;
+      const foreground = !document.hidden && pageShown && nativeForeground;
+      if (!foreground && !audio.current) return;
+
       const state = audio.current ??= createAudio();
-      if (state.context.state !== "running" && state.context.state !== "closed") {
+      state.foreground = foreground;
+      state.effectsGain.gain.value = effectsVolume / 100;
+      if (foreground && state.context.state !== "running") {
         void state.context.resume().catch(() => {});
       }
-      if (effectsVolume > 0 && state.buffers.size === 0) {
-        for (const kind of Object.keys(cues) as AudioCue[]) void prepareCue(state, kind);
-      }
-      state.effectsGain.gain.value = effectsVolume / 100;
       syncMusic(state, scene, musicVolume);
     }
+
+    function unlock() {
+      updateAudio();
+      const state = audio.current;
+      if (state?.foreground && effectsVolume > 0 && state.buffers.size === 0) {
+        for (const kind of Object.keys(cues) as AudioCue[]) void prepareCue(state, kind);
+      }
+    }
+
+    function pageHidden() {
+      visibility.current.pageShown = false;
+      updateAudio();
+    }
+
+    function pageShown() {
+      visibility.current.pageShown = true;
+      updateAudio();
+    }
+
+    function nativeVisibility(event: MessageEvent) {
+      if (event.source !== null ||
+          (event.data !== "ficodutch:foreground" && event.data !== "ficodutch:background")) return;
+      visibility.current.nativeForeground = event.data === "ficodutch:foreground";
+      updateAudio();
+    }
+
     const events = ["pointerup", "touchend", "keydown", "click"];
     for (const event of events) window.addEventListener(event, unlock, true);
-    return () => { for (const event of events) window.removeEventListener(event, unlock, true); };
+    document.addEventListener("visibilitychange", updateAudio);
+    window.addEventListener("pagehide", pageHidden);
+    window.addEventListener("pageshow", pageShown);
+    window.addEventListener("message", nativeVisibility);
+    updateAudio();
+
+    return () => {
+      for (const event of events) window.removeEventListener(event, unlock, true);
+      document.removeEventListener("visibilitychange", updateAudio);
+      window.removeEventListener("pagehide", pageHidden);
+      window.removeEventListener("pageshow", pageShown);
+      window.removeEventListener("message", nativeVisibility);
+    };
   }, [effectsVolume, musicVolume, scene]);
 
   useEffect(() => () => {

@@ -92,9 +92,8 @@ function App() {
   const [path, setPath] = useState(() => window.location.pathname);
   const [showingScores, setShowingScores] = useState(false);
   const atGame = path === "/" && currentHub?.gameStarted;
-  const atHub = path === "/" && !!currentHub && !atGame;
   const { musicVolume, effectsVolume, changeMusicVolume, changeEffectsVolume, playSound, playCue } =
-    useGameAudio(atGame ? showingScores ? "score" : "game" : atHub ? "hub" : "menu");
+    useGameAudio(atGame ? showingScores ? "score" : "game" : "menu");
   const [tutorialProgress, setTutorialProgress] = useState(readTutorialProgress);
   const [tutorialHidden, setTutorialHidden] = useState(() => localStorage.getItem(tutorialHiddenKey) === "1");
   const showTutorial = path === tutorialPath || path.startsWith(`${tutorialPath}/`);

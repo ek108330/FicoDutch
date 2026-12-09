@@ -1233,10 +1233,12 @@ test("un ami rejoint une table pleine après la manche et le bilan garde le bot 
     await controls.getByRole("button", { name: "Confirmer l’interruption" }).click();
     await expect(host).toHaveURL(/\/bilans\//);
     const report = host.getByRole("table", { name: "Participants hors classement" });
+    await expect(report).toHaveAccessibleDescription(/Si aucune partie n’a été terminée, tous les participants figurent ici/);
     const bot = report.getByRole("row", { name: new RegExp(replacedBot) });
     await expect(bot.getByRole("cell").first()).toHaveText("1");
     await expect(report.getByRole("row", { name: /AmiSwapBot/ })).toBeVisible();
-    await report.screenshot({ path: testInfo.outputPath("bilan-avec-le-bot-remplace.png") });
+    await host.getByRole("region", { name: "Participants hors classement" })
+      .screenshot({ path: testInfo.outputPath("bilan-participants-hors-classement.png") });
   } finally { await guest.close(); }
 });
 

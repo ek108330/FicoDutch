@@ -3364,6 +3364,10 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+.result-screen:not([data-final]) .result-variants {
+  margin-block: clamp(8px, 1.5dvh, 12px);
+}
+
 .result-variants .threshold-setting { margin-top: 4px; }
 .result-variants .threshold-setting span { color: var(--tile-accent); }
 .result-variants .threshold-setting input { height: 20px; accent-color: #f3de9a; }
@@ -4087,6 +4091,7 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 .archive-muted { color: #b8d3c5; }
 :is(.archive-card, .account-card) .archive-muted { color: var(--tile-muted); }
 .archive-ranking, .profile-numbers, .archive-screen > .archive-card { margin-top: 11px; }
+.archive-ranking .archive-muted { margin: 0 0 8px; }
 .archive-ranking table { width: 100%; border-collapse: collapse; }
 .archive-ranking :is(th, td) { text-align: left; padding: 4px; border-bottom: 1px solid #507260; }
 .archive-ranking :is(th, td):is(:last-child, .archive-ranking-rn) { text-align: right; }

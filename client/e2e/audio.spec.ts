@@ -1,14 +1,17 @@
-import { expect, test } from "@playwright/test";
-import { expectMusic, musicMix, musicState, observeAudio } from "./audioFlow";
+import { chromium, expect, test } from "@playwright/test";
+import { expectMusic, musicMix, musicPosition, musicState, observeAudio } from "./audioFlow";
 import { closeSettings, openLobby, openSettings } from "./tableFlow";
+
+const menuTracks = /^menu-(harp|loading)\.mp3$/;
+
+test.use({ launchOptions: { args: ["--autoplay-policy=no-user-gesture-required"] } });
 
 test("les musiques et les effets ont des volumes indépendants et persistants", async ({ page }, testInfo) => {
   await observeAudio(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openLobby(page, "AudioMenu");
-  await expect.poll(() => musicState(page)).toEqual({ track: undefined, loop: undefined, playing: false });
   const settings = await openSettings(page);
-  await expectMusic(page, /^menu-(harp|loading)\.mp3$/, true);
+  await expectMusic(page, menuTracks, true);
   const selected = (await musicState(page)).track;
   const music = settings.getByRole("slider", { name: "Volume des musiques" });
   const effects = settings.getByRole("slider", { name: "Volume des effets sonores" });
@@ -34,18 +37,82 @@ test("les musiques et les effets ont des volumes indépendants et persistants", 
   await expect(effects).toHaveValue("42");
 });
 
-test("la musique baisse puis remonte à l’entrée et à la sortie du Hub", async ({ page }) => {
-  await observeAudio(page);
-  await openLobby(page, "AudioFondu");
-  await openSettings(page);
-  await expectMusic(page, /^menu-(harp|loading)\.mp3$/, true);
-  const menuTrack = (await musicState(page)).track;
-  const hubTrack = menuTrack === "menu-harp.mp3" ? "menu-loading.mp3" : "menu-harp.mp3";
-  await closeSettings(page);
-  await page.getByRole("button", { name: "Créer un Hub" }).click();
-  await expectMusic(page, hubTrack, true);
-  await expect.poll(async () => (await musicMix(page)).fadeTargets).toEqual([1, 0, 1]);
-  await page.getByRole("button", { name: "Annuler", exact: true }).click();
-  await expectMusic(page, menuTrack!, true);
-  await expect.poll(async () => (await musicMix(page)).fadeTargets).toEqual([1, 0, 1, 0, 1]);
+test.describe("lecture automatique autorisée", () => {
+  test("la musique démarre à l’ouverture et continue du lobby au Hub", async ({ page }, testInfo) => {
+    await observeAudio(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      for (const event of ["pointerup", "touchend", "keydown", "click"]) {
+        window.addEventListener(event, () => { document.documentElement.dataset.audioInput = "true"; }, true);
+      }
+    });
+    await page.goto("/");
+    await expectMusic(page, menuTracks, true);
+    await expect(page.locator("html")).not.toHaveAttribute("data-audio-input", "true");
+    const menuTrack = (await musicState(page)).track!;
+    await page.screenshot({ path: testInfo.outputPath("musique-accueil.png") });
+    await page.getByRole("textbox", { name: "Pseudo" }).fill("AudioContinu");
+    const lobbyPosition = await musicPosition(page);
+    await page.getByRole("button", { name: "Créer un Hub" }).click();
+    await expect(page.getByRole("list", { name: "Joueurs présents" })).toBeVisible();
+    await expectMusic(page, menuTrack, true);
+    expect(await musicPosition(page)).toBeGreaterThan(lobbyPosition);
+    await page.screenshot({ path: testInfo.outputPath("musique-creation-hub.png") });
+    const hubPosition = await musicPosition(page);
+    await page.getByRole("button", { name: "Annuler", exact: true }).click();
+    await expectMusic(page, menuTrack, true);
+    expect(await musicPosition(page)).toBeGreaterThan(hubPosition);
+    expect((await musicMix(page)).fadeTargets).toEqual([1]);
+  });
+
+  test("la musique se met en pause en arrière-plan et reprend au même endroit", async ({ page }) => {
+    await observeAudio(page);
+    await page.goto("/");
+    await expectMusic(page, menuTracks, true);
+    const track = (await musicState(page)).track!;
+    for (const useNativeSignal of [false, true]) {
+      async function changeVisibility(hidden: boolean) {
+        await page.evaluate(({ hidden, useNativeSignal }) => {
+          if (useNativeSignal) {
+            window.dispatchEvent(new MessageEvent("message", {
+              data: hidden ? "ficodutch:background" : "ficodutch:foreground",
+            }));
+          } else {
+            Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+            document.dispatchEvent(new Event("visibilitychange"));
+          }
+        }, { hidden, useNativeSignal });
+      }
+
+      await changeVisibility(true);
+      await expect.poll(async () => (await musicState(page)).playing).toBe(false);
+      const pausedAt = await musicPosition(page);
+      await expect.poll(() => musicPosition(page), { timeout: 1_000 }).toBe(pausedAt);
+      await changeVisibility(false);
+      await expectMusic(page, track, true);
+      await expect.poll(() => musicPosition(page)).toBeGreaterThan(pausedAt);
+    }
+
+    const settings = await openSettings(page);
+    await settings.getByRole("slider", { name: "Volume des musiques" }).press("Home");
+    await page.evaluate(() => {
+      for (const data of ["ficodutch:background", "ficodutch:foreground"]) {
+        window.dispatchEvent(new MessageEvent("message", { data }));
+      }
+    });
+    await expect.poll(async () => (await musicState(page)).playing).toBe(false);
+  });
+});
+
+test("la première interaction démarre la piste si le navigateur bloque la lecture automatique", async ({ baseURL, channel }) => {
+  const browser = await chromium.launch({ channel, args: ["--autoplay-policy=user-gesture-required"] });
+  try {
+    const page = await browser.newPage({ baseURL });
+    await observeAudio(page);
+    await page.goto("/");
+    await expect.poll(async () => (await musicState(page)).track).toMatch(menuTracks);
+    expect((await musicState(page)).playing).toBe(false);
+    await openSettings(page);
+    await expectMusic(page, menuTracks, true);
+  } finally { await browser.close(); }
 });

@@ -193,7 +193,12 @@ function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Naviga
     {match.players.some(({ rank }) => rank === undefined) &&
       <section className="archive-card archive-ranking" aria-labelledby="archive-unranked-title">
         <h2 id="archive-unranked-title">Participants hors classement</h2>
-        <table aria-labelledby="archive-unranked-title">
+        <p id="archive-unranked-description" className="archive-muted">
+          Le bilan reprend le classement de la dernière partie terminée. Les joueurs et les bots absents de ce
+          résultat figurent ici, par exemple un bot remplacé avant la dernière manche. Si aucune partie n’a
+          été terminée, tous les participants figurent ici. Leurs statistiques restent visibles.
+        </p>
+        <table aria-labelledby="archive-unranked-title" aria-describedby="archive-unranked-description">
           <thead><tr><th scope="col">Joueur</th><th scope="col">Manches</th>
             <th scope="col">Victoires</th><th scope="col">Points cumulés</th></tr></thead>
           <tbody>{match.players.filter(({ rank }) => rank === undefined).map((player) => (
