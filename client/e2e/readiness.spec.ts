@@ -55,7 +55,8 @@ test("l’aperçu du Hub et les sons de jeu avec commande de coupure", async ({
       };
     });
     await Promise.all([openLobby(host, "AliceApercu"), openLobby(guest, "BobApercu")]);
-    const sound = guest.getByRole("dialog", { name: "Paramètres du jeu" }).getByRole("button", { name: "Sons de jeu" });
+    const sound = guest.getByRole("slider", { name: "Volume des effets sonores" });
+    const music = guest.getByRole("slider", { name: "Volume des musiques" });
     await host.getByRole("button", { name: "Créer un Hub" }).click();
     await host.getByRole("button", { name: "6 cartes", exact: true }).click();
     await guest.getByRole("button", { name: "Aperçu du Hub de AliceApercu" }).tap();
@@ -84,7 +85,7 @@ test("l’aperçu du Hub et les sons de jeu avec commande de coupure", async ({
     expect(settingsBox.x).toBeGreaterThanOrEqual(emojis.x + emojis.width);
     expect(settingsBox.y).toBeGreaterThanOrEqual(table.y + table.height);
     await openSettings(guest);
-    await expect(sound).toHaveAttribute("aria-pressed", "true");
+    await expect(sound).toHaveValue("100");
     await closeSettings(guest);
     const tones = Number(await guest.locator("html").getAttribute("data-test-tones"));
     await drawDeck(guest).click();
@@ -93,7 +94,10 @@ test("l’aperçu du Hub et les sons de jeu avec commande de coupure", async ({
     await expect(guest.locator(".feedback-draw")).toHaveCount(1);
     await expect(guest.locator("html")).toHaveAttribute("data-test-tones", String(tones + 1));
     await openSettings(guest);
-    await sound.click();
+    await sound.press("Home");
+    await expect(sound).toHaveAttribute("aria-valuetext", "Coupé");
+    await expect(music).toHaveValue("30");
+    await guest.screenshot({ path: testInfo.outputPath("parametres-audio-table-mobile.png") });
     await closeSettings(guest);
     await discardDrawn(guest);
     await expect(guest.locator(".card-feedback:not(.feedback-draw)")).toHaveCount(1);

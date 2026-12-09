@@ -1,13 +1,15 @@
 import { useId, useState, type RefObject } from "react";
-import { BookOpen, GraduationCap, LogOut, UserRound, Users, Volume2, VolumeX, X } from "lucide-react";
+import { BookOpen, GraduationCap, LogOut, UserRound, Users, X } from "lucide-react";
 import HubManagement, { InterruptConfirmation, type HubManagementOptions } from "./HubManagement";
 import Rules from "./Rules";
 import { themeLabels, type PersonalTheme } from "../config/personalTheme";
 
 type Props = {
   dialog: RefObject<HTMLDialogElement | null>;
-  sound: boolean;
-  toggleSound: () => void;
+  musicVolume: number;
+  effectsVolume: number;
+  onMusicVolumeChange: (value: number) => void;
+  onEffectsVolumeChange: (value: number) => void;
   theme: PersonalTheme;
   onThemeChange: (theme: PersonalTheme) => void;
   management?: HubManagementOptions;
@@ -17,12 +19,22 @@ type Props = {
   onLeave?: () => void;
 };
 
-export default function GameSettings({ dialog, sound, toggleSound, theme, onThemeChange, management, onAccount, onTutorial, onSignOut, onLeave }: Props) {
+function VolumeSlider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+  const id = useId();
+  return <div className="settings-volume">
+    <label htmlFor={id}>{label}</label>
+    <output htmlFor={id}>{value} %</output>
+    <input id={id} type="range" min={0} max={100} value={value}
+      aria-valuetext={value === 0 ? "Coupé" : `${value} %`} onChange={(event) => onChange(event.target.valueAsNumber)} />
+  </div>;
+}
+
+export default function GameSettings({ dialog, musicVolume, effectsVolume, onMusicVolumeChange, onEffectsVolumeChange,
+  theme, onThemeChange, management, onAccount, onTutorial, onSignOut, onLeave }: Props) {
   const title = useId();
   const [panel, setPanel] = useState<"settings" | "rules" | "table" | "end">("settings");
   const showRules = panel === "rules";
   const endGame = management?.onInterrupt;
-  const SoundIcon = sound ? Volume2 : VolumeX;
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
 
@@ -62,10 +74,12 @@ export default function GameSettings({ dialog, sound, toggleSound, theme, onThem
               {Object.entries(themeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </label>
+          <div className="settings-audio" role="group" aria-label="Audio">
+            <VolumeSlider label="Volume des musiques" value={musicVolume} onChange={onMusicVolumeChange} />
+            <VolumeSlider label="Volume des effets sonores" value={effectsVolume} onChange={onEffectsVolumeChange} />
+            <a href={`${import.meta.env.BASE_URL}audio/credits.txt`} target="_blank" rel="noopener">Crédits audio</a>
+          </div>
           <div className="settings-links">
-            <button type="button" aria-label="Sons de jeu" aria-pressed={sound} onClick={toggleSound}>
-              <SoundIcon size={19} aria-hidden="true" /> Son {sound ? "activé" : "coupé"}
-            </button>
             <button type="button" onClick={() => setPanel("rules")}>
               <BookOpen size={19} aria-hidden="true" /> Règles du jeu
             </button>

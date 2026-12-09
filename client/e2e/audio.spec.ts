@@ -1,0 +1,32 @@
+import { expect, test } from "@playwright/test";
+import { expectMusic, musicState, observeAudio } from "./audioFlow";
+import { closeSettings, openLobby, openSettings } from "./tableFlow";
+
+test("les musiques et les effets ont des volumes indépendants et persistants", async ({ page }, testInfo) => {
+  await observeAudio(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLobby(page, "AudioMenu");
+  await expect.poll(() => musicState(page)).toEqual({ track: undefined, loop: undefined, playing: false });
+  const settings = await openSettings(page);
+  await expectMusic(page, /^menu-(harp|loading)\.mp3$/, true);
+  const selected = (await musicState(page)).track;
+  const music = settings.getByRole("slider", { name: "Volume des musiques" });
+  const effects = settings.getByRole("slider", { name: "Volume des effets sonores" });
+  await expect(music).toHaveValue("30");
+  await expect(effects).toHaveValue("100");
+  await music.press("Home");
+  await expect.poll(() => musicState(page)).toEqual({ track: selected, loop: true, playing: false });
+  await expect(effects).toHaveValue("100");
+  await effects.fill("42");
+  await expect(music).toHaveValue("0");
+  await expect(effects).toHaveValue("42");
+  await expect(settings.getByRole("link", { name: "Crédits audio" })).toHaveAttribute("href", "/audio/credits.txt");
+  await page.screenshot({ path: testInfo.outputPath("parametres-audio-menu-mobile.png") });
+  await music.fill("24");
+  await expectMusic(page, selected!, true);
+  await closeSettings(page);
+  await page.reload();
+  await openSettings(page);
+  await expect(music).toHaveValue("24");
+  await expect(effects).toHaveValue("42");
+});

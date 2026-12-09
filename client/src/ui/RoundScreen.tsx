@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { CircleHelp, Clock3, Pause, Play, UserRoundPlus } from "lucide-react";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { Hub, HubPlayer } from "../../../shared/hubTypes";
@@ -7,12 +7,14 @@ import { memorizationLimit } from "../game/memorization";
 import { anonymousThemeName } from "../game/anonymousProfiles";
 import type { CardTarget, GameState } from "../game/gameTypes";
 import { useRoundTurn, type UpdateHostRound } from "../game/useRoundTurn";
+import { FINAL_REACTION_MS } from "../game/turn";
 import type { useHubPeers } from "../network/useHubPeers";
 import { useTableEmojis } from "../network/useTableEmojis";
 import GameTable from "./GameTable";
 import TableEmojiPicker from "./TableEmojiPicker";
 import { ActionCardGuide, ActiveVariants } from "./TableGuide";
-import { useCardFeedback, type PlayGameSound } from "./useCardFeedback";
+import { useCardFeedback } from "./useCardFeedback";
+import type { PlayAudioCue, PlayGameSound } from "./useGameAudio";
 import { TurnPanel, TurnPiles } from "./TurnControls";
 import RoundResults from "./RoundResults";
 import PerimeterClock from "./PerimeterClock";
@@ -44,6 +46,8 @@ type RoundScreenProps = {
   canInviteFriends?: boolean;
   settings: ReactNode;
   playSound: PlayGameSound;
+  playCue?: PlayAudioCue;
+  onScoresVisible?: (visible: boolean) => void;
   connected: boolean;
   clockVersion: number;
   pause: { reason: "host" | "transfer" | "local" | "manual"; deadline?: number; startedAt?: number } | null;
@@ -57,7 +61,7 @@ const emptySelection: Memorization = { roundNumber: 0, chosen: [], visible: [] }
 export default function RoundScreen({
   hubId, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundRating, gameFinished, hostRound,
   peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, restartDeadline, resultsRound, canInviteFriends,
-  settings, playSound, connected, clockVersion, pause, onTogglePause, practice,
+  settings, playSound, playCue, onScoresVisible, connected, clockVersion, pause, onTogglePause, practice,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
   const theme = usePersonalTheme();
@@ -130,9 +134,32 @@ export default function RoundScreen({
   const countdown = restartDeadline === undefined
     ? turn.startingNext ? turn.remaining : undefined
     : Math.max(0, Math.min(roundStartMs, restartDeadline - now));
+  const scoresVisible = !paused && phase === "results" && !turn.finalMotion && !turn.waitingForClock && connectionReady;
+  const startCueDeadline = scoresVisible && countdown !== undefined ? restartDeadline ?? deadline : null;
+  const endCueDeadline = !paused && connectionReady && !turn.waitingForClock &&
+    turn.view?.finalReaction && !turn.announcement ? deadline : null;
+  const startCueActive = startCueDeadline !== null;
+  const endCueActive = endCueDeadline !== null;
+  const startCueOffset = useEffectEvent(() =>
+    startCueDeadline === null ? Infinity : Math.max(0, (roundStartMs + performance.now() - startCueDeadline) / 1000));
+  const endCueOffset = useEffectEvent(() =>
+    endCueDeadline === null ? Infinity : Math.max(0, (FINAL_REACTION_MS + performance.now() - endCueDeadline) / 1000));
   const chat = !practice && <LobbyChat hubId={hubId}
     connected={connected && (paused || resultsRound === roundNumber || gameFinished)} playerNames={anonymousProfiles} />;
   const pauseChat = chat && <div className="pause-chat">{chat}</div>;
+
+  useEffect(() => {
+    onScoresVisible?.(scoresVisible);
+    return () => { if (scoresVisible) onScoresVisible?.(false); };
+  }, [onScoresVisible, scoresVisible]);
+
+  useEffect(() => {
+    if (startCueActive) return playCue?.("countdown-start", () => startCueOffset());
+  }, [playCue, startCueActive]);
+
+  useEffect(() => {
+    if (endCueActive) return playCue?.("countdown-end", () => endCueOffset());
+  }, [endCueActive, playCue]);
 
   useEffect(() => {
     const count = canSelect ? revealed.length : 0;

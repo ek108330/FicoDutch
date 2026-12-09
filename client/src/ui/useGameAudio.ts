@@ -1,0 +1,214 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+type FeedbackKind = "draw" | "discard" | "power" | "reaction";
+type GameSound = FeedbackKind | "tap" | "slide" | "flip" | "select" | "swap" | "gift" | "penalty" | "deal" | "emoji" | "dutch" | "turn";
+export type PlayGameSound = (sound: GameSound) => void;
+export type MusicScene = "menu" | "game" | "score";
+
+const musicTracks: Record<MusicScene, readonly string[]> = {
+  menu: ["menu-loading.mp3", "menu-harp.mp3"],
+  game: ["game-where-was-i.mp3"],
+  score: ["score-the-battle.mp3"],
+};
+const cues = {
+  "friend-online": "friend-online.mp3",
+  "chat-message": "chat-message.mp3",
+  "friend-invitation": "friend-invitation.mp3",
+  "countdown-start": "countdown-start.mp3",
+  "countdown-end": "countdown-end.mp3",
+};
+type AudioCue = keyof typeof cues;
+export type PlayAudioCue = (kind: AudioCue, getOffset?: () => number) => (() => void) | undefined;
+
+const musicKey = "ficodutch-music-volume";
+const effectsKey = "ficodutch-effects-volume";
+const soundKey = "ficodutch-game-sound";
+const audioPath = `${import.meta.env.BASE_URL}audio/`;
+const tones: Record<Exclude<GameSound, "dutch">, readonly [start: number, end: number, seconds: number, peak: number]> = {
+  draw: [360, 490, 0.17, 0.16],
+  discard: [295, 180, 0.16, 0.17],
+  power: [480, 720, 0.21, 0.16],
+  reaction: [540, 360, 0.19, 0.18],
+  tap: [670, 540, 0.07, 0.12],
+  slide: [280, 510, 0.14, 0.15],
+  flip: [610, 420, 0.16, 0.16],
+  select: [560, 680, 0.11, 0.12],
+  swap: [335, 670, 0.44, 0.17],
+  gift: [430, 580, 0.25, 0.17],
+  penalty: [260, 115, 0.32, 0.21],
+  deal: [550, 300, 0.038, 0.13],
+  emoji: [720, 900, 0.12, 0.12],
+  turn: [880, 1175, 0.18, 0.095],
+};
+
+function readVolume(key: string, defaultValue: number) {
+  const saved = localStorage.getItem(key);
+  if (saved === null || !Number.isFinite(Number(saved))) return defaultValue;
+  return Math.max(0, Math.min(100, Math.round(Number(saved))));
+}
+
+function playTrumpet(context: AudioContext, output: GainNode) {
+  const notes = [[523.25, 0, 0.15], [659.25, 0.17, 0.15], [783.99, 0.34, 0.36]];
+  for (const [pitch, offset, length] of notes) {
+    const start = context.currentTime + offset;
+    const oscillator = context.createOscillator();
+    const brass = context.createBiquadFilter();
+    const gain = context.createGain();
+    oscillator.type = "sawtooth";
+    oscillator.frequency.setValueAtTime(pitch * 0.98, start);
+    oscillator.frequency.exponentialRampToValueAtTime(pitch, start + 0.026);
+    brass.type = "lowpass";
+    brass.Q.value = 2.4;
+    brass.frequency.setValueAtTime(1_350, start);
+    brass.frequency.linearRampToValueAtTime(2_700, start + 0.04);
+    brass.frequency.exponentialRampToValueAtTime(1_600, start + length);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.linearRampToValueAtTime(0.06, start + 0.022);
+    gain.gain.setValueAtTime(0.047, start + length * 0.6);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + length);
+    oscillator.connect(brass).connect(gain).connect(output);
+    oscillator.start(start);
+    oscillator.stop(start + length + 0.01);
+  }
+}
+
+function createAudio() {
+  const context = new AudioContext();
+  const music = new Audio();
+  const musicGain = context.createGain();
+  const effectsGain = context.createGain();
+  music.preload = "none";
+  context.createMediaElementSource(music).connect(musicGain).connect(context.destination);
+  effectsGain.connect(context.destination);
+  return { context, music, musicGain, effectsGain, musicScene: null as MusicScene | null,
+    previousTracks: new Map<MusicScene, string>(), buffers: new Map<AudioCue, Promise<AudioBuffer | null>>() };
+}
+
+function prepareCue(audio: ReturnType<typeof createAudio>, kind: AudioCue) {
+  const existing = audio.buffers.get(kind);
+  if (existing) return existing;
+  const request = fetch(audioPath + cues[kind]).then((response) => {
+    if (!response.ok) throw new Error("Audio indisponible");
+    return response.arrayBuffer();
+  }).then((bytes) => audio.context.decodeAudioData(bytes)).catch(() => {
+    audio.buffers.delete(kind);
+    return null;
+  });
+  audio.buffers.set(kind, request);
+  return request;
+}
+
+export function useGameAudio(scene: MusicScene) {
+  const [musicVolume, setMusicVolume] = useState(() => readVolume(musicKey, 30));
+  const [effectsVolume, setEffectsVolume] = useState(() => readVolume(effectsKey, localStorage.getItem(soundKey) === "off" ? 0 : 100));
+  const audio = useRef<ReturnType<typeof createAudio> | null>(null);
+
+  const updateMusic = useCallback((state: ReturnType<typeof createAudio>) => {
+    const { music, musicGain, previousTracks } = state;
+    musicGain.gain.value = musicVolume / 100;
+    if (scene !== state.musicScene) {
+      state.musicScene = scene;
+      const tracks = musicTracks[scene];
+      const choices = tracks.length > 1 ? tracks.filter((track) => track !== previousTracks.get(scene)) : tracks;
+      const track = choices[Math.floor(Math.random() * choices.length)];
+      previousTracks.set(scene, track);
+      music.loop = scene !== "score";
+      music.src = audioPath + track;
+    }
+    if (musicVolume === 0) music.pause();
+    else if (music.paused && !music.ended) void music.play().catch(() => {});
+  }, [musicVolume, scene]);
+
+  useEffect(() => {
+    if (audio.current) updateMusic(audio.current);
+  }, [updateMusic]);
+  useEffect(() => {
+    const state = audio.current;
+    if (state) state.effectsGain.gain.value = effectsVolume / 100;
+  }, [effectsVolume]);
+
+  useEffect(() => {
+    function unlock() {
+      if (!window.AudioContext) return;
+      const state = audio.current ??= createAudio();
+      if (state.context.state !== "running" && state.context.state !== "closed") {
+        void state.context.resume().catch(() => {});
+      }
+      if (effectsVolume > 0 && state.buffers.size === 0) {
+        for (const kind of Object.keys(cues) as AudioCue[]) void prepareCue(state, kind);
+      }
+      state.effectsGain.gain.value = effectsVolume / 100;
+      updateMusic(state);
+    }
+    const events = ["pointerup", "touchend", "keydown", "click"];
+    for (const event of events) window.addEventListener(event, unlock, true);
+    return () => { for (const event of events) window.removeEventListener(event, unlock, true); };
+  }, [effectsVolume, updateMusic]);
+
+  useEffect(() => () => {
+    const state = audio.current;
+    if (!state) return;
+    state.music.pause();
+    state.music.removeAttribute("src");
+    state.music.load();
+    void state.context.close().catch(() => {});
+    audio.current = null;
+  }, []);
+
+  const playSound = useCallback<PlayGameSound>((kind) => {
+    const state = audio.current;
+    if (!state || state.context.state !== "running" || state.effectsGain.gain.value === 0) return;
+    const { context, effectsGain } = state;
+    if (kind === "dutch") {
+      playTrumpet(context, effectsGain);
+      return;
+    }
+    const start = context.currentTime;
+    const [from, to, seconds, peak] = tones[kind];
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = "triangle";
+    oscillator.frequency.setValueAtTime(from, start);
+    oscillator.frequency.exponentialRampToValueAtTime(to, start + seconds * 0.72);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.linearRampToValueAtTime(peak, start + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + seconds);
+    oscillator.connect(gain).connect(effectsGain);
+    oscillator.start();
+    oscillator.stop(start + seconds + 0.01);
+  }, []);
+
+  const playCue = useCallback<PlayAudioCue>((kind, getOffset) => {
+    const state = audio.current;
+    if (!state || state.context.state !== "running" || state.effectsGain.gain.value === 0) return;
+    const received = performance.now();
+    let active = true;
+    let source: AudioBufferSourceNode | undefined;
+    void prepareCue(state, kind).then((buffer) => {
+      if (!active || !buffer || state.context.state !== "running" || state.effectsGain.gain.value === 0) return;
+      const offset = getOffset?.() ?? 0;
+      if (offset >= buffer.duration || (!getOffset && performance.now() - received > 1_000)) return;
+      source = state.context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(state.effectsGain);
+      source.onended = () => { source?.disconnect(); source = undefined; };
+      source.start(0, offset);
+    });
+    return () => {
+      active = false;
+      source?.stop();
+    };
+  }, []);
+
+  function changeMusicVolume(value: number) {
+    localStorage.setItem(musicKey, String(value));
+    setMusicVolume(value);
+  }
+
+  function changeEffectsVolume(value: number) {
+    localStorage.setItem(effectsKey, String(value));
+    setEffectsVolume(value);
+  }
+
+  return { musicVolume, effectsVolume, changeMusicVolume, changeEffectsVolume, playSound, playCue };
+}

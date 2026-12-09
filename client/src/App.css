@@ -1027,6 +1027,41 @@ input {
   font: inherit;
 }
 
+.settings-audio {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--tile-border, #aacbb5);
+  border-radius: 8px;
+}
+
+.settings-volume {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.settings-volume output { font-variant-numeric: tabular-nums; }
+
+.settings-volume input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 28px;
+  margin: 0;
+  accent-color: var(--tile-accent);
+  cursor: pointer;
+}
+
+.settings-audio a {
+  justify-self: end;
+  color: inherit;
+  font-size: 0.76rem;
+}
+
 .settings-links {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

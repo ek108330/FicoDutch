@@ -104,12 +104,16 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
     response.json({ relationship: "none" });
   });
 
-  async function publishPresence(id) {
+  async function publishPresence(id, justConnected = false) {
     try {
       const { rows } = await db.query(`
         SELECT ${otherAccount} AS id FROM friendships WHERE (first_id = $1 OR second_id = $1) AND accepted
       `, [id]);
-      if (rows.length) io.to(rows.map((friend) => profileRoom(friend.id))).emit("friends:presence", presence(id));
+      const status = presence(id);
+      if (rows.length) io.to(rows.map((friend) => profileRoom(friend.id))).emit("friends:presence", {
+        ...status,
+        ...(justConnected && status.online && { justConnected: true }),
+      });
     } catch (error) {
       console.error("Présence des amis indisponible :", error.code ?? error.name);
     }
@@ -118,7 +122,7 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
   io.on("connection", (socket) => {
     const id = socket.data.session?.account.id;
     if (!id) return;
-    if (io.sockets.adapter.rooms.get(profileRoom(id))?.size === 1) void publishPresence(id);
+    if (io.sockets.adapter.rooms.get(profileRoom(id))?.size === 1) void publishPresence(id, true);
     socket.on("disconnect", () => {
       if (!online(id)) void publishPresence(id);
     });

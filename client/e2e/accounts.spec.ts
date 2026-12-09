@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SavedMatch } from "../../shared/statistics";
 import anonymousNames from "../../shared/anonymousNames.json" with { type: "json" };
 import { anonymousThemeName } from "../src/game/anonymousProfiles";
+import { heardCues, observeAudio } from "./audioFlow";
 import { discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, openManagement, openSettings } from "./tableFlow";
 
 const password = "essai";
@@ -599,6 +600,8 @@ test("une sélection d’amis crée le Hub, une acceptation le rejoint et les jo
   const dialog = (page: Page) => page.getByRole("dialog", { name: "Invitation à un Hub" });
   const list = inviter.getByRole("list", { name: "Liste d’amis" });
   try {
+    await observeAudio(inviter);
+    await observeAudio(guest);
     for (const [page, name] of [[inviter, "HoteInvitation"], [guest, "InviteEnAttente"],
       [decline, "InviteQuiRefuse"], [busy, "InviteEnPartie"]] as const) await signIn(page, name, true);
     const id = async (page: Page) => {
@@ -628,6 +631,7 @@ test("une sélection d’amis crée le Hub, une acceptation le rejoint et les jo
     const playingCard = list.getByRole("listitem").filter({ hasText: "InviteEnPartie" });
     const playing = playingCard.getByRole("img", { name: "En partie" });
     await expect(playing).toHaveCSS("background-color", "rgb(104, 186, 255)");
+    expect(await heardCues(inviter)).toEqual([]);
     await decline.evaluate(() => window.dispatchEvent(new Event("offline")));
     await decline.context().setOffline(true);
     await expect(list.getByRole("listitem").filter({ hasText: "InviteQuiRefuse" })
@@ -648,6 +652,10 @@ test("une sélection d’amis crée le Hub, une acceptation le rejoint et les jo
     await decline.context().setOffline(false);
     await decline.evaluate(() => window.dispatchEvent(new Event("online")));
     for (const page of [guest, decline]) await expect(dialog(page)).toContainText("HoteInvitation");
+    await expect.poll(() => heardCues(inviter)).toEqual(["friend-online.mp3"]);
+    await expect.poll(() => heardCues(guest)).toEqual(["friend-invitation.mp3"]);
+    await guest.screenshot({ path: testInfo.outputPath("notification-invitation.png") });
+    await inviter.screenshot({ path: testInfo.outputPath("notification-ami-en-ligne.png") });
     await expect(dialog(busy)).not.toBeVisible();
     await dialog(guest).getByRole("button", { name: "Rejoindre le Hub" }).click();
     await dialog(decline).getByRole("button", { name: "Refuser" }).click();

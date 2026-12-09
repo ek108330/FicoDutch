@@ -10,7 +10,8 @@ import { socket, connectToServer, disconnectFromServer } from "./network/socket"
 import { useHubPeers } from "./network/useHubPeers";
 import { useHostTransfer } from "./network/useHostTransfer";
 import { readHubReturnToken, readHubSession, saveHubSession } from "./network/hubSession";
-import type { Hub, HubAdmission, HubEnd, HubListing, HubMembership, HubSession, RestartHubRequest, StartHubRequest } from "../../shared/hubTypes";
+import type { Hub, HubAdmission, HubEnd, HubListing, HubMembership, HubSession, LobbyChatMessage, RestartHubRequest, StartHubRequest } from "../../shared/hubTypes";
+import type { FriendHubInvitation, FriendPresence } from "../../shared/friends";
 import { createRound } from "./game/createRound";
 import { anonymousThemeName, dealAnonymousProfiles } from "./game/anonymousProfiles";
 import { resumeGameClock } from "./game/gameClock";
@@ -22,7 +23,7 @@ import HubPreview from "./ui/HubPreview";
 import HubName from "./ui/HubName";
 import PlayerAvatar from "./ui/PlayerAvatar";
 import RoundScreen from "./ui/RoundScreen";
-import { useGameAudio } from "./ui/useCardFeedback";
+import { useGameAudio } from "./ui/useGameAudio";
 import AccountScreen from "./ui/AccountScreen";
 import FriendsPanel from "./ui/FriendsPanel";
 import FriendHubInvitations from "./ui/FriendHubInvitations";
@@ -77,7 +78,6 @@ function App() {
   const [pseudo, setPseudo] = useState(localStorage.getItem("ficodutch-pseudo") || "");
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const welcomeDialog = useRef<HTMLDialogElement>(null);
-  const { sound, toggleSound, playSound } = useGameAudio();
   const [hubs, setHubs] = useState<HubListing[]>([]);
   const [pendingAdmission, setPendingAdmission] = useState<string | null>(null);
   const [previewHubId, setPreviewHubId] = useState<string | null>(null);
@@ -89,6 +89,10 @@ function App() {
   const [restarting, setRestarting] = useState(false);
   const [accountSession, setAccountSession] = useState<AccountSession>();
   const [path, setPath] = useState(() => window.location.pathname);
+  const [showingScores, setShowingScores] = useState(false);
+  const atGame = path === "/" && currentHub?.gameStarted;
+  const { musicVolume, effectsVolume, changeMusicVolume, changeEffectsVolume, playSound, playCue } =
+    useGameAudio(atGame ? showingScores ? "score" : "game" : "menu");
   const [tutorialProgress, setTutorialProgress] = useState(readTutorialProgress);
   const [tutorialHidden, setTutorialHidden] = useState(() => localStorage.getItem(tutorialHiddenKey) === "1");
   const showTutorial = path === tutorialPath || path.startsWith(`${tutorialPath}/`);
@@ -107,6 +111,34 @@ function App() {
   const [themePreference, setThemePreference] = useState<{ accountId?: string; theme: PersonalTheme }>(
     () => ({ theme: readPersonalTheme() }));
   const theme = themePreference.accountId === account?.id ? themePreference.theme : readPersonalTheme(account?.id);
+
+  useEffect(() => {
+    const heardInvitations = new Set<string>();
+    function friendPresence(presence: FriendPresence) {
+      if (presence.justConnected) playCue("friend-online");
+    }
+    function chatMessage(message: LobbyChatMessage) {
+      const current = sessionRef.current;
+      if (current?.hubId === message.hubId && current.playerId !== message.playerId) playCue("chat-message");
+    }
+    function invitation(invite: FriendHubInvitation) {
+      if (heardInvitations.has(invite.id)) return;
+      heardInvitations.add(invite.id);
+      if (heardInvitations.size > 100) {
+        const oldest = heardInvitations.values().next();
+        if (!oldest.done) heardInvitations.delete(oldest.value);
+      }
+      playCue("friend-invitation");
+    }
+    socket.on("friends:presence", friendPresence);
+    socket.on("hub:lobby-chat", chatMessage);
+    socket.on("hub:friend-invitation", invitation);
+    return () => {
+      socket.off("friends:presence", friendPresence);
+      socket.off("hub:lobby-chat", chatMessage);
+      socket.off("hub:friend-invitation", invitation);
+    };
+  }, [playCue]);
 
   useLayoutEffect(() => updateHomeLayout(homeEntry), [homeEntry]);
 
@@ -733,6 +765,8 @@ function App() {
           canInviteFriends={!!account && networkReady}
           settings={settings}
           playSound={playSound}
+          playCue={playCue}
+          onScoresVisible={setShowingScores}
           clockVersion={currentHub.clockVersion}
           onTogglePause={currentHub.hostId === playerId && networkReady && !currentHub.gameFinished
             ? () => socket.emit("hub:pause", { hubId: currentHub.id, gameNumber: currentHub.gameNumber,
@@ -877,7 +911,8 @@ function App() {
           <button type="submit" value="tutorial">Apprendre à jouer</button>
         </form>
       </dialog>
-      <GameSettings dialog={settingsDialog} sound={sound} toggleSound={toggleSound}
+      <GameSettings dialog={settingsDialog} musicVolume={musicVolume} onMusicVolumeChange={changeMusicVolume}
+        effectsVolume={effectsVolume} onEffectsVolumeChange={changeEffectsVolume}
         theme={theme} onThemeChange={changeTheme} management={management}
         onTutorial={() => navigate(tutorialPath)}
         onLeave={currentHub?.gameStarted && networkReady ? leaveHub : undefined}

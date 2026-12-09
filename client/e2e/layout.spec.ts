@@ -45,7 +45,8 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
 
     await page.setViewportSize({ width: 360, height: 640 });
     const settings = await openSettings(page);
-    await expect(settings.getByRole("button", { name: "Sons de jeu" })).toBeInViewport();
+    await expect(settings.getByRole("slider", { name: "Volume des musiques" })).toBeInViewport();
+    await expect(settings.getByRole("slider", { name: "Volume des effets sonores" })).toBeInViewport();
     await settings.screenshot({ path: testInfo.outputPath("parametres-accueil.png") });
     await settings.getByRole("button", { name: "Règles du jeu" }).click();
     const rules = page.getByRole("dialog", { name: "Règles du FicoDutch" });
