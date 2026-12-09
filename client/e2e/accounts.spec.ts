@@ -435,6 +435,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await expect(scores).toBeVisible({ timeout: 15_000 });
     const toast = host.getByRole("status", { name: "Récompense débloquée" });
     await expect(toast).toContainText("Bronze");
+    await expect(toast.locator(".reward-card-number").last()).toHaveText("1");
     await expect.poll(() => heardTone(host, 698.46)).toBeGreaterThan(0);
     await expect(guest.getByRole("status", { name: "Récompense débloquée" })).toContainText("Bronze");
     expect(await heardTone(guest, 698.46)).toBe(0);
@@ -452,7 +453,11 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     const bronze = details.getByRole("article", { name: "Bronze · 1 · Débloqué" });
     await expect(bronze.getByRole("img", { name: "1 joueur a obtenu ce badge" })).toBeVisible();
     await expect(bronze.locator(dot)).toBeVisible();
-    await expect(details.getByRole("article", { name: "Légende · 5 000 · Verrouillé" }).locator(".reward-medal"))
+    await expect(bronze.locator(".reward-card-number")).toHaveText("1");
+    const legend = details.getByRole("article", { name: "Légende · 5 000 · Verrouillé" }).locator(".reward-card");
+    await expect(legend.locator(".reward-card-number")).toHaveText("5 000");
+    await expect(legend.locator("linearGradient stop")).toHaveCount(6);
+    await expect(legend)
       .toHaveAttribute("data-locked", "true");
     await mobile.screenshot({ path: testInfo.outputPath("recompenses-paliers-mobile.png"), fullPage: true });
     const session = await host.request.get("http://127.0.0.1:15301/api/session");

@@ -16,27 +16,44 @@ const totalBadges = ids.length * levels.length;
 const number = new Intl.NumberFormat("fr");
 const date = new Intl.DateTimeFormat("fr", { dateStyle: "long" });
 const getThresholds = (id: RewardCategory) => thresholds[categories[id].maximum as keyof typeof thresholds];
-const medalOutline = "M40 3 65 13 76 38 65 63 40 74 15 63 4 38 15 13Z";
-const starOutline = "M40 2 52 12H68V27L78 38 68 50V65H52L40 76 28 65H12V50L2 38 12 27V12H28Z";
+const foilSparkle = "M0-8 2-2 8 0 2 2 0 8-2 2-8 0-2-2Z";
 
 export function RewardDot() {
   return <span className="reward-dot" role="img" aria-label="Nouvelle récompense" />;
 }
 
-function Medal({ category, tier, locked }: RewardKey & { locked?: boolean }) {
-  const { color } = levels[tier];
+function RewardCard({ category, tier, locked }: RewardKey & { locked?: boolean }) {
+  const { foil } = levels[tier];
   const Icon = icons[category];
-  const ornate = tier >= 5;
-  return <svg className="reward-medal" data-locked={locked || undefined} viewBox="0 0 80 90" aria-hidden="true">
-    <path d="M25 57 19 85 39 74 58 85 54 57Z" fill={color} opacity=".7" />
-    <path d={ornate ? starOutline : medalOutline} fill={color} fillOpacity=".18" stroke={color} strokeWidth={ornate ? 2 : 3} />
-    <circle cx="40" cy="38" r={ornate ? 26 : 25} fill={color} fillOpacity=".25" stroke={color} />
-    {ornate && <path d="M40 7 50 16H63V29L72 38 63 48V61H50L40 70 30 61H17V48L8 38 17 29V16H30Z"
-      fill="none" stroke={color} strokeOpacity=".7" />}
-    {Icon ? <Icon x="24" y="22" width="32" height="32" color={color} strokeWidth={2.25} />
-      : <text x="40" y="45" textAnchor="middle" fill={color} fontSize="21" fontWeight="800">+10</text>}
-    {ornate && <path d="M18 61 24 55 27 59M62 61 56 55 53 59M36 58 40 55 44 58 40 62Z"
-      stroke={color} strokeWidth="2" fill={tier === 6 ? color : "none"} />}
+  const id = useId();
+  const threshold = getThresholds(category)[tier];
+  const rare = tier >= 5;
+  return <svg className="reward-card" data-locked={locked || undefined} viewBox="0 0 108 138" aria-hidden="true">
+    <defs>
+      <linearGradient id={`${id}-foil`} x1="5%" y1="0%" x2="95%" y2="100%">
+        {foil.map((color, index) => <stop key={index} offset={index / (foil.length - 1)} stopColor={color} />)}
+      </linearGradient>
+      <clipPath id={`${id}-card`}><rect x="8" y="5" width="92" height="128" rx="10" /></clipPath>
+    </defs>
+    <rect x="8" y="5" width="92" height="128" rx="10" fill={`url(#${id}-foil)`} />
+    <g clipPath={`url(#${id}-card)`}>
+      <path d="M-12 99 104-15h14L3 109ZM16 138 122 22v31L43 142Z" fill="#fff" opacity={rare ? .37 : .18} />
+      {tier >= 3 && <path d="M0 58 96-3h14L0 76ZM0 94 106 11v9L0 101Z" fill="#fff" opacity=".26" />}
+    </g>
+    <rect x="8" y="5" width="92" height="128" rx="10" fill="none" stroke={foil[0]} strokeWidth={rare ? 3 : 1.8} />
+    <rect x="14" y="11" width="80" height="116" rx="7" fill="none" stroke="#fff" strokeOpacity=".61" />
+    <circle cx="54" cy="48" r="27" fill="#fcfcff" fillOpacity=".59" stroke="#fff" strokeOpacity=".8" />
+    {Icon ? <Icon x="34" y="29" width="40" height="40" color="#17233b" strokeWidth={1.8} />
+      : <text className="reward-card-number" x="54" y="57" fill="#17233b" fontSize="24">+10</text>}
+    {rare && <g fill={tier === 6 ? "#fff6ae" : foil[0]}>
+      <path d={foilSparkle} transform="translate(85 22)" />
+      <path d={foilSparkle} transform="translate(20 73) scale(.6)" />
+      {tier === 6 && <path d={foilSparkle} transform="translate(82 73) scale(.72)" />}
+    </g>}
+    <rect x="18" y="83" width="72" height="34" rx="16" fill="#222439" stroke="#fff" strokeOpacity=".6" />
+    <text className="reward-card-number" x="54" y="107" fill="#fffdf8" fontSize={threshold >= 10_000 ? 19 : 23}>
+      {number.format(threshold)}
+    </text>
   </svg>;
 }
 
@@ -97,9 +114,8 @@ function ExpandedRewards({ category, badges, data, mark, onInspect, id }: {
         return <article className="reward-level reward-tile" key={tier} data-unseen-tier={mark && badge?.unseen ? tier : undefined}
           data-unlocked={!!badge} aria-label={`${level} · ${number.format(threshold)} · ${badge ? "Débloqué" : "Verrouillé"}`} title={tooltip}>
           {isNew && <RewardDot />}
-          <Medal category={category} tier={tier} locked={!badge} />
+          <RewardCard category={category} tier={tier} locked={!badge} />
           <span className="reward-level-name">{level}</span>
-          <strong>{number.format(threshold)}</strong>
           <Population total={data.population[category]?.[tier] ?? 0} />
         </article>;
       })}
@@ -129,15 +145,15 @@ function RewardsGrid({ data, mark }: { data: Rewards; mark?: OwnRewards["mark"] 
             const tier = Math.max(...badges.map((badge) => badge.tier), 0);
             const isOpen = expanded === category;
             const unread = !!mark && (badges.some(({ unseen }) => unseen) || (isOpen && openedDot));
-            const current = badges.length ? getThresholds(category)[tier] : 0;
+            const goal = getThresholds(category)[tier];
             return <button type="button" className="reward-tile reward-category" key={category}
               aria-label={categories[category].name} aria-expanded={isOpen} aria-controls={isOpen ? detailId : undefined}
-              aria-description={unread ? "Nouvelles récompenses à consulter" : undefined}
+              aria-description={`${levels[tier].name} · ${number.format(goal)}${badges.length ? "" : " · Verrouillé"}${unread ? " · Nouvelles récompenses à consulter" : ""}`}
               onClick={() => { setExpanded(isOpen ? undefined : category); setOpenedDot(unread && !isOpen); }}>
               {unread && <RewardDot />}
-              <Medal category={category} tier={tier} locked={!badges.length} />
+              <RewardCard category={category} tier={tier} locked={!badges.length} />
               <strong className="reward-category-name">{categories[category].name}</strong>
-              <span>Palier <strong>{number.format(current)}</strong></span>
+              <span>{badges.length ? levels[tier].name : "Verrouillé"}</span>
               <CategoryProgress category={category} count={data.counters[category] ?? 0} />
               <Population total={data.population[category]?.[tier] ?? 0} />
             </button>;
@@ -180,7 +196,7 @@ export default function RewardsPanel({ id, own, standalone }: { id: string; own?
 
 export function RewardUnlocked({ badge }: { badge: RewardBadge }) {
   return <aside className="reward-toast" role="status" aria-label="Récompense débloquée">
-    <Medal category={badge.category} tier={badge.tier} />
+    <RewardCard category={badge.category} tier={badge.tier} />
     <div>
       <strong>Récompense débloquée</strong>
       <span>{categories[badge.category].name} · {levels[badge.tier].name} · {number.format(getThresholds(badge.category)[badge.tier])}</span>

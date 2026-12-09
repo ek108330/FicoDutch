@@ -6,13 +6,13 @@
     "10000": [1, 10, 100, 500, 1000, 5000, 10000]
   },
   "levels": [
-    { "name": "Bronze", "color": "#B77B50" },
-    { "name": "Argent", "color": "#A4ADB9" },
-    { "name": "Or", "color": "#D6AC37" },
-    { "name": "Platine", "color": "#73B4A7" },
-    { "name": "Diamant", "color": "#62B6E9" },
-    { "name": "Maître", "color": "#A17BDA" },
-    { "name": "Légende", "color": "#E3A34A" }
+    { "name": "Bronze", "foil": ["#CFAA93", "#AD826F", "#805D51"] },
+    { "name": "Argent", "foil": ["#DCE4EC", "#B8C2CE", "#929AA9"] },
+    { "name": "Or", "foil": ["#FFF2A1", "#F0BD52", "#D68221"] },
+    { "name": "Platine", "foil": ["#ECFFD6", "#83E6C6", "#26B4A1"] },
+    { "name": "Diamant", "foil": ["#C8F5FF", "#75DEFC", "#6888F4", "#BC8DFB"] },
+    { "name": "Maître", "foil": ["#FFD7FA", "#C17FFC", "#7965ED", "#59D9EF", "#F6A0D4"] },
+    { "name": "Légende", "foil": ["#FFFAC7", "#FFCE46", "#FF8FC6", "#75DAFA", "#BBA5FF", "#FFCB41"] }
   ],
   "categories": {
     "rounds": { "name": "Manches jouées", "description": "Terminer des manches", "maximum": "5000" },
