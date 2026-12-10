@@ -68,7 +68,7 @@ if (process.env.SERVE_CLIENT === "1") {
 
 app.get("/", (req, res) => {
   res.json({
-    name: "FicoDutch Server",
+    name: "NokNokDutch Server",
     status: "online",
     message: "Le serveur central fonctionne.",
   });
@@ -240,7 +240,7 @@ function readPseudo(data) {
 
 function checkClientBuild(socket) {
   if (!buildRevision || socket.handshake.auth?.buildRevision === buildRevision) return true;
-  socket.emit("hub:error", `Une version plus récente de FicoDutch est en ligne (${buildRevision.slice(0, 7)}). Recharge la page sur les deux appareils.`);
+  socket.emit("hub:error", `Une version plus récente de NokNokDutch est en ligne (${buildRevision.slice(0, 7)}). Recharge la page sur les deux appareils.`);
   return false;
 }
 

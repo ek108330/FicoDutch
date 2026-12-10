@@ -50,7 +50,7 @@ export function CardFaceMark({ face }: { face: CardFace }) {
 }
 
 export function CardBackMark({ backRef }: { backRef?: RefObject<HTMLSpanElement | null> } = {}) {
-  return <span ref={backRef} className="card-back-pattern" aria-hidden="true"><span>F</span></span>;
+  return <span ref={backRef} className="card-back-pattern" aria-hidden="true"><span>N</span></span>;
 }
 
 export default function PlayingCard({ index, slot, face, onToggle, disabled, actionLabel, selected, exchangeSelected, dealOrder, reaction,

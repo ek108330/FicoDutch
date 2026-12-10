@@ -1,12 +1,12 @@
-# FicoDutch pour Android
+# NokNokDutch pour Android
 
-L’application installe FicoDutch sur Android 10 et versions ultérieures. Elle affiche le jeu en plein écran de l’application et se connecte aux mêmes Hubs que la version web. Un accès à Internet est nécessaire. Le jeu se met à jour avec le site de préproduction.
+L’application installe NokNokDutch sur Android 10 et versions ultérieures. Elle affiche le jeu en plein écran de l’application et se connecte aux mêmes Hubs que la version web. Un accès à Internet est nécessaire. Le jeu se met à jour avec le site de préproduction.
 
 ## Installer l’APK
 
-1. Transfère `FicoDutch-1.0.0.apk` sur ton téléphone Android, puis ouvre-le dans **Fichiers**.
+1. Transfère `NokNokDutch-1.0.7.apk` sur ton téléphone Android, puis ouvre-le dans **Fichiers**.
 2. Si Android le demande, autorise l’installation depuis **Fichiers** pour terminer l’installation.
-3. Ouvre **FicoDutch** depuis l’écran des applications.
+3. Ouvre **NokNokDutch** depuis l’écran des applications.
 
 ## Compiler l’application
 

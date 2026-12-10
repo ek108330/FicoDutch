@@ -12,6 +12,7 @@ import { describeCardFace, suits } from "./cardLabels";
 import type { CardRank } from "../game/cards";
 import { rankPlayers } from "../game/hands";
 import { botThemeName, usePersonalTheme } from "../config/personalTheme";
+import { GAME_CONFIG } from "../config/gameConfig";
 import type { OwnRewards } from "../network/useRewards";
 import RewardsPanel from "./RewardsPanel";
 
@@ -368,7 +369,7 @@ function ProfileContent({ profile, navigate, viewerId, rewards }: {
       </dl>
     </div>
     <FriendProfileActions key={viewerId} id={viewerId && viewerId !== profile.id && !profile.demoBot ? profile.id : undefined}>
-    {profile.demoBot && <p className="archive-muted">Bot de FicoDutch</p>}
+    {profile.demoBot && <p className="archive-muted">Bot de {GAME_CONFIG.name}</p>}
     <div className="profile-stat-groups">
       {totals.map(({ title, played, wins, rate, rateTitle }) => <section key={title} className="archive-card profile-stat-group"
         aria-label={title}>

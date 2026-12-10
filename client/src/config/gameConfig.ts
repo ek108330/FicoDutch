@@ -13,7 +13,7 @@ export const hubStatusLabels: Record<HubStatus, string> = {
 };
 
 export const GAME_CONFIG = {
-  name: "FicoDutch",
+  name: "NokNokDutch",
   version: buildRevision ? `0.1.0+${buildRevision.slice(0, 7)}` : "0.1.0",
 
   players: {

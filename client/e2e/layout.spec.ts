@@ -7,6 +7,8 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
   try {
     await page.setViewportSize({ width: 393, height: 702 });
     await page.goto("/");
+    await expect(page).toHaveTitle("NokNokDutch");
+    await expect(page.locator(".brand")).toContainText("NokNokDutch");
     await expect(page.locator(".home-page")).toHaveCSS("background-color", "rgb(16, 47, 41)");
     const logo = page.locator(".brand img");
     await expect(logo).toHaveJSProperty("naturalWidth", 576);
@@ -49,7 +51,7 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     await expect(settings.getByRole("slider", { name: "Volume des effets sonores" })).toBeInViewport();
     await settings.screenshot({ path: testInfo.outputPath("parametres-accueil.png") });
     await settings.getByRole("button", { name: "Règles du jeu" }).click();
-    const rules = page.getByRole("dialog", { name: "Règles du FicoDutch" });
+    const rules = page.getByRole("dialog", { name: "Règles du NokNokDutch" });
     await expect(rules.getByRole("button", { name: "Retour" })).toBeFocused();
     expect(await rules.evaluate((dialog) => dialog.scrollHeight)).toBeGreaterThan(640);
     await page.screenshot({ path: testInfo.outputPath("regles.png") });
@@ -112,7 +114,8 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
 test("les six tuiles d’accueil donnent accès à Politico et à ses cartes", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openLobby(page, "AliceThemes");
-  const tiles = page.getByRole("group", { name: "Thèmes", exact: true }).getByRole("button");
+  const themes = page.getByRole("group", { name: "Thèmes", exact: true });
+  const tiles = themes.getByRole("button");
   await expect(tiles).toHaveText(["Standard", "Pokémon", "One Piece", "Noël", "Studio Ghibli", "Politico"]);
   await tiles.first().click();
   await expect(tiles.first()).toHaveAttribute("aria-pressed", "true");
@@ -123,16 +126,27 @@ test("les six tuiles d’accueil donnent accès à Politico et à ses cartes", a
   await expect(page.getByRole("heading", { name: "Politico", exact: true })).toBeVisible();
   const art = /presidentielle-soiree-electorale\.png/;
   await expect(page.locator(".home-page")).toHaveCSS("background-image", art);
-  for (const [width, height] of [[320, 568], [390, 844], [1280, 800]]) {
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1280, 800]]) {
     await page.setViewportSize({ width, height });
     await expectScreenFits(page);
+    const footer = (await themes.boundingBox())!;
+    const [leftPadding, rightPadding] = await themes.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)];
+    });
     const first = (await tiles.first().boundingBox())!;
+    const last = (await tiles.last().boundingBox())!;
+    expect(footer.width).toBeCloseTo(width, 0);
+    expect(first.x).toBeCloseTo(footer.x + leftPadding, 0);
+    expect(last.x + last.width).toBeCloseTo(footer.x + footer.width - rightPadding, 0);
     expect(height - first.y - first.height).toBeLessThan(16);
     for (const tile of await tiles.all()) {
       await expect(tile).toBeInViewport({ ratio: 1 });
       const box = (await tile.boundingBox())!;
       const label = (await tile.locator("span").boundingBox())!;
       expect(box.y).toBe(first.y);
+      expect(box.width).toBeCloseTo(first.width, 0);
+      expect(box.height).toBe(first.height);
       expect(label.width).toBeLessThanOrEqual(box.width - 2);
     }
     await page.screenshot({ path: testInfo.outputPath(`presidentielle-accueil-${width}.png`) });

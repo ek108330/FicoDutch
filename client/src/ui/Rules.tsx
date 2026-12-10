@@ -1,5 +1,6 @@
 
 import { ArrowLeft, BookOpen } from "lucide-react";
+import { GAME_CONFIG } from "../config/gameConfig";
 
 type RulesProps = {
   onBack: () => void;
@@ -17,7 +18,7 @@ function Rules({ onBack, titleId }: RulesProps) {
 
         <h1 id={titleId}>
           <BookOpen size={25} />
-          Règles du FicoDutch
+          Règles du {GAME_CONFIG.name}
         </h1>
 
       </header>
@@ -26,7 +27,7 @@ function Rules({ onBack, titleId }: RulesProps) {
         <section>
           <h2>1. Objectif et matériel</h2>
           <p>
-            Le but du FicoDutch est de terminer la partie avec le
+            Le but du {GAME_CONFIG.name} est de terminer la partie avec le
             score cumulé le plus faible.
           </p>
           <ul>

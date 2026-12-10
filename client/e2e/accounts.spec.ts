@@ -8,7 +8,7 @@ import { discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fix
 const password = "essai";
 const ready = (page: Page) => page.getByRole("heading", { name: "Statistiques de la partie" });
 const game = (page: Page) => page.getByRole("button", { name: "Lancer la partie", exact: true });
-const welcome = (page: Page) => page.getByRole("dialog", { name: "Bienvenue sur FicoDutch" });
+const welcome = (page: Page) => page.getByRole("dialog", { name: "Bienvenue sur NokNokDutch" });
 
 async function expectCreateAlongside(page: Page, identity: Locator) {
   const create = page.getByRole("button", { name: "Créer un Hub", exact: true });
@@ -168,7 +168,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await expect(profileHeader.getByRole("link", { name: "Retour à l’accueil" })).toBeVisible();
     await expect(profileHeader.getByRole("heading", { name: "Profil public" })).toBeVisible();
     await expect(page.locator(".archive-card").first()).toHaveCSS("background-color", "rgba(35, 93, 67, 0.5)");
-    await expect(page.getByText("Bot de FicoDutch")).toBeVisible();
+    await expect(page.getByText("Bot de NokNokDutch")).toBeVisible();
     await expect(page.locator(".profile-identity .player-avatar")).toBeVisible();
     await expect(page.locator(".profile-identity [data-avatar-mark='robot']")).toBeVisible();
     await expect(page.locator(".profile-headline")).toContainText("Manches gagnées");

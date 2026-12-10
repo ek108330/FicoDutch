@@ -22,7 +22,7 @@ test("la version affiche le commit et le serveur signale un onglet ancien", asyn
       oldClient.once("connect_error", reject);
     });
     oldClient.connect().emit("hub:create", { pseudo: "AncienClient" });
-    await expect(warning).resolves.toContain("Une version plus récente de FicoDutch est en ligne (abcdef0)");
+    await expect(warning).resolves.toContain("Une version plus récente de NokNokDutch est en ligne (abcdef0)");
     await expect(page.getByText("Hub de AncienClient", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Créer un Hub" }).click();
     await expect(page.getByRole("heading", { name: "Hub de HoteVersion" })).toBeVisible();

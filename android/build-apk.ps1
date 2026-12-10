@@ -29,7 +29,7 @@ $distribution = Join-Path $PSScriptRoot 'build/distribution'
 $null = New-Item -ItemType Directory -Path $distribution -Force
 $aligned = Join-Path $distribution 'ficodutch-aligned-unsigned.apk'
 $signed = Join-Path $distribution 'ficodutch-signed-pending.apk'
-$apk = Join-Path $distribution "FicoDutch-$($output.versionName).apk"
+$apk = Join-Path $distribution "NokNokDutch-$($output.versionName).apk"
 
 $signing = Join-Path $PSScriptRoot '.signing'
 $null = New-Item -ItemType Directory -Path $signing -Force

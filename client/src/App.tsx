@@ -825,7 +825,7 @@ function App() {
         <header className="top-bar home-top-bar">
           <div className="brand">
             <img src="/ficodutch-logo.png" alt="" width="30" height="20" />
-            <span>FicoDutch<sup className="brand-signature">by Kevin</sup></span>
+            <span>{GAME_CONFIG.name}<sup className="brand-signature">by Kevin</sup></span>
           </div>
           {settings}
           <span className="version">Version {GAME_CONFIG.version}</span>
@@ -953,7 +953,7 @@ function App() {
           if (event.currentTarget.returnValue === "register") navigate(registrationPath);
           if (event.currentTarget.returnValue === "tutorial") navigate(tutorialPath);
         }}>
-        <h2 id="welcome-title">Bienvenue sur FicoDutch</h2>
+        <h2 id="welcome-title">Bienvenue sur {GAME_CONFIG.name}</h2>
         <p id="welcome-description">Connecte-toi ou crée un compte pour conserver tes statistiques.</p>
         <form method="dialog">
           <button type="submit" value="signin">Se connecter</button>

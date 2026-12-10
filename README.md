@@ -1,9 +1,9 @@
-# FicoDutch
-FicoDutch Card Game
+# NokNokDutch
+NokNokDutch Card Game
 
 ## Android
 
-FicoDutch est disponible en APK installable directement sur Android. [Installation et compilation](android/README.md)
+NokNokDutch est disponible en APK installable directement sur Android. [Installation et compilation](android/README.md)
 
 ## Tests locaux
 
@@ -26,7 +26,7 @@ Le scénario des comptes, des profils et des bilans utilise une base PostgreSQL 
 
 ## Comptes et bilans
 
-Renseignez `DATABASE_URL` dans les variables d’environnement du service Render avec l’URL de sa base PostgreSQL durable. FicoDutch crée son schéma au démarrage. Les comptes, profils et bilans survivent au redéploiement. Les Hubs en cours restent liés au processus du serveur. Gardez la chaîne de connexion dans les secrets Render.
+Renseignez `DATABASE_URL` dans les variables d’environnement du service Render avec l’URL de sa base PostgreSQL durable. NokNokDutch crée son schéma au démarrage. Les comptes, profils et bilans survivent au redéploiement. Les Hubs en cours restent liés au processus du serveur. Gardez la chaîne de connexion dans les secrets Render.
 
 Pour essayer la persistance sur un poste de développement après installation des dépendances, compilez le client et démarrez le serveur avec une base locale. Le dossier `server/.ficodutch-db/` créé par le serveur est ignoré par Git.
 
