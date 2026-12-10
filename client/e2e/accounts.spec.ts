@@ -402,7 +402,21 @@ test("la progression des récompenses tient sur une ligne dans les quinze tuiles
       return text.getBoundingClientRect().width <= element.getBoundingClientRect().width;
     })).toBe(true);
   }
-  await page.screenshot({ path: testInfo.outputPath("recompenses-progression-compacte-mobile.png") });
+  for (const [width, height] of [[320, 568], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    const gaps = await panel.locator(".reward-category").evaluateAll((tiles) => tiles.map((tile) => {
+      const card = tile.querySelector(".reward-card")!.getBoundingClientRect();
+      const name = tile.querySelector(".reward-category-name")!.getBoundingClientRect();
+      const progress = tile.querySelector("progress")!.getBoundingClientRect();
+      return [name.top - card.bottom, progress.top - name.bottom];
+    }));
+    for (const gap of gaps.flat()) {
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(2);
+    }
+    await page.screenshot({ path: testInfo.outputPath(`recompenses-espacement-${width}.png`) });
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
   await duo.click();
   const details = page.getByRole("dialog", { name: "Duo", exact: true });
   expect(await details.locator(".reward-progress > span").textContent()).toBe("1 200 / 2 000");
