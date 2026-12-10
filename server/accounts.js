@@ -6,7 +6,8 @@ const avatarStyleCount = legacyStyleCount + 4 * colors.length * (colors.length -
 
 const derive = promisify(scrypt);
 const cookie = "ficodutch_account";
-const sessionLength = 30 * 24 * 60 * 60 * 1_000;
+const dayMs = 24 * 60 * 60 * 1_000;
+const sessionLength = 30 * dayMs;
 const namePattern = /^[A-Za-z][A-Za-z0-9]{4,14}$/;
 const capitalizeName = (name) => name[0].toUpperCase() + name.slice(1);
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -37,11 +38,13 @@ function readAvatarPhoto(data) {
   return null;
 }
 
-function sessionHash(headers) {
+function sessionCookie(headers) {
   const token = headers.cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(cookie + "="))
     ?.slice(cookie.length + 1);
-  return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? createHash("sha256").update(token).digest("hex") : null;
+  return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
+
+const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 
 function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
   const secure = Boolean(process.env.RENDER_EXTERNAL_URL || process.env.NODE_ENV === "production");
@@ -55,19 +58,37 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
   }, 10 * 60_000);
   sweep.unref();
 
-  async function readAccount(headers) {
-    const token = sessionHash(headers);
-    if (!token) return null;
+  async function readAccount(headers, response) {
+    const rawToken = sessionCookie(headers);
+    if (!rawToken) return null;
+    const token = hashToken(rawToken);
+    const now = Date.now();
     const { rows } = await db.query(`
       SELECT a.id, a.handle, a.display_name, a.avatar_style, a.avatar_photo_id, s.expires_at FROM account_sessions s
       JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = $1 AND s.expires_at > $2
-    `, [token, Date.now()]);
-    return rows[0] ? { account: publicAccount(rows[0]), token, expiresAt: Number(rows[0].expires_at) } : null;
+    `, [token, now]);
+    const row = rows[0];
+    if (!row) return null;
+    let expiresAt = Number(row.expires_at);
+    if (response && expiresAt <= now + sessionLength - dayMs) {
+      const { rows: renewed } = await db.query(`
+        UPDATE account_sessions SET expires_at = GREATEST(expires_at, $2)
+        WHERE token_hash = $1 AND expires_at > $3 RETURNING expires_at
+      `, [token, now + sessionLength, now]);
+      if (!renewed.length) return null;
+      expiresAt = Number(renewed[0].expires_at);
+      response.cookie(cookie, rawToken, { ...cookieOptions, maxAge: sessionLength });
+      for (const id of io.sockets.adapter.rooms.get("account:" + token) ?? []) {
+        const session = io.sockets.sockets.get(id)?.data.session;
+        if (session?.token === token) session.expiresAt = Math.max(session.expiresAt, expiresAt);
+      }
+    }
+    return { account: publicAccount(row), token, expiresAt };
   }
 
   async function openSession(response, row) {
     const rawToken = randomBytes(32).toString("base64url");
-    const hash = createHash("sha256").update(rawToken).digest("hex");
+    const hash = hashToken(rawToken);
     await db.query("INSERT INTO account_sessions (token_hash, account_id, expires_at) VALUES ($1, $2, $3)",
       [hash, row.id, Date.now() + sessionLength]);
     response.cookie(cookie, rawToken, { ...cookieOptions, maxAge: sessionLength });
@@ -142,14 +163,15 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
   app.get("/api/session", async (request, response) => {
     response.set("Cache-Control", "no-store").json({
       enabled: true, demo: process.env.FICODUTCH_DEMO === "1",
-      account: (await readAccount(request.headers))?.account ?? null,
+      account: (await readAccount(request.headers, response))?.account ?? null,
     });
   });
   app.post("/api/accounts", requireOrigin, limited, (request, response) => authenticate(request, response, true));
   app.post("/api/session", requireOrigin, limited, (request, response) => authenticate(request, response, false));
   app.delete("/api/session", requireOrigin, async (request, response) => {
-    const token = sessionHash(request.headers);
-    if (token) {
+    const rawToken = sessionCookie(request.headers);
+    if (rawToken) {
+      const token = hashToken(rawToken);
       await db.query("DELETE FROM account_sessions WHERE token_hash = $1", [token]);
       io.in("account:" + token).disconnectSockets(true);
     }

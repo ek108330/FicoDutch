@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, UserRound } from "lucide-react";
 import type { Account } from "../../../shared/statistics";
-import { checkNameAvailability, profilePath, rename, saveAvatar, saveAvatarPhoto, signIn, signOut, type AccountSession } from "../network/accountApi";
+import { checkNameAvailability, profilePath, rememberedAccountHandle, rename, saveAvatar, saveAvatarPhoto, signIn, signOut, type AccountSession } from "../network/accountApi";
 import PlayerAvatar from "./PlayerAvatar";
 import { generateAvatarStyle, prepareAvatarPhoto } from "./playerAvatarConfig";
 
@@ -127,6 +127,7 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
           </> : <>
             <label>Identifiant <input name="handle" required pattern={namePattern}
               minLength={5} maxLength={15} autoComplete="username" autoCapitalize="off"
+              defaultValue={creating ? undefined : rememberedAccountHandle()}
               aria-describedby={creating ? "pseudo-format" : undefined} /></label>
             <label>Mot de passe <input name="password" type="password" required minLength={5} maxLength={128}
               autoComplete={creating ? "new-password" : "current-password"} /></label>

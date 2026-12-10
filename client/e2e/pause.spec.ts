@@ -19,8 +19,9 @@ test("l’hôte met le jeu en pause et le compte à rebours est visible de tous"
     const toolbar = host.locator(".table-options");
     const buttons = toolbar.getByRole("button");
     await expect(buttons.first()).toHaveAccessibleName("Émojis de la table");
-    await expect(buttons.nth(1)).toHaveAccessibleName("Aide des cartes action");
-    await expect(buttons.nth(2)).toHaveAccessibleName("Mettre la partie en pause");
+    await expect(buttons.nth(1)).toHaveAccessibleName("Signaler un blocage de carte");
+    await expect(buttons.nth(2)).toHaveAccessibleName("Aide des cartes action");
+    await expect(buttons.nth(3)).toHaveAccessibleName("Mettre la partie en pause");
     await expect(buttons.last()).toHaveAccessibleName("Paramètres du jeu");
     await expect(buttons.first()).toBeInViewport({ ratio: 1 });
     await expectScreenFits(host);

@@ -15,6 +15,7 @@ import { useNetworkLatency } from "../network/useNetworkLatency";
 import { useTableEmojis } from "../network/useTableEmojis";
 import GameTable from "./GameTable";
 import TableEmojiPicker from "./TableEmojiPicker";
+import CardBlockReportButton from "./CardBlockReportButton";
 import { emojis as emojiChoices } from "../../../shared/hubSocial.json";
 import { ActionCardGuide, ActiveVariants } from "./TableGuide";
 import { useCardFeedback } from "./useCardFeedback";
@@ -252,10 +253,22 @@ export default function RoundScreen({
 
   const pauseLabel = manualPause ? "Reprendre la partie" : "Mettre la partie en pause";
   const guideVisible = phase === "playing" && showCardGuide && !paused;
+  const reportTurn = !practice && !spectating && !paused ? turn.view : null;
   const toolbar = <div className="table-options">
     {scene?.variants && !finished && <ActiveVariants variants={scene.variants} />}
-    {!practice && (emojisEnabled || manualPause || phase === "dealing") &&
-      <TableEmojiPicker key={emojisEnabled ? "emoji-ready" : "emoji-disabled"} disabled={!emojisEnabled} onChoose={chooseEmoji} />}
+    <div className="table-toolbar-center">
+      {!practice && (emojisEnabled || manualPause || phase === "dealing") &&
+        <TableEmojiPicker key={emojisEnabled ? "emoji-ready" : "emoji-disabled"} disabled={!emojisEnabled} onChoose={chooseEmoji} />}
+      {reportTurn && scene && <CardBlockReportButton report={{
+        hubId, round: roundNumber, turn: reportTurn.number, clockVersion: scene.clockVersion,
+        activePlayerId: reportTurn.playerId, hasDrawn: reportTurn.hasDrawn, power: reportTurn.power?.kind ?? null,
+        remainingMs: Math.round(turn.remaining), discardReference: reportTurn.reaction.reference,
+        handVersion: reportTurn.players.find(({ id }) => id === playerId)?.handVersion ?? 0,
+        canPlay: turn.canPlay, canReact: turn.canReact, blockedCards: reportTurn.reaction.blockedPositions?.length ?? 0,
+        connection: playerId === hostId ? "host" : !hostConnected ? "unavailable" :
+          peers.relayedPeers.includes(hostId) ? "relay" : "direct",
+      }} />}
+    </div>
     <div className="table-toolbar-actions">
       {phase === "playing" && <button type="button" className="table-guide-trigger"
         aria-label="Aide des cartes action" title="Aide des cartes action" aria-pressed={guideVisible}

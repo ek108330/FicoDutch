@@ -379,6 +379,31 @@ async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
 }
 
+test("le navigateur rouvre la session et mémorise l’identifiant après déconnexion", async ({ page, browser, baseURL }, testInfo) => {
+  await signIn(page, "JoueurFidele", true);
+  const browserProfile = await page.context().storageState();
+  const cookie = browserProfile.cookies.find(({ name }) => name === "ficodutch_account");
+  expect(cookie?.httpOnly).toBe(true);
+  expect(cookie?.expires).toBeGreaterThan(Date.now() / 1000 + 29 * 24 * 60 * 60);
+  const reopened = await browser.newContext({ baseURL, storageState: browserProfile, viewport: { width: 390, height: 844 } });
+  try {
+    const tab = await reopened.newPage();
+    await tab.goto("/compte");
+    await expect(tab.getByRole("heading", { name: "Mon compte" })).toBeVisible();
+    await expect(tab.getByText("JoueurFidele", { exact: true })).toBeVisible();
+    await tab.screenshot({ path: testInfo.outputPath("compte-retrouve.png") });
+    await tab.getByRole("button", { name: "Se déconnecter" }).click();
+    await expect(tab).toHaveURL("/");
+    await tab.goto("/compte");
+    await expect(tab.getByLabel("Identifiant", { exact: true })).toHaveValue("JoueurFidele");
+    await expect(tab.getByLabel("Mot de passe", { exact: true })).toHaveValue("");
+    await expect(tab.getByRole("heading", { name: "Connexion", exact: true })).toBeVisible();
+    await tab.screenshot({ path: testInfo.outputPath("identifiant-retrouve.png") });
+  } finally {
+    await reopened.close();
+  }
+});
+
 test("les barres de progression des récompenses restent alignées et les compteurs sur une ligne", async ({ page }, testInfo) => {
   const categories = Object.keys(rewardDefinitions.categories);
   const tierCounts: Record<string, number> = { duo: 5, discards: 6, exchanges: 7 };

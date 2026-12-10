@@ -7,6 +7,22 @@ import { SERVER_URL } from "./socket";
 export type AccountSession = { enabled: boolean; account: Account | null; demo?: boolean };
 export type RecentMatch = { id: string; date: number; status: MatchStatus };
 
+const rememberedAccountKey = "ficodutch-account-handle";
+
+export function rememberedAccountHandle() {
+  try { return localStorage.getItem(rememberedAccountKey) ?? ""; }
+  catch { return ""; }
+}
+
+function rememberAccount(session: AccountSession) {
+  try {
+    if (session.account) localStorage.setItem(rememberedAccountKey, session.account.handle);
+  } catch {
+    // Sign-in also works when the browser blocks local storage.
+  }
+  return session;
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${SERVER_URL}/api${path}`, {
     credentials: "include",
@@ -18,7 +34,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export const readAccount = (signal?: AbortSignal) => request<AccountSession>("/session", { signal });
+export const readAccount = (signal?: AbortSignal) => request<AccountSession>("/session", { signal }).then(rememberAccount);
 export const readRewards = (id: string, signal?: AbortSignal) =>
   request<Rewards>(`/players/${encodeURIComponent(id)}/rewards`, { signal });
 export const markRewardsSeen = (badges: RewardKey[]) =>
@@ -33,7 +49,7 @@ export const updateFriendship = (id: string, action: "request" | "accept" | "rem
   request<{ relationship: Friendship }>(friendPath(id), action === "remove" ? { method: "DELETE" } :
     { method: "POST", body: JSON.stringify({ action }) });
 export const signIn = (handle: string, password: string, create: boolean) =>
-  request<AccountSession>(create ? "/accounts" : "/session", { method: "POST", body: JSON.stringify({ handle, password }) });
+  request<AccountSession>(create ? "/accounts" : "/session", { method: "POST", body: JSON.stringify({ handle, password }) }).then(rememberAccount);
 export const signOut = () => request<AccountSession>("/session", { method: "DELETE" });
 export const rename = (name: string) => request<AccountSession>("/account", { method: "PATCH", body: JSON.stringify({ name }) });
 export const checkNameAvailability = (name: string, signal: AbortSignal) =>

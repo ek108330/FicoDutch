@@ -251,6 +251,22 @@ function accountIdentity(socket) {
       avatarPhotoId: session.account.avatarPhotoId } : null;
 }
 
+const reportConnections = new Set(["host", "direct", "relay", "unavailable"]);
+const reportPowers = new Set([null, "look-own", "look-other", "blind-swap", "look-and-swap", "give-card"]);
+
+function readCardBlockReport(hub, request) {
+  const { round, turn, clockVersion, activePlayerId, hasDrawn, power, remainingMs, discardReference,
+    handVersion, canPlay, canReact, blockedCards, connection } = request ?? {};
+  const active = hub.players.find(({ id }) => id === activePlayerId);
+  if (!active || ![round, turn].every((value) => Number.isSafeInteger(value) && value > 0) ||
+      ![clockVersion, remainingMs, discardReference, handVersion, blockedCards].every((value) =>
+        Number.isSafeInteger(value) && value >= 0) || remainingMs > 60_000 || blockedCards > 54 ||
+      ![hasDrawn, canPlay, canReact].every((value) => typeof value === "boolean") ||
+      !reportConnections.has(connection) || !reportPowers.has(power)) return null;
+  return { round, turn, clockVersion, activePlayerId: active.id, activePlayerIsBot: !!active.isBot, hasDrawn,
+    power, remainingMs, discardReference, handVersion, canPlay, canReact, blockedCards, connection };
+}
+
 function invitationSockets(id) {
   const member = findAccountHub(id)?.player;
   const connections = io.sockets.adapter.rooms.get(profileRoom(id));
@@ -575,6 +591,25 @@ io.on("connection", (socket) => {
 
   socket.on("network:latency", (acknowledge) => {
     if (typeof acknowledge === "function") acknowledge();
+  });
+
+  let latestCardBlockReport = -Infinity;
+  socket.on("hub:card-blocked", (request, acknowledge) => {
+    if (typeof acknowledge !== "function") return;
+    const now = Date.now();
+    const current = findPlayerHub(socket.id);
+    if (!current || current.hub.id !== request?.hubId || !current.hub.gameStarted || current.hub.gameFinished ||
+        now - latestCardBlockReport < 3_000) return acknowledge(false);
+    const { hub, player } = current;
+    const observed = readCardBlockReport(hub, request);
+    if (!observed) return acknowledge(false);
+
+    latestCardBlockReport = now;
+    console.info("[game:card-blocked]", JSON.stringify({
+      at: new Date(now).toISOString(), revision: buildRevision, hubId: hub.id, gameNumber: hub.gameNumber,
+      playerId: player.id, hostClockVersion: hub.clockVersion, observed,
+    }));
+    acknowledge(true);
   });
 
   socket.on("hub:create", (data) => {
