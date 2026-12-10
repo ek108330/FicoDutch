@@ -319,6 +319,34 @@ export default function RoundScreen({
     );
   }
 
+  const initialVariants = firstStartVisible && scene.variants && Object.values(scene.variants).some(Boolean)
+    ? scene.variants : undefined;
+  const announcedVariants = initialVariants ?? (scene.phase === "results" && !turn.waitingForClock && connectionReady ? startVariants : undefined);
+  const announcementRemaining = initialVariants ? firstCountdown : countdown;
+  if (announcedVariants && announcementRemaining !== undefined) {
+    const startLabel = initialVariants ? "Début de la partie dans"
+      : restartDeadline === undefined ? "Manche suivante dans" : "Nouvelle partie dans";
+    const hasActiveVariants = Object.values(announcedVariants).some(Boolean);
+    const announcedRound = initialVariants ? roundNumber : restartDeadline === undefined ? roundNumber + 1 : 1;
+    return (
+      <main className="game-screen table-screen">
+        <GameTable localPlayerId={playerId} roundNumber={announcedRound}
+          members={membersById} anonymousProfiles={anonymousProfiles} playSound={playSound} controls={null} piles={null}
+          players={members.map(({ id, pseudo }) => ({
+            id, pseudo: anonymousProfiles ? anonymousProfiles[id]?.pseudo ?? "Joueur anonyme" : pseudo, cardCount: 0,
+          }))}
+          overlay={<section className="table-start-panel" aria-labelledby={startTitleId}>
+            <PerimeterClock remaining={announcementRemaining} duration={roundStartMs} label={startLabel} radius={15} />
+            <header>
+              <h1 id={startTitleId}>{hasActiveVariants ? "Variantes actives" : "Aucune variante active"}</h1>
+              <strong aria-hidden="true">{Math.max(1, Math.ceil(announcementRemaining / 1_000))}</strong>
+            </header>
+            <ActiveVariants variants={announcedVariants} announcement />
+          </section>} />
+      </main>
+    );
+  }
+
   if (firstStartVisible) {
     return <main className="game-screen">
       <div className="game-actions">{settings}</div>
@@ -331,28 +359,6 @@ export default function RoundScreen({
   }
 
   if (scene.phase === "results") {
-    if (countdown !== undefined && startVariants && !turn.waitingForClock && connectionReady) {
-      const startLabel = restartDeadline === undefined ? "Manche suivante dans" : "Nouvelle partie dans";
-      const hasActiveVariants = Object.values(startVariants).some(Boolean);
-      return (
-        <main className="game-screen table-screen">
-          <GameTable localPlayerId={playerId} roundNumber={restartDeadline === undefined ? roundNumber + 1 : 1}
-            members={membersById} anonymousProfiles={anonymousProfiles} playSound={playSound} controls={null} piles={null}
-            players={members.map(({ id, pseudo }) => ({
-              id, pseudo: anonymousProfiles ? anonymousProfiles[id]?.pseudo ?? "Joueur anonyme" : pseudo, cardCount: 0,
-            }))}
-            overlay={<section className="table-start-panel" aria-labelledby={startTitleId}>
-              <PerimeterClock remaining={countdown} duration={roundStartMs} label={startLabel} radius={15} />
-              <header>
-                <h1 id={startTitleId}>{hasActiveVariants ? "Variantes actives" : "Aucune variante active"}</h1>
-                <strong aria-hidden="true">{Math.max(1, Math.ceil(countdown / 1_000))}</strong>
-              </header>
-              <ActiveVariants variants={startVariants} iconsOnly />
-            </section>} />
-        </main>
-      );
-    }
-
     if (turn.finalMotion && !paused && connectionReady) {
       return (
         <main className="game-screen table-screen">

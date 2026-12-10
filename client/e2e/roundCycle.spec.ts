@@ -51,6 +51,39 @@ async function finishWithDutch(first: Page, last: Page) {
   await discardDrawn(last);
 }
 
+test("les quatre variantes sont sur une seule rangée avant la première distribution", async ({ page: host, browser, baseURL }, testInfo) => {
+  const guest = await browser.newPage({ baseURL, viewport: { width: 320, height: 568 }, hasTouch: true });
+  try {
+    const start = await openTwoPlayerHub(host, guest, "HotePictos", "InvitePictos");
+    const labels = ["6 cartes", "Pose infinie", "+1 / -1", "Joker +"];
+    for (const name of labels) {
+      await host.getByRole("button", { name, exact: true }).click();
+      await expect(guest.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
+    }
+
+    await start.click();
+    const views = [[host, "ordinateur"], [guest, "mobile"]] as const;
+    await Promise.all(views.map(async ([page, viewport]) => {
+      const panel = page.getByRole("region", { name: "Variantes actives" });
+      await expect(panel.getByRole("progressbar", { name: "Début de la partie dans" })).toHaveAttribute("aria-valuenow", "3");
+      const tiles = panel.getByRole("img");
+      await expect(tiles).toHaveCount(4);
+      expect(await tiles.evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label")))).toEqual(labels);
+      expect(await tiles.evaluateAll((elements) =>
+        new Set(elements.map((element) => element.getBoundingClientRect().top)).size)).toBe(1);
+      await expect(tiles.first().locator("rect")).toHaveCount(6);
+      await expect(tiles.nth(1).locator("svg")).toHaveAttribute("stroke-width", "3");
+      await expect(tiles.nth(2)).toHaveText("+1 / -1");
+      await expect(tiles.last().locator("circle")).toHaveCount(3);
+      await expect(dealing(page)).toHaveCount(0);
+      await expect(panel).toBeInViewport({ ratio: 1 });
+      await expectScreenFits(page);
+      await page.screenshot({ path: testInfo.outputPath(`variantes-trait-epais-${viewport}.png`) });
+      await expect(dealing(page)).toBeVisible();
+    }));
+  } finally { await guest.close(); }
+});
+
 test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même Hub", async ({ page: host, browser, baseURL }, testInfo) => {
   test.setTimeout(145_000);
   await fixDeckOrder(host);
@@ -226,7 +259,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       const activeVariants = overlay.getByRole("group", { name: "Variantes actives" });
       await expect(activeVariants.getByRole("img", { name: "+1 / -1" })).toBeVisible();
       await expect(activeVariants.getByRole("img", { name: "6 cartes" })).toBeVisible();
-      await expect(activeVariants).toHaveText("");
+      await expect(activeVariants).toHaveText("+1 / -1");
       await expect(page.locator(".result-screen, .game-table .playing-card")).toHaveCount(0);
       await expect(page.locator(".game-table .hand-line").first()).toBeHidden();
       const [tableBox, overlayBox] = await Promise.all([page.locator(".game-table").boundingBox(), overlay.boundingBox()]);

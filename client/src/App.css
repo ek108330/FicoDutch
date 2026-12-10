@@ -1741,21 +1741,32 @@ input {
 .table-start-panel header strong { color: #f7d773; font-variant-numeric: tabular-nums; }
 .table-start-panel .perimeter-clock-track { stroke: #f0da9340; }
 .table-start-panel .perimeter-clock-progress { stroke: #f7d773; }
+.table-start-panel:has(.active-variants) {
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: min(100%, 176px);
+  max-width: 100%;
+}
 .table-start-panel .active-variants {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  --start-variant-size: clamp(44px, 15vw, 58px);
+  justify-content: center;
   gap: 6px;
   margin-block-start: 9px;
 }
 .table-start-panel .active-variants > span {
-  height: clamp(32px, 8dvh, 44px);
-  border: 0;
-  border-radius: 7px;
-  background: #f4e3b2;
-  color: #23392d;
+  box-sizing: border-box;
+  width: var(--start-variant-size);
+  height: var(--start-variant-size);
+  padding: 0;
+  border: 1px solid #ecd497;
+  border-radius: 8px;
+  background: #f7e7b9;
+  color: #19382c;
 }
-.table-start-panel .active-variants > span:last-child:nth-child(odd) { grid-column: span 2; }
-.variant-plus-minus { display: flex; align-items: center; gap: 1px; }
+.start-variant-adjacent {
+  font: 850 clamp(12px, 3.75vw, 15px)/1 Arial, sans-serif;
+  letter-spacing: -0.035em;
+}
 
 .table-pause-overlay {
   position: absolute;
