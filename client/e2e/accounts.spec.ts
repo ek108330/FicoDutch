@@ -390,7 +390,9 @@ test("les barres de progression des récompenses restent alignées et les compte
   await page.getByRole("button", { name: "Récompenses", exact: true }).click();
   const panel = page.getByRole("region", { name: "Récompenses", exact: true });
   const duo = panel.getByRole("button", { name: "Duo", exact: true });
+  const penalty = panel.getByRole("button", { name: "Pénalité", exact: true });
   await expect(panel.getByRole("button")).toHaveCount(15);
+  await expect(penalty).toBeVisible();
   for (const [category, expected] of [["Duo", "1200/2000"], ["Cartes défaussées", "9999/10000"],
     ["Cartes échangées", "5000 · Max"]]) {
     const value = panel.getByRole("button", { name: category, exact: true }).locator(".reward-progress > span");
@@ -426,6 +428,10 @@ test("les barres de progression des récompenses restent alignées et les compte
   await duo.click();
   const details = page.getByRole("dialog", { name: "Duo", exact: true });
   expect(await details.locator(".reward-progress > span").textContent()).toBe("1 200 / 2 000");
+  await details.getByRole("button", { name: "Fermer les paliers" }).click();
+  await penalty.click();
+  await expect(page.getByRole("dialog", { name: "Pénalité", exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("recompense-penalite-mobile.png") });
 });
 
 test("les récompenses débloquées en jeu se synchronisent entre appareils et profils", async ({ page: host, browser, baseURL }, testInfo) => {
@@ -476,7 +482,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
         await expect(tile.getByRole("progressbar")).toBeVisible();
       }
     }
-    const newRewards = ["Collectionneur", "Duo", "Domination", "Invincible", "Aimant"];
+    const newRewards = ["Collectionneur", "Duo", "Domination", "Invincible", "Pénalité"];
     const newRows = (page: Page) => panel(page).getByRole("group", { name: "Catégories de récompenses · rangée 3" });
     for (const [index, title] of newRewards.entries()) {
       await expect(newRows(mobile).getByRole("button").nth(index)).toHaveAccessibleName(title);

@@ -31,6 +31,6 @@
     "duo": { "name": "Duo", "description": "Réussir des doubles défausses en réaction", "maximum": "5000" },
     "domination": { "name": "Domination", "description": "Gagner avec 10 pts d’avance ou plus sur le 2ᵉ", "maximum": "1000" },
     "invincible": { "name": "Invincible", "description": "Gagner des séries distinctes de 5 manches de suite", "maximum": "100" },
-    "magnet": { "name": "Aimant", "description": "Recevoir des cartes de pénalité", "maximum": "1000" }
+    "magnet": { "name": "Pénalité", "description": "Recevoir des cartes de pénalité", "maximum": "1000" }
   }
 }
