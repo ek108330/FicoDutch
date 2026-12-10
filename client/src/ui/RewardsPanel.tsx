@@ -1,16 +1,11 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowLeftRight, BicepsFlexed, Crown, Dice5, Layers, Magnet, Shield, Spade, Target, Trophy, X, Zap } from "lucide-react";
+import { X } from "lucide-react";
 import { categories, levels, thresholds } from "../../../shared/rewards.json";
 import type { RewardBadge, RewardCategory, RewardKey, Rewards } from "../../../shared/rewardTypes";
 import { readRewards } from "../network/accountApi";
 import type { OwnRewards } from "../network/useRewards";
 import "./RewardsPanel.css";
 
-const icons = {
-  rounds: Dice5, wins: Trophy, dutch: Zap, counterDutch: Shield, perfect: Target, blackKings: Spade,
-  discards: Layers, exchanges: ArrowLeftRight, overTen: null, first: Crown,
-  collector: Crown, duo: Zap, domination: BicepsFlexed, invincible: Shield, magnet: Magnet,
-};
 const ids = Object.keys(categories) as RewardCategory[];
 const categoryNameBreaks: Partial<Record<RewardCategory, number>> = { collector: 6, domination: 4 };
 const rowSize = 5;
@@ -34,7 +29,6 @@ export function RewardDot() {
 
 function RewardCard({ category, tier, locked }: RewardKey & { locked?: boolean }) {
   const { foil } = levels[tier];
-  const Icon = icons[category];
   const id = useId();
   const threshold = getThresholds(category)[tier];
   const rare = tier >= 5;
@@ -53,8 +47,7 @@ function RewardCard({ category, tier, locked }: RewardKey & { locked?: boolean }
     <rect x="8" y="5" width="92" height="128" rx="10" fill="none" stroke={foil[0]} strokeWidth={rare ? 3 : 1.8} />
     <rect x="14" y="11" width="80" height="116" rx="7" fill="none" stroke="#fff" strokeOpacity=".61" />
     <circle cx="54" cy="48" r="27" fill="#fcfcff" fillOpacity=".59" stroke="#fff" strokeOpacity=".8" />
-    {Icon ? <Icon x="34" y="29" width="40" height="40" color="#17233b" strokeWidth={1.8} />
-      : <text className="reward-card-number" x="54" y="57" fill="#17233b" fontSize="24">+10</text>}
+    <use href={`/reward-icons.svg#${category}`} x="31" y="25" width="46" height="46" />
     {rare && <g fill={tier === 6 ? "#fff6ae" : foil[0]}>
       <path d={foilSparkle} transform="translate(85 22)" />
       <path d={foilSparkle} transform="translate(20 73) scale(.6)" />

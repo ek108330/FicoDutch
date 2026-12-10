@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SavedMatch } from "../../shared/statistics";
 import anonymousNames from "../../shared/anonymousNames.json" with { type: "json" };
+import rewardDefinitions from "../../shared/rewards.json" with { type: "json" };
 import { anonymousThemeName } from "../src/game/anonymousProfiles";
 import { heardCues, heardTone, observeAudio } from "./audioFlow";
 import { discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, openManagement, openSettings } from "./tableFlow";
@@ -379,11 +380,15 @@ async function join(page: Page, name: string) {
 }
 
 test("les barres de progression des récompenses restent alignées et les compteurs sur une ligne", async ({ page }, testInfo) => {
-  const categories = [["duo", 5], ["discards", 6], ["exchanges", 7]] as const;
-  const badges = categories.flatMap(([category, levels]) =>
-    Array.from({ length: levels }, (_, tier) => ({ category, tier, historical: true, unlockedAt: 1 })));
+  const categories = Object.keys(rewardDefinitions.categories);
+  const tierCounts: Record<string, number> = { duo: 5, discards: 6, exchanges: 7 };
+  const unlockedAt = Date.UTC(2026, 11, 10, 12);
+  const badges = categories.flatMap((category) =>
+    Array.from({ length: tierCounts[category] ?? 1 }, (_, tier) => ({ category, tier, historical: true, unlockedAt })));
   await page.route("**/api/players/*/rewards", (route) => route.fulfill({ json: {
-    badges, population: {}, counters: { duo: 1200, discards: 9999, exchanges: 5000 },
+    badges, population: { magnet: [1] }, counters: {
+      ...Object.fromEntries(categories.map((category) => [category, 1])), duo: 1200, discards: 9999, exchanges: 5000,
+    },
   } }));
   await page.setViewportSize({ width: 320, height: 568 });
   await signIn(page, "FormatBadges", true);
@@ -392,6 +397,12 @@ test("les barres de progression des récompenses restent alignées et les compte
   const duo = panel.getByRole("button", { name: "Duo", exact: true });
   const penalty = panel.getByRole("button", { name: "Pénalité", exact: true });
   await expect(panel.getByRole("button")).toHaveCount(15);
+  const icons = panel.locator(".reward-category .reward-card use");
+  await expect(icons).toHaveCount(15);
+  expect(await icons.evaluateAll((elements) => elements.map((element) => element.getAttribute("href"))))
+    .toEqual(categories.map((category) => `/reward-icons.svg#${category}`));
+  await expect.poll(() => icons.evaluateAll((elements) =>
+    elements.filter((element) => (element as SVGUseElement).getBBox().width > 0).length)).toBe(15);
   await expect(penalty).toBeVisible();
   for (const [category, expected] of [["Duo", "1200/2000"], ["Cartes défaussées", "9999/10000"],
     ["Cartes échangées", "5000 · Max"]]) {
@@ -422,7 +433,7 @@ test("les barres de progression des récompenses restent alignées et les compte
       }
       expect(Math.min(...row.map(({ gapAbove }) => gapAbove))).toBeCloseTo(1, 1);
     }
-    await page.screenshot({ path: testInfo.outputPath(`recompenses-barres-alignees-${width}.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`recompenses-nouvelles-icones-${width}.png`) });
   }
   await page.setViewportSize({ width: 320, height: 568 });
   await duo.click();
@@ -430,7 +441,9 @@ test("les barres de progression des récompenses restent alignées et les compte
   expect(await details.locator(".reward-progress > span").textContent()).toBe("1 200 / 2 000");
   await details.getByRole("button", { name: "Fermer les paliers" }).click();
   await penalty.click();
-  await expect(page.getByRole("dialog", { name: "Pénalité", exact: true })).toBeVisible();
+  const penaltyDetails = page.getByRole("dialog", { name: "Pénalité", exact: true });
+  await expect(penaltyDetails.locator(".reward-card use")).toHaveCount(8);
+  await expect(penaltyDetails.locator(".reward-featured use")).toHaveAttribute("href", "/reward-icons.svg#magnet");
   await page.screenshot({ path: testInfo.outputPath("recompense-penalite-mobile.png") });
 });
 
