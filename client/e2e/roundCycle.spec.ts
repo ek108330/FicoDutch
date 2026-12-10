@@ -219,6 +219,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await guest.screenshot({ path: testInfo.outputPath("chat-fin-de-manche-paysage.png") });
     await next(host).click();
     await expect(guest.getByRole("progressbar", { name: "Manche suivante dans" })).toHaveAttribute("aria-valuenow", "5");
+    await expect(guest.locator(".result-countdown")).toHaveText("Manche suivante dans 5");
     const activeVariants = guest.getByRole("group", { name: "Variantes actives" });
     await expect(activeVariants).toContainText("+1 / -1");
     await expect(activeVariants).toContainText("6 cartes");

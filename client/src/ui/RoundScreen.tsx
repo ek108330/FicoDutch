@@ -164,7 +164,7 @@ export default function RoundScreen({
     ? scene.result.nextVariants : undefined;
   const countdownDuration = roundStartMs + (startVariants ? changedVariantsExtraMs : 0);
   const countdown = paused ? undefined : restartDeadline === undefined
-    ? turn.startingNext ? turn.remaining : undefined
+    ? turn.startingNext ? Math.min(countdownDuration, turn.remaining) : undefined
     : Math.max(0, Math.min(countdownDuration, restartDeadline - now));
   const firstCountdown = phase === "dealing" ? Math.max(0, turn.remaining - GAME_CONFIG.round.dealingMs) : 0;
   const firstStartVisible = !paused && connectionReady && !turn.waitingForClock && firstCountdown > 0;
