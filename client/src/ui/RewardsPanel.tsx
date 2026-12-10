@@ -18,6 +18,7 @@ const rows = Array.from({ length: Math.ceil(ids.length / rowSize) }, (_, index) 
   ids.slice(index * rowSize, (index + 1) * rowSize));
 const totalBadges = ids.length * levels.length;
 const number = new Intl.NumberFormat("fr");
+const compactNumber = new Intl.NumberFormat("fr", { useGrouping: false });
 const date = new Intl.DateTimeFormat("fr", { dateStyle: "medium" });
 const getThresholds = (id: RewardCategory) => thresholds[categories[id].maximum as keyof typeof thresholds];
 const foilSparkle = "M0-8 2-2 8 0 2 2 0 8-2 2-8 0-2-2Z";
@@ -66,12 +67,14 @@ function RewardCard({ category, tier, locked }: RewardKey & { locked?: boolean }
   </svg>;
 }
 
-function CategoryProgress({ category, count }: { category: RewardCategory; count: number }) {
+function CategoryProgress({ category, count, compact = false }: { category: RewardCategory; count: number; compact?: boolean }) {
   const next = getThresholds(category).find((target) => count < target);
   const max = next ?? getThresholds(category).at(-1)!;
+  const format = compact ? compactNumber : number;
+  const separator = compact ? "/" : " / ";
   return <span className="reward-progress">
     <progress aria-label={`Progression · ${categories[category].name}`} value={Math.min(max, count)} max={max} />
-    <span>{next ? `${number.format(count)} / ${number.format(next)}` : `${number.format(count)} · Max`}</span>
+    <span>{next ? `${format.format(count)}${separator}${format.format(next)}` : `${format.format(count)} · Max`}</span>
   </span>;
 }
 
@@ -192,7 +195,7 @@ function RewardsGrid({ data, mark }: { data: Rewards; mark?: OwnRewards["mark"] 
               <strong className="reward-category-name">
                 {nameBreak ? <>{name.slice(0, nameBreak)}<wbr />{name.slice(nameBreak)}</> : name}
               </strong>
-              <CategoryProgress category={category} count={data.counters[category] ?? 0} />
+              <CategoryProgress category={category} count={data.counters[category] ?? 0} compact />
             </button>;
           })}
         </div>

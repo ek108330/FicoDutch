@@ -94,6 +94,14 @@
 
 .reward-progress progress { height: 4px; }
 
+.reward-category .reward-progress { grid-template-columns: minmax(0, 1fr); }
+.reward-category .reward-progress > span {
+  max-width: calc(100% + 6px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .reward-dot {
   position: absolute;
   top: 4px;

@@ -378,6 +378,36 @@ async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
 }
 
+test("la progression des récompenses tient sur une ligne dans les quinze tuiles", async ({ page }, testInfo) => {
+  const categories = [["duo", 5], ["discards", 6], ["exchanges", 7]] as const;
+  const badges = categories.flatMap(([category, levels]) =>
+    Array.from({ length: levels }, (_, tier) => ({ category, tier, historical: true, unlockedAt: 1 })));
+  await page.route("**/api/players/*/rewards", (route) => route.fulfill({ json: {
+    badges, population: {}, counters: { duo: 1200, discards: 9999, exchanges: 5000 },
+  } }));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await signIn(page, "FormatBadges", true);
+  await page.getByRole("button", { name: "Récompenses", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Récompenses", exact: true });
+  const duo = panel.getByRole("button", { name: "Duo", exact: true });
+  await expect(panel.getByRole("button")).toHaveCount(15);
+  for (const [category, expected] of [["Duo", "1200/2000"], ["Cartes défaussées", "9999/10000"],
+    ["Cartes échangées", "5000 · Max"]]) {
+    const value = panel.getByRole("button", { name: category, exact: true }).locator(".reward-progress > span");
+    await expect(value).toHaveText(expected);
+    await expect(value).toHaveCSS("white-space", "nowrap");
+    expect(await value.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      return text.getBoundingClientRect().width <= element.getBoundingClientRect().width;
+    })).toBe(true);
+  }
+  await page.screenshot({ path: testInfo.outputPath("recompenses-progression-compacte-mobile.png") });
+  await duo.click();
+  const details = page.getByRole("dialog", { name: "Duo", exact: true });
+  expect(await details.locator(".reward-progress > span").textContent()).toBe("1 200 / 2 000");
+});
+
 test("les récompenses débloquées en jeu se synchronisent entre appareils et profils", async ({ page: host, browser, baseURL }, testInfo) => {
   test.setTimeout(75_000);
   const guest = await browser.newPage({ baseURL });
