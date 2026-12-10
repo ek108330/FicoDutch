@@ -41,6 +41,7 @@ export type Hub = {
   resultsRound?: number;
   seatingFriends?: true;
   restartAt?: number;
+  restartVariantsChanged?: true;
   hostPause: { startedAt: number; until: number; transfer?: true } | null;
   manualPause?: { startedAt: number; resumeAt?: number };
   clockVersion: number;
@@ -71,7 +72,8 @@ export type HubAdmission = { hubId: string; status: "waiting" | "next-round" | "
 export type HubEnd = { hubId: string; reason: "removed" | "interrupted"; matchId?: string; tableSummary?: boolean };
 export type HubEmoji = keyof typeof hubSocial.emojis;
 export type LobbyChatContent = { kind: "text"; text: string } | { kind: "emoji"; emoji: HubEmoji };
-export type LobbyChatMessage = LobbyChatContent & { id: string; hubId: string; playerId: string; pseudo: string };
+export type LobbyChatMessage = LobbyChatContent & { id: string; hubId: string; playerId: string; pseudo: string; sentAt: number };
+export type LobbyChatTyping = { hubId: string; playerId: string; pseudo: string; typing: boolean };
 export type LobbyChatStatus = "ok" | "unavailable" | "invalid" | "slow";
 
 export type JoinHubRequest = {

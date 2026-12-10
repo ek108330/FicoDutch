@@ -107,7 +107,7 @@ test("les thèmes anonymes associent un alias distinct à chaque personnalité",
 });
 
 test("l’option anonyme s’active ou se désactive à la distribution de la manche suivante", () => {
-  const result = completedRound([5, 5, 0], ["2", "2", "6"], 100);
+  const result = scheduleNextRound(completedRound([5, 5, 0], ["2", "2", "6"], 100), 1, finishedAt);
   const deadline = result.phaseDeadline!;
   assert.equal(advanceRoundSetup(result, 1, members, deadline - 1, true), result);
   const anonymous = advanceRoundSetup(result, 1, members, deadline, true);
@@ -117,7 +117,7 @@ test("l’option anonyme s’active ou se désactive à la distribution de la ma
   assert.deepEqual(named.players.map(({ pseudo }) => pseudo), ids);
 });
 
-test("en illimité les résultats durent soixante secondes et les variantes s'appliquent à la manche suivante", () => {
+test("à l'expiration les résultats restent visibles et les variantes prolongent le lancement à cinq secondes", () => {
   const result = completedRound([110, 120, 130], ["2", "2", "5"], null);
   const deadline = finishedAt + GAME_CONFIG.round.resultsMs;
   assert.ok(!result.result?.gameWinnerIds.length);
@@ -128,11 +128,20 @@ test("en illimité les résultats durent soixante secondes et les variantes s'ap
   assert.equal(jokers.variants.sixCards, false);
   assert.equal(jokers.result?.nextVariants.sixCards, true);
   assert.equal(advanceRoundSetup(jokers, 1, members, deadline - 1), jokers);
-  assert.equal(advanceRoundSetup(jokers, 1, onlineMembers("alice"), deadline), jokers);
-  const next = advanceRoundSetup(jokers, 1, members, deadline);
+  assert.equal(advanceRoundSetup(jokers, 1, members, deadline), jokers);
+  const countdown = scheduleNextRound(jokers, 1, deadline);
+  const start = deadline + 5_000;
+  assert.equal(countdown.phaseDeadline, start);
+  assert.equal(scheduleNextRound(countdown, 1, deadline + 500), countdown);
+  assert.equal(advanceRoundSetup(countdown, 1, members, start - 1), countdown);
+  const cancelled = advanceRoundSetup(countdown, 1, onlineMembers("alice"), start);
+  assert.equal(cancelled.phase, "results");
+  assert.equal(cancelled.phaseDeadline, null);
+  assert.equal(cancelled.startingNextRound, undefined);
+  const next = advanceRoundSetup(countdown, 1, members, start);
   assert.equal(next.roundNumber, 2);
   assert.equal(next.phase, "dealing");
-  assert.equal(next.phaseDeadline, deadline + GAME_CONFIG.round.dealingMs);
+  assert.equal(next.phaseDeadline, start + GAME_CONFIG.round.dealingMs);
   assert.equal(next.openingPlayerId, "bob");
   assert.equal(next.endThreshold, null);
   assert.deepEqual(next.players.map(({ cards, roundScore, totalScore, scoreHistory }) =>
@@ -191,7 +200,8 @@ test("la manche suivante admet les nouveaux joueurs en ligne au plus haut total 
     ...result,
     players: result.players.map((player) => player.id === "charlie" ? { ...player, hasLeft: true } : player),
   };
-  const next = advanceRoundSetup(state, 1, roster, result.phaseDeadline!);
+  const countdown = scheduleNextRound(state, 1, finishedAt);
+  const next = advanceRoundSetup(countdown, 1, roster, countdown.phaseDeadline!);
   assert.equal(next.openingPlayerId, "alice");
   assert.deepEqual(next.players.map(({ previousRank }) => previousRank), [2, 3, undefined, undefined]);
   assert.deepEqual(next.players.map(({ id, totalScore, scoreHistory, cards }) => ({

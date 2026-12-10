@@ -69,6 +69,7 @@ export type GameState = {
   roundNumber: number;
   phase: GamePhase;
   phaseDeadline: number | null;
+  startingNextRound?: true;
   openingPlayerId: string | null;
   players: GamePlayer[];
   anonymousProfiles?: AnonymousProfiles;

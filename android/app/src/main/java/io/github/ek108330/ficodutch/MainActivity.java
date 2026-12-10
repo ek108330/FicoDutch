@@ -312,6 +312,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         foreground = true;
         if (browser != null) browser.onResume();
         sendAudioVisibility();
@@ -319,6 +320,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         foreground = false;
         sendAudioVisibility();
         if (browser != null) browser.onPause();

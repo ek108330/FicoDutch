@@ -28,7 +28,7 @@ async function expectChatAboveScores(page: Page) {
   const heading = await resultTitle(page).boundingBox();
   const details = await results(page).boundingBox();
   const { height } = page.viewportSize()!;
-  expect(panel!.height).toBeCloseTo(Math.min(120, Math.max(86, height * 0.16)), 0);
+  expect(panel!.height).toBeCloseTo(Math.min(180, Math.max(94, height * 0.24)), 0);
   expect(panel!.y).toBeGreaterThan(heading!.y + heading!.height);
   expect(details!.y - panel!.y - panel!.height).toBeGreaterThanOrEqual(10);
   const rows = chat(page).getByRole("log").getByRole("listitem");
@@ -50,7 +50,7 @@ async function finishWithDutch(first: Page, last: Page) {
 }
 
 test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même Hub", async ({ page: host, browser, baseURL }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(145_000);
   await fixDeckOrder(host);
   await host.addInitScript(() => localStorage.setItem("ficodutch-theme", "standard"));
   const guest = await browser.newPage({ baseURL, hasTouch: true, viewport: { width: 390, height: 844 } });
@@ -90,6 +90,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await settings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "Noël" });
     await closeSettings(guest);
     await host.getByRole("slider").press("Home");
+    await host.getByRole("button", { name: "+1 / -1", exact: true }).click();
     await expect(guest.getByRole("slider")).toHaveValue("0");
     await guest.evaluate(() => { Math.random = () => 0.999; });
     const fadesBeforeGame = (await musicMix(guest)).fadeTargets.length;
@@ -144,8 +145,9 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
 
     for (const page of [host, guest]) {
       await expect(resultTitle(page)).toHaveText("Manche 1");
-      await expect(page.getByRole("progressbar", { name: "Temps avant la manche suivante" })).toBeVisible();
-      await expectClockFromTop(page.getByRole("progressbar", { name: "Temps avant la manche suivante" }));
+      const eligibilityClock = page.getByRole("progressbar", { name: "Temps avant que tous puissent lancer la manche suivante" });
+      await expect(eligibilityClock).toBeVisible();
+      await expectClockFromTop(eligibilityClock);
       await expect(page.getByRole("timer")).toHaveCount(0);
       await expect(hand(page, "AliceManches").locator(".result-points")).toHaveText("27");
       const alice = ranking(page).getByRole("row", { name: /AliceManches/ });
@@ -216,8 +218,13 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expectChatAboveScores(guest);
     await guest.screenshot({ path: testInfo.outputPath("chat-fin-de-manche-paysage.png") });
     await next(host).click();
+    await expect(guest.getByRole("progressbar", { name: "Manche suivante dans" })).toHaveAttribute("aria-valuenow", "5");
+    const activeVariants = guest.getByRole("group", { name: "Variantes actives" });
+    await expect(activeVariants).toContainText("+1 / -1");
+    await expect(activeVariants).toContainText("6 cartes");
+    await guest.screenshot({ path: testInfo.outputPath("lancement-variantes-actives.png") });
     await expect.poll(() => heardCues(guest)).toContain("countdown-start.mp3");
-    await expect(dealing(guest)).toBeVisible();
+    await expect(dealing(guest)).toBeVisible({ timeout: 8000 });
     await expectMusic(guest, "game-where-was-i.mp3", true);
     await expect(host.locator(".game-table")).not.toHaveCSS("background-image", /url\(/);
     await expect(guest.locator(".game-table")).toHaveCSS("background-image", /table-noel-2/);
@@ -265,7 +272,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
 
     for (const page of [host, guest]) {
       await expect(page.getByRole("heading", { name: "Fin de la partie" })).toBeVisible();
-      await expect(page.getByText("BobManches remporte la partie.")).toBeVisible();
+      await expect(page.getByText("BobManches remporte la partie.")).toHaveCount(0);
       await expect(page.getByText("Seuil de 50 points atteint.")).toHaveCount(0);
       await expect(page.getByRole("group", { name: "Variantes de la prochaine partie" }).getByRole("button")).toHaveCount(5);
       await expect(sixCards(page)).toHaveAttribute("data-active", "true");
@@ -336,7 +343,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await host.evaluate(() => { Math.random = () => 0.999; });
     await startOver.click();
 
-    for (const seconds of ["3", "2", "1"]) {
+    for (const seconds of ["5", "4", "3", "2", "1"]) {
       await Promise.all([host, guest].map((page) =>
         expect(page.getByRole("progressbar", { name: "Nouvelle partie dans" })).toHaveAttribute("aria-valuenow", seconds)));
     }
@@ -380,23 +387,81 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
 });
 
 test("la table couronne les deux joueurs à égalité au début de la manche suivante", async ({ page: host, browser, baseURL }, testInfo) => {
-  test.setTimeout(50_000);
-  await host.addInitScript(() => { Math.random = () => 0.808; });
+  test.setTimeout(65_000);
+  await host.addInitScript(() => {
+    Math.random = () => 0.808;
+    localStorage.setItem("ficodutch-theme", "standard");
+  });
   const guest = await browser.newPage({ baseURL });
   const last = await browser.newPage({ baseURL, viewport: { width: 393, height: 702 } });
   try {
+    const network = await last.context().newCDPSession(last);
+    await network.send("Network.enable");
+    await network.send("Network.emulateNetworkConditions", {
+      offline: false, latency: 120, downloadThroughput: -1, uploadThroughput: -1,
+    });
     const start = await openTwoPlayerHub(host, guest, "AliceCouronne", "BobCouronne");
     await openLobby(last, "ChloeCouronne");
     await last.locator(".hub-item").filter({ hasText: "Hub de AliceCouronne" })
       .getByRole("button", { name: "Rejoindre", exact: true }).click();
     await expect(host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(3);
+    const draft = (page: Page) => chat(page).getByRole("textbox", { name: "Message du Hub" });
+    await Promise.all([draft(guest).fill("Je prépare un message."), draft(last).fill("Moi aussi.")]);
+    const typing = host.locator(".chat-typing");
+    await expect(typing).toContainText("BobCouronne");
+    await expect(typing).toContainText("ChloeCouronne");
+    await host.screenshot({ path: testInfo.outputPath("chat-saisie-simultanee.png") });
+    await draft(last).press("Enter");
+    const message = chat(host).getByRole("listitem").filter({ hasText: "Moi aussi." });
+    await expect(message.locator("time")).toHaveText(/^\d{2}:\d{2}$/);
+    await expect(typing).not.toContainText("ChloeCouronne");
+    await expect(typing).toHaveCount(0, { timeout: 5000 });
     await start.click();
+    await expect(last.locator(".table-latency")).toHaveText(/^\d+$/, { timeout: 12_000 });
+    await last.screenshot({ path: testInfo.outputPath("table-ping-mobile.png") });
     await finishWithDutch(last, host);
     await expectLocalTurn(guest);
     await drawDeck(guest).click();
     await discardDrawn(guest);
     await expect(ranking(last).getByRole("cell", { name: "22", exact: true })).toHaveCount(2);
-    await next(host).click();
+    await guest.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await guest.context().setOffline(true);
+    const disconnected = hand(host, "BobCouronne");
+    await expect(disconnected.getByRole("img", { name: "Déconnecté" })).toBeVisible();
+    await expect(disconnected).toHaveCSS("background-color", "rgb(220, 224, 221)");
+    await host.screenshot({ path: testInfo.outputPath("resultats-joueur-deconnecte.png") });
+    await guest.context().setOffline(false);
+    await guest.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(disconnected.getByRole("img", { name: "Déconnecté" })).toHaveCount(0);
+    await expect(resultTitle(guest)).toHaveText("Manche 1");
+    await expect(next(guest)).toHaveCount(0);
+
+    await optionsToggle(host).click();
+    await host.getByRole("button", { name: "Gérer la table" }).click();
+    const management = host.getByRole("dialog", { name: "Gérer la table" });
+    await management.getByRole("button", { name: "Ajouter un bot" }).click();
+    const removeBot = management.getByRole("button", { name: /^Retirer Bot / });
+    await expect(removeBot).toBeVisible();
+    await host.screenshot({ path: testInfo.outputPath("gestion-table-depuis-options.png") });
+    await removeBot.click();
+    const removal = host.getByRole("dialog", { name: /^Retirer Bot / });
+    await removal.getByRole("button", { name: "Confirmer le retrait" }).click();
+    await expect(removal).toBeHidden();
+
+    for (const page of [host, guest, last]) {
+      await page.evaluate(() => {
+        const now = performance.now.bind(performance);
+        performance.now = () => now() + 61_000;
+      });
+    }
+    await expect(next(guest)).toBeEnabled();
+    await expect(next(last)).toBeEnabled();
+    await expect(resultTitle(last)).toHaveText("Manche 1");
+    await expect(dealing(last)).toHaveCount(0);
+    await last.screenshot({ path: testInfo.outputPath("lancement-manuel-apres-delai.png") });
+    await Promise.all([next(guest).evaluate((button: HTMLButtonElement) => button.click()),
+      next(last).evaluate((button: HTMLButtonElement) => button.click())]);
+    await expect(guest.getByRole("progressbar", { name: "Manche suivante dans" })).toHaveAttribute("aria-valuenow", "3");
     for (const page of [host, guest, last]) {
       await expect(crowns(page)).toHaveCount(2);
       await expect(page.locator(".player-name-text").getByRole("img", { name: "En tête du classement" })).toHaveCount(2);

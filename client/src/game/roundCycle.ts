@@ -10,9 +10,13 @@ import roundTiming from "../../../shared/roundTiming.json" with { type: "json" }
 
 type RoundMember = Pick<HubPlayer, "id" | "pseudo" | "connected" | "accountId" | "isBot">;
 
+export function variantsChanged(previous: GameVariants, next: GameVariants) {
+  return (Object.keys(previous) as (keyof GameVariants)[]).some((key) => previous[key] !== next[key]);
+}
+
 export function toggleNextVariant(state: GameState, roundNumber: number, key: keyof GameVariants): GameState {
   const { result } = state;
-  if (state.phase !== "results" || state.roundNumber !== roundNumber || !result ||
+  if (state.phase !== "results" || state.startingNextRound || state.roundNumber !== roundNumber || !result ||
       !Object.hasOwn(result.nextVariants, key)) return state;
   return {
     ...state,
@@ -28,7 +32,7 @@ export function toggleVariantProposal(
   state: GameState, roundNumber: number, playerId: string, key: keyof GameVariants, enabled: boolean,
 ): GameState {
   const { result } = state;
-  if (state.phase !== "results" || state.roundNumber !== roundNumber || !result ||
+  if (state.phase !== "results" || state.startingNextRound || state.roundNumber !== roundNumber || !result ||
       !Object.hasOwn(result.nextVariants, key) || enabled === result.nextVariants[key]) return state;
   const proposals = result.variantProposals ?? [];
   const isSameProposal = (proposal: (typeof proposals)[number]) => proposal.playerId === playerId && proposal.variant === key;
@@ -38,10 +42,11 @@ export function toggleVariantProposal(
 }
 
 export function scheduleNextRound(state: GameState, roundNumber: number, now: number): GameState {
-  if (state.phase !== "results" || state.roundNumber !== roundNumber || !state.result ||
-      state.result.gameWinnerIds.length || (state.phaseDeadline !== null && state.phaseDeadline > now &&
-        state.phaseDeadline <= now + roundTiming.roundStartMs)) return state;
-  return { ...state, phaseDeadline: now + roundTiming.roundStartMs };
+  if (state.phase !== "results" || state.startingNextRound || state.roundNumber !== roundNumber ||
+      !state.result || state.result.gameWinnerIds.length) return state;
+  const duration = roundTiming.roundStartMs +
+    (variantsChanged(state.variants, state.result.nextVariants) ? roundTiming.changedVariantsExtraMs : 0);
+  return { ...state, startingNextRound: true, phaseDeadline: now + duration };
 }
 
 function chooseOpeningPlayer(players: GamePlayer[], winners: string[], random: () => number) {
@@ -102,7 +107,10 @@ export function advanceRoundSetup(
   state: GameState, roundNumber: number, members: readonly RoundMember[], now: number, anonymous?: boolean
 ): GameState {
   if (state.roundNumber !== roundNumber || state.phaseDeadline === null || now < state.phaseDeadline) return state;
-  if (state.phase === "results") return startNextRound(state, roundNumber, members, now, Math.random, anonymous);
+  if (state.phase === "results" && state.startingNextRound) {
+    const next = startNextRound(state, roundNumber, members, now, Math.random, anonymous);
+    return next === state ? { ...state, phaseDeadline: null, startingNextRound: undefined } : next;
+  }
   if (state.phase === "dealing") {
     return { ...state, phase: "memorization", phaseDeadline: now + GAME_CONFIG.round.memorizationMs };
   }

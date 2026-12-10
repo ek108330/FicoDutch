@@ -9,7 +9,7 @@ const { mountAccounts, uuidPattern } = require("./accounts");
 const { mountFriends, acceptedFriends, profileRoom } = require("./friends");
 const { createMatchStore, mountMatchRoutes, matchId } = require("./matchStore");
 const { backfillRewards, createRewardStore, mountRewardRoutes } = require("./rewards");
-const { roundStartMs } = require("../shared/roundTiming.json");
+const { roundStartMs, changedVariantsExtraMs } = require("../shared/roundTiming.json");
 const {
   getAllHubs, createHub, joinHub, updateHubSettings, startHubGame, scheduleFirstRound, resolvePeerRelay, removePlayer,
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, finishHubGame, canRestartHubGame, restartHubGame,
@@ -17,7 +17,7 @@ const {
   addHubBot, removeHubGuest, interruptHub, relayLobbyMessage, resolveEncryptedRelay, findPlayerHub, getHub, getActiveMatchIds,
   undoJoiningSeat, hasRoomForFriend,
   guestNameInUse, withPlayerName, applyRoundRating, nextHumanHost, promoteHost, privateHubMembers, returningPlayer, publishRoundVariants,
-  findAccountHub, getPlayingAccounts, openRoundResults, readHubChat, toggleRoundOption,
+  findAccountHub, getPlayingAccounts, openRoundResults, readHubChat, relayLobbyTyping, toggleRoundOption,
 } = require("./hubManager");
 
 const app = express();
@@ -568,6 +568,15 @@ io.on("connection", (socket) => {
     if (typeof acknowledge === "function") acknowledge(readHubChat(socket.id, request?.hubId));
   });
 
+  socket.on("hub:chat-typing", (request) => {
+    const result = relayLobbyTyping(socket.id, request);
+    if (result?.socketIds.length) io.to(result.socketIds).emit("hub:chat-typing", result.signal);
+  });
+
+  socket.on("network:latency", (acknowledge) => {
+    if (typeof acknowledge === "function") acknowledge();
+  });
+
   socket.on("hub:create", (data) => {
     if (!checkClientBuild(socket)) return;
     void admit(socket, data, async (identity) => {
@@ -817,11 +826,15 @@ io.on("connection", (socket) => {
       if (typeof acknowledge === "function") acknowledge(false);
       return;
     }
-    hub.restartAt = Date.now() + roundStartMs;
+    const variantsChanged = Object.keys(hub.variants).some((key) => hub.variants[key] !== request.variants[key]);
+    const duration = roundStartMs + (variantsChanged ? changedVariantsExtraMs : 0);
+    hub.restartAt = Date.now() + duration;
+    hub.restartVariantsChanged = variantsChanged || undefined;
     broadcastHubs();
-    await new Promise((resolve) => setTimeout(resolve, roundStartMs));
+    await new Promise((resolve) => setTimeout(resolve, duration));
     if (getHub(hub.id) !== hub) return;
     delete hub.restartAt;
+    delete hub.restartVariantsChanged;
     const previous = { ...hub };
     if (closing.has(hub.id) || !restartHubGame(socket.id, request)) {
       broadcastHubs();

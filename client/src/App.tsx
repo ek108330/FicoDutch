@@ -795,10 +795,12 @@ function App() {
           onInterrupt={interrupt}
           restarting={restarting}
           restartDeadline={currentHub.restartDeadline}
+          restartVariantsChanged={currentHub.restartVariantsChanged}
           resultsRound={currentHub.resultsRound}
           seatingFriends={currentHub.seatingFriends}
           canInviteFriends={!!account && networkReady}
           settings={settings}
+          management={management}
           playSound={playSound}
           playCue={playCue}
           vibrate={vibrate}

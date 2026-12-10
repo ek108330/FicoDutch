@@ -156,6 +156,7 @@ test("une réaction prioritaire retire une cible en attente et invalide la posit
     card("top", "10"), []
   ), "blind-swap");
   const firstTarget = choose(start, "bob", 0);
+  assert.deepEqual(getTurnView(firstTarget, "bob", 1_000)?.reaction.blockedPositions, []);
   const reacted = attempt(firstTarget, "bob", 0);
   assert.equal(getTurnView(reacted, "alice", 1_001)?.power?.selection?.remaining, 2);
   assert.equal(choose(reacted, "bob", 0, 0), reacted);
@@ -173,6 +174,9 @@ test("un Valet aux deux cibles validées garde la priorité sur ces cartes", () 
     card("top", "J"), []
   ), "look-and-swap");
   const locked = choose(choose(start, "alice", 0), "bob", 1);
+  assert.deepEqual(getTurnView(locked, "bob", 1_000)?.reaction.blockedPositions, [1]);
+  assert.deepEqual(getTurnView(locked, "charlie", 1_000)?.reaction.blockedPositions, []);
+  assert.equal(getTurnView(locked, "bob", 1_000)?.reaction.canAttempt, true);
   assert.equal(attempt(locked, "bob", 1), locked);
   const unrelated = attempt(locked, "bob", 0);
   assert.equal(unrelated.discardPile.at(-1)?.id, "b-j1");

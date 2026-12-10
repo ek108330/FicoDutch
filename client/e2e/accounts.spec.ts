@@ -983,7 +983,7 @@ test("une sélection d’amis crée le Hub, une acceptation le rejoint et les jo
     await expectLocalTurn(inviter);
     await drawDeck(inviter).click();
     await discardDrawn(inviter);
-    await inviter.getByRole("button", { name: "Amis connectés" }).click();
+    await inviter.getByRole("button", { name: "Ajouter des amis" }).click();
     const onlineFriends = inviter.getByRole("dialog", { name: "Amis connectés" });
     await expect(onlineFriends.getByRole("button", { name: "Inviter InviteEnPartie" })).toBeDisabled();
     await onlineFriends.getByRole("button", { name: "Inviter InviteQuiRefuse" }).click();

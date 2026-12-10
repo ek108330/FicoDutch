@@ -200,6 +200,21 @@ function readHubChat(socketId, hubId) {
     ? history.map((message) => ({ ...message, pseudo: "Joueur anonyme" })) : history;
 }
 
+function relayLobbyTyping(socketId, request, now = Date.now()) {
+  const current = findPlayerHub(socketId);
+  if (!current || current.hub.id !== request?.hubId || !canUseHubChat(current.hub) ||
+      typeof request.typing !== "boolean") return null;
+  const { hub, player } = current;
+  if (request.typing && now - (player.lastLobbyTypingAt ?? 0) < 600) return null;
+  if (request.typing) player.lastLobbyTypingAt = now;
+  else delete player.lastLobbyTypingAt;
+  return {
+    socketIds: hub.players.flatMap((member) => member.socketId && member !== player ? [member.socketId] : []),
+    signal: { hubId: hub.id, playerId: player.id, typing: request.typing,
+      pseudo: hub.gameStarted && hub.isAnonymous ? "Joueur anonyme" : player.pseudo },
+  };
+}
+
 function relayLobbyMessage(socketId, request, now = Date.now()) {
   const current = findPlayerHub(socketId);
   if (!current || current.hub.id !== request?.hubId || !canUseHubChat(current.hub)) return { status: "unavailable" };
@@ -218,7 +233,7 @@ function relayLobbyMessage(socketId, request, now = Date.now()) {
     return { status: "slow" };
   }
   player.lastLobbyMessageAt = now;
-  const message = { ...content, id: randomUUID(), hubId: hub.id, playerId: player.id,
+  const message = { ...content, id: randomUUID(), hubId: hub.id, playerId: player.id, sentAt: now,
     pseudo: hub.gameStarted && hub.isAnonymous ? "Joueur anonyme" : player.pseudo };
   const history = chatHistories.get(hub) ?? [];
   history.push(message);
@@ -571,5 +586,5 @@ module.exports = {
   startHubGame, scheduleFirstRound, removePlayer,
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, resolvePeerRelay, changeManualPause, finishManualResume,
   finishHubGame, canRestartHubGame, restartHubGame, resolveEncryptedRelay,
-  addHubBot, removeHubGuest, interruptHub, readHubChat, relayLobbyMessage, applyRoundRating, nextHumanHost, promoteHost,
+  addHubBot, removeHubGuest, interruptHub, readHubChat, relayLobbyMessage, relayLobbyTyping, applyRoundRating, nextHumanHost, promoteHost,
 };

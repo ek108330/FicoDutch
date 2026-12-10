@@ -11,11 +11,13 @@ const badges = {
 };
 const variantKeys = Object.keys(badges) as (keyof GameVariants)[];
 
-export function ActiveVariants({ variants }: { variants: GameVariants }) {
+export function ActiveVariants({ variants, showLabels }: { variants: GameVariants; showLabels?: boolean }) {
   const active = variantKeys.filter((key) => variants[key]);
-  return active.length > 0 && <div className="active-variants" role="group" aria-label="Variantes actives">
+  if (!active.length) return showLabels ? <p>Aucune variante active</p> : null;
+  return <div className="active-variants" role="group" aria-label="Variantes actives">
     {active.map((key) => <span key={key} role="img" aria-label={VARIANT_LABELS[key]} title={VARIANT_LABELS[key]}>
       <span aria-hidden="true">{badges[key]}</span>
+      {showLabels && <span>{VARIANT_LABELS[key]}</span>}
     </span>)}
   </div>;
 }

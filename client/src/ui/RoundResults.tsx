@@ -1,17 +1,16 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Megaphone, Trophy } from "lucide-react";
-import type { Hub, HubOption, HubOptions } from "../../../shared/hubTypes";
+import { ArrowDown, ArrowUp, Megaphone, Trophy, WifiOff } from "lucide-react";
+import type { Hub, HubOption, HubOptions, HubPlayer } from "../../../shared/hubTypes";
 import type { RewardBadge } from "../../../shared/rewardTypes";
-import { roundStartMs } from "../../../shared/roundTiming.json";
 import { GAME_CONFIG } from "../config/gameConfig";
 import { usePersonalTheme } from "../config/personalTheme";
 import { anonymousThemeName } from "../game/anonymousProfiles";
-import type { AnonymousProfiles } from "../game/gameTypes";
 import { rankPlayers, type RoundResultView } from "../game/hands";
 import { VARIANT_LABELS, type GameVariants } from "../game/variants";
 import PlayingCard from "./PlayingCard";
 import PerimeterClock from "./PerimeterClock";
-import { InterruptConfirmation } from "./HubManagement";
+import HubManagement, { InterruptConfirmation, type HubManagementOptions } from "./HubManagement";
+import { ActiveVariants } from "./TableGuide";
 import RatingChange from "./RatingChange";
 import EndThresholdSetting from "./EndThresholdSetting";
 import HubOptionTiles from "./HubOptionTiles";
@@ -19,7 +18,8 @@ import { RoundRewards } from "./RewardsPanel";
 
 type Props = {
   result: RoundResultView;
-  anonymousProfiles?: AnonymousProfiles;
+  members: ReadonlyMap<string, HubPlayer>;
+  management?: HubManagementOptions;
   settings: ReactNode;
   chat?: ReactNode;
   rewards?: RewardBadge[];
@@ -33,8 +33,11 @@ type Props = {
   hostHasAccount: boolean;
   onToggleOption?: (option: HubOption) => void;
   canStartNext: boolean;
+  showStartNext: boolean;
   waitingNotice: ReactNode;
   countdown?: number;
+  countdownDuration: number;
+  changedVariants?: GameVariants;
   playerId: string;
   proposalPlayerName: (id: string) => string;
   proposeVariant?: (variant: keyof GameVariants) => void;
@@ -49,7 +52,7 @@ type Props = {
 const variantKeys = Object.keys(VARIANT_LABELS) as Array<keyof GameVariants>;
 const signedScore = new Intl.NumberFormat("fr", { signDisplay: "always" });
 
-function ResultHands({ result }: { result: RoundResultView }) {
+function ResultHands({ result, members }: Pick<Props, "result" | "members">) {
   const winners = result.players.filter(({ id }) => result.winnerIds.includes(id));
   const winnerNames = new Intl.ListFormat("fr").format(winners.map(({ pseudo }) => pseudo));
 
@@ -59,9 +62,13 @@ function ResultHands({ result }: { result: RoundResultView }) {
       <p className="sr-only">{winnerNames} {winners.length > 1 ? "remportent" : "remporte"} la manche.</p>
       <div className="result-hands">
         {result.players.map(({ id, pseudo, cards, roundScore, penaltyPoints }) => (
-          <section key={id} className="result-hand" data-winner={result.winnerIds.includes(id)} aria-label={`Main de ${pseudo}`}>
+          <section key={id} className="result-hand" data-winner={result.winnerIds.includes(id)}
+            data-disconnected={members.get(id)?.connected === false || undefined} aria-label={`Main de ${pseudo}`}>
             <div className="result-player-heading">
               <h3 title={pseudo}>{pseudo}</h3>
+              {members.get(id)?.connected === false && <span className="table-disconnected" role="img" aria-label="Déconnecté">
+                <WifiOff size={15} aria-hidden="true" />
+              </span>}
               <PlayerBadges id={id} result={result} />
               <span className="sr-only">Points de la manche </span>
               <span className="result-points">{penaltyPoints > 0 ? (
@@ -80,12 +87,14 @@ function ResultHands({ result }: { result: RoundResultView }) {
   );
 }
 
-function PlayerBadges({ id, result }: { id: string; result: RoundResultView }) {
-  const won = result.winnerIds.includes(id);
+function PlayerBadges({ id, result, ranking }: { id: string; result: RoundResultView; ranking?: boolean }) {
+  const gameWinner = ranking && result.gameWinnerIds.includes(id);
+  const won = gameWinner || result.winnerIds.includes(id);
+  const winLabel = gameWinner ? "Partie remportée" : "Manche remportée";
   const announced = id === result.dutchAnnouncerId;
   return (
     <>
-      {won && <span className="result-badge" role="img" aria-label="Manche remportée" title="Manche remportée"><Trophy size={13} /></span>}
+      {won && <span className="result-badge" role="img" aria-label={winLabel} title={winLabel}><Trophy size={13} /></span>}
       {announced && (
         <span className="result-badge result-dutch" role="img" title={result.dutchPenalty ? "Dutch · pénalité de 10 points" : "Annonce Dutch"}
           aria-label={result.dutchPenalty ? "Annonce Dutch, pénalité de 10 points" : "Annonce Dutch"}>
@@ -124,7 +133,7 @@ function Ranking({ result, ratingDeltas }: Pick<Props, "result" | "ratingDeltas"
         {rankPlayers(result.players).map(({ rank, player: { id, pseudo, totalScore, roundScore, previousRank } }) => (
           <tr key={id}>
             <td><RankingPosition rank={rank} previousRank={previousRank} /></td>
-            <th scope="row"><span className="ranking-player"><span title={pseudo}>{pseudo}</span><PlayerBadges id={id} result={result} /></span></th>
+            <th scope="row"><span className="ranking-player"><span title={pseudo}>{pseudo}</span><PlayerBadges id={id} result={result} ranking /></span></th>
             <td className="ranking-rn">{ratingDeltas?.[id] === undefined ? "—" : <RatingChange delta={ratingDeltas[id]} />}</td>
             <td className="ranking-round-score">{signedScore.format(roundScore)}</td>
             <td className="result-total">{totalScore}</td>
@@ -136,24 +145,25 @@ function Ranking({ result, ratingDeltas }: Pick<Props, "result" | "ratingDeltas"
 }
 
 export default function RoundResults({
-  result, anonymousProfiles, settings, chat, rewards, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants,
-  options, hostHasAccount, onToggleOption, canStartNext, waitingNotice, countdown, playerId, proposalPlayerName,
+  result, members, management, settings, chat, rewards, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants,
+  options, hostHasAccount, onToggleOption, canStartNext, showStartNext, waitingNotice, countdown, countdownDuration, changedVariants,
+  playerId, proposalPlayerName,
   proposeVariant, toggleVariant, startNext,
   onRestart, onInterrupt, canRestart, gameFinished,
 }: Props) {
   const interruptDialog = useRef<HTMLDialogElement>(null);
+  const managementDialog = useRef<HTMLDialogElement>(null);
   const theme = usePersonalTheme();
   const scorePane = useRef<HTMLDivElement>(null);
   const interruptTitle = useId();
   const optionsId = useId();
+  const managementTitle = useId();
   const [nextEndThreshold, setNextEndThreshold] = useState(result.endThreshold);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [managementOpen, setManagementOpen] = useState(false);
   const proposals = result.variantProposals ?? [];
-  const gameWinners = result.players.filter(({ id }) => result.gameWinnerIds.includes(id));
-  const isFinal = gameWinners.length > 0;
+  const isFinal = result.gameWinnerIds.length > 0;
   const variantsDisabled = isHost ? !canEditVariants : !proposeVariant;
-  const seconds = Math.ceil(remaining / 1_000);
-  const winnerNames = new Intl.ListFormat("fr").format(gameWinners.map(({ id, pseudo }) => anonymousProfiles?.[id]?.pseudo ?? pseudo));
   const startLabel = isFinal ? "Nouvelle partie dans" : "Manche suivante dans";
   const startSeconds = countdown === undefined ? undefined : Math.max(1, Math.ceil(countdown / 1_000));
   const starting = countdown !== undefined;
@@ -171,26 +181,24 @@ export default function RoundResults({
       <div className="result-score-pane" ref={scorePane}>
         <section className="round-results" aria-labelledby="result-title">
           {!!rewards?.length && <RoundRewards badges={rewards} />}
-          {countdown !== undefined ? <PerimeterClock remaining={countdown} duration={roundStartMs} label={startLabel} radius={15} />
-            : !isFinal && <PerimeterClock remaining={remaining} duration={GAME_CONFIG.round.resultsMs}
-              label="Temps avant la manche suivante" radius={15} />}
+          {countdown !== undefined ? <PerimeterClock remaining={countdown} duration={countdownDuration} label={startLabel} radius={15} />
+            : !isFinal && remaining > 0 && <PerimeterClock remaining={remaining} duration={GAME_CONFIG.round.resultsMs}
+              label="Temps avant que tous puissent lancer la manche suivante" radius={15} />}
           <div className="result-heading">
-            <h1 id="result-title">{isFinal ? "Fin de la partie" : `Manche ${roundNumber}`}</h1>
+            <h1 id="result-title" className={isFinal ? "sr-only" : undefined}>{isFinal ? "Fin de la partie" : `Manche ${roundNumber}`}</h1>
             <div className="result-tools">{settings}</div>
           </div>
           {countdown !== undefined && <p className="result-countdown" aria-hidden="true">
             {startLabel} <strong>{startSeconds}</strong>
           </p>}
+          {countdown !== undefined && changedVariants && <div className="result-start-variants">
+            <ActiveVariants variants={changedVariants} showLabels />
+          </div>}
           {chat && <div className="result-chat">{chat}</div>}
-          {isFinal ? (
-            <div className="result-summary">
-              <p className="round-winners">{winnerNames} {gameWinners.length > 1 ? "remportent" : "remporte"} la partie.</p>
-            </div>
-          ) : waitingForNextRound ? <p role="status">Tu entreras en jeu à la prochaine manche.</p>
-            : seconds === 0 && <p role="status">En attente de joueurs disponibles.</p>}
+          {!isFinal && waitingForNextRound && <p role="status">Tu entreras en jeu à la prochaine manche.</p>}
           {waitingNotice}
           <div className="result-details">
-            {!waitingForNextRound && <ResultHands result={result} />}
+            {!waitingForNextRound && <ResultHands result={result} members={members} />}
             <Ranking result={result} ratingDeltas={ratingDeltas} />
           </div>
           {!!result.departed?.length && <section className="result-departed" aria-label="Joueurs sortis de la table">
@@ -229,12 +237,18 @@ export default function RoundResults({
                     aria-controls={optionsId} onClick={() => setOptionsOpen((open) => !open)}>Options</button>}
                 </div>
               </fieldset>
-              {options && <fieldset id={optionsId} className="result-options" hidden={!optionsOpen} disabled={!onToggleOption}
-                aria-label={isFinal ? "Options de la prochaine partie" : "Options de la prochaine manche"}>
-                <HubOptionTiles options={options} hostHasAccount={hostHasAccount} onToggle={(option) => onToggleOption?.(option)} />
-              </fieldset>}
+              {options && <div id={optionsId} hidden={!optionsOpen}>
+                <fieldset className="result-options" disabled={!onToggleOption}
+                  aria-label={isFinal ? "Options de la prochaine partie" : "Options de la prochaine manche"}>
+                  <HubOptionTiles options={options} hostHasAccount={hostHasAccount} onToggle={(option) => onToggleOption?.(option)} />
+                </fieldset>
+                {management && <button className="result-manage-table" type="button" aria-haspopup="dialog" onClick={() => {
+                  managementDialog.current?.showModal();
+                  setManagementOpen(true);
+                }}>Gérer la table</button>}
+              </div>}
             </div>
-            {isHost ? (
+            {(isHost || showStartNext) && (
               <div className="result-actions">
                 {isFinal && <EndThresholdSetting label="Seuil de fin" value={nextEndThreshold} onChange={setNextEndThreshold} />}
                 {endButton}
@@ -243,10 +257,15 @@ export default function RoundResults({
                   {isFinal ? "Nouvelle partie" : "Manche suivante"}
                 </button>
               </div>
-            ) : null}
+            )}
           </div>
         </section>
       </div>
+      {management && <dialog className="hub-management game-settings" ref={managementDialog} aria-labelledby={managementTitle}
+        onClose={() => setManagementOpen(false)}>
+        {managementOpen && <HubManagement {...management} titleId={managementTitle}
+          backLabel="Retour aux résultats" onBack={() => managementDialog.current?.close()} onClose={() => managementDialog.current?.close()} />}
+      </dialog>}
       {isHost && onInterrupt && <dialog className="hub-management game-settings" ref={interruptDialog} aria-labelledby={interruptTitle}>
         <InterruptConfirmation titleId={interruptTitle} onCancel={() => interruptDialog.current?.close()} onConfirm={() => {
           interruptDialog.current?.close();

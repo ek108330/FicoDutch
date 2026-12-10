@@ -2,8 +2,9 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
-export default function TablePanel({ label, icon, children }: {
+export default function TablePanel({ label, triggerLabel = label, icon, children }: {
   label: string;
+  triggerLabel?: string;
   icon: ReactNode;
   children: ReactNode;
 }) {
@@ -13,7 +14,7 @@ export default function TablePanel({ label, icon, children }: {
 
   return <>
     <button type="button" className="table-panel-trigger" aria-haspopup="dialog" aria-expanded={open}
-      aria-label={label} title={label}
+      aria-label={triggerLabel} title={triggerLabel}
       onClick={() => {
         dialog.current?.showModal();
         setOpen(true);

@@ -2,5 +2,6 @@
   "dealingMs": 1900,
   "memorizationMs": 15000,
   "pauseResumeMs": 3000,
-  "roundStartMs": 3000
+  "roundStartMs": 3000,
+  "changedVariantsExtraMs": 2000
 }

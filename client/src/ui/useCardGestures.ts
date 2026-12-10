@@ -50,7 +50,7 @@ export function useCardGestures(card: RefObject<HTMLButtonElement | null>, react
     };
   }, [card, reaction?.scope]);
 
-  useLayoutEffect(() => () => window.clearTimeout(taps.current.timer), [actionLabel]);
+  useLayoutEffect(() => () => resetTaps(), [actionLabel]);
 
   function playReaction(element: HTMLButtonElement, gesture: ReactionGesture) {
     if (!reaction) return;
@@ -62,14 +62,15 @@ export function useCardGestures(card: RefObject<HTMLButtonElement | null>, react
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>) {
     const center = reaction?.center.current?.querySelector(".discard-slot");
-    if (!event.isPrimary || event.button !== 0 || !center) return;
+    if (!event.isPrimary || event.button !== 0 || !reaction) return;
     window.clearTimeout(taps.current.timer);
     returning.current?.cancel();
     tapFeedback.current?.cancel();
     const element = event.currentTarget;
     const from = element.getBoundingClientRect();
-    const to = center.getBoundingClientRect();
-    const target = { x: to.x + to.width / 2 - from.x - from.width / 2, y: to.y + to.height / 2 - from.y - from.height / 2 };
+    const to = center?.getBoundingClientRect();
+    const target = to ? { x: to.x + to.width / 2 - from.x - from.width / 2,
+      y: to.y + to.height / 2 - from.y - from.height / 2 } : { x: 0, y: 0 };
     drag.current = { pointerId: event.pointerId, origin: { x: event.clientX, y: event.clientY },
       target, distance: Math.hypot(target.x, target.y), moved: false };
     element.setPointerCapture(event.pointerId);
@@ -97,7 +98,7 @@ export function useCardGestures(card: RefObject<HTMLButtonElement | null>, react
     const movement = Math.hypot(offset.x, offset.y);
     if (current.moved || movement >= dragThreshold) {
       const progress = (offset.x * current.target.x + offset.y * current.target.y) / Math.max(1, current.distance);
-      const releaseTowardCenter = progress >= Math.min(52, current.distance * 0.55) && progress >= movement * 0.7;
+      const releaseTowardCenter = current.distance > 0 && progress >= Math.min(52, current.distance * 0.55) && progress >= movement * 0.7;
       if (releaseTowardCenter) {
         element.style.translate = translate(offset);
         playReaction(element, "drag");

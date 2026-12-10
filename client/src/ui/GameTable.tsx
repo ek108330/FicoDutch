@@ -33,6 +33,7 @@ export type TablePlayer = {
 type GameTableProps = {
   localPlayerId: string;
   roundNumber?: number;
+  latency?: number;
   players: TablePlayer[];
   members?: ReadonlyMap<string, HubPlayer>;
   anonymousProfiles?: AnonymousProfiles;
@@ -51,7 +52,8 @@ type GameTableProps = {
   onDiscardDrawn?: () => void;
   dutchControl?: { armed: boolean; toggle: () => void };
   look?: { target: CardTarget; remaining: number };
-  reaction?: { scope: string; play: (position: number, gesture: ReactionGesture) => void; keyboardShortcut?: false };
+  reaction?: { scope: string; play: (position: number, gesture: ReactionGesture) => void; keyboardShortcut?: false;
+    blockedPositions?: readonly number[] };
   guideTarget?: CardTarget;
   inert?: boolean;
   drawnCard?: CardFace;
@@ -115,7 +117,7 @@ export default function GameTable({
   onDiscardDrawn,
   dutchControl,
   look,
-  reaction,
+  reaction, latency,
   guideTarget,
   drawnCard,
   opponentDrawingId,
@@ -207,6 +209,7 @@ export default function GameTable({
       ref={table} data-theme={theme} data-round-art={sceneArt ? sceneIndex : undefined}
       style={sceneArt ? { "--round-art": `url("${sceneArt}")` } as CSSProperties : undefined}
       data-player-count={players.length} inert={inert}>
+      {latency !== undefined && <span className="table-latency" aria-label="Latence du serveur">{latency}</span>}
       <div className="table-center" ref={center}>
         {controls}
         {piles === undefined ? (
@@ -309,7 +312,7 @@ export default function GameTable({
                       face={revealed}
                       powerReveal={!!powerFace || !!(inert && ownSelection && revealed)}
                       onToggle={cardAction}
-                      reaction={react && !viewed ? { scope: react.scope, keyboardShortcut: react.keyboardShortcut, center,
+                      reaction={react && !viewed && !react.blockedPositions?.includes(index) ? { scope: react.scope, keyboardShortcut: react.keyboardShortcut, center,
                         play: (gesture) => react.play(index, gesture), playSound } : undefined}
                       guided={guideTarget && sameTarget(guideTarget, target)}
                       memorized={observedPositions?.[player.id]?.includes(index)}

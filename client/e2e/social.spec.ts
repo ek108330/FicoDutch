@@ -133,7 +133,7 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
     const placement = await reaction.evaluate((element) => {
       const emojiBox = element.getBoundingClientRect();
       const name = element.closest(".player-name")!.getBoundingClientRect();
-      return { gap: emojiBox.top - name.bottom, offset: emojiBox.x + emojiBox.width / 2 - name.x - name.width / 2 };
+      return { gap: name.top - emojiBox.bottom, offset: emojiBox.x + emojiBox.width / 2 - name.x - name.width / 2 };
     });
     expect(placement.gap).toBeGreaterThanOrEqual(0);
     expect(placement.offset).toBeCloseTo(0, 0);

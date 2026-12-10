@@ -9,7 +9,7 @@ export type HubManagementOptions = {
   onInterrupt?: () => void;
 };
 
-type Props = HubManagementOptions & { titleId: string; onBack: () => void; onClose: () => void };
+type Props = HubManagementOptions & { titleId: string; onBack: () => void; onClose: () => void; backLabel?: string };
 type Confirmation = { kind: "remove"; playerId: string } | { kind: "interrupt" };
 
 export function InterruptConfirmation({ titleId, onCancel, onConfirm,
@@ -34,7 +34,8 @@ export function InterruptConfirmation({ titleId, onCancel, onConfirm,
   );
 }
 
-export default function HubManagement({ members, onRemove, onAddBot, onInterrupt, titleId, onBack, onClose }: Props) {
+export default function HubManagement({ members, onRemove, onAddBot, onInterrupt, titleId, onBack, onClose,
+  backLabel = "Retour aux paramètres" }: Props) {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const description = useId();
   const guests = members.filter(({ isHost }) => !isHost);
@@ -66,7 +67,7 @@ export default function HubManagement({ members, onRemove, onAddBot, onInterrupt
         <>
           <header className="settings-heading">
             <h2 id={titleId}>Gérer la table</h2>
-            <button type="button" className="settings-close" aria-label="Retour aux paramètres" autoFocus onClick={onBack}>
+            <button type="button" className="settings-close" aria-label={backLabel} autoFocus onClick={onBack}>
               <ArrowLeft size={19} aria-hidden="true" />
             </button>
           </header>

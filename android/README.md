@@ -4,9 +4,11 @@ L’application installe NokNokDutch sur Android 10 et versions ultérieures. El
 
 ## Installer l’APK
 
-1. Transfère `NokNokDutch-1.0.7.apk` sur ton téléphone Android, puis ouvre-le dans **Fichiers**.
+1. Transfère `NokNokDutch-1.0.8.apk` sur ton téléphone Android, puis ouvre-le dans **Fichiers**.
 2. Si Android le demande, autorise l’installation depuis **Fichiers** pour terminer l’installation.
 3. Ouvre **NokNokDutch** depuis l’écran des applications.
+
+L’écran reste allumé pendant que NokNokDutch est au premier plan. La mise en veille habituelle reprend en arrière-plan.
 
 ## Compiler l’application
 
