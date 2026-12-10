@@ -824,8 +824,10 @@ function App() {
         {theme === "noel" && <div className="home-snow" aria-hidden="true" />}
         <header className="top-bar home-top-bar">
           <div className="brand">
-            <img src="/ficodutch-logo.png" alt="" width="30" height="20" />
-            <span>{GAME_CONFIG.name}<sup className="brand-signature">by Kevin</sup></span>
+            <div className="brand-lockup">
+              <img src="/noknokdutch-logo.png" alt={GAME_CONFIG.name} width="864" height="335" />
+              <sup className="brand-signature">by Kevin</sup>
+            </div>
           </div>
           {settings}
           <span className="version">Version {GAME_CONFIG.version}</span>
