@@ -25,14 +25,15 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     expect(backgroundAlpha).toBe(0);
     expect(cardAlpha).toBeGreaterThan(240);
     const signature = page.getByText("by Kevin", { exact: true });
+    await expect(signature).toHaveCount(0);
+    const version = page.locator(".top-bar .version");
+    await expect(version).toHaveText("ef0");
     const logoBox = (await logo.boundingBox())!;
     const gearBox = (await gear.boundingBox())!;
-    const versionBox = (await page.locator(".top-bar .version").boundingBox())!;
     expect(logoBox.x + logoBox.width / 2).toBeCloseTo(393 / 2, 0);
     expect(logoBox.width / logoBox.height).toBeCloseTo(864 / 335, 2);
     expect(logoBox.x + logoBox.width).toBeLessThan(gearBox.x);
     expect(logoBox.y + logoBox.height / 2).toBeCloseTo(gearBox.y + gearBox.height / 2, 0);
-    expect(versionBox.y).toBeGreaterThanOrEqual(gearBox.y + gearBox.height);
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/noknokdutch-icon.png");
     const favicon = await page.request.get("/noknokdutch-icon.png");
     expect(favicon.ok()).toBe(true);
@@ -53,9 +54,11 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
       await expect(logo).toBeInViewport({ ratio: 1 });
       const currentLogo = (await logo.boundingBox())!;
       expect(currentLogo.x + currentLogo.width).toBeLessThan((await gear.boundingBox())!.x);
-      await expect(signature).toBeInViewport({ ratio: 1 });
-      const signatureBox = (await signature.boundingBox())!;
-      expect(signatureBox.x + signatureBox.width).toBeLessThan((await gear.boundingBox())!.x);
+      await expect(signature).toHaveCount(0);
+      await expect(version).toBeInViewport({ ratio: 1 });
+      const versionBox = (await version.boundingBox())!;
+      expect(versionBox.y).toBeLessThan(8);
+      expect(versionBox.x + versionBox.width).toBeLessThan(currentLogo.x);
       await expect(hubs).toBeInViewport();
       await page.screenshot({ path: testInfo.outputPath(`accueil-${width}.png`) });
     }
@@ -132,7 +135,7 @@ test("les six tuiles d’accueil donnent accès à Politico et à ses cartes", a
   await openLobby(page, "AliceThemes");
   const themes = page.getByRole("group", { name: "Thèmes", exact: true });
   const tiles = themes.getByRole("button");
-  await expect(tiles).toHaveText(["Standard", "Pokémon", "One Piece", "Noël", "Studio Ghibli", "Politico"]);
+  await expect(tiles).toHaveText(["Standard", "Pokémon", "One Piece", "Noël", "Studio Ghibli", ""]);
   await tiles.first().click();
   await expect(tiles.first()).toHaveAttribute("aria-pressed", "true");
   await page.screenshot({ path: testInfo.outputPath("logo-transparent-standard-mobile.png") });
@@ -140,7 +143,7 @@ test("les six tuiles d’accueil donnent accès à Politico et à ses cartes", a
   await electionTile.click();
   await expect(electionTile).toHaveAttribute("aria-pressed", "true");
   await expect(electionTile.locator("svg")).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Politico", exact: true })).toBeVisible();
+  await expect(page.locator(".home-page")).not.toContainText("Politico", { useInnerText: true });
   const art = /presidentielle-soiree-electorale\.png/;
   await expect(page.locator(".home-page")).toHaveCSS("background-image", art);
   for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1280, 800]]) {
@@ -160,11 +163,11 @@ test("les six tuiles d’accueil donnent accès à Politico et à ses cartes", a
     for (const tile of await tiles.all()) {
       await expect(tile).toBeInViewport({ ratio: 1 });
       const box = (await tile.boundingBox())!;
-      const label = (await tile.locator("span").boundingBox())!;
+      const label = await tile.locator("span, svg").last().boundingBox();
       expect(box.y).toBe(first.y);
       expect(box.width).toBeCloseTo(first.width, 0);
       expect(box.height).toBe(first.height);
-      expect(label.width).toBeLessThanOrEqual(box.width - 2);
+      expect(label!.width).toBeLessThanOrEqual(box.width - 2);
     }
     await page.screenshot({ path: testInfo.outputPath(`presidentielle-accueil-${width}.png`) });
   }

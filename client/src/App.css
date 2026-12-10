@@ -95,16 +95,15 @@ input {
   justify-self: end;
 }
 
-.version {
-  grid-column: 1 / -1;
-  text-align: center;
-  font-size: clamp(0.65rem, 2.8vw, 0.75rem);
+.home-top-bar .version {
+  grid-area: 1 / 1;
+  place-self: start;
+  font-size: 0.65rem;
   line-height: 1.2;
   color: #cadbd2;
   white-space: nowrap;
+  text-shadow: 0 1px 3px #081719, 0 1px 6px #081719;
 }
-
-.home-top-bar .version { text-shadow: 0 1px 3px #081719, 0 1px 6px #081719; }
 
 .settings-trigger {
   flex-shrink: 0;
@@ -240,14 +239,6 @@ input {
   gap: 5px;
   width: 100%;
   padding: 4px clamp(10px, 4vw, 26px) clamp(6px, 1.7dvh, 14px);
-}
-
-.home-edition {
-  margin: 0;
-  color: #f5f8ff;
-  font-size: 1.25rem;
-  text-align: center;
-  text-shadow: 0 1px 3px #08152f;
 }
 
 .home-themes button {
@@ -904,7 +895,6 @@ input {
     padding-block: 2px;
   }
   .top-bar .settings-trigger { width: 30px; height: 30px; border-radius: 8px; }
-  .top-bar .version { font-size: 0.65rem; }
 
   .home-top-bar .brand { --brand-height: 77px; padding-inline: 38px; }
 

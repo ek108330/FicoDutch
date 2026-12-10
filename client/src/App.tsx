@@ -826,11 +826,11 @@ function App() {
           <div className="brand">
             <div className="brand-lockup">
               <img src="/noknokdutch-logo-transparent.png" alt={GAME_CONFIG.name} width="864" height="335" />
-              <sup className="brand-signature">by Kevin</sup>
+              {currentHub && <sup className="brand-signature">by Kevin</sup>}
             </div>
           </div>
           {settings}
-          <span className="version">Version {GAME_CONFIG.version}</span>
+          <span className="version">{GAME_CONFIG.version.slice(-3)}</span>
         </header>
         <div className="home-content">
           {currentHub ? (
@@ -845,7 +845,6 @@ function App() {
               onDecision={(requestId, accept) => socket.emit("hub:admission-decision", { hubId: currentHub.id, requestId, accept })} />
           ) : (
             <div className="home-entry-layout">
-              {theme === "presidentielle" && <h1 className="home-edition">{themeLabels[theme]}</h1>}
               {!tutorialHidden && tutorialProgress.length < tutorialChapters.length && <div className="home-tutorial">
                 <button type="button" className="home-tutorial-open" onClick={() => navigate(tutorialPath)}>
                   <BookOpen size={16} aria-hidden="true" /> Didacticiel
@@ -930,9 +929,9 @@ function App() {
         </div>
         {homeEntry && <footer className="home-themes" role="group" aria-label="Thèmes">
           {homeThemes.map(([id, Icon]) => (
-            <button type="button" key={id} aria-pressed={theme === id} onClick={() => changeTheme(id)}>
+            <button type="button" key={id} aria-label={themeLabels[id]} aria-pressed={theme === id} onClick={() => changeTheme(id)}>
               <Icon size={16} aria-hidden="true" />
-              <span>{themeLabels[id]}</span>
+              {id !== "presidentielle" && <span>{themeLabels[id]}</span>}
             </button>
           ))}
         </footer>}
