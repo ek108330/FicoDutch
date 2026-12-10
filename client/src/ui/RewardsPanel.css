@@ -136,8 +136,8 @@ body:has(.reward-detail[open]) { overflow: hidden; }
 
 .reward-dialog-content { padding: clamp(10px, 2.5vw, 20px); }
 .reward-detail-heading { position: relative; padding-inline: 34px; text-align: center; }
-.archive-card .reward-detail .reward-dialog-title { margin: 0; color: inherit; font-size: clamp(1.45rem, 5vw, 2rem); }
-.reward-detail .reward-detail-heading p { margin: 2px 0 0; color: var(--tile-muted); font-size: clamp(.72rem, 2.8vw, .87rem); }
+.archive-card .reward-detail .reward-dialog-title { margin: 0; color: inherit; font-size: clamp(1.45rem, 5vw, 2rem); line-height: 1.15; }
+.reward-detail .reward-detail-heading p { margin: 2px 0 0; color: var(--tile-muted); font-size: clamp(.72rem, 2.8vw, .87rem); line-height: 1.25; text-wrap: balance; }
 
 .reward-detail button.reward-dialog-close {
   position: absolute;
@@ -203,20 +203,23 @@ body:has(.reward-detail[open]) { overflow: hidden; }
 
 .reward-detail-info {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, .8fr);
-  align-items: center;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 8px;
   width: min(100%, 505px);
-  margin: 0 auto 8px;
-  padding: 7px 10px;
+  margin: 0 auto 5px;
+  padding: 5px 8px;
   border: 1px solid var(--reward-border);
   border-radius: 10px;
   background: var(--reward-surface);
+  color: var(--tile-muted);
+  font-size: clamp(.72rem, 2.7vw, .82rem);
+  line-height: 1.25;
 }
 
-.reward-detail-info strong { font-size: clamp(.82rem, 3vw, 1rem); }
-.reward-detail-info p { margin: 0; color: var(--tile-muted); font-size: clamp(.62rem, 2.65vw, .78rem); }
-.reward-detail-population { text-align: right; }
+.reward-detail-info strong { color: var(--tile-ink); font-size: clamp(.82rem, 3vw, 1rem); }
+.reward-detail-info p { grid-column: 1 / -1; margin: 0; }
+.reward-detail-population { text-align: right; white-space: nowrap; }
 .reward-detail .reward-progress { width: min(100%, 505px); margin: auto; }
 
 @media (max-height: 450px) and (orientation: landscape) {

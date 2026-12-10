@@ -488,9 +488,19 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     expect(await details.evaluate((element) => getComputedStyle(element, "::backdrop").backdropFilter)).toContain("blur(8px)");
     const bronze = hand.getByRole("button", { name: "Bronze · 1 · Débloqué" });
     await expect(bronze).toHaveAttribute("aria-pressed", "true");
-    const population = details.locator(".reward-detail-population");
-    await expect(population.locator("strong")).toHaveText("1");
-    await expect(population.locator("p")).toHaveText("joueur a obtenu ce badge");
+    const info = details.locator(".reward-detail-info");
+    const tierLabel = info.locator("strong");
+    const population = info.locator(".reward-detail-population");
+    const status = info.locator("p");
+    await expect(tierLabel).toHaveText("Bronze · Nouveau");
+    await expect(population).toHaveText("1 joueur");
+    await expect(status).toHaveText(/^Débloqué le \d/);
+    const [tierBox, populationBox, statusBox] = await Promise.all(
+      [tierLabel, population, status].map((element) => element.boundingBox()),
+    );
+    expect(populationBox!.x).toBeGreaterThan(tierBox!.x);
+    expect(populationBox!.y).toBeLessThan(tierBox!.y + tierBox!.height);
+    expect(statusBox!.y).toBeGreaterThanOrEqual(tierBox!.y + tierBox!.height);
     await expect(bronze.locator(dot)).toBeVisible();
     await expect(bronze.locator(".reward-card-number")).toHaveText("1");
     const legendButton = hand.getByRole("button", { name: "Légende · 5 000 · Verrouillé" });
@@ -504,6 +514,9 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await expect(legendButton).toHaveAttribute("aria-pressed", "true");
     await expect(featured.locator(".reward-card-number")).toHaveText("5 000");
     await expect(featured).toHaveAttribute("data-locked", "true");
+    await expect(tierLabel).toHaveText("Légende");
+    await expect(population).toHaveText("0 joueur");
+    await expect(status).toHaveText("Verrouillé");
     for (const [width, height] of [[320, 568], [844, 390], [1280, 800]]) {
       await mobile.setViewportSize({ width, height });
       for (const card of await hand.getByRole("button").all()) await expect(card).toBeInViewport({ ratio: .95 });
@@ -551,7 +564,13 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
         const response = await mobile.request.get(`http://127.0.0.1:15301/api/players/${account.id}/rewards`);
         return (await response.json()).badges.filter(({ unseen }: { unseen: boolean }) => unseen).length;
       }).toBeLessThan(remaining.length - index);
-      if (name === "Domination") await mobile.screenshot({ path: testInfo.outputPath("recompense-domination-mobile.png") });
+      if (name === "Domination") {
+        await expect(categoryDetails.getByText("Gagner avec 10 pts d’avance ou plus sur le 2ᵉ.")).toBeVisible();
+        await mobile.screenshot({ path: testInfo.outputPath("recompense-domination-mobile.png") });
+        await mobile.setViewportSize({ width: 1280, height: 800 });
+        await mobile.screenshot({ path: testInfo.outputPath("recompense-domination-ordinateur.png") });
+        await mobile.setViewportSize({ width: 360, height: 640 });
+      }
       await categoryDetails.getByRole("button", { name: "Fermer les paliers" }).click();
     }
     await mobile.setViewportSize({ width: 1280, height: 800 });

@@ -18,7 +18,7 @@ const rows = Array.from({ length: Math.ceil(ids.length / rowSize) }, (_, index) 
   ids.slice(index * rowSize, (index + 1) * rowSize));
 const totalBadges = ids.length * levels.length;
 const number = new Intl.NumberFormat("fr");
-const date = new Intl.DateTimeFormat("fr", { dateStyle: "long" });
+const date = new Intl.DateTimeFormat("fr", { dateStyle: "medium" });
 const getThresholds = (id: RewardCategory) => thresholds[categories[id].maximum as keyof typeof thresholds];
 const foilSparkle = "M0-8 2-2 8 0 2 2 0 8-2 2-8 0-2-2Z";
 const handPositions = [
@@ -95,7 +95,7 @@ function ExpandedRewards({ category, badges, data, mark, onInspect, onClose, id 
   const selectedBadge = badges.find(({ tier }) => tier === selected);
   const selectedNew = !!mark && (selectedBadge?.unseen || inspected.includes(selected));
   const unlockedBy = data.population[category]?.[selected] ?? 0;
-  const goal = getThresholds(category)[selected];
+  const playerCount = `${number.format(unlockedBy)} ${unlockedBy <= 1 ? "joueur" : "joueurs"}`;
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -154,15 +154,12 @@ function ExpandedRewards({ category, badges, data, mark, onInspect, onClose, id 
         </div>
       </div>
       <div className="reward-detail-info" aria-live="polite">
-        <div>
-          <strong>{levels[selected].name} · {number.format(goal)}</strong>
-          <p>{selectedBadge ? `${selectedBadge.historical ? "Attribué rétroactivement" : "Débloqué"} le ${date.format(selectedBadge.unlockedAt)}` : "Verrouillé"}
-            {selectedNew && " · Nouveau"}</p>
-        </div>
-        <div className="reward-detail-population">
-          <strong>{number.format(unlockedBy)}</strong>
-          <p>{unlockedBy === 1 ? "joueur a obtenu ce badge" : "joueurs ont obtenu ce badge"}</p>
-        </div>
+        <strong>{levels[selected].name}{selectedNew && " · Nouveau"}</strong>
+        <span className="reward-detail-population"
+          title={`${playerCount} ${unlockedBy <= 1 ? "a obtenu ce badge" : "ont obtenu ce badge"}`}>{playerCount}</span>
+        <p>{selectedBadge
+          ? `${selectedBadge.historical ? "Repris le" : "Débloqué le"} ${date.format(selectedBadge.unlockedAt)}`
+          : "Verrouillé"}</p>
       </div>
       <CategoryProgress category={category} count={data.counters[category] ?? 0} />
     </div>
