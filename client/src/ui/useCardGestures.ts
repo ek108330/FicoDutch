@@ -19,15 +19,15 @@ const dragThreshold = 9;
 const translate = ({ x, y }: Point) => `${x}px ${y}px`;
 
 export function useCardGestures(card: RefObject<HTMLButtonElement | null>, reaction: CardReaction | undefined,
-  action: (() => void) | undefined, actionLabel: string | undefined) {
+  action: (() => void) | undefined, actionLabel: string | undefined, replacementScope: string | undefined) {
   const drag = useRef<Drag | null>(null);
   const returning = useRef<Animation | null>(null);
   const tapFeedback = useRef<Animation | null>(null);
-  const taps = useRef({ count: 0, last: 0, timer: 0 });
+  const taps = useRef({ count: 0, last: 0, timer: 0, reference: "" });
 
   function resetTaps() {
     window.clearTimeout(taps.current.timer);
-    taps.current = { count: 0, last: 0, timer: 0 };
+    taps.current = { count: 0, last: 0, timer: 0, reference: "" };
   }
 
   function resetDrag(element: HTMLButtonElement, animateReturn = false) {
@@ -43,14 +43,15 @@ export function useCardGestures(card: RefObject<HTMLButtonElement | null>, react
   useLayoutEffect(() => {
     const element = card.current;
     return () => {
-      resetTaps();
       if (element && drag.current) resetDrag(element);
       returning.current?.cancel();
       tapFeedback.current?.cancel();
     };
   }, [card, reaction?.scope]);
 
-  useLayoutEffect(() => () => resetTaps(), [actionLabel]);
+  // A new discard invalidates a reaction, but a pending replacement still targets the same hand.
+  const tapScope = replacementScope ?? reaction?.scope;
+  useLayoutEffect(() => () => resetTaps(), [actionLabel, tapScope]);
 
   function playReaction(element: HTMLButtonElement, gesture: ReactionGesture) {
     if (!reaction) return;
@@ -110,10 +111,12 @@ export function useCardGestures(card: RefObject<HTMLButtonElement | null>, react
 
     resetDrag(element);
     const now = performance.now();
-    const count = now - taps.current.last <= tapWindow ? taps.current.count + 1 : 1;
+    const sameSequence = taps.current.count > 0 && now - taps.current.last <= tapWindow;
+    const count = sameSequence ? taps.current.count + 1 : 1;
+    const reference = sameSequence ? taps.current.reference : reaction.scope;
     resetTaps();
     if (count === 3) {
-      playReaction(element, "triple-tap");
+      if (reference === reaction.scope) playReaction(element, "triple-tap");
       return;
     }
     reaction.playSound("tap");
@@ -122,7 +125,7 @@ export function useCardGestures(card: RefObject<HTMLButtonElement | null>, react
         { scale: 1 }, { scale: count === 1 ? 1.045 : 1.08, boxShadow: "0 0 0 2px #f3de9a" }, { scale: 1 },
       ], { duration: 140, easing: "ease-out" });
     }
-    taps.current = { count, last: now, timer: window.setTimeout(() => {
+    taps.current = { count, last: now, reference, timer: window.setTimeout(() => {
       resetTaps();
       if (count === 1) action?.();
     }, tapWindow) };

@@ -50,6 +50,7 @@ type GameTableProps = {
   waitingNotice?: ReactNode;
   observedPositions?: Readonly<Record<string, readonly number[]>>;
   onReplace?: (position: number, gesture: "tap" | "drag") => void;
+  replacementScope?: string;
   onDiscardDrawn?: () => void;
   dutchControl?: { armed: boolean; toggle: () => void };
   look?: { target: CardTarget; remaining: number };
@@ -116,6 +117,7 @@ export default function GameTable({
   tableEmojis,
   handGuide, waitingNotice, observedPositions,
   onReplace,
+  replacementScope,
   onDiscardDrawn,
   dutchControl,
   look,
@@ -320,6 +322,7 @@ export default function GameTable({
                       guided={guideTarget && sameTarget(guideTarget, target)}
                       memorized={observedPositions?.[player.id]?.includes(index)}
                       actionLabel={actionLabel}
+                      replacementScope={replace ? replacementScope : undefined}
                       selected={selected || !!(ownSelection && revealed)}
                       exchangeSelected={exchangeSelected}
                       lookRemaining={viewed ? look.remaining : undefined}

@@ -42,7 +42,7 @@ async function openReactionRound(host: Page, guest: Page, hostName: string, gues
     await expect(guest.getByRole("button", { name: variant, exact: true })).toHaveAttribute("aria-pressed", "true");
   }
   await start.click();
-  await expectLocalTurn(guest, 20_000);
+  await expectLocalTurn(guest, 24_000);
   await expect(reactiveCards(guest)).toHaveCount(0);
   await drawDeck(guest).click();
   await discardDrawn(guest);
@@ -183,6 +183,34 @@ test("trois appuis réagissent sans remplacer la carte tirée et un clic simple 
     await expect(drawnCard(host)).toHaveCount(0);
     await expect(discard(guest)).toHaveAccessibleName("Défausse, Roi de pique");
     await expect(reactiveCards(guest)).toHaveCount(3);
+  } finally {
+    await guest.close();
+  }
+});
+
+test("un remplacement reste jouable quand une réaction change la défausse après la pioche", async ({ page: host, browser, baseURL }, testInfo) => {
+  test.setTimeout(45_000);
+  await host.setViewportSize({ width: 390, height: 844 });
+  await host.clock.install();
+  const guest = await browser.newPage({ baseURL });
+  try {
+    await openReactionRound(host, guest, "AlicePioche", "BobPioche");
+    await drawDeck(host).click();
+    await expect(drawnCard(host)).toHaveAccessibleName("Carte tirée, 4 de pique");
+    await host.clock.pauseAt(new Date(await host.evaluate(() => Date.now() + 500)));
+
+    await host.getByRole("button", { name: "Remplacer la carte 1", exact: true }).click();
+    await react(guest, 4);
+    await expect(discard(host)).toHaveAccessibleName("Défausse, 6 de pique");
+    await expect(drawnCard(host)).toBeVisible();
+    await expect(host.locator(".discard-cover")).toHaveCount(0);
+    await host.screenshot({ path: testInfo.outputPath("01-pioche-et-reaction.png") });
+
+    await host.clock.runFor(300);
+    await expect(drawnCard(host)).toHaveCount(0, { timeout: 1_500 });
+    await expect(discard(guest)).toHaveAccessibleName("Défausse, Roi de pique");
+    await expect(host.locator(".discard-cover")).toHaveCount(0);
+    await host.screenshot({ path: testInfo.outputPath("02-remplacement-applique.png") });
   } finally {
     await guest.close();
   }

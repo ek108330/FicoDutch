@@ -410,6 +410,8 @@ export default function RoundScreen({
   const turnControls = turn.view ? { view: turn.view, canPlay: turn.canPlay, act: turn.act } : null;
   const power = turnControls?.view.power;
   const localHand = turnControls?.view.players.find(({ id }) => id === playerId);
+  const replacementScope = turnControls?.canPlay && !power && turnControls.view.hasDrawn && localHand
+    ? [roundNumber, clockVersion, turnControls.view.number, localHand.handVersion].join(":") : undefined;
   const reaction = turnControls && localHand && turn.canReact ? {
     scope: [roundNumber, clockVersion, turnControls.view.reaction.reference, localHand.handVersion].join(":"),
     play: turn.react,
@@ -472,6 +474,7 @@ export default function RoundScreen({
         onReplace={turnControls?.canPlay && !power && turnControls.view.hasDrawn && localHand
           ? (position) => turn.act({ kind: "replace", position, handVersion: localHand.handVersion })
           : undefined}
+        replacementScope={replacementScope}
         piles={turnControls ? null : phase === "dealing" ? (
           <section className="table-piles" aria-label="Distribution des cartes">
             <span className="pile-card deck-slot pile-backed deal-deck" data-stacked="true" aria-hidden="true"><CardBackMark /></span>

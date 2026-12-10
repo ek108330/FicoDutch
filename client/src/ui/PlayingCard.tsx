@@ -15,6 +15,7 @@ type PlayingCardProps = {
   onToggle?: () => void;
   disabled?: boolean;
   actionLabel?: string;
+  replacementScope?: string;
   selected?: boolean;
   exchangeSelected?: boolean;
   dealOrder?: number;
@@ -53,12 +54,12 @@ export function CardBackMark({ backRef }: { backRef?: RefObject<HTMLSpanElement 
   return <span ref={backRef} className="card-back-pattern" aria-hidden="true"><span>N</span></span>;
 }
 
-export default function PlayingCard({ index, slot, face, onToggle, disabled, actionLabel, selected, exchangeSelected, dealOrder, reaction,
+export default function PlayingCard({ index, slot, face, onToggle, disabled, actionLabel, replacementScope, selected, exchangeSelected, dealOrder, reaction,
   powerReveal = false, lookRemaining, guided, memorized }: PlayingCardProps) {
   const card = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLSpanElement>(null);
   const previouslyRevealed = useRef(false);
-  const gestures = useCardGestures(card, reaction, onToggle, actionLabel);
+  const gestures = useCardGestures(card, reaction, onToggle, actionLabel, replacementScope);
   const lookTap = useTapAction(lookRemaining === undefined ? undefined : onToggle);
   useLayoutEffect(() => {
     if (previouslyRevealed.current && !powerReveal && !reducedMotion()) {

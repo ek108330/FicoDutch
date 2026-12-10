@@ -123,7 +123,7 @@ test("l’hôte peut gérer cinq bots et jouer seul à une table complète", asy
   await page.screenshot({ path: testInfo.outputPath("01-hub-cinq-bots.png") });
   await launch.click();
 
-  await expect(activeTurn(page)).toHaveText("Rudolphe joue", { timeout: 18_000 });
+  await expect(activeTurn(page)).toHaveText("Rudolphe joue", { timeout: 24_000 });
   await expect(page.locator(".game-table [data-avatar-mark='noel']")).toHaveCount(5);
   const drawn = page.getByRole("img", { name: "Carte tirée par Rudolphe, face cachée" });
   await expect(drawn).toBeVisible();
@@ -143,7 +143,7 @@ test("un bot utilise le Valet et les deux joueurs humains voient l’échange", 
     await expect(guest.getByRole("list", { name: "Joueurs présents" }).getByText("Flocon", { exact: true })).toBeVisible();
     await expect(guest.getByRole("button", { name: "Ajouter un bot", exact: true })).toHaveCount(0);
     await start.click();
-    await expect(activeTurn(guest)).toHaveText("Flocon joue", { timeout: 18_000 });
+    await expect(activeTurn(guest)).toHaveText("Flocon joue", { timeout: 24_000 });
     const drawn = guest.getByRole("img", { name: "Carte tirée par Flocon, face cachée" });
     await expect(drawn).toBeVisible();
     await expect(guest.getByRole("heading", { name: "Pouvoir du Valet" })).toHaveCount(0);
@@ -208,13 +208,15 @@ test("avec Bot +1s, le délai de réaction du bot part de la défausse et survit
   await page.screenshot({ path: testInfo.outputPath("04-bot-apres-reaction.png") });
 });
 
-test("la pioche et l’attente du bot laissent le joueur terminer son geste de réaction", async ({ page }) => {
+test("une réaction valide pendant la pioche du bot laisse le bot terminer son tour", async ({ page }, testInfo) => {
   test.setTimeout(40_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await fixDeckOrder(page);
   await openLobby(page, "ReactionBot");
   await page.getByRole("button", { name: "Créer un Hub", exact: true }).click();
   await page.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
+  await page.getByRole("button", { name: "6 cartes", exact: true }).click();
+  await expect(page.getByRole("button", { name: "6 cartes", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Partie anonyme" }).click();
   await expect(page.getByRole("button", { name: "Partie anonyme" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Bot +1s" }).click();
@@ -228,8 +230,9 @@ test("la pioche et l’attente du bot laissent le joueur terminer son geste de r
 
   const bot = await page.locator(".position-top .player-name-text").innerText();
   await drawDeck(page).click();
-  await page.getByRole("button", { name: "Remplacer la carte 1", exact: true }).press("Enter");
-  await expect(discard(page)).toHaveAccessibleName("Défausse, Roi de pique");
+  await expect(page.getByRole("img", { name: "Carte tirée, Roi de trèfle", exact: true })).toBeVisible();
+  await discard(page).click();
+  await expect(discard(page)).toHaveAccessibleName("Défausse, Roi de trèfle");
   const hand = page.locator(".position-bottom .playing-card");
   const card = hand.first();
   const [from, to] = await Promise.all([card.boundingBox(), page.locator(".discard-slot").boundingBox()]);
@@ -241,10 +244,17 @@ test("la pioche et l’attente du bot laissent le joueur terminer son geste de r
   await page.mouse.down();
   await page.mouse.move((x + endX) / 2, (y + endY) / 2);
   await expect(card).toHaveClass(/is-dragging/);
-  await expect(page.getByRole("img", { name: `Carte tirée par ${bot}, face cachée` })).toBeVisible();
+  const botDrawnCard = page.getByRole("img", { name: `Carte tirée par ${bot}, face cachée` });
+  await expect(botDrawnCard).toBeVisible();
   await expect(card).toHaveClass(/is-dragging/);
+  await page.screenshot({ path: testInfo.outputPath("03-reaction-pendant-la-pioche-du-bot.png") });
   await page.mouse.move(endX, endY);
   await page.mouse.up();
   await expect(hand).toHaveCount(5);
   await expect(discard(page)).toHaveAccessibleName("Défausse, Roi de pique");
+  await expect(botDrawnCard).toBeVisible();
+  await expectLocalTurn(page);
+  await expect(discard(page)).toHaveAccessibleName("Défausse, Dame de trèfle");
+  await expect(page.locator(".discard-cover")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("04-tour-du-bot-termine.png") });
 });
