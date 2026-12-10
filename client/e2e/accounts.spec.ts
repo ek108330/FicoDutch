@@ -378,7 +378,7 @@ async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
 }
 
-test("la progression des récompenses tient sur une ligne dans les quinze tuiles", async ({ page }, testInfo) => {
+test("les barres de progression des récompenses restent alignées et les compteurs sur une ligne", async ({ page }, testInfo) => {
   const categories = [["duo", 5], ["discards", 6], ["exchanges", 7]] as const;
   const badges = categories.flatMap(([category, levels]) =>
     Array.from({ length: levels }, (_, tier) => ({ category, tier, historical: true, unlockedAt: 1 })));
@@ -404,17 +404,23 @@ test("la progression des récompenses tient sur une ligne dans les quinze tuiles
   }
   for (const [width, height] of [[320, 568], [1280, 800]]) {
     await page.setViewportSize({ width, height });
-    const gaps = await panel.locator(".reward-category").evaluateAll((tiles) => tiles.map((tile) => {
-      const card = tile.querySelector(".reward-card")!.getBoundingClientRect();
-      const name = tile.querySelector(".reward-category-name")!.getBoundingClientRect();
-      const progress = tile.querySelector("progress")!.getBoundingClientRect();
-      return [name.top - card.bottom, progress.top - name.bottom];
-    }));
-    for (const gap of gaps.flat()) {
-      expect(gap).toBeGreaterThanOrEqual(0);
-      expect(gap).toBeLessThanOrEqual(2);
+    const rows = await panel.locator(".reward-grid").evaluateAll((grids) => grids.map((grid) =>
+      [...grid.querySelectorAll(".reward-category")].map((tile) => {
+        const card = tile.querySelector(".reward-card")!.getBoundingClientRect();
+        const name = tile.querySelector(".reward-category-name")!.getBoundingClientRect();
+        const progress = tile.querySelector("progress")!.getBoundingClientRect();
+        return { barTop: progress.top, gapAbove: name.top - card.bottom, gapBelow: progress.top - name.bottom };
+      }),
+    ));
+    for (const row of rows) {
+      expect(row).toHaveLength(5);
+      for (const tile of row) {
+        expect(tile.barTop).toBeCloseTo(row[0].barTop, 1);
+        expect(tile.gapAbove).toBeCloseTo(tile.gapBelow, 1);
+      }
+      expect(Math.min(...row.map(({ gapAbove }) => gapAbove))).toBeCloseTo(1, 1);
     }
-    await page.screenshot({ path: testInfo.outputPath(`recompenses-espacement-${width}.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`recompenses-barres-alignees-${width}.png`) });
   }
   await page.setViewportSize({ width: 320, height: 568 });
   await duo.click();

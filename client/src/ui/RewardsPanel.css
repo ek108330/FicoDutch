@@ -68,6 +68,7 @@
 }
 
 .rewards-panel .reward-category {
+  grid-template-rows: auto 1fr auto;
   row-gap: 1px;
   cursor: pointer;
 }
