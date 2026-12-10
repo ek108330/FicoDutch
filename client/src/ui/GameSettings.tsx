@@ -15,6 +15,7 @@ type Props = {
   theme: PersonalTheme;
   onThemeChange: (theme: PersonalTheme) => void;
   management?: HubManagementOptions;
+  onEndGame?: () => void;
   onAccount?: () => void;
   onTutorial?: () => void;
   onSignOut?: () => Promise<void>;
@@ -32,11 +33,10 @@ function VolumeSlider({ label, value, onChange }: { label: string; value: number
 }
 
 export default function GameSettings({ dialog, musicVolume, effectsVolume, onMusicVolumeChange, onEffectsVolumeChange,
-  hapticsEnabled, onHapticsChange, theme, onThemeChange, management, onAccount, onTutorial, onSignOut, onLeave }: Props) {
+  hapticsEnabled, onHapticsChange, theme, onThemeChange, management, onEndGame, onAccount, onTutorial, onSignOut, onLeave }: Props) {
   const title = useId();
   const [panel, setPanel] = useState<"settings" | "rules" | "table" | "end">("settings");
   const showRules = panel === "rules";
-  const endGame = management?.onInterrupt;
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
 
@@ -55,14 +55,14 @@ export default function GameSettings({ dialog, musicVolume, effectsVolume, onMus
   }
 
   return (
-    <dialog className={showRules ? "rules-dialog" : "hub-management game-settings"} ref={dialog}
+    <dialog className={showRules ? "rules-dialog" : `hub-management game-settings${panel === "table" && management ? " table-management-panel" : ""}`} ref={dialog}
       aria-labelledby={title} onClose={() => { setPanel("settings"); setSignOutError(""); }}>
       {showRules ? <Rules titleId={title} onBack={() => setPanel("settings")} />
         : panel === "table" && management ? (
           <HubManagement {...management} titleId={title} onBack={() => setPanel("settings")} onClose={() => dialog.current?.close()} />
-        ) : panel === "end" && endGame ? (
+        ) : panel === "end" && onEndGame ? (
           <InterruptConfirmation titleId={title} heading="Terminer la partie ?" confirmLabel="Confirmer la fin de la partie"
-            onCancel={() => setPanel("settings")} onConfirm={() => { dialog.current?.close(); endGame(); }} />
+            onCancel={() => setPanel("settings")} onConfirm={() => { dialog.current?.close(); onEndGame(); }} />
         ) : (
         <>
           <header className="settings-heading">
@@ -106,7 +106,7 @@ export default function GameSettings({ dialog, musicVolume, effectsVolume, onMus
             {onLeave && <button type="button" onClick={() => { dialog.current?.close(); onLeave(); }}>
               <LogOut size={19} aria-hidden="true" /> Quitter la table
             </button>}
-            {endGame && <button type="button" className="hub-danger" onClick={() => setPanel("end")}>
+            {onEndGame && <button type="button" className="hub-danger" onClick={() => setPanel("end")}>
               <X size={19} aria-hidden="true" /> Terminer la partie
             </button>}
           </div>

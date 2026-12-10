@@ -184,16 +184,14 @@ export default function RoundResults({
           {countdown !== undefined ? <PerimeterClock remaining={countdown} duration={countdownDuration} label={startLabel} radius={15} />
             : !isFinal && remaining > 0 && <PerimeterClock remaining={remaining} duration={GAME_CONFIG.round.resultsMs}
               label="Temps avant que tous puissent lancer la manche suivante" radius={15} />}
-          <div className="result-heading">
-            <h1 id="result-title" className={isFinal ? "sr-only" : undefined}>{isFinal ? "Fin de la partie" : `Manche ${roundNumber}`}</h1>
-            <div className="result-tools">{settings}</div>
-          </div>
+          <h1 id="result-title" className="sr-only">{isFinal ? "Fin de la partie" : `Manche ${roundNumber}`}</h1>
           {countdown !== undefined && <p className="result-countdown" aria-hidden="true">
             {startLabel} <strong>{startSeconds}</strong>
           </p>}
           {countdown !== undefined && changedVariants && <div className="result-start-variants">
             <ActiveVariants variants={changedVariants} showLabels />
           </div>}
+          <div className="result-tools">{settings}</div>
           {chat && <div className="result-chat">{chat}</div>}
           {!isFinal && waitingForNextRound && <p role="status">Tu entreras en jeu à la prochaine manche.</p>}
           {waitingNotice}
@@ -261,7 +259,7 @@ export default function RoundResults({
           </div>
         </section>
       </div>
-      {management && <dialog className="hub-management game-settings" ref={managementDialog} aria-labelledby={managementTitle}
+      {management && <dialog className="hub-management game-settings table-management-panel" ref={managementDialog} aria-labelledby={managementTitle}
         onClose={() => setManagementOpen(false)}>
         {managementOpen && <HubManagement {...management} titleId={managementTitle}
           backLabel="Retour aux résultats" onBack={() => managementDialog.current?.close()} onClose={() => managementDialog.current?.close()} />}

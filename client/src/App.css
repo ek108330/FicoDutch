@@ -2970,6 +2970,8 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   overscroll-behavior: contain;
 }
 
+.result-screen[data-chat]:not([data-final]) .result-score-pane { align-items: start; }
+
 .result-chat {
   box-sizing: border-box;
   display: grid;
@@ -3022,15 +3024,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   color: var(--tile-ink);
 }
 
-.result-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: clamp(4px, 1.5vw, 12px);
-}
-
 .result-tools {
-  grid-column: 2;
   display: flex;
   align-items: center;
   justify-content: end;
@@ -3114,12 +3108,6 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   color: inherit;
   font-size: clamp(1.5rem, 6vw, 2.5rem);
   line-height: 1.1;
-}
-
-.result-heading h1 {
-  margin: 0;
-  font-size: clamp(1.05rem, 4.8vw, 1.6rem);
-  overflow-wrap: anywhere;
 }
 
 .round-results h2 {
@@ -3511,7 +3499,6 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 
 @media (orientation: landscape) and (min-width: 585px) and (max-height: 450px) {
   .result-screen .round-results { padding: 7px 9px; }
-  .result-heading h1 { font-size: 1.18rem; }
   .round-results .result-tools .settings-trigger { width: 30px; height: 30px; }
 
   .result-screen:not([data-final]) .result-footer {
@@ -4811,6 +4798,10 @@ body[data-personal-theme]:not([data-personal-theme="standard"]) :is(.hub-managem
 body[data-personal-theme]:not([data-personal-theme="standard"]) .hub-management {
   background-color: transparent;
   background-image: linear-gradient(var(--tile-background), var(--tile-background)), var(--theme-art);
+}
+
+body[data-personal-theme] .hub-management.table-management-panel {
+  background: rgb(var(--tile-tint) / 96%);
 }
 
 :where(body[data-personal-theme]) .card-back-pattern {

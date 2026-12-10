@@ -721,7 +721,6 @@ function App() {
     onRemove: (playerId: string) => socket.emit("hub:remove-guest", { hubId: currentHub.id, playerId }),
     onAddBot: currentHub.players.length < currentHub.maxPlayers && !currentHub.restartAt && !currentHub.hostPause && !currentHub.seatingFriends
       ? () => socket.emit("hub:add-bot", { hubId: currentHub.id }) : undefined,
-    onInterrupt: interrupt,
   } : undefined;
 
   function canJoinHub(hub: HubListing) {
@@ -966,7 +965,7 @@ function App() {
       <GameSettings dialog={settingsDialog} musicVolume={musicVolume} onMusicVolumeChange={changeMusicVolume}
         effectsVolume={effectsVolume} onEffectsVolumeChange={changeEffectsVolume}
         hapticsEnabled={hapticsEnabled} onHapticsChange={changeHapticsEnabled}
-        theme={theme} onThemeChange={changeTheme} management={management}
+        theme={theme} onThemeChange={changeTheme} management={management} onEndGame={management ? interrupt : undefined}
         onTutorial={() => navigate(tutorialPath)}
         onLeave={currentHub?.gameStarted && networkReady ? leaveHub : undefined}
         onAccount={accountSession?.enabled ? () => navigate("/compte") : undefined}

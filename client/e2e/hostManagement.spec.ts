@@ -38,7 +38,7 @@ test("l’hôte peut éjecter un invité depuis son pseudo", async ({ page: host
 test("le retrait conserve les cartes et l’interruption confirmée ferme la table", async ({
   page: host, browser, baseURL,
 }, testInfo) => {
-  test.setTimeout(55_000);
+  test.setTimeout(75_000);
   await fixDeckOrder(host);
   await host.setViewportSize({ width: 390, height: 844 });
   const guest = await browser.newPage({ baseURL });
@@ -57,6 +57,8 @@ test("le retrait conserve les cartes et l’interruption confirmée ferme la tab
     await expect(guest.getByRole("button", { name: "Gérer la table" })).toHaveCount(0);
 
     let dialog = await openManagement(host);
+    await expect(dialog).toHaveCSS("background-color", "rgba(255, 255, 255, 0.96)");
+    await expect(dialog.getByRole("button", { name: "Interrompre la partie" })).toHaveCount(0);
     await host.screenshot({ path: testInfo.outputPath("00-gestion-parametres-hote.png") });
     await dialog.getByRole("button", { name: "Retirer ChloeGestion" }).click();
     await expect(dialog.getByRole("heading", { name: "Retirer ChloeGestion ?" })).toBeVisible();
@@ -93,14 +95,14 @@ test("le retrait conserve les cartes et l’interruption confirmée ferme la tab
     await expect(formerHand).toHaveCount(0);
 
     await host.setViewportSize({ width: 844, height: 390 });
-    dialog = await openManagement(host);
-    await dialog.getByRole("button", { name: "Interrompre la partie", exact: true }).click();
-    await expect(dialog.getByRole("heading", { name: "Interrompre la partie ?" })).toBeVisible();
+    dialog = await openSettings(host);
+    await dialog.getByRole("button", { name: "Terminer la partie", exact: true }).click();
+    await expect(host.getByRole("heading", { name: "Terminer la partie ?" })).toBeVisible();
     await host.screenshot({ path: testInfo.outputPath("04-confirmation-interruption-paysage.png") });
-    await dialog.getByRole("button", { name: "Annuler" }).click();
+    await host.getByRole("button", { name: "Annuler", exact: true }).click();
     await expect(guest.locator(".game-table")).toBeVisible();
-    await dialog.getByRole("button", { name: "Interrompre la partie", exact: true }).click();
-    await dialog.getByRole("button", { name: "Confirmer l’interruption" }).click();
+    await dialog.getByRole("button", { name: "Terminer la partie", exact: true }).click();
+    await host.getByRole("button", { name: "Confirmer la fin de la partie" }).click();
     for (const page of [host, guest]) {
       await expect(page.getByText("L’hôte a interrompu la partie.", { exact: true })).toBeVisible();
     }

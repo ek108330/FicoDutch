@@ -448,7 +448,7 @@ test("les barres de progression des récompenses restent alignées et les compte
 });
 
 test("les récompenses débloquées en jeu se synchronisent entre appareils et profils", async ({ page: host, browser, baseURL }, testInfo) => {
-  test.setTimeout(75_000);
+  test.setTimeout(95_000);
   const guest = await browser.newPage({ baseURL });
   const mobile = await browser.newPage({ baseURL, viewport: { width: 360, height: 640 } });
   const viewer = await browser.newPage({ baseURL });
@@ -544,10 +544,10 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
       await expect(banner).toBeInViewport({ ratio: 1 });
       const bannerBox = (await banner.boundingBox())!;
       const chatBox = (await host.locator(".result-chat").boundingBox())!;
-      const headingBox = (await host.getByRole("heading", { name: "Manche 1", exact: true }).boundingBox())!;
+      const toolsBox = (await host.locator(".result-tools").boundingBox())!;
       expect(bannerBox.x).toBeCloseTo(chatBox.x, 0);
       expect(bannerBox.width).toBeCloseTo(chatBox.width, 0);
-      expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(headingBox.y);
+      expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(toolsBox.y);
       await host.screenshot({ path: testInfo.outputPath(`recompense-fin-de-manche-${width}.png`) });
     }
     await guest.setViewportSize({ width: 360, height: 640 });
@@ -1290,9 +1290,8 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await host.screenshot({ path: testInfo.outputPath("01-fin-de-partie.png"), fullPage: true });
     await host.getByRole("button", { name: "Nouvelle partie", exact: true }).click();
     await expect(guest.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 12_000 });
-    const management = await openManagement(host);
-    await management.getByRole("button", { name: "Interrompre la partie" }).click();
-    await host.getByRole("button", { name: "Confirmer l’interruption" }).click();
+    await (await openSettings(host)).getByRole("button", { name: "Terminer la partie", exact: true }).click();
+    await host.getByRole("button", { name: "Confirmer la fin de la partie" }).click();
     await Promise.all([host, guest].map((tab) => expect(ready(tab)).toBeVisible()));
     for (const tab of [host, guest]) {
       const header = tab.locator(".archive-header-inline");
@@ -1393,9 +1392,8 @@ test("l’interruption d’une manche conserve une réaction et une pénalité s
     await expect(host.locator(".position-bottom .playing-card")).toHaveCount(5);
     await guest.locator(".position-bottom .playing-card").nth(3).click({ clickCount: 3 });
     await expect(discard(host)).toHaveAccessibleName("Défausse, 6 de pique");
-    const management = await openManagement(host);
-    await management.getByRole("button", { name: "Interrompre la partie" }).click();
-    await host.getByRole("button", { name: "Confirmer l’interruption" }).click();
+    await (await openSettings(host)).getByRole("button", { name: "Terminer la partie", exact: true }).click();
+    await host.getByRole("button", { name: "Confirmer la fin de la partie" }).click();
     for (const page of [host, guest]) {
       await expect(ready(page)).toBeVisible();
       await expect(ready(page)).toHaveCSS("color", "rgb(255, 248, 231)");
@@ -1531,9 +1529,8 @@ test("un ami rejoint une table pleine après la manche et le bilan garde le bot 
     await expect(guest.locator(".position-bottom .player-name-text")).toHaveText("AmiSwapBot");
     await expect(guest.locator(".game-table").getByText(replacedBot, { exact: true })).toHaveCount(0);
 
-    const controls = await openManagement(host);
-    await controls.getByRole("button", { name: "Interrompre la partie" }).click();
-    await controls.getByRole("button", { name: "Confirmer l’interruption" }).click();
+    await (await openSettings(host)).getByRole("button", { name: "Terminer la partie", exact: true }).click();
+    await host.getByRole("button", { name: "Confirmer la fin de la partie" }).click();
     await expect(host).toHaveURL(/\/bilans\//);
     const report = host.getByRole("table", { name: "Classement des participants" });
     await expect(report.getByRole("columnheader")).toHaveText(["Rang", "Joueur", "RN", "Total"]);

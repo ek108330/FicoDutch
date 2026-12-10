@@ -25,11 +25,13 @@ async function sendMessage(page: Page, text: string) {
 
 async function expectChatAboveScores(page: Page) {
   const panel = await page.locator(".result-chat").boundingBox();
-  const heading = await resultTitle(page).boundingBox();
+  const tools = await page.locator(".result-tools").boundingBox();
   const details = await results(page).boundingBox();
   const { height } = page.viewportSize()!;
   expect(panel!.height).toBeCloseTo(Math.min(180, Math.max(94, height * 0.24)), 0);
-  expect(panel!.y).toBeGreaterThan(heading!.y + heading!.height);
+  expect(panel!.y - tools!.y - tools!.height).toBeCloseTo(4, 0);
+  expect(tools!.x + tools!.width).toBeCloseTo(panel!.x + panel!.width, 0);
+  await expect(resultTitle(page)).toHaveClass("sr-only");
   expect(details!.y - panel!.y - panel!.height).toBeGreaterThanOrEqual(10);
   const rows = chat(page).getByRole("log").getByRole("listitem");
   await expect(rows).toHaveCount(3);
@@ -415,7 +417,7 @@ test("la table couronne les deux joueurs à égalité au début de la manche sui
     await draft(last).press("Enter");
     const message = chat(host).getByRole("listitem").filter({ hasText: "Moi aussi." });
     await expect(message.locator("time")).toHaveText(/^\d{2}:\d{2}$/);
-    await expect(typing).not.toContainText("ChloeCouronne");
+    await expect(typing.getByText("ChloeCouronne", { exact: false })).toHaveCount(0);
     await expect(typing).toHaveCount(0, { timeout: 5000 });
     await start.click();
     await expect(last.locator(".table-latency")).toHaveText(/^\d+$/, { timeout: 12_000 });

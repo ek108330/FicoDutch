@@ -34,10 +34,23 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     expect(logoBox.width / logoBox.height).toBeCloseTo(864 / 335, 2);
     expect(logoBox.x + logoBox.width).toBeLessThan(gearBox.x);
     expect(logoBox.y + logoBox.height / 2).toBeCloseTo(gearBox.y + gearBox.height / 2, 0);
-    await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/noknokdutch-icon.png");
-    const favicon = await page.request.get("/noknokdutch-icon.png");
+    const faviconPath = "/noknokdutch-icon.png?v=2";
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", faviconPath);
+    const favicon = await page.request.get(faviconPath);
     expect(favicon.ok()).toBe(true);
     expect(favicon.headers()["content-type"]).toBe("image/png");
+    const [corner, artwork] = await page.evaluate(async (source) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 96;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      return [context.getImageData(0, 0, 1, 1).data[3], context.getImageData(39, 17, 1, 1).data[3]];
+    }, faviconPath);
+    expect(corner).toBe(0);
+    expect(artwork).toBeGreaterThan(240);
     const pseudo = page.getByRole("textbox", { name: "Pseudo" });
     await expect(pseudo).toHaveAttribute("placeholder", "Pseudo");
     await expect(pseudo).toHaveValue("");

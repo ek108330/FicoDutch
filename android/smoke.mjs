@@ -11,7 +11,7 @@ assert.ok(apk, "Usage : node android/smoke.mjs <apk> [captures]");
 mkdirSync(output, { recursive: true });
 
 function adb(...args) {
-  return execFileSync(adbPath, args, { timeout: 25_000 });
+  return execFileSync(adbPath, args, { timeout: 25_000, maxBuffer: 8 * 1024 * 1024 });
 }
 
 function screen() {
@@ -107,9 +107,8 @@ try {
     adb("shell", "settings", "put", "system", "user_rotation", "0");
     if (playing) {
       await tap("Paramètres du jeu");
-      await tap("Gérer la table");
-      await tap("Interrompre la partie");
-      await tap("Confirmer l’interruption");
+      await tap("Terminer la partie");
+      await tap("Confirmer la fin de la partie");
     }
   } catch {
     // This test owns its Hub. The server expires it after the host disconnects.
