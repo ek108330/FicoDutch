@@ -77,6 +77,19 @@ input {
 
 .brand-lockup img { display: block; width: 100%; height: auto; }
 
+.home-page[data-home-entry] .brand { padding-inline: 40px; }
+.home-page[data-home-entry] .brand-lockup { width: min(100%, calc(var(--brand-height) * 3)); }
+
+.brand-logo-filters { position: absolute; }
+.home-logo-art { filter: url(#home-logo-felt); }
+.home-logo-ink {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  filter: url(#home-logo-ink);
+  clip-path: polygon(8.05% 33%, 15.1% 27.8%, 16.65% 47.2%, 15.1% 52.3%, 16.45% 58.2%, 16.55% 63.5%, 14.15% 67.7%, 10% 67.7%, 9.7% 59.4%, 11.6% 52.5%, 9.15% 51.4%);
+}
+
 .brand-signature {
   position: absolute;
   top: 8%;
@@ -4774,6 +4787,17 @@ body[data-personal-theme]:not([data-personal-theme="standard"]) .hub-management 
   place-items: center;
   color: var(--card-foil);
   text-shadow: 0 1px 2px #111;
+}
+
+:where(body[data-personal-theme="standard"]) .card-back-pattern > span::after {
+  content: "";
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: min(40%, 23px);
+  aspect-ratio: 5 / 6;
+  color: #ffda51;
+  background-color: currentColor;
+  mask: url("/card-back-crowned-spade.svg") center / contain no-repeat;
 }
 
 .game-table .playing-card.face-down:is([data-selected="true"], [data-exchange-selected="true"], [data-look-card], [data-memorized]) .card-back-pattern > span::after {

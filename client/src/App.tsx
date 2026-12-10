@@ -22,6 +22,7 @@ import GameSettings from "./ui/GameSettings";
 import HubLobby from "./ui/HubLobby";
 import HubPreview from "./ui/HubPreview";
 import HubName from "./ui/HubName";
+import HomeLogo from "./ui/HomeLogo";
 import PlayerAvatar from "./ui/PlayerAvatar";
 import RoundScreen from "./ui/RoundScreen";
 import { useGameAudio } from "./ui/useGameAudio";
@@ -824,10 +825,7 @@ function App() {
         {theme === "noel" && <div className="home-snow" aria-hidden="true" />}
         <header className="top-bar home-top-bar">
           <div className="brand">
-            <div className="brand-lockup">
-              <img src="/noknokdutch-logo-transparent.png" alt={GAME_CONFIG.name} width="864" height="335" />
-              {currentHub && <sup className="brand-signature">by Kevin</sup>}
-            </div>
+            <HomeLogo entrance={!currentHub} />
           </div>
           {settings}
           <span className="version">{GAME_CONFIG.version.slice(-3)}</span>

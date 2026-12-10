@@ -61,6 +61,28 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
       expect(versionBox.x + versionBox.width).toBeLessThan(currentLogo.x);
       await expect(hubs).toBeInViewport();
       await page.screenshot({ path: testInfo.outputPath(`accueil-${width}.png`) });
+      if (width === 1280) {
+        expect(currentLogo.width).toBeCloseTo(270 * 1.2, 0);
+        const screenshot = await logo.screenshot({ path: testInfo.outputPath("logo-rouge-feutre.png") });
+        const [red, king, spade] = await page.evaluate(async (data) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${data}`;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const context = canvas.getContext("2d")!;
+          context.drawImage(image, 0, 0);
+          return [[64, 145], [102, 133], [107, 201]].map(([x, y]) =>
+            [...context.getImageData(x * canvas.width / 864, y * canvas.height / 335, 1, 1).data].slice(0, 3));
+        }, screenshot.toString("base64"));
+        expect(red[0]).toBeGreaterThan(105);
+        expect(red[0]).toBeLessThan(155);
+        expect(red[1]).toBeGreaterThan(20);
+        expect(red[2]).toBeGreaterThan(35);
+        expect(Math.max(...king)).toBeLessThan(40);
+        expect(Math.max(...spade)).toBeLessThan(40);
+      }
     }
 
     await page.setViewportSize({ width: 360, height: 640 });
@@ -81,13 +103,14 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     await closeSettings(page);
     await expect(gear).toBeFocused();
 
+    await page.getByRole("button", { name: "Standard", exact: true }).click();
     const homeLogoWidth = (await logo.boundingBox())!.width;
     await page.getByRole("button", { name: "Créer un Hub" }).click();
     const start = page.getByRole("button", { name: "Lancer la partie" });
     await guest.locator(".hub-item").filter({ hasText: "Hub de AliceLayout" })
       .getByRole("button", { name: "Rejoindre", exact: true }).click();
     await expect(start).toBeEnabled();
-    expect((await logo.boundingBox())!.width).toBeCloseTo(homeLogoWidth, 0);
+    expect((await logo.boundingBox())!.width * 1.2).toBeCloseTo(homeLogoWidth, 0);
     await expect(signature).toBeVisible();
     await expectScreenFits(page);
     await expect(start).toBeInViewport();
@@ -121,10 +144,21 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
 
     await start.click();
     await page.setViewportSize({ width: 360, height: 640 });
-    await expect(page.locator(".game-table")).toBeVisible();
+    const table = page.locator(".game-table");
+    await expect(table).toHaveAttribute("data-theme", "standard");
+    await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 12_000 });
+    const back = table.locator(".position-bottom .playing-card.face-down .card-back-pattern > span").first();
+    await expect(back).toBeVisible();
+    await expect.poll(() => back.evaluate((element) => getComputedStyle(element, "::after").maskImage))
+      .toContain("/card-back-crowned-spade.svg");
+    await expect.poll(() => back.evaluate((element) => getComputedStyle(element, "::after").backgroundColor))
+      .toBe("rgb(255, 218, 81)");
     await expectScreenFits(page);
     await expect(gear).toBeInViewport();
-    await page.screenshot({ path: testInfo.outputPath("partie-360.png") });
+    await page.screenshot({ path: testInfo.outputPath("pique-couronne-360.png") });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(back).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath("pique-couronne-1280.png") });
   } finally {
     await guest.close();
   }
