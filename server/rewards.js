@@ -4,31 +4,38 @@ const { uuidPattern } = require("./accounts");
 const tiers = Object.entries(categories).flatMap(([category, { maximum }]) =>
   thresholds[maximum].map((threshold, tier) => ({ category, tier, threshold })));
 const tierDefinitions = JSON.stringify(tiers);
+const duoThresholds = thresholds[categories.duo.maximum];
+const previousDuoThresholds = thresholds["1000"];
+const duoTierDefinitions = JSON.stringify(tiers.filter(({ category }) => category === "duo"));
 const validReward = (badge) => badge && typeof badge.category === "string" && Object.hasOwn(categories, badge.category) &&
   Number.isInteger(badge.tier) && badge.tier >= 0 && badge.tier < thresholds[categories[badge.category].maximum].length;
 
 function badgeView(row, owner = false) {
-  const { category, tier } = row;
-  // Duo badges awarded before the cap changed have no stored threshold.
-  const earnedThreshold = row.earned_threshold ?? (category === "duo" ? thresholds["1000"][tier] : undefined);
   return {
-    category, tier, unlockedAt: Number(row.unlocked_at), historical: row.historical,
-    ...(earnedThreshold !== undefined && earnedThreshold !== thresholds[categories[category].maximum][tier] &&
-      { threshold: earnedThreshold }),
+    category: row.category, tier: row.tier, unlockedAt: Number(row.unlocked_at), historical: row.historical,
     ...(owner && row.match_id && { round: { matchId: row.match_id, number: row.round_number } }),
   };
 }
 
-async function unlockTiers(tx, ids, at, round, historical = !round) {
+async function unlockTiers(tx, ids, at, round, historical = !round, definitions = tierDefinitions) {
   const { rows } = await tx.query(`
     INSERT INTO reward_badges (account_id, category, tier, unlocked_at, historical, match_id, round_number, earned_threshold)
     SELECT t.account_id, t.category, d.tier, $3, $4, $5, $6, d.threshold
     FROM reward_totals t
     JOIN jsonb_to_recordset($2::jsonb) d(category text, tier smallint, threshold bigint) USING (category)
     WHERE t.account_id = ANY($1::uuid[]) AND t.total >= d.threshold
-    ON CONFLICT (account_id, category, tier) DO NOTHING
+    ORDER BY t.account_id, t.category, d.tier
+    ON CONFLICT (account_id, category, tier) DO UPDATE SET
+      unlocked_at = EXCLUDED.unlocked_at,
+      viewed_at = NULL,
+      historical = EXCLUDED.historical,
+      match_id = EXCLUDED.match_id,
+      round_number = EXCLUDED.round_number,
+      earned_threshold = EXCLUDED.earned_threshold
+    WHERE EXCLUDED.category = 'duo' AND
+      coalesce(reward_badges.earned_threshold, ($7::integer[])[reward_badges.tier + 1]) < EXCLUDED.earned_threshold
     RETURNING *
-  `, [ids, tierDefinitions, at, historical, round?.matchId ?? null, round?.number ?? null]);
+  `, [ids, definitions, at, historical, round?.matchId ?? null, round?.number ?? null, previousDuoThresholds]);
   return rows.map((row) => ({ accountId: row.account_id, ...badgeView(row, true) }));
 }
 
@@ -247,18 +254,27 @@ async function backfillRewards(db, at = Date.now()) {
   const original = await backfillOriginalRewards(db, at);
   const rounds = await backfillRoundAchievements(db, at);
   const { updated } = await db.transaction((tx) => reconcileArchivedActions(tx, at));
-  return [...new Set([...original, ...rounds, ...updated])];
+  const { rows: duoAccounts } = await db.query("SELECT account_id FROM reward_totals WHERE category = 'duo'");
+  const duo = duoAccounts.length
+    ? await unlockTiers(db, duoAccounts.map(({ account_id }) => account_id), at, undefined, true, duoTierDefinitions) : [];
+  return [...new Set([...original, ...rounds, ...updated, ...duo.map(({ accountId }) => accountId)])];
 }
+
+// Older Duo badges stay in storage until their current threshold is reached.
+const currentDuoBadge = (previous, current) => `(
+  b.category <> 'duo' OR coalesce(b.earned_threshold, (${previous}::integer[])[b.tier + 1]) >= (${current}::integer[])[b.tier + 1]
+)`;
 
 function createRewardStore(db) {
   async function get(id, owner) {
     const { rows: [result] } = await db.query(`
+      WITH current_badges AS (SELECT b.* FROM reward_badges b WHERE ${currentDuoBadge("$2", "$3")})
       SELECT
         coalesce((SELECT jsonb_object_agg(category, total) FROM reward_totals WHERE account_id = $1), '{}') AS counters,
-        coalesce((SELECT jsonb_agg(b ORDER BY category, tier) FROM reward_badges b WHERE account_id = $1), '[]') AS badges,
-        coalesce((SELECT jsonb_agg(p) FROM (SELECT category, tier, count(*) AS players FROM reward_badges GROUP BY category, tier) p), '[]') AS population
+        coalesce((SELECT jsonb_agg(b ORDER BY category, tier) FROM current_badges b WHERE account_id = $1), '[]') AS badges,
+        coalesce((SELECT jsonb_agg(p) FROM (SELECT category, tier, count(*) AS players FROM current_badges GROUP BY category, tier) p), '[]') AS population
       FROM accounts WHERE id = $1
-    `, [id]);
+    `, [id, previousDuoThresholds, duoThresholds]);
     if (!result) return null;
     const population = {};
     for (const { category, tier, players } of result.population) {
@@ -275,8 +291,9 @@ function createRewardStore(db) {
       UPDATE reward_badges b SET viewed_at = $3
       FROM jsonb_to_recordset($2::jsonb) d(category text, tier smallint)
       WHERE b.account_id = $1 AND b.category = d.category AND b.tier = d.tier AND b.viewed_at IS NULL
+        AND ${currentDuoBadge("$4", "$5")}
       RETURNING b.category, b.tier
-    `, [id, JSON.stringify(badges.map(({ category, tier }) => ({ category, tier }))), Date.now()]);
+    `, [id, JSON.stringify(badges.map(({ category, tier }) => ({ category, tier }))), Date.now(), previousDuoThresholds, duoThresholds]);
     return rows;
   }
 

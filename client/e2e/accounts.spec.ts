@@ -437,6 +437,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     const duo = mobile.getByRole("dialog", { name: "Duo", exact: true });
     const duoPaliers = duo.getByRole("group", { name: "Sept paliers" });
     await expect(duoPaliers.getByRole("button")).toHaveCount(7);
+    await expect(duoPaliers.locator(".reward-card-number")).toHaveText(["1", "10", "100", "500", "1 000", "2 000", "5 000"]);
     await duoPaliers.getByRole("button", { name: "Légende · 5 000 · Verrouillé", exact: true }).click();
     await expect(duo.locator(".reward-featured .reward-card-number")).toHaveText("5 000");
     await mobile.screenshot({ path: testInfo.outputPath("recompense-duo-5000-mobile.png") });

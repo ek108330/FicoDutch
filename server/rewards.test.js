@@ -106,7 +106,7 @@ test("la reprise historique n’invente aucun exploit et se joue une seule fois"
   assert.deepEqual(await backfillRewards(db, at + 30), []);
 });
 
-test("Duo exige 5 000 réussites pour une nouvelle Légende et garde le seuil d’origine des badges acquis", async (t) => {
+test("Duo recalcule les anciens paliers et redébloque Légende au seuil de 5 000", async (t) => {
   const { db, accounts: [alice, bob], rewards, matches } = await setup(t, ["Alice", "Bob"]);
   const hub = { id: randomUUID(), gameNumber: 1, players: [alice, bob] };
   const id = matchId(hub);
@@ -115,10 +115,23 @@ test("Duo exige 5 000 réussites pour une nouvelle Légende et garde le seuil d�
     [alice.accountId, bob.accountId]);
   await db.query(`
     INSERT INTO reward_badges (account_id, category, tier, unlocked_at, viewed_at)
-    VALUES ($1, 'duo', 6, $2, $2)
-  `, [alice.accountId, at - 1]);
-  const legacy = { category: "duo", tier: 6, unlockedAt: at - 1, historical: false, threshold: 1000, unseen: false };
-  assert.deepEqual((await rewards.get(alice.accountId, true)).badges, [legacy]);
+    VALUES ($1, 'duo', 0, $3, $3), ($1, 'duo', 2, $3, $3), ($1, 'duo', 4, $3, $3),
+      ($1, 'duo', 6, $3, $3), ($2, 'duo', 6, $3, NULL)
+  `, [alice.accountId, bob.accountId, at - 2]);
+  assert.deepEqual((await rewards.get(alice.accountId, true)).badges.map(({ tier }) => tier), [0]);
+  assert.deepEqual(await rewards.markViewed(bob.accountId, [{ category: "duo", tier: 6 }]), []);
+
+  await backfillRewards(db, at - 1);
+  const updated = await rewards.get(alice.accountId, true);
+  assert.equal(updated.counters.duo, 1000);
+  assert.deepEqual(updated.badges.map(({ tier }) => tier), [0, 1, 2, 3, 4]);
+  assert.deepEqual(updated.population.duo, [2, 2, 2, 2, 2, 1, 0]);
+  assert.equal(updated.badges[0].unlockedAt, at - 2);
+  assert.equal(updated.badges[4].unlockedAt, at - 1);
+  assert.equal(updated.badges[4].historical, true);
+  assert.deepEqual(await backfillRewards(db, at), []);
+  const { rows } = await db.query("SELECT earned_threshold FROM reward_badges WHERE account_id = $1 AND category = 'duo' AND tier = 6", [alice.accountId]);
+  assert.deepEqual(rows, [{ earned_threshold: null }]);
 
   const round = (number) => ({ number, announcer: null, emptyHand: null, scores: [score(alice, 2), score(bob, 12)],
     activity: { cards: { [alice.id]: { discards: 1, duo: 1 }, [bob.id]: { discards: 1, duo: 1 } } } });
@@ -130,7 +143,10 @@ test("Duo exige 5 000 réussites pour une nouvelle Légende et garde le seuil d�
   assert.deepEqual(badge, { accountId: bob.accountId, category: "duo", tier: 6, unlockedAt: at, historical: false,
     round: { matchId: id, number: 2 } });
   assert.equal((await rewards.get(bob.accountId, true)).counters.duo, 5000);
-  assert.deepEqual((await rewards.get(alice.accountId, true)).badges.find(({ category, tier }) => category === "duo" && tier === 6), legacy);
+  const profile = await rewards.get(bob.accountId, true);
+  assert.equal(profile.population.duo[6], 1);
+  assert.equal(profile.badges.find(({ category, tier }) => category === "duo" && tier === 6).unseen, true);
+  assert.ok(!(await rewards.get(alice.accountId, true)).badges.some(({ category, tier }) => category === "duo" && tier === 6));
 });
 
 test("les séries historiques se poursuivent entre parties et une défaite conserve les séries déjà gagnées", async (t) => {
