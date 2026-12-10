@@ -68,7 +68,7 @@
 }
 
 .rewards-panel .reward-category {
-  grid-template-rows: auto 3lh auto auto auto;
+  grid-template-rows: auto 3lh auto;
   cursor: pointer;
 }
 
@@ -93,9 +93,6 @@
 }
 
 .reward-progress progress { height: 4px; }
-
-.reward-population { display: inline-flex; align-items: center; gap: 3px; color: var(--tile-muted); }
-.reward-population svg { flex: 0 0 auto; width: 1em; height: 1em; }
 
 .reward-dot {
   position: absolute;

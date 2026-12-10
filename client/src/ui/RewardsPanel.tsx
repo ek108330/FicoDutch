@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowLeftRight, BicepsFlexed, Crown, Dice5, Layers, Magnet, Shield, Spade, Target, Trophy, Users, X, Zap } from "lucide-react";
+import { ArrowLeftRight, BicepsFlexed, Crown, Dice5, Layers, Magnet, Shield, Spade, Target, Trophy, X, Zap } from "lucide-react";
 import { categories, levels, thresholds } from "../../../shared/rewards.json";
 import type { RewardBadge, RewardCategory, RewardKey, Rewards } from "../../../shared/rewardTypes";
 import { readRewards } from "../network/accountApi";
@@ -25,17 +25,18 @@ const handPositions = [
   [13, 61, -20], [25, 48, -13], [37.5, 38, -7], [50, 34, 0],
   [62.5, 38, 7], [75, 48, 13], [87, 61, 20],
 ];
-const rewardLabel = ({ category, tier }: RewardKey) => `${categories[category].name} · ${levels[tier].name} · ${number.format(getThresholds(category)[tier])}`;
+type CardTier = RewardKey & Pick<RewardBadge, "threshold">;
+const thresholdFor = ({ category, tier, threshold }: CardTier) => threshold ?? getThresholds(category)[tier];
+const tierLabel = (badge: CardTier) => `${levels[badge.tier].name} · ${number.format(thresholdFor(badge))}`;
 
 export function RewardDot() {
   return <span className="reward-dot" role="img" aria-label="Nouvelle récompense" />;
 }
 
-function RewardCard({ category, tier, locked }: RewardKey & { locked?: boolean }) {
+function RewardCard({ category, tier, threshold = getThresholds(category)[tier], locked }: CardTier & { locked?: boolean }) {
   const { foil } = levels[tier];
   const Icon = icons[category];
   const id = useId();
-  const threshold = getThresholds(category)[tier];
   const rare = tier >= 5;
   return <svg className="reward-card" data-locked={locked || undefined} viewBox="0 0 108 138" aria-hidden="true">
     <defs>
@@ -64,13 +65,6 @@ function RewardCard({ category, tier, locked }: RewardKey & { locked?: boolean }
       {number.format(threshold)}
     </text>
   </svg>;
-}
-
-function Population({ total }: { total: number }) {
-  const label = `${number.format(total)} ${total === 1 ? "joueur a obtenu ce badge" : "joueurs ont obtenu ce badge"}`;
-  return <span className="reward-population" role="img" aria-label={label} title={label}>
-    <Users aria-hidden="true" size={13} /> {number.format(total)}
-  </span>;
 }
 
 function CategoryProgress({ category, count }: { category: RewardCategory; count: number }) {
@@ -135,20 +129,20 @@ function ExpandedRewards({ category, badges, data, mark, onInspect, onClose, id 
       </header>
       <div className="reward-stage">
         <div className="reward-featured" aria-hidden="true">
-          <RewardCard category={category} tier={selected} locked={!selectedBadge} />
+          <RewardCard category={category} tier={selected} threshold={selectedBadge?.threshold} locked={!selectedBadge} />
         </div>
         <div className="reward-hand" role="group" aria-label="Sept paliers" ref={tiles}>
-          {getThresholds(category).map((threshold, tier) => {
+          {getThresholds(category).map((_, tier) => {
             const badge = badges.find((entry) => entry.tier === tier);
             const isNew = !!mark && (badge?.unseen || inspected.includes(tier));
             const [x, y, angle] = handPositions[tier];
-            const label = `${levels[tier].name} · ${number.format(threshold)} · ${badge ? "Débloqué" : "Verrouillé"}`;
+            const label = `${tierLabel({ category, tier, threshold: badge?.threshold })} · ${badge ? "Débloqué" : "Verrouillé"}`;
             return <button type="button" className="reward-hand-card" key={tier}
               style={{ "--hand-x": `${x}%`, "--hand-y": `${y}%`, "--hand-angle": `${angle}deg` } as CSSProperties}
               aria-label={label} aria-pressed={selected === tier} aria-description={isNew ? "Nouvelle récompense" : undefined}
               data-unseen-tier={mark && badge?.unseen ? tier : undefined} onClick={() => setSelected(tier)} title={label}>
               {isNew && <RewardDot />}
-              <RewardCard category={category} tier={tier} locked={!badge} />
+              <RewardCard category={category} tier={tier} threshold={badge?.threshold} locked={!badge} />
             </button>;
           })}
         </div>
@@ -159,7 +153,7 @@ function ExpandedRewards({ category, badges, data, mark, onInspect, onClose, id 
           title={`${playerCount} ${unlockedBy <= 1 ? "a obtenu ce badge" : "ont obtenu ce badge"}`}>{playerCount}</span>
         <p>{selectedBadge
           ? `${selectedBadge.historical ? "Repris le" : "Débloqué le"} ${date.format(selectedBadge.unlockedAt)}`
-          : "Verrouillé"}</p>
+          : "Verrouillé"}{selectedBadge?.threshold !== undefined && " · Ancien seuil"}</p>
       </div>
       <CategoryProgress category={category} count={data.counters[category] ?? 0} />
     </div>
@@ -187,21 +181,19 @@ function RewardsGrid({ data, mark }: { data: Rewards; mark?: OwnRewards["mark"] 
             const { name } = categories[category];
             const nameBreak = categoryNameBreaks[category];
             const tier = Math.max(...badges.map((badge) => badge.tier), 0);
+            const badge = badges.find((entry) => entry.tier === tier);
             const isOpen = expanded === category;
             const unread = !!mark && (badges.some(({ unseen }) => unseen) || (isOpen && openedDot));
-            const goal = getThresholds(category)[tier];
             return <button type="button" className="reward-tile reward-category" key={category}
               aria-label={categories[category].name} aria-haspopup="dialog" aria-expanded={isOpen} aria-controls={isOpen ? detailId : undefined}
-              aria-description={`${levels[tier].name} · ${number.format(goal)}${badges.length ? "" : " · Verrouillé"}${unread ? " · Nouvelles récompenses à consulter" : ""}`}
+              aria-description={`${tierLabel({ category, tier, threshold: badge?.threshold })}${badge ? "" : " · Verrouillé"}${unread ? " · Nouvelles récompenses à consulter" : ""}`}
               onClick={() => { setExpanded(category); setOpenedDot(unread); }}>
               {unread && <RewardDot />}
-              <RewardCard category={category} tier={tier} locked={!badges.length} />
+              <RewardCard category={category} tier={tier} threshold={badge?.threshold} locked={!badge} />
               <strong className="reward-category-name">
                 {nameBreak ? <>{name.slice(0, nameBreak)}<wbr />{name.slice(nameBreak)}</> : name}
               </strong>
-              <span>{badges.length ? levels[tier].name : "Verrouillé"}</span>
               <CategoryProgress category={category} count={data.counters[category] ?? 0} />
-              <Population total={data.population[category]?.[tier] ?? 0} />
             </button>;
           })}
         </div>
@@ -242,10 +234,10 @@ export default function RewardsPanel({ id, own, standalone }: { id: string; own?
 
 export function RewardUnlocked({ badge }: { badge: RewardBadge }) {
   return <aside className="reward-toast" role="status" aria-label="Récompense débloquée">
-    <RewardCard category={badge.category} tier={badge.tier} />
+    <RewardCard category={badge.category} tier={badge.tier} threshold={badge.threshold} />
     <div>
       <strong>Récompense débloquée</strong>
-      <span>{rewardLabel(badge)}</span>
+      <span>{categories[badge.category].name} · {tierLabel(badge)}</span>
     </div>
   </aside>;
 }
@@ -257,10 +249,10 @@ export function RoundRewards({ badges }: { badges: RewardBadge[] }) {
     <strong>{title}</strong>
     <ul>{ordered.map((badge) => (
       <li key={`${badge.category}:${badge.tier}`}>
-        <RewardCard category={badge.category} tier={badge.tier} />
+        <RewardCard category={badge.category} tier={badge.tier} threshold={badge.threshold} />
         <div>
           <strong>{categories[badge.category].name}</strong>
-          <span>{levels[badge.tier].name} · {number.format(getThresholds(badge.category)[badge.tier])}</span>
+          <span>{tierLabel(badge)}</span>
         </div>
       </li>
     ))}</ul>

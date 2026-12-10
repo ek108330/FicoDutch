@@ -7,15 +7,22 @@ const tierDefinitions = JSON.stringify(tiers);
 const validReward = (badge) => badge && typeof badge.category === "string" && Object.hasOwn(categories, badge.category) &&
   Number.isInteger(badge.tier) && badge.tier >= 0 && badge.tier < thresholds[categories[badge.category].maximum].length;
 
-const badgeView = (row, owner = false) => ({
-  category: row.category, tier: row.tier, unlockedAt: Number(row.unlocked_at), historical: row.historical,
-  ...(owner && row.match_id && { round: { matchId: row.match_id, number: row.round_number } }),
-});
+function badgeView(row, owner = false) {
+  const { category, tier } = row;
+  // Duo badges awarded before the cap changed have no stored threshold.
+  const earnedThreshold = row.earned_threshold ?? (category === "duo" ? thresholds["1000"][tier] : undefined);
+  return {
+    category, tier, unlockedAt: Number(row.unlocked_at), historical: row.historical,
+    ...(earnedThreshold !== undefined && earnedThreshold !== thresholds[categories[category].maximum][tier] &&
+      { threshold: earnedThreshold }),
+    ...(owner && row.match_id && { round: { matchId: row.match_id, number: row.round_number } }),
+  };
+}
 
 async function unlockTiers(tx, ids, at, round, historical = !round) {
   const { rows } = await tx.query(`
-    INSERT INTO reward_badges (account_id, category, tier, unlocked_at, historical, match_id, round_number)
-    SELECT t.account_id, t.category, d.tier, $3, $4, $5, $6
+    INSERT INTO reward_badges (account_id, category, tier, unlocked_at, historical, match_id, round_number, earned_threshold)
+    SELECT t.account_id, t.category, d.tier, $3, $4, $5, $6, d.threshold
     FROM reward_totals t
     JOIN jsonb_to_recordset($2::jsonb) d(category text, tier smallint, threshold bigint) USING (category)
     WHERE t.account_id = ANY($1::uuid[]) AND t.total >= d.threshold

@@ -155,6 +155,7 @@ CREATE TABLE IF NOT EXISTS reward_badges (
 );
 ALTER TABLE reward_badges ADD COLUMN IF NOT EXISTS match_id text;
 ALTER TABLE reward_badges ADD COLUMN IF NOT EXISTS round_number integer;
+ALTER TABLE reward_badges ADD COLUMN IF NOT EXISTS earned_threshold integer;
 CREATE INDEX IF NOT EXISTS reward_badges_population ON reward_badges (category, tier);
 ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS reward_win_run smallint NOT NULL DEFAULT 0;
 

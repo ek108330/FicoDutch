@@ -413,12 +413,17 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     for (const index of [1, 2, 3]) {
       const tiles = panel(mobile).getByRole("group", { name: `Catégories de récompenses · rangée ${index}` }).getByRole("button");
       await expect(tiles).toHaveCount(5);
+      await expect(tiles.getByText("Verrouillé", { exact: true })).toHaveCount(0);
+      await expect(tiles.getByRole("img", { name: /joueur/ })).toHaveCount(0);
       const first = (await tiles.first().boundingBox())!;
       for (const tile of await tiles.all()) {
         const box = (await tile.boundingBox())!;
+        const card = (await tile.locator(".reward-card").boundingBox())!;
         expect(box.y).toBe(first.y);
         expect(box.height).toBe(first.height);
         expect(box.width).toBeCloseTo(first.width, 0);
+        expect(card.width).toBeGreaterThan(box.width * .8);
+        await expect(tile.getByRole("progressbar")).toBeVisible();
       }
     }
     const newRewards = ["Collectionneur", "Duo", "Domination", "Invincible", "Aimant"];
@@ -428,6 +433,14 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     }
     await expectScreenFits(mobile);
     await mobile.screenshot({ path: testInfo.outputPath("recompenses-initiales-mobile.png") });
+    await category(mobile, "Duo").click();
+    const duo = mobile.getByRole("dialog", { name: "Duo", exact: true });
+    const duoPaliers = duo.getByRole("group", { name: "Sept paliers" });
+    await expect(duoPaliers.getByRole("button")).toHaveCount(7);
+    await duoPaliers.getByRole("button", { name: "Légende · 5 000 · Verrouillé", exact: true }).click();
+    await expect(duo.locator(".reward-featured .reward-card-number")).toHaveText("5 000");
+    await mobile.screenshot({ path: testInfo.outputPath("recompense-duo-5000-mobile.png") });
+    await duo.getByRole("button", { name: "Fermer les paliers" }).click();
     await mobile.getByRole("link", { name: "Retour à l’accueil" }).click();
 
     await host.getByRole("button", { name: "Créer un Hub" }).click();
@@ -476,6 +489,8 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await mobile.screenshot({ path: testInfo.outputPath("accueil-recompenses-pastille.png") });
     await rewardHome(mobile).click();
     await expect(panel(mobile)).toContainText("6 / 105 récompenses débloquées");
+    await expect(category(mobile, "Victoires").getByText("Bronze", { exact: true })).toHaveCount(0);
+    await mobile.screenshot({ path: testInfo.outputPath("recompenses-grille-mobile.png") });
     await expect(category(mobile, "Victoires").locator(dot)).toBeVisible();
     await mobile.reload();
     await expect(category(mobile, "Victoires").locator(dot)).toBeVisible();

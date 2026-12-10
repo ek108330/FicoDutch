@@ -106,6 +106,33 @@ test("la reprise historique n’invente aucun exploit et se joue une seule fois"
   assert.deepEqual(await backfillRewards(db, at + 30), []);
 });
 
+test("Duo exige 5 000 réussites pour une nouvelle Légende et garde le seuil d’origine des badges acquis", async (t) => {
+  const { db, accounts: [alice, bob], rewards, matches } = await setup(t, ["Alice", "Bob"]);
+  const hub = { id: randomUUID(), gameNumber: 1, players: [alice, bob] };
+  const id = matchId(hub);
+  await matches.register(hub, at - 600_000);
+  await db.query("INSERT INTO reward_totals (account_id, category, total) VALUES ($1, 'duo', 1000), ($2, 'duo', 4998)",
+    [alice.accountId, bob.accountId]);
+  await db.query(`
+    INSERT INTO reward_badges (account_id, category, tier, unlocked_at, viewed_at)
+    VALUES ($1, 'duo', 6, $2, $2)
+  `, [alice.accountId, at - 1]);
+  const legacy = { category: "duo", tier: 6, unlockedAt: at - 1, historical: false, threshold: 1000, unseen: false };
+  assert.deepEqual((await rewards.get(alice.accountId, true)).badges, [legacy]);
+
+  const round = (number) => ({ number, announcer: null, emptyHand: null, scores: [score(alice, 2), score(bob, 12)],
+    activity: { cards: { [alice.id]: { discards: 1, duo: 1 }, [bob.id]: { discards: 1, duo: 1 } } } });
+  const before = await matches.recordRounds(id, [round(1)], at);
+  assert.equal((await rewards.get(bob.accountId, true)).counters.duo, 4999);
+  assert.ok(!before.rewards.unlocked.some(({ category, tier }) => category === "duo" && tier === 6));
+  const after = await matches.recordRounds(id, [round(2)], at);
+  const badge = after.rewards.unlocked.find(({ category, tier }) => category === "duo" && tier === 6);
+  assert.deepEqual(badge, { accountId: bob.accountId, category: "duo", tier: 6, unlockedAt: at, historical: false,
+    round: { matchId: id, number: 2 } });
+  assert.equal((await rewards.get(bob.accountId, true)).counters.duo, 5000);
+  assert.deepEqual((await rewards.get(alice.accountId, true)).badges.find(({ category, tier }) => category === "duo" && tier === 6), legacy);
+});
+
 test("les séries historiques se poursuivent entre parties et une défaite conserve les séries déjà gagnées", async (t) => {
   const { db, accounts: [alice, bob], rewards, matches } = await setup(t, ["Alice", "Bob"]);
   const makeHub = () => ({ id: randomUUID(), gameNumber: 1, players: [alice, bob] });
