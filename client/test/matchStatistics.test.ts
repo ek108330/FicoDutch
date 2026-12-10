@@ -101,6 +101,7 @@ test("les récompenses utilisent les tours personnels, les vraies défausses et 
     { kind: "discard", playerId: "alice", card: fit, reference: 1 },
     { kind: "turn-start", playerId: "bob" },
     { kind: "reaction", playerId: "bob", card: fit, reference: 1, openedAt: 10 },
+    { kind: "penalty", playerId: "alice", card: red },
     { kind: "swap", playerId: "chloe", cards: [hand("alice", black), hand("bob", red)] },
     { kind: "dutch", playerId: "bob" }, finish,
   ];
@@ -108,8 +109,8 @@ test("les récompenses utilisent les tours personnels, les vraies défausses et 
   const [round] = completedRoundsAfter(journal(actions), 0);
   assert.equal(round.activity.firstDutch, true);
   assert.deepEqual({ ...round.activity.cards }, {
-    alice: { discards: 1, exchanges: 1, blackKings: 0 },
-    bob: { discards: 1, exchanges: 1, blackKings: 1 },
+    alice: { discards: 1, exchanges: 1, blackKings: 0, duo: 0, magnet: 1 },
+    bob: { discards: 1, exchanges: 1, blackKings: 1, duo: 1, magnet: 0 },
   });
   assert.deepEqual(completedRoundsAfter(journal(actions), 1), []);
   const [second] = completedRoundsAfter(journal([actions[2], ...actions]), 0);

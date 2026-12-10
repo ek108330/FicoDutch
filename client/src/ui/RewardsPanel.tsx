@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowLeftRight, Crown, Dice5, Layers, Shield, Spade, Target, Trophy, Users, X, Zap } from "lucide-react";
+import { ArrowLeftRight, BicepsFlexed, Crown, Dice5, Layers, Magnet, Shield, Spade, Target, Trophy, Users, X, Zap } from "lucide-react";
 import { categories, levels, thresholds } from "../../../shared/rewards.json";
 import type { RewardBadge, RewardCategory, RewardKey, Rewards } from "../../../shared/rewardTypes";
 import { readRewards } from "../network/accountApi";
@@ -9,9 +9,13 @@ import "./RewardsPanel.css";
 const icons = {
   rounds: Dice5, wins: Trophy, dutch: Zap, counterDutch: Shield, perfect: Target, blackKings: Spade,
   discards: Layers, exchanges: ArrowLeftRight, overTen: null, first: Crown,
+  collector: Crown, duo: Zap, domination: BicepsFlexed, invincible: Shield, magnet: Magnet,
 };
 const ids = Object.keys(categories) as RewardCategory[];
+const categoryNameBreaks: Partial<Record<RewardCategory, number>> = { collector: 6, domination: 4 };
 const rowSize = 5;
+const rows = Array.from({ length: Math.ceil(ids.length / rowSize) }, (_, index) =>
+  ids.slice(index * rowSize, (index + 1) * rowSize));
 const totalBadges = ids.length * levels.length;
 const number = new Intl.NumberFormat("fr");
 const date = new Intl.DateTimeFormat("fr", { dateStyle: "long" });
@@ -179,10 +183,12 @@ function RewardsGrid({ data, mark }: { data: Rewards; mark?: OwnRewards["mark"] 
       <strong>{unlocked} / {totalBadges} récompenses débloquées</strong><strong>{percent} %</strong>
       <progress aria-label="Progression globale des récompenses" value={unlocked} max={totalBadges} />
     </div>
-    {[ids.slice(0, rowSize), ids.slice(rowSize)].map((row, index) => (
+    {rows.map((row, index) => (
         <div className="reward-grid" key={row[0]} role="group" aria-label={`Catégories de récompenses · rangée ${index + 1}`}>
           {row.map((category) => {
             const badges = byCategory.get(category)!;
+            const { name } = categories[category];
+            const nameBreak = categoryNameBreaks[category];
             const tier = Math.max(...badges.map((badge) => badge.tier), 0);
             const isOpen = expanded === category;
             const unread = !!mark && (badges.some(({ unseen }) => unseen) || (isOpen && openedDot));
@@ -193,7 +199,9 @@ function RewardsGrid({ data, mark }: { data: Rewards; mark?: OwnRewards["mark"] 
               onClick={() => { setExpanded(category); setOpenedDot(unread); }}>
               {unread && <RewardDot />}
               <RewardCard category={category} tier={tier} locked={!badges.length} />
-              <strong className="reward-category-name">{categories[category].name}</strong>
+              <strong className="reward-category-name">
+                {nameBreak ? <>{name.slice(0, nameBreak)}<wbr />{name.slice(nameBreak)}</> : name}
+              </strong>
               <span>{badges.length ? levels[tier].name : "Verrouillé"}</span>
               <CategoryProgress category={category} count={data.counters[category] ?? 0} />
               <Population total={data.population[category]?.[tier] ?? 0} />

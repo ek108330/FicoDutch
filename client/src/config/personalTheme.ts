@@ -3,7 +3,7 @@ import { accountPrefix, themes } from "../../../shared/botThemes.json";
 
 export const themeLabels = {
   standard: "Standard", pokemon: "Pokémon", "one-piece": "One Piece", noel: "Noël",
-  ghibli: "Studio Ghibli", presidentielle: "Présidentielle 2027",
+  ghibli: "Studio Ghibli", presidentielle: "Politico",
 } as const;
 export type PersonalTheme = keyof typeof themeLabels;
 const defaultPersonalTheme: PersonalTheme = "noel";
@@ -34,7 +34,7 @@ export function botThemeIndex(id: string, genericName?: string) {
 
 export function botThemeName(theme: PersonalTheme, id: string, name: string, generic = false) {
   const index = botThemeIndex(id, generic ? name : undefined);
-  return theme !== "standard" && index !== undefined ? themes[theme][index] : name;
+  return theme !== "standard" && index !== undefined ? themes[theme][index] ?? name : name;
 }
 
 export function hubPlayerName(theme: PersonalTheme, player: { id: string; accountId?: string; pseudo: string; isBot?: boolean }) {

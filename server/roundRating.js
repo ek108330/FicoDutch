@@ -1,6 +1,6 @@
 const DAY = 86_400_000;
 const { dealingMs, memorizationMs } = require("../shared/roundTiming.json");
-const { recordRoundRewards } = require("./rewards");
+const { recordRoundRewards, rewardCardCounts } = require("./rewards");
 const minimumRoundMs = dealingMs + memorizationMs;
 
 function repetitionFactor(count) {
@@ -41,13 +41,20 @@ function cleanRound(round, seats, previous) {
   if (!Array.isArray(round?.scores) || round.scores.length < 2 || round.scores.length > 6) return null;
   const scores = [...round.scores].sort((a, b) => String(a?.id).localeCompare(String(b?.id)));
   const hasCardCounts = scores.some((entry) => entry?.remainingCards !== undefined);
+  let blackKings = 0;
   const ids = new Set();
-  for (const { id, score, base, left, remainingCards } of scores.filter(Boolean)) {
+  for (const { id, score, base, left, remainingCards, blackKingsInHand } of scores.filter(Boolean)) {
     const seat = seats.get(id);
     if (!seat || ids.has(id) || !Number.isInteger(base) || base < 0 || base > 702 || !Number.isInteger(score) ||
         typeof left !== "boolean" || (left && !seat.departure) ||
         (hasCardCounts && (!Number.isInteger(remainingCards) || remainingCards < 0 || remainingCards > 54 ||
           remainingCards === 0 && base !== 0))) return null;
+    if (blackKingsInHand !== undefined) {
+      if (!Number.isInteger(blackKingsInHand) || blackKingsInHand < 0 ||
+          remainingCards === undefined || blackKingsInHand > remainingCards) return null;
+      blackKings += blackKingsInHand;
+      if (blackKings > 2) return null;
+    }
     if (!previous && !seat.starting) return null;
     ids.add(id);
   }
@@ -66,7 +73,7 @@ function cleanRound(round, seats, previous) {
   const required = previous ? previous.filter(({ left }) => !left).map(({ id }) => id) :
     [...seats.values()].filter(({ starting }) => starting).map(({ seat_id }) => seat_id);
   if (required.some((id) => !ids.has(id) && !(previous && seats.get(id)?.departure))) return null;
-  return scores.map(({ id, score, left, remainingCards }) => ({ id, score, left, remainingCards }));
+  return scores.map(({ id, score, left, remainingCards, blackKingsInHand }) => ({ id, score, left, remainingCards, blackKingsInHand }));
 }
 
 async function recordRatedRounds(db, matchId, rounds, referenceTime) {
@@ -108,7 +115,7 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime) {
       const { rows: stats } = await tx.query(`
         SELECT account_id, rn, rn_rounds, registered_at, is_demo_bot FROM player_stats JOIN accounts ON accounts.id = account_id
         WHERE account_id = ANY($1::uuid[])
-      `, [ids]);
+      `, [round.scores.flatMap(({ id }) => seats.get(id).account_id ?? [])]);
       const at = referenceTime ?? Date.now();
       const encounters = new Map(ids.map((id) => [id, new Map()]));
       const byAccount = new Map(players.map((player) => [player.accountId, player.forfeited ? 713 : player.score]));
@@ -140,10 +147,17 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime) {
       const snapshot = new Map(stats.map(({ account_id, rn, rn_rounds }) =>
         [account_id, { rating: rn, ratedRounds: rn_rounds }]));
       const changes = calculateRatings(players.map((player) => ({ ...player, ...snapshot.get(player.accountId) })), encounters);
-      await tx.query("INSERT INTO rated_rounds (match_id, number, scores, rewards_counted) VALUES ($1, $2, $3, true)",
-        [matchId, round.number, JSON.stringify(round.scores)]);
       const humans = new Set(stats.filter(({ is_demo_bot }) => !is_demo_bot).map(({ account_id }) => account_id));
-      const rewards = await recordRoundRewards(tx, matchId, round, seats, humans, at);
+      const actions = Object.fromEntries(round.scores.flatMap(({ id }) => {
+        if (!humans.has(seats.get(id).account_id)) return [];
+        const { duo, magnet } = rewardCardCounts(round.activity?.cards?.[id]);
+        return duo || magnet ? [[id, { duo, magnet }]] : [];
+      }));
+      await tx.query(`
+        INSERT INTO rated_rounds (match_id, number, scores, rewards_counted, extended_rewards_counted, recorded_at, reward_actions)
+        VALUES ($1, $2, $3, true, true, $4, $5)
+      `, [matchId, round.number, JSON.stringify(round.scores), at, actions]);
+      const rewards = await recordRoundRewards(tx, matchId, round, seats, humans, at, actions);
       for (const id of rewards.updated) updated.add(id);
       unlocked.push(...rewards.unlocked);
       if (changes.length) {

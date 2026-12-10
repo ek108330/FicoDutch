@@ -1,6 +1,7 @@
 const { uuidPattern } = require("./accounts");
 const { createHash } = require("node:crypto");
 const { recordRatedRounds } = require("./roundRating");
+const { reconcileArchivedActions } = require("./rewards");
 const { accountPrefix, themes } = require("../shared/botThemes.json");
 const botAliases = Object.fromEntries(Object.entries(themes).map(([theme, names]) => [
   theme, JSON.stringify(Object.fromEntries(names.map((name, index) => [accountPrefix + String(index + 1).padStart(12, "0"), name]))),
@@ -89,7 +90,7 @@ function cleanReport(raw, seats, status, partial) {
   return { status, partial, rounds: raw.rounds, players, awards, ...(unfinished && { unfinished }) };
 }
 
-function createMatchStore(db) {
+function createMatchStore(db, onRewards) {
   async function addSeat(source, id, seat, starting = false) {
     await source.query(`
       INSERT INTO match_seats (match_id, seat_id, account_id, name, starting, guest_token_hash) VALUES ($1, $2, $3, $4, $5, $6)
@@ -176,7 +177,8 @@ function createMatchStore(db) {
   }
 
   async function finish(id, status, raw, now = Date.now(), table) {
-    return db.transaction(async (tx) => {
+    let rewardUpdates;
+    const saved = await db.transaction(async (tx) => {
       const { rows } = await tx.query("SELECT started_at, ended_at, checkpoint FROM matches WHERE id = $1 FOR UPDATE", [id]);
       const match = rows[0];
       if (!match) return false;
@@ -217,8 +219,11 @@ function createMatchStore(db) {
       for (const player of [...report.players, ...(report.table?.players ?? [])]) delete player.reactionTimings;
       await updateProfiles(tx, id, report, now);
       await tx.query("UPDATE matches SET ended_at = $2, report = $3, checkpoint = NULL WHERE id = $1", [id, now, report]);
+      rewardUpdates = await reconcileArchivedActions(tx, now, id);
       return true;
     });
+    if (rewardUpdates?.updated.length) onRewards?.(rewardUpdates);
+    return saved;
   }
 
   async function getMatch(id, accountId, guestToken) {

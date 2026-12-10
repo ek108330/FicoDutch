@@ -1,5 +1,7 @@
 {
   "thresholds": {
+    "100": [1, 3, 5, 10, 25, 50, 100],
+    "200": [1, 5, 10, 25, 50, 100, 200],
     "500": [1, 10, 25, 50, 100, 200, 500],
     "1000": [1, 10, 50, 100, 200, 500, 1000],
     "5000": [1, 10, 100, 500, 1000, 2000, 5000],
@@ -24,6 +26,11 @@
     "discards": { "name": "Cartes défaussées", "description": "Défausser des cartes pendant des manches validées", "maximum": "10000" },
     "exchanges": { "name": "Cartes échangées", "description": "Échanger des cartes avec des adversaires", "maximum": "5000" },
     "overTen": { "name": "+10", "description": "Remporter des manches avec plus de 10 points", "maximum": "1000" },
-    "first": { "name": "First !", "description": "Gagner après avoir annoncé Dutch dès son premier tour personnel", "maximum": "500" }
+    "first": { "name": "First !", "description": "Gagner après avoir annoncé Dutch dès son premier tour personnel", "maximum": "500" },
+    "collector": { "name": "Collectionneur", "description": "Terminer des manches avec les deux rois noirs en main", "maximum": "200" },
+    "duo": { "name": "Duo", "description": "Réussir des doubles défausses en réagissant à la défausse", "maximum": "1000" },
+    "domination": { "name": "Domination", "description": "Remporter des manches avec au moins 10 points d’avance sur le deuxième joueur", "maximum": "1000" },
+    "invincible": { "name": "Invincible", "description": "Remporter cinq manches de suite par série, sans chevauchement", "maximum": "100" },
+    "magnet": { "name": "Aimant", "description": "Recevoir des cartes de pénalité", "maximum": "1000" }
   }
 }

@@ -109,18 +109,18 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
   }
 });
 
-test("les six tuiles d’accueil donnent accès à la soirée électorale et à ses cartes", async ({ page }, testInfo) => {
+test("les six tuiles d’accueil donnent accès à Politico et à ses cartes", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openLobby(page, "AliceThemes");
   const tiles = page.getByRole("group", { name: "Thèmes", exact: true }).getByRole("button");
-  await expect(tiles).toHaveText(["Standard", "Pokémon", "One Piece", "Noël", "Studio Ghibli", "Présidentielle 2027"]);
+  await expect(tiles).toHaveText(["Standard", "Pokémon", "One Piece", "Noël", "Studio Ghibli", "Politico"]);
   await tiles.first().click();
   await expect(tiles.first()).toHaveAttribute("aria-pressed", "true");
-  const electionTile = page.getByRole("button", { name: "Présidentielle 2027", exact: true });
+  const electionTile = page.getByRole("button", { name: "Politico", exact: true });
   await electionTile.click();
   await expect(electionTile).toHaveAttribute("aria-pressed", "true");
   await expect(electionTile.locator("svg")).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Présidentielle 2027" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Politico", exact: true })).toBeVisible();
   const art = /presidentielle-soiree-electorale\.png/;
   await expect(page.locator(".home-page")).toHaveCSS("background-image", art);
   for (const [width, height] of [[320, 568], [390, 844], [1280, 800]]) {
@@ -143,7 +143,8 @@ test("les six tuiles d’accueil donnent accès à la soirée électorale et à 
   await closeSettings(page);
   await page.getByRole("button", { name: "Créer un Hub" }).click();
   await page.getByRole("button", { name: "Ajouter un bot" }).click();
-  await expect(page.getByRole("list", { name: "Joueurs présents" })).toContainText("Édouard Philippe");
+  await expect(page.getByRole("list", { name: "Joueurs présents" })).toContainText("E. Philippe");
+  await page.screenshot({ path: testInfo.outputPath("politico-hub-bot.png") });
   await page.evaluate(() => {
     // Place la Dame de cœur et l’As de pique dans les deux premières places de la main de l’hôte.
     let slot = 51;
@@ -165,8 +166,13 @@ test("les six tuiles d’accueil donnent accès à la soirée électorale et à 
   const ace = page.getByRole("button", { name: "Carte 2 As de pique" });
   await expect(queen.locator('[data-illustration="queen"]')).toBeVisible();
   await expect(ace.locator('[data-illustration="ace"]')).toBeVisible();
-  await expect(queen.locator(".election-card-value")).toHaveCSS("visibility", "hidden");
-  await expect(ace.locator(".election-card-value")).toHaveCSS("visibility", "hidden");
+  for (const card of [queen, ace]) {
+    const value = card.locator(".election-card-value");
+    await expect(value).toBeVisible();
+    const ratio = await value.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).fontSize) / element.parentElement!.clientWidth);
+    expect(ratio).toBeCloseTo(.59, 2);
+  }
   await page.screenshot({ path: testInfo.outputPath("presidentielle-table-ordinateur.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   await expectScreenFits(page);

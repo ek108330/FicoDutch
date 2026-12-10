@@ -170,6 +170,7 @@ export default function RoundResults({
     <main className="game-screen result-screen" data-final={isFinal || undefined} data-chat={!!chat || undefined}>
       <div className="result-score-pane" ref={scorePane}>
         <section className="round-results" aria-labelledby="result-title">
+          {!!rewards?.length && <RoundRewards badges={rewards} />}
           {countdown !== undefined ? <PerimeterClock remaining={countdown} duration={roundStartMs} label={startLabel} radius={15} />
             : !isFinal && <PerimeterClock remaining={remaining} duration={GAME_CONFIG.round.resultsMs}
               label="Temps avant la manche suivante" radius={15} />}
@@ -181,7 +182,6 @@ export default function RoundResults({
             {startLabel} <strong>{startSeconds}</strong>
           </p>}
           {chat && <div className="result-chat">{chat}</div>}
-          {!!rewards?.length && <RoundRewards badges={rewards} />}
           {isFinal ? (
             <div className="result-summary">
               <p className="round-winners">{winnerNames} {gameWinners.length > 1 ? "remportent" : "remporte"} la partie.</p>

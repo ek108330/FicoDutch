@@ -12,7 +12,7 @@ const badgeView = (row, owner = false) => ({
   ...(owner && row.match_id && { round: { matchId: row.match_id, number: row.round_number } }),
 });
 
-async function unlockTiers(tx, ids, at, round) {
+async function unlockTiers(tx, ids, at, round, historical = !round) {
   const { rows } = await tx.query(`
     INSERT INTO reward_badges (account_id, category, tier, unlocked_at, historical, match_id, round_number)
     SELECT t.account_id, t.category, d.tier, $3, $4, $5, $6
@@ -21,50 +21,81 @@ async function unlockTiers(tx, ids, at, round) {
     WHERE t.account_id = ANY($1::uuid[]) AND t.total >= d.threshold
     ON CONFLICT (account_id, category, tier) DO NOTHING
     RETURNING *
-  `, [ids, tierDefinitions, at, !round, round?.matchId ?? null, round?.number ?? null]);
+  `, [ids, tierDefinitions, at, historical, round?.matchId ?? null, round?.number ?? null]);
   return rows.map((row) => ({ accountId: row.account_id, ...badgeView(row, true) }));
 }
 
-function cardCounts(value) {
+const winRunSize = 5;
+
+function rewardCardCounts(value) {
   const clean = (key) => Number.isSafeInteger(value?.[key]) && value[key] >= 0 && value[key] <= 10_000 ? value[key] : 0;
   const exchanges = clean("exchanges");
-  return { discards: clean("discards"), exchanges, blackKings: Math.min(exchanges, clean("blackKings")) };
+  const discards = clean("discards");
+  return { discards, exchanges, blackKings: Math.min(exchanges, clean("blackKings")),
+    duo: Math.min(discards, clean("duo")), magnet: clean("magnet") };
 }
 
-async function recordRoundRewards(tx, matchId, round, seats, humans, at) {
-  const best = Math.min(...round.scores.map(({ score }) => score));
-  const leaders = round.scores.filter(({ score }) => score === best);
-  const smallestHand = best === 0 && leaders.every(({ remainingCards }) => remainingCards !== undefined)
-    ? Math.min(...leaders.map(({ remainingCards }) => remainingCards)) : null;
-  const credited = [];
-  for (const { id, left, score, remainingCards } of round.scores) {
+function roundOutcome(scores, historical = false) {
+  const [best, second] = scores.map(({ score }) => score).sort((a, b) => a - b);
+  const leaders = scores.filter(({ score }) => score === best);
+  const zeroTie = best === 0 && leaders.length > 1;
+  const unknownTie = zeroTie && leaders.some(({ remainingCards }) => remainingCards === undefined);
+  const fewest = zeroTie && !unknownTie ? Math.min(...leaders.map(({ remainingCards }) => remainingCards)) : null;
+  const winners = new Set(historical && unknownTie ? [] : leaders
+    .filter(({ left, remainingCards }) => !left && (fewest === null || remainingCards === fewest))
+    .map(({ id }) => id));
+  return { winners, largeMargin: second - best >= 10 };
+}
+
+async function addTotals(tx, credited) {
+  if (!credited.length) return [];
+  await tx.query(`
+    INSERT INTO reward_totals (account_id, category, total)
+    SELECT account_id, category, sum(total)
+    FROM jsonb_to_recordset($1::jsonb) AS d(account_id uuid, category text, total bigint)
+    GROUP BY account_id, category
+    ORDER BY account_id, category
+    ON CONFLICT (account_id, category) DO UPDATE SET total = reward_totals.total + EXCLUDED.total
+  `, [JSON.stringify(credited)]);
+  return [...new Set(credited.map(({ account_id }) => account_id))];
+}
+
+function credits(account_id, activity) {
+  return Object.entries(activity).flatMap(([category, total]) => total ? [{ account_id, category, total }] : []);
+}
+
+async function recordRoundRewards(tx, matchId, round, seats, humans, at, actions) {
+  const { winners, largeMargin } = roundOutcome(round.scores);
+  const participants = round.scores.filter(({ id }) => humans.has(seats.get(id).account_id));
+  if (!participants.length) return { updated: [], unlocked: [] };
+  const { rows } = await tx.query(`
+    UPDATE player_stats s SET reward_win_run = CASE WHEN r.won THEN (s.reward_win_run + 1) % $2::int ELSE 0 END
+    FROM jsonb_to_recordset($1::jsonb) AS r(account_id uuid, won boolean)
+    WHERE r.account_id = s.account_id
+    RETURNING s.account_id, s.reward_win_run
+  `, [JSON.stringify(participants.map(({ id }) => ({ account_id: seats.get(id).account_id, won: winners.has(id) }))), winRunSize]);
+  const streaks = new Map(rows.map(({ account_id, reward_win_run }) => [account_id, reward_win_run]));
+  const credited = participants.flatMap(({ id, left, score, blackKingsInHand }) => {
     const accountId = seats.get(id).account_id;
-    if (left || !humans.has(accountId)) continue;
-    const won = score === best && (smallestHand === null || remainingCards === smallestHand);
+    if (left) return credits(accountId, actions[id] ?? {});
+    const won = winners.has(id);
     const dutch = won && round.announcer === id;
-    const activity = {
+    return credits(accountId, {
       rounds: 1, wins: Number(won), dutch: Number(dutch),
       counterDutch: Number(won && round.announcer !== null && round.announcer !== id),
       perfect: Number(score === 0), overTen: Number(won && score > 10),
       first: Number(dutch && round.activity?.firstDutch === true),
-      ...cardCounts(round.activity?.cards?.[id]),
-    };
-    for (const [category, total] of Object.entries(activity)) {
-      if (total) credited.push({ account_id: accountId, category, total });
-    }
-  }
-  const updated = [...new Set(credited.map(({ account_id }) => account_id))];
+      collector: Number(blackKingsInHand === 2), domination: Number(won && largeMargin),
+      invincible: Number(won && streaks.get(accountId) === 0),
+      ...rewardCardCounts(round.activity?.cards?.[id]),
+    });
+  });
+  const updated = await addTotals(tx, credited);
   if (!updated.length) return { updated, unlocked: [] };
-  await tx.query(`
-    INSERT INTO reward_totals (account_id, category, total)
-    SELECT * FROM jsonb_to_recordset($1::jsonb) AS d(account_id uuid, category text, total bigint)
-    ORDER BY account_id, category
-    ON CONFLICT (account_id, category) DO UPDATE SET total = reward_totals.total + EXCLUDED.total
-  `, [JSON.stringify(credited)]);
   return { updated, unlocked: await unlockTiers(tx, updated, at, { matchId, number: round.number }) };
 }
 
-async function backfillRewards(db, at = Date.now()) {
+async function backfillOriginalRewards(db, at) {
   return db.transaction(async (tx) => {
     const { rows } = await tx.query(`
       WITH imported AS (
@@ -109,6 +140,107 @@ async function backfillRewards(db, at = Date.now()) {
     if (updated.length) await unlockTiers(tx, updated, at);
     return updated;
   });
+}
+
+async function backfillRoundAchievements(db, at) {
+  return db.transaction(async (tx) => {
+    // Share the account locks used by live round registration before replaying the win streaks.
+    const { rows: accounts } = await tx.query(`
+      SELECT s.account_id
+      FROM player_stats s JOIN accounts a ON a.id = s.account_id
+      WHERE NOT a.is_demo_bot AND EXISTS (
+        SELECT 1 FROM match_seats seat JOIN rated_rounds r USING (match_id)
+        WHERE seat.account_id = s.account_id AND NOT r.extended_rewards_counted
+      )
+      ORDER BY s.account_id FOR UPDATE OF s
+    `);
+    const ids = accounts.map(({ account_id }) => account_id);
+    const { rows: imported } = await tx.query(`
+      UPDATE rated_rounds SET extended_rewards_counted = true
+      WHERE NOT extended_rewards_counted
+      AND EXISTS (SELECT 1 FROM match_seats s WHERE s.match_id = rated_rounds.match_id AND s.account_id = ANY($1::uuid[]))
+      RETURNING match_id, number
+    `, [ids]);
+    if (!imported.length) return [];
+    const { rows } = await tx.query(`
+      SELECT r.match_id, r.number, r.scores, jsonb_object_agg(s.seat_id, s.account_id) AS accounts
+      FROM match_seats s JOIN rated_rounds r USING (match_id) JOIN matches m ON m.id = r.match_id
+      WHERE s.account_id = ANY($1::uuid[])
+      GROUP BY r.match_id, r.number, m.started_at
+      ORDER BY coalesce(r.recorded_at, (
+        SELECT min(e.at) FROM round_rating_entries e WHERE e.match_id = r.match_id AND e.number = r.number
+      ), m.started_at), m.started_at, r.match_id, r.number
+    `, [ids]);
+    const importedRounds = new Set(imported.map(({ match_id, number }) => `${match_id}/${number}`));
+    const streaks = new Map(ids.map((id) => [id, { run: 0, completed: 0 }]));
+    const credited = [];
+    for (const { match_id, number, scores, accounts } of rows) {
+      const { winners, largeMargin } = roundOutcome(scores, true);
+      const newRound = importedRounds.has(`${match_id}/${number}`);
+      for (const { id, left, blackKingsInHand } of scores) {
+        const accountId = accounts[id];
+        const streak = streaks.get(accountId);
+        if (!streak) continue;
+        const won = winners.has(id);
+        streak.run = won ? (streak.run + 1) % winRunSize : 0;
+        if (won && !streak.run) streak.completed++;
+        if (newRound && !left) credited.push(...credits(accountId, {
+          domination: Number(won && largeMargin), collector: Number(blackKingsInHand === 2),
+        }));
+      }
+    }
+    await tx.query(`
+      UPDATE player_stats s SET reward_win_run = d.run
+      FROM jsonb_to_recordset($1::jsonb) d(account_id uuid, run smallint)
+      WHERE s.account_id = d.account_id
+    `, [JSON.stringify([...streaks].map(([account_id, { run }]) => ({ account_id, run })))]);
+    await tx.query(`
+      INSERT INTO reward_totals (account_id, category, total)
+      SELECT d.account_id, 'invincible', d.completed
+      FROM jsonb_to_recordset($1::jsonb) d(account_id uuid, completed bigint)
+      WHERE d.completed > 0
+      ON CONFLICT (account_id, category) DO UPDATE SET total = greatest(reward_totals.total, EXCLUDED.total)
+    `, [JSON.stringify([...streaks].map(([account_id, { completed }]) => ({ account_id, completed })))]);
+    await addTotals(tx, credited);
+    await unlockTiers(tx, ids, at);
+    return ids;
+  });
+}
+
+async function reconcileArchivedActions(tx, at, matchId = null) {
+  // Match reports include valid reactions and actual cards received, including in an interrupted round.
+  const { rows } = await tx.query(`
+    WITH imported AS (
+      UPDATE matches SET reward_actions_counted = true
+      WHERE NOT reward_actions_counted AND ended_at IS NOT NULL AND report IS NOT NULL
+        AND ($1::text IS NULL OR id = $1)
+      RETURNING id, report
+    ), recorded AS (
+      SELECT r.match_id, action.key AS seat,
+        sum((action.value->>'duo')::integer) AS duo, sum((action.value->>'magnet')::integer) AS magnet
+      FROM imported m JOIN rated_rounds r ON r.match_id = m.id
+      CROSS JOIN LATERAL jsonb_each(r.reward_actions) action
+      GROUP BY r.match_id, action.key
+    )
+    SELECT s.account_id,
+      greatest(0, p.reactions - coalesce(r.duo, 0))::int AS duo,
+      greatest(0, p.penalties - coalesce(r.magnet, 0))::int AS magnet
+    FROM imported m
+    CROSS JOIN LATERAL jsonb_to_recordset(m.report->'players') p(id uuid, reactions integer, penalties integer)
+    JOIN match_seats s ON s.match_id = m.id AND s.seat_id = p.id
+    JOIN accounts a ON a.id = s.account_id AND NOT a.is_demo_bot
+    LEFT JOIN recorded r ON r.match_id = m.id AND r.seat = p.id::text
+  `, [matchId]);
+  const updated = await addTotals(tx, rows.flatMap(({ account_id, ...activity }) => credits(account_id, activity)));
+  const unlocked = updated.length ? await unlockTiers(tx, updated, at, undefined, matchId === null) : [];
+  return { updated, unlocked };
+}
+
+async function backfillRewards(db, at = Date.now()) {
+  const original = await backfillOriginalRewards(db, at);
+  const rounds = await backfillRoundAchievements(db, at);
+  const { updated } = await db.transaction((tx) => reconcileArchivedActions(tx, at));
+  return [...new Set([...original, ...rounds, ...updated])];
 }
 
 function createRewardStore(db) {
@@ -167,4 +299,4 @@ function mountRewardRoutes(app, store, readAccount, acceptsOrigin, notifyViewed)
   });
 }
 
-module.exports = { recordRoundRewards, backfillRewards, createRewardStore, mountRewardRoutes };
+module.exports = { recordRoundRewards, rewardCardCounts, backfillRewards, reconcileArchivedActions, createRewardStore, mountRewardRoutes };

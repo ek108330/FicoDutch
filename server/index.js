@@ -265,6 +265,13 @@ function notifyRewards(id, update) {
   }
 }
 
+function notifyRewardBatch({ updated, unlocked }) {
+  for (const id of updated) {
+    const badges = unlocked.flatMap(({ accountId, ...badge }) => accountId === id ? [badge] : []);
+    notifyRewards(id, { unlocked: badges });
+  }
+}
+
 function availableInvitationHub(invite) {
   const hub = getHub(invite.hubId);
   return hub && hub.hostId === invite.hostId && !hub.hostPause &&
@@ -495,10 +502,7 @@ async function persistRatings(hub, rounds) {
   const gameNumber = hub.gameNumber;
   const saved = await matchStore.recordRounds(matchId(hub), rounds);
   if (!saved) return null;
-  for (const id of saved.rewards.updated) {
-    const unlocked = saved.rewards.unlocked.flatMap(({ accountId, ...badge }) => accountId === id ? [badge] : []);
-    notifyRewards(id, { unlocked });
-  }
+  notifyRewardBatch(saved.rewards);
   if (hub.gameNumber === gameNumber && saved.results.length &&
       saved.through > (hub.roundRating?.number ?? 0)) {
     for (const { number, changes } of saved.results) {
@@ -979,7 +983,7 @@ async function start() {
   const db = await openDatabase();
   if (db) {
     accountDatabase = db;
-    matchStore = createMatchStore(db);
+    matchStore = createMatchStore(db, notifyRewardBatch);
     const { seedDemoPopulation, seedGameBots } = require("./demoPopulation");
     const profiles = process.env.FICODUTCH_DEMO === "1"
       ? await seedDemoPopulation(db, matchStore) : await seedGameBots(db);

@@ -4911,9 +4911,20 @@ body[data-personal-theme="presidentielle"] .card-back-pattern > span { display: 
 }
 
 .election-card-value {
+  position: relative;
+  z-index: 1;
   display: grid;
   justify-items: center;
-  font: 800 38cqw/0.9 var(--sans);
+  font: 850 59cqw/0.86 var(--sans);
+}
+
+.election-card-value > span {
+  margin-top: 0.06em;
+  font-size: 0.5em;
+}
+
+.election-card-face.joker-face .election-card-value {
+  font-size: 31cqw;
 }
 
 .election-card-art {
@@ -4926,7 +4937,12 @@ body[data-personal-theme="presidentielle"] .card-back-pattern > span { display: 
 }
 
 @container (min-width: 43px) {
-  .election-card-face:has(.election-card-art) > :is(.election-card-index, .election-card-value) { visibility: hidden; }
+  .election-card-face:has(.election-card-art) > .election-card-index { visibility: hidden; }
+  .election-card-face:has(.election-card-art) > .election-card-value {
+    padding: 3cqw 6cqw;
+    border-radius: 7cqw;
+    background: rgb(255 255 255 / 90%);
+  }
   .election-card-art { display: block; }
   .election-card-art[data-illustration="ace"] { background-position: 77.15% 6.97%; background-size: 635.7% 256.4%; }
   .election-card-art[data-illustration="queen"] { background-position: 98.22% 6.97%; background-size: 617% 256.4%; }

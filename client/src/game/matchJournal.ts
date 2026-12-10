@@ -4,7 +4,8 @@ import type { CardRewardCounts, RoundRewardActivity } from "../../../shared/rewa
 
 type JournalCard = { id: string; points: number; blackKing: boolean };
 type HandCard = { playerId: string; card: JournalCard };
-type RoundScore = { id: string; score: number; base: number; total: number; left: boolean; remainingCards?: number };
+type RoundScore = { id: string; score: number; base: number; total: number; left: boolean;
+  remainingCards?: number; blackKingsInHand?: number };
 
 export type MatchEvent =
   | { kind: "deal"; players: { id: string; accountId?: string; name: string; isBot?: true; cards: JournalCard[] }[] }
@@ -66,7 +67,7 @@ export function completedRoundsAfter(journal: MatchJournal | undefined, after: n
   let current: (typeof rounds)[number] | undefined;
   let announcerTurns = 0;
   const counts = (id: string): CardRewardCounts =>
-    current!.activity.cards[id] ??= { discards: 0, exchanges: 0, blackKings: 0 };
+    current!.activity.cards[id] ??= { discards: 0, exchanges: 0, blackKings: 0, duo: 0, magnet: 0 };
   for (let node = journal; node && node.entry.round > after; node = node.previous) {
     const { entry } = node;
     if (entry.kind === "round-result") {
@@ -81,6 +82,8 @@ export function completedRoundsAfter(journal: MatchJournal | undefined, after: n
       rounds.push(current);
     } else if (current?.number === entry.round) {
       if (entry.kind === "discard" || entry.kind === "reaction") counts(entry.playerId).discards++;
+      if (entry.kind === "reaction") counts(entry.playerId).duo++;
+      if (entry.kind === "penalty") counts(entry.playerId).magnet++;
       if (entry.kind === "swap") {
         const [one, two] = entry.cards;
         if (one.playerId !== two.playerId) {

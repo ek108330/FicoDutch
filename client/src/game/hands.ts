@@ -42,7 +42,10 @@ export function getRoundLeaders(state: GameState) {
 
 export function finishRound(state: GameState, now: number, emptyHandPlayerId: string | null = null): GameState {
   if (state.phase !== "playing") return state;
-  const baseScores = state.players.map(({ id, cards }) => ({ id, points: handPoints(cards), remainingCards: cards.length }));
+  const baseScores = state.players.map(({ id, cards }) => ({
+    id, points: handPoints(cards), remainingCards: cards.length,
+    blackKingsInHand: cards.filter((card) => card.rank === "K" && getCardValue(card) === 0).length,
+  }));
   const dutchAnnouncerId = state.dutch?.announcerId ?? null;
   const announcer = baseScores.find(({ id }) => id === dutchAnnouncerId);
   const dutchPenalty = !!announcer?.remainingCards && baseScores.some((other) =>
@@ -88,7 +91,7 @@ export function finishRound(state: GameState, now: number, emptyHandPlayerId: st
     kind: "round-result", announcer: dutchAnnouncerId, dutchPenalty, winners: winnerIds, emptyHand: emptyHandPlayerId,
     scores: players.map(({ id, roundScore, totalScore, hasLeft }, index) => ({
       id, score: roundScore, base: baseScores[index].points, total: totalScore, left: hasLeft,
-      remainingCards: baseScores[index].remainingCards,
+      remainingCards: baseScores[index].remainingCards, blackKingsInHand: baseScores[index].blackKingsInHand,
     })),
   });
 }

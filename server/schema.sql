@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS matches (
 );
 CREATE INDEX IF NOT EXISTS open_matches ON matches (checkpoint_at) WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS matches_table ON matches (id text_pattern_ops);
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS reward_actions_counted boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS match_seats (
   match_id text NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
@@ -118,7 +119,11 @@ CREATE TABLE IF NOT EXISTS rated_rounds (
   PRIMARY KEY (match_id, number)
 );
 ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS rewards_counted boolean NOT NULL DEFAULT false;
+ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS extended_rewards_counted boolean NOT NULL DEFAULT false;
+ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS recorded_at bigint;
+ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS reward_actions jsonb;
 CREATE INDEX IF NOT EXISTS rated_rounds_rewards_pending ON rated_rounds (match_id, number) WHERE NOT rewards_counted;
+CREATE INDEX IF NOT EXISTS rated_rounds_extended_rewards_pending ON rated_rounds (match_id, number) WHERE NOT extended_rewards_counted;
 CREATE TABLE IF NOT EXISTS round_rating_entries (
   match_id text NOT NULL,
   number integer NOT NULL,
@@ -151,6 +156,7 @@ CREATE TABLE IF NOT EXISTS reward_badges (
 ALTER TABLE reward_badges ADD COLUMN IF NOT EXISTS match_id text;
 ALTER TABLE reward_badges ADD COLUMN IF NOT EXISTS round_number integer;
 CREATE INDEX IF NOT EXISTS reward_badges_population ON reward_badges (category, tier);
+ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS reward_win_run smallint NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS rating_flags (
   account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
