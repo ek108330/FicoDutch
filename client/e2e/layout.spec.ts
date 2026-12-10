@@ -10,9 +10,20 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     await expect(page).toHaveTitle("NokNokDutch");
     await expect(page.locator(".home-page")).toHaveCSS("background-color", "rgb(16, 47, 41)");
     const logo = page.getByRole("img", { name: "NokNokDutch", exact: true });
-    await expect(logo).toHaveAttribute("src", "/noknokdutch-logo.png");
+    await expect(logo).toHaveAttribute("src", "/noknokdutch-logo-transparent.png");
     await expect(logo).toHaveJSProperty("naturalWidth", 864);
     await expect(logo).toHaveJSProperty("naturalHeight", 335);
+    const [backgroundAlpha, cardAlpha] = await logo.evaluate((element) => {
+      const image = element as HTMLImageElement;
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      return [648, 259].map((x) => context.getImageData(x, 285, 1, 1).data[3]);
+    });
+    expect(backgroundAlpha).toBe(0);
+    expect(cardAlpha).toBeGreaterThan(240);
     const signature = page.getByText("by Kevin", { exact: true });
     const logoBox = (await logo.boundingBox())!;
     const gearBox = (await gear.boundingBox())!;
@@ -124,6 +135,7 @@ test("les six tuiles d’accueil donnent accès à Politico et à ses cartes", a
   await expect(tiles).toHaveText(["Standard", "Pokémon", "One Piece", "Noël", "Studio Ghibli", "Politico"]);
   await tiles.first().click();
   await expect(tiles.first()).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: testInfo.outputPath("logo-transparent-standard-mobile.png") });
   const electionTile = page.getByRole("button", { name: "Politico", exact: true });
   await electionTile.click();
   await expect(electionTile).toHaveAttribute("aria-pressed", "true");

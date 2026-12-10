@@ -825,7 +825,7 @@ function App() {
         <header className="top-bar home-top-bar">
           <div className="brand">
             <div className="brand-lockup">
-              <img src="/noknokdutch-logo.png" alt={GAME_CONFIG.name} width="864" height="335" />
+              <img src="/noknokdutch-logo-transparent.png" alt={GAME_CONFIG.name} width="864" height="335" />
               <sup className="brand-signature">by Kevin</sup>
             </div>
           </div>
