@@ -117,7 +117,7 @@ test("l’option anonyme s’active ou se désactive à la distribution de la ma
   assert.deepEqual(named.players.map(({ pseudo }) => pseudo), ids);
 });
 
-test("à l'expiration les résultats restent visibles et les variantes prolongent le lancement à cinq secondes", () => {
+test("à l’expiration les résultats restent visibles et les variantes prennent effet après le lancement de trois secondes", () => {
   const result = completedRound([110, 120, 130], ["2", "2", "5"], null);
   const deadline = finishedAt + GAME_CONFIG.round.resultsMs;
   assert.ok(!result.result?.gameWinnerIds.length);
@@ -130,7 +130,7 @@ test("à l'expiration les résultats restent visibles et les variantes prolongen
   assert.equal(advanceRoundSetup(jokers, 1, members, deadline - 1), jokers);
   assert.equal(advanceRoundSetup(jokers, 1, members, deadline), jokers);
   const countdown = scheduleNextRound(jokers, 1, deadline);
-  const start = deadline + 5_000;
+  const start = deadline + 3_000;
   assert.equal(countdown.phaseDeadline, start);
   assert.equal(scheduleNextRound(countdown, 1, deadline + 500), countdown);
   assert.equal(advanceRoundSetup(countdown, 1, members, start - 1), countdown);

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Megaphone, Trophy, WifiOff } from "lucide-react";
 import type { Hub, HubOption, HubOptions, HubPlayer } from "../../../shared/hubTypes";
 import type { RewardBadge } from "../../../shared/rewardTypes";
+import { roundStartMs } from "../../../shared/roundTiming.json";
 import { GAME_CONFIG } from "../config/gameConfig";
 import { usePersonalTheme } from "../config/personalTheme";
 import { anonymousThemeName } from "../game/anonymousProfiles";
@@ -10,7 +11,6 @@ import { VARIANT_LABELS, type GameVariants } from "../game/variants";
 import PlayingCard from "./PlayingCard";
 import PerimeterClock from "./PerimeterClock";
 import HubManagement, { InterruptConfirmation, type HubManagementOptions } from "./HubManagement";
-import { ActiveVariants } from "./TableGuide";
 import RatingChange from "./RatingChange";
 import EndThresholdSetting from "./EndThresholdSetting";
 import HubOptionTiles from "./HubOptionTiles";
@@ -36,8 +36,6 @@ type Props = {
   showStartNext: boolean;
   waitingNotice: ReactNode;
   countdown?: number;
-  countdownDuration: number;
-  changedVariants?: GameVariants;
   playerId: string;
   proposalPlayerName: (id: string) => string;
   proposeVariant?: (variant: keyof GameVariants) => void;
@@ -146,7 +144,7 @@ function Ranking({ result, ratingDeltas }: Pick<Props, "result" | "ratingDeltas"
 
 export default function RoundResults({
   result, members, management, settings, chat, rewards, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants,
-  options, hostHasAccount, onToggleOption, canStartNext, showStartNext, waitingNotice, countdown, countdownDuration, changedVariants,
+  options, hostHasAccount, onToggleOption, canStartNext, showStartNext, waitingNotice, countdown,
   playerId, proposalPlayerName,
   proposeVariant, toggleVariant, startNext,
   onRestart, onInterrupt, canRestart, gameFinished,
@@ -181,16 +179,13 @@ export default function RoundResults({
       <div className="result-score-pane" ref={scorePane}>
         <section className="round-results" aria-labelledby="result-title">
           {!!rewards?.length && <RoundRewards badges={rewards} />}
-          {countdown !== undefined ? <PerimeterClock remaining={countdown} duration={countdownDuration} label={startLabel} radius={15} />
+          {countdown !== undefined ? <PerimeterClock remaining={countdown} duration={roundStartMs} label={startLabel} radius={15} />
             : !isFinal && remaining > 0 && <PerimeterClock remaining={remaining} duration={GAME_CONFIG.round.resultsMs}
               label="Temps avant que tous puissent lancer la manche suivante" radius={15} />}
           <h1 id="result-title" className="sr-only">{isFinal ? "Fin de la partie" : `Manche ${roundNumber}`}</h1>
           {countdown !== undefined && <p className="result-countdown" aria-hidden="true">
             {startLabel} <strong>{startSeconds}</strong>
           </p>}
-          {countdown !== undefined && changedVariants && <div className="result-start-variants">
-            <ActiveVariants variants={changedVariants} showLabels />
-          </div>}
           <div className="result-tools">{settings}</div>
           {chat && <div className="result-chat">{chat}</div>}
           {!isFinal && waitingForNextRound && <p role="status">Tu entreras en jeu à la prochaine manche.</p>}

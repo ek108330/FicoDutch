@@ -38,6 +38,7 @@ type GameTableProps = {
   members?: ReadonlyMap<string, HubPlayer>;
   anonymousProfiles?: AnonymousProfiles;
   controls: ReactNode;
+  overlay?: ReactNode;
   piles?: ReactNode;
   activePlayerId?: string;
   opponentClock?: { turn: number; remaining: number };
@@ -104,6 +105,7 @@ export default function GameTable({
   members,
   anonymousProfiles,
   controls,
+  overlay,
   piles,
   activePlayerId,
   opponentClock,
@@ -210,6 +212,7 @@ export default function GameTable({
       style={sceneArt ? { "--round-art": `url("${sceneArt}")` } as CSSProperties : undefined}
       data-player-count={players.length} inert={inert}>
       {latency !== undefined && <span className="table-latency" aria-label="Latence du serveur">{latency}</span>}
+      {overlay && <div className="table-start-overlay">{overlay}</div>}
       <div className="table-center" ref={center}>
         {controls}
         {piles === undefined ? (

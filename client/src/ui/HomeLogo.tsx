@@ -2,7 +2,7 @@ import { GAME_CONFIG } from "../config/gameConfig";
 
 const logoSource = "/noknokdutch-logo-transparent.png";
 
-export default function HomeLogo({ entrance }: { entrance: boolean }) {
+export default function HomeLogo() {
   return (
     <div className="brand-lockup">
       <svg className="brand-logo-filters" width="0" height="0" aria-hidden="true">
@@ -25,7 +25,6 @@ export default function HomeLogo({ entrance }: { entrance: boolean }) {
       </svg>
       <img className="home-logo-art" src={logoSource} alt={GAME_CONFIG.name} width="864" height="335" />
       <img className="home-logo-ink" src={logoSource} alt="" width="864" height="335" />
-      {!entrance && <sup className="brand-signature">by Kevin</sup>}
     </div>
   );
 }

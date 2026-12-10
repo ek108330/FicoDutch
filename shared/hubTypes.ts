@@ -41,7 +41,7 @@ export type Hub = {
   resultsRound?: number;
   seatingFriends?: true;
   restartAt?: number;
-  restartVariantsChanged?: true;
+  restartVariants?: Hub["variants"];
   hostPause: { startedAt: number; until: number; transfer?: true } | null;
   manualPause?: { startedAt: number; resumeAt?: number };
   clockVersion: number;

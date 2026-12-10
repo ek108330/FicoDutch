@@ -112,7 +112,7 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
     await expect(badge(host, "6 cartes")).toHaveText("1");
     await host.getByRole("button", { name: "Manche suivante" }).click();
     await Promise.all([host, guest, newcomer].map((page) =>
-      expect(page.getByRole("progressbar", { name: "Manche suivante dans" })).toHaveAttribute("aria-valuenow", "5")));
+      expect(page.locator(".game-table").getByRole("progressbar", { name: "Manche suivante dans" })).toHaveAttribute("aria-valuenow", "3")));
     await expect(newcomer.getByRole("region", { name: "Distribution des cartes" })).toBeVisible({ timeout: 8000 });
     await expect(waiting(newcomer)).toHaveCount(0);
     await hub(late).getByRole("button", { name: "Aperçu du Hub de AliceEntree" }).click();

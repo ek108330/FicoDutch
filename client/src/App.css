@@ -54,7 +54,7 @@ input {
   grid-area: 1 / 1 / 2 / -1;
   place-items: center;
   min-height: var(--brand-height);
-  padding-inline: 46px;
+  padding-inline: 40px;
 }
 
 .home-top-bar .brand::before {
@@ -72,13 +72,10 @@ input {
 
 .brand-lockup {
   position: relative;
-  width: min(100%, calc(var(--brand-height) * 2.5));
+  width: min(100%, calc(var(--brand-height) * 3));
 }
 
 .brand-lockup img { display: block; width: 100%; height: auto; }
-
-.home-page[data-home-entry] .brand { padding-inline: 40px; }
-.home-page[data-home-entry] .brand-lockup { width: min(100%, calc(var(--brand-height) * 3)); }
 
 .brand-logo-filters { position: absolute; }
 .home-logo-art { filter: url(#home-logo-felt); }
@@ -88,18 +85,6 @@ input {
   pointer-events: none;
   filter: url(#home-logo-ink);
   clip-path: polygon(8.05% 33%, 15.1% 27.8%, 16.65% 47.2%, 15.1% 52.3%, 16.45% 58.2%, 16.55% 63.5%, 14.15% 67.7%, 10% 67.7%, 9.7% 59.4%, 11.6% 52.5%, 9.15% 51.4%);
-}
-
-.brand-signature {
-  position: absolute;
-  top: 8%;
-  right: 2px;
-  color: #f5d46b;
-  font-size: clamp(0.5rem, 2vw, 0.7rem);
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-  text-shadow: 0 1px 3px #081719;
 }
 
 .home-top-bar .settings-trigger {
@@ -930,7 +915,7 @@ input {
   }
   .top-bar .settings-trigger { width: 30px; height: 30px; border-radius: 8px; }
 
-  .home-top-bar .brand { --brand-height: 77px; padding-inline: 38px; }
+  .home-top-bar .brand { --brand-height: 77px; }
 
   .lobby-panel {
     grid-template: "heading body" auto "settings body" auto "actions body" 1fr / minmax(0, 1.1fr) minmax(0, 1.25fr);
@@ -1698,6 +1683,54 @@ input {
   background: var(--tile-background);
   font: 800 0.62rem/1 var(--sans);
 }
+
+.table-start-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+
+.game-table:has(> .table-start-overlay) .hand-line { display: none; }
+
+.table-start-panel {
+  position: relative;
+  width: min(100%, 286px);
+  padding: 13px;
+  border-radius: 16px;
+  background: #193f32;
+  color: #fff9e9;
+  box-shadow: 0 6px 22px #0b241cca;
+}
+
+.table-start-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.table-start-panel h1 { margin: 0; color: inherit; font: 750 1rem/1.2 var(--sans); letter-spacing: normal; }
+.table-start-panel header strong { color: #f7d773; font-variant-numeric: tabular-nums; }
+.table-start-panel .perimeter-clock-track { stroke: #f0da9340; }
+.table-start-panel .perimeter-clock-progress { stroke: #f7d773; }
+.table-start-panel .active-variants {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-block-start: 9px;
+}
+.table-start-panel .active-variants > span {
+  height: clamp(32px, 8dvh, 44px);
+  border: 0;
+  border-radius: 7px;
+  background: #f4e3b2;
+  color: #23392d;
+}
+.table-start-panel .active-variants > span:last-child:nth-child(odd) { grid-column: span 2; }
+.variant-plus-minus { display: flex; align-items: center; gap: 1px; }
 
 .table-pause-overlay {
   position: absolute;
@@ -3178,17 +3211,6 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 }
 .result-hand[data-disconnected] .result-cards { filter: grayscale(1); opacity: 0.7; }
 .result-hand .table-disconnected { color: #a12020; }
-.result-start-variants { margin: 3px 0 8px; }
-.result-start-variants .active-variants { flex-wrap: wrap; justify-content: center; }
-.result-start-variants .active-variants > span {
-  width: auto;
-  min-width: 46px;
-  height: auto;
-  min-height: 34px;
-  padding: 3px 6px;
-  gap: 3px;
-}
-.result-start-variants p { margin: 4px 0; font-size: 0.8rem; }
 .round-results .result-manage-table {
   margin-block-start: 5px;
   border: 1px solid #91bca6;
@@ -4665,7 +4687,7 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 }
 
 @media (orientation: landscape) and (max-height: 400px) {
-  .home-page:has(.home-tutorial) .home-top-bar .brand { --brand-height: 56px; }
+  .home-top-bar .brand { --brand-height: 56px; }
   .home-tutorial { min-height: 28px; }
   .home-entry-layout:has(.home-tutorial) .home-stats button { min-height: 30px; }
   .home-entry-layout:has(.home-tutorial) .home-podium li[data-place="1"] { --step-height: 28px; }

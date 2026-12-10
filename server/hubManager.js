@@ -523,6 +523,7 @@ function restartHubGame(socketId, request) {
   delete hub.roundRating;
   delete hub.resultsRound;
   delete hub.restartAt;
+  delete hub.restartVariants;
   publishedVariantRounds.delete(hub);
   hub.gameNumber++;
   hub.clockVersion++;

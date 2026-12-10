@@ -220,11 +220,19 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expectChatAboveScores(guest);
     await guest.screenshot({ path: testInfo.outputPath("chat-fin-de-manche-paysage.png") });
     await next(host).click();
-    await expect(guest.getByRole("progressbar", { name: "Manche suivante dans" })).toHaveAttribute("aria-valuenow", "5");
-    await expect(guest.locator(".result-countdown")).toHaveText("Manche suivante dans 5");
-    const activeVariants = guest.getByRole("group", { name: "Variantes actives" });
-    await expect(activeVariants).toContainText("+1 / -1");
-    await expect(activeVariants).toContainText("6 cartes");
+    await Promise.all([host, guest].map(async (page) => {
+      const overlay = page.locator(".game-table .table-start-panel");
+      await expect(overlay.getByRole("progressbar", { name: "Manche suivante dans" })).toHaveAttribute("aria-valuenow", "3");
+      const activeVariants = overlay.getByRole("group", { name: "Variantes actives" });
+      await expect(activeVariants.getByRole("img", { name: "+1 / -1" })).toBeVisible();
+      await expect(activeVariants.getByRole("img", { name: "6 cartes" })).toBeVisible();
+      await expect(activeVariants).toHaveText("");
+      await expect(page.locator(".result-screen, .game-table .playing-card")).toHaveCount(0);
+      await expect(page.locator(".game-table .hand-line").first()).toBeHidden();
+      const [tableBox, overlayBox] = await Promise.all([page.locator(".game-table").boundingBox(), overlay.boundingBox()]);
+      expect(tableBox!.x + tableBox!.width / 2).toBeCloseTo(overlayBox!.x + overlayBox!.width / 2, 0);
+      expect(tableBox!.y + tableBox!.height / 2).toBeCloseTo(overlayBox!.y + overlayBox!.height / 2, 0);
+    }));
     await guest.screenshot({ path: testInfo.outputPath("lancement-variantes-actives.png") });
     await expect.poll(() => heardCues(guest)).toContain("countdown-start.mp3");
     await expect(dealing(guest)).toBeVisible({ timeout: 8000 });
@@ -346,9 +354,10 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await host.evaluate(() => { Math.random = () => 0.999; });
     await startOver.click();
 
-    for (const seconds of ["5", "4", "3", "2", "1"]) {
+    for (const seconds of ["3", "2", "1"]) {
       await Promise.all([host, guest].map((page) =>
-        expect(page.getByRole("progressbar", { name: "Nouvelle partie dans" })).toHaveAttribute("aria-valuenow", seconds)));
+        expect(page.locator(".table-start-panel").getByRole("progressbar", { name: "Nouvelle partie dans" })).toHaveAttribute("aria-valuenow", seconds)));
+      if (seconds === "3") await host.screenshot({ path: testInfo.outputPath("variantes-nouvelle-partie-mobile.png") });
     }
     await expect.poll(async () => (await heardCues(guest)).filter((cue) => cue === "countdown-start.mp3")).toHaveLength(3);
     await guest.screenshot({ path: testInfo.outputPath("08-compte-a-rebours-nouvelle-partie.png") });
@@ -465,6 +474,7 @@ test("la table couronne les deux joueurs à égalité au début de la manche sui
     await Promise.all([next(guest).evaluate((button: HTMLButtonElement) => button.click()),
       next(last).evaluate((button: HTMLButtonElement) => button.click())]);
     await expect(guest.getByRole("progressbar", { name: "Manche suivante dans" })).toHaveAttribute("aria-valuenow", "3");
+    await expect(guest.locator(".table-start-panel")).toHaveCount(0);
     for (const page of [host, guest, last]) {
       await expect(crowns(page)).toHaveCount(2);
       await expect(page.locator(".player-name-text").getByRole("img", { name: "En tête du classement" })).toHaveCount(2);

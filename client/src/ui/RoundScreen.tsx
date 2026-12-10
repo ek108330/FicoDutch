@@ -3,7 +3,7 @@ import { CircleHelp, Clock3, Pause, Play, UserRoundPlus } from "lucide-react";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { Hub, HubOption, HubOptions, HubPlayer } from "../../../shared/hubTypes";
 import type { RewardBadge } from "../../../shared/rewardTypes";
-import { changedVariantsExtraMs, pauseResumeMs, roundStartMs } from "../../../shared/roundTiming.json";
+import { pauseResumeMs, roundStartMs } from "../../../shared/roundTiming.json";
 import { memorizationLimit } from "../game/memorization";
 import { anonymousThemeName } from "../game/anonymousProfiles";
 import type { CardTarget, GameState } from "../game/gameTypes";
@@ -50,7 +50,7 @@ type RoundScreenProps = {
   onInterrupt?: () => void;
   restarting: boolean;
   restartDeadline?: number;
-  restartVariantsChanged?: boolean;
+  restartVariants?: Hub["variants"];
   resultsRound?: number;
   seatingFriends?: boolean;
   canInviteFriends?: boolean;
@@ -74,7 +74,7 @@ const emptySelection: Memorization = { roundNumber: 0, chosen: [], visible: [] }
 export default function RoundScreen({
   hubId, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
-  peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariantsChanged, resultsRound, seatingFriends,
+  peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariants, resultsRound, seatingFriends,
   canInviteFriends, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
@@ -84,6 +84,7 @@ export default function RoundScreen({
   const [memory, setMemory] = useState<Memorization>(emptySelection);
   const [showCardGuide, setShowCardGuide] = useState(false);
   const cardGuideId = useId();
+  const startTitleId = useId();
   const visibleMemory = useRef(0);
   const heardDutch = useRef<string>(null);
   const heardTurn = useRef<string>(null);
@@ -159,13 +160,13 @@ export default function RoundScreen({
       return <span key={id}>{index > 0 && ", "}{name}{waitingEmoji(id, name)}</span>;
     })}</span>
   </aside>;
-  const startVariants = scene?.phase === "results" && scene.variants &&
-    (restartDeadline !== undefined ? restartVariantsChanged : variantsChanged(scene.variants, scene.result.nextVariants))
+  const nextRoundVariants = scene?.phase === "results" && scene.variants &&
+    variantsChanged(scene.variants, scene.result.nextVariants)
     ? scene.result.nextVariants : undefined;
-  const countdownDuration = roundStartMs + (startVariants ? changedVariantsExtraMs : 0);
+  const startVariants = restartDeadline === undefined ? nextRoundVariants : restartVariants;
   const countdown = paused ? undefined : restartDeadline === undefined
-    ? turn.startingNext ? Math.min(countdownDuration, turn.remaining) : undefined
-    : Math.max(0, Math.min(countdownDuration, restartDeadline - now));
+    ? turn.startingNext ? Math.min(roundStartMs, turn.remaining) : undefined
+    : Math.max(0, Math.min(roundStartMs, restartDeadline - now));
   const firstCountdown = phase === "dealing" ? Math.max(0, turn.remaining - GAME_CONFIG.round.dealingMs) : 0;
   const firstStartVisible = !paused && connectionReady && !turn.waitingForClock && firstCountdown > 0;
   const scoresVisible = !paused && phase === "results" && !turn.finalMotion && !turn.waitingForClock && connectionReady;
@@ -317,6 +318,28 @@ export default function RoundScreen({
   }
 
   if (scene.phase === "results") {
+    if (countdown !== undefined && startVariants && !turn.waitingForClock && connectionReady) {
+      const startLabel = restartDeadline === undefined ? "Manche suivante dans" : "Nouvelle partie dans";
+      const hasActiveVariants = Object.values(startVariants).some(Boolean);
+      return (
+        <main className="game-screen table-screen">
+          <GameTable localPlayerId={playerId} roundNumber={restartDeadline === undefined ? roundNumber + 1 : 1}
+            members={membersById} anonymousProfiles={anonymousProfiles} playSound={playSound} controls={null} piles={null}
+            players={members.map(({ id, pseudo }) => ({
+              id, pseudo: anonymousProfiles ? anonymousProfiles[id]?.pseudo ?? "Joueur anonyme" : pseudo, cardCount: 0,
+            }))}
+            overlay={<section className="table-start-panel" aria-labelledby={startTitleId}>
+              <PerimeterClock remaining={countdown} duration={roundStartMs} label={startLabel} radius={15} />
+              <header>
+                <h1 id={startTitleId}>{hasActiveVariants ? "Variantes actives" : "Aucune variante active"}</h1>
+                <strong aria-hidden="true">{Math.max(1, Math.ceil(countdown / 1_000))}</strong>
+              </header>
+              <ActiveVariants variants={startVariants} iconsOnly />
+            </section>} />
+        </main>
+      );
+    }
+
     if (turn.finalMotion && !paused && connectionReady) {
       return (
         <main className="game-screen table-screen">
@@ -365,8 +388,6 @@ export default function RoundScreen({
         showStartNext={turn.showStartNext}
         waitingNotice={waitingNotice}
         countdown={countdown}
-        countdownDuration={countdownDuration}
-        changedVariants={startVariants}
         playerId={playerId}
         proposalPlayerName={(id) => {
           const member = membersById.get(id);

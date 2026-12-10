@@ -9,7 +9,7 @@ const { mountAccounts, uuidPattern } = require("./accounts");
 const { mountFriends, acceptedFriends, profileRoom } = require("./friends");
 const { createMatchStore, mountMatchRoutes, matchId } = require("./matchStore");
 const { backfillRewards, createRewardStore, mountRewardRoutes } = require("./rewards");
-const { roundStartMs, changedVariantsExtraMs } = require("../shared/roundTiming.json");
+const { roundStartMs } = require("../shared/roundTiming.json");
 const {
   getAllHubs, createHub, joinHub, updateHubSettings, startHubGame, scheduleFirstRound, resolvePeerRelay, removePlayer,
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, finishHubGame, canRestartHubGame, restartHubGame,
@@ -826,15 +826,16 @@ io.on("connection", (socket) => {
       if (typeof acknowledge === "function") acknowledge(false);
       return;
     }
-    const variantsChanged = Object.keys(hub.variants).some((key) => hub.variants[key] !== request.variants[key]);
-    const duration = roundStartMs + (variantsChanged ? changedVariantsExtraMs : 0);
-    hub.restartAt = Date.now() + duration;
-    hub.restartVariantsChanged = variantsChanged || undefined;
+    const variantKeys = Object.keys(hub.variants);
+    if (variantKeys.some((key) => hub.variants[key] !== request.variants[key])) {
+      hub.restartVariants = Object.fromEntries(variantKeys.map((key) => [key, request.variants[key]]));
+    }
+    hub.restartAt = Date.now() + roundStartMs;
     broadcastHubs();
-    await new Promise((resolve) => setTimeout(resolve, duration));
+    await new Promise((resolve) => setTimeout(resolve, roundStartMs));
     if (getHub(hub.id) !== hub) return;
     delete hub.restartAt;
-    delete hub.restartVariantsChanged;
+    delete hub.restartVariants;
     const previous = { ...hub };
     if (closing.has(hub.id) || !restartHubGame(socket.id, request)) {
       broadcastHubs();

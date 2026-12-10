@@ -117,14 +117,19 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     await expect(gear).toBeFocused();
 
     await page.getByRole("button", { name: "Standard", exact: true }).click();
-    const homeLogoWidth = (await logo.boundingBox())!.width;
+    const homeLogoWidths = new Map<number, number>();
+    for (const [width, height] of [[360, 640], [740, 360], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      homeLogoWidths.set(width, (await logo.boundingBox())!.width);
+    }
+    await page.setViewportSize({ width: 360, height: 640 });
     await page.getByRole("button", { name: "Créer un Hub" }).click();
     const start = page.getByRole("button", { name: "Lancer la partie" });
     await guest.locator(".hub-item").filter({ hasText: "Hub de AliceLayout" })
       .getByRole("button", { name: "Rejoindre", exact: true }).click();
     await expect(start).toBeEnabled();
-    expect((await logo.boundingBox())!.width * 1.2).toBeCloseTo(homeLogoWidth, 0);
-    await expect(signature).toBeVisible();
+    expect((await logo.boundingBox())!.width).toBeCloseTo(homeLogoWidths.get(360)!, 0);
+    await expect(signature).toHaveCount(0);
     await expectScreenFits(page);
     await expect(start).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath("hub-360.png") });
@@ -138,6 +143,7 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
 
     for (const [width, height] of [[360, 640], [740, 360]]) {
       await page.setViewportSize({ width, height });
+      expect((await logo.boundingBox())!.width).toBeCloseTo(homeLogoWidths.get(width)!, 0);
       await expectScreenFits(page);
       const players = page.getByRole("list", { name: "Joueurs présents" });
       const chat = page.getByRole("region", { name: "Chat du Hub" });
@@ -154,6 +160,9 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
       }
       await page.screenshot({ path: testInfo.outputPath(`chat-${width}.png`) });
     }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    expect((await logo.boundingBox())!.width).toBeCloseTo(homeLogoWidths.get(1280)!, 0);
+    await page.screenshot({ path: testInfo.outputPath("hub-logo-1280.png") });
 
     await start.click();
     await page.setViewportSize({ width: 360, height: 640 });

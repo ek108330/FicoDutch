@@ -44,9 +44,7 @@ export function toggleVariantProposal(
 export function scheduleNextRound(state: GameState, roundNumber: number, now: number): GameState {
   if (state.phase !== "results" || state.startingNextRound || state.roundNumber !== roundNumber ||
       !state.result || state.result.gameWinnerIds.length) return state;
-  const duration = roundTiming.roundStartMs +
-    (variantsChanged(state.variants, state.result.nextVariants) ? roundTiming.changedVariantsExtraMs : 0);
-  return { ...state, startingNextRound: true, phaseDeadline: now + duration };
+  return { ...state, startingNextRound: true, phaseDeadline: now + roundTiming.roundStartMs };
 }
 
 function chooseOpeningPlayer(players: GamePlayer[], winners: string[], random: () => number) {

@@ -794,7 +794,7 @@ function App() {
           onInterrupt={interrupt}
           restarting={restarting}
           restartDeadline={currentHub.restartDeadline}
-          restartVariantsChanged={currentHub.restartVariantsChanged}
+          restartVariants={currentHub.restartVariants}
           resultsRound={currentHub.resultsRound}
           seatingFriends={currentHub.seatingFriends}
           canInviteFriends={!!account && networkReady}
@@ -826,7 +826,7 @@ function App() {
         {theme === "noel" && <div className="home-snow" aria-hidden="true" />}
         <header className="top-bar home-top-bar">
           <div className="brand">
-            <HomeLogo entrance={!currentHub} />
+            <HomeLogo />
           </div>
           {settings}
           <span className="version">{GAME_CONFIG.version.slice(-3)}</span>
