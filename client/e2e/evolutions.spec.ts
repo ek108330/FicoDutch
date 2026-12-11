@@ -97,10 +97,11 @@ test("un humain peut reprendre le nom d’un bot et le suffixe est partagé par 
   } finally { await guest.close(); }
 });
 
-test("la liste d’amis affiche trois colonnes ou deux sur un mobile étroit", async ({ page, baseURL }, testInfo) => {
+test("les amis tiennent sur trois colonnes dès que la largeur disponible le permet", async ({ page, baseURL }, testInfo) => {
   const data: FriendsList = {
     friends: ["WilliamWallaceW", "Camille", "AugusteDeParis", "Noemie", "Bernard", "Sophie", "Laurent", "Pauline", "Charles", "Gustave"]
-      .map((name, index) => ({ id: `ami-test-${index}`, name, rating: 50 + index, avatarStyle: index, avatarPhotoId: null, online: true, playing: false })),
+      .map((name, index) => ({ id: `ami-test-${index}`, name, rating: 50 + index, avatarStyle: index, avatarPhotoId: null, online: true, playing: false,
+        ...(index === 0 && { ratingAt: Date.now() + 86_399_000 }) })),
     incoming: [],
   };
   const headers = { "Access-Control-Allow-Origin": baseURL!, "Access-Control-Allow-Credentials": "true" };
@@ -110,19 +111,59 @@ test("la liste d’amis affiche trois colonnes ou deux sur un mobile étroit", a
   await page.route("**/api/friends", (route) => route.fulfill({ headers, json: data }));
   await page.goto("/");
   const list = page.getByRole("list", { name: "Liste d’amis" });
-  await expect(list.getByRole("listitem")).toHaveCount(10);
-  for (const [width, height, columns] of [[320, 568, 2], [1280, 800, 3]]) {
+  const cards = list.getByRole("listitem");
+  await expect(cards).toHaveCount(10);
+  const longName = list.getByRole("link", { name: /^WilliamWallaceW/ });
+  const label = longName.locator(".friend-name-label");
+  await expect(longName.locator(".rn-badge")).toHaveText("H-24");
+
+  const viewports = [[320, 568, 2], [336, 640, 2], [348, 640, 3], [360, 640, 3],
+    [375, 667, 3], [390, 844, 3], [430, 932, 3], [740, 360, 3], [1280, 800, 3]];
+  for (const [width, height, columns] of viewports) {
     await page.setViewportSize({ width, height });
+    if (width >= 740) await expect(label).toHaveText("WilliamWallaceW");
+    else await expect(label).toHaveText(/^[A-Za-z]{4,14}\.$/);
+    if (width === 360) await expect(list.getByRole("link", { name: /^Camille/ }).locator(".friend-name-label")).toHaveText("Camille");
     const layout = await list.evaluate((element) => {
       const boundary = element.getBoundingClientRect();
       const cards = Array.from(element.children, (card) => card.getBoundingClientRect());
       const firstRow = cards.filter(({ top }) => top === cards[0].top);
       return { bottom: boundary.bottom, count: firstRow.length, widths: firstRow.map(({ width }) => width),
-        thirdMiddle: cards[firstRow.length * 2].top + cards[0].height / 2 };
+        secondBottom: cards[firstRow.length].bottom, thirdMiddle: cards[firstRow.length * 2].top + cards[0].height / 2,
+        scrollable: element.scrollHeight > element.clientHeight,
+        horizontalOverflow: [element, element.closest(".home-content")!, document.documentElement]
+          .some((container) => container.scrollWidth > container.clientWidth),
+        labelsFit: Array.from(element.querySelectorAll(".friend-name-label"), (name) =>
+          name.getBoundingClientRect().width <= name.parentElement!.getBoundingClientRect().width + 0.1).every(Boolean),
+      };
     });
     expect(layout.count).toBe(columns);
+    expect(layout.secondBottom).toBeLessThan(layout.bottom);
     expect(layout.thirdMiddle).toBeCloseTo(layout.bottom);
     expect(Math.max(...layout.widths) - Math.min(...layout.widths)).toBeLessThan(0.1);
-    await page.screenshot({ path: testInfo.outputPath(`amis-${columns}-colonnes.png`) });
+    expect(layout.scrollable).toBe(true);
+    expect(layout.horizontalOverflow).toBe(false);
+    expect(layout.labelsFit).toBe(true);
+    if ([320, 360, 390, 1280].includes(width)) {
+      await page.screenshot({ path: testInfo.outputPath(`amis-mobile-${width}.png`) });
+    }
   }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const home = page.locator(".home-page");
+  await home.evaluate((element) => {
+    element.style.setProperty("--native-safe-left", "25px");
+    element.style.setProperty("--native-safe-right", "25px");
+  });
+  await expect.poll(() => list.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length)).toBe(2);
+  await home.evaluate((element) => {
+    element.style.removeProperty("--native-safe-left");
+    element.style.removeProperty("--native-safe-right");
+  });
+  await expect.poll(() => list.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length)).toBe(3);
+  await list.hover();
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(cards.last()).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("amis-mobile-apres-defilement.png") });
 });

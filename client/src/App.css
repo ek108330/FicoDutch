@@ -4431,6 +4431,7 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 }
 
 .home-friends {
+  container: home-friends / inline-size;
   min-width: 0;
   padding: 4px 7px 6px;
   border: 1px solid #628772;
@@ -4494,7 +4495,7 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   scrollbar-width: thin;
   scrollbar-color: #9ac5a6 #15372a;
 }
-@media (max-width: 380px) {
+@container home-friends (width < 320px) {
   .home-friends-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .home-friends-list li, .friend-requests li {
@@ -4544,6 +4545,19 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 .home-friends-list [data-online="false"] .friend-identity { color: var(--tile-muted); filter: grayscale(1); }
 .home-friends-list [data-online="false"] .friend-presence { background: #ff8581; }
 .home-friends-list [data-playing] .friend-presence { background: #68baff; }
+
+@media (max-width: 520px) {
+  .home-content:has(.home-friends) { padding-inline: clamp(6px, 2vw, 10px); }
+  .home-friends { padding-inline: 4px; }
+  .home-friends-list { --friend-gap: 3px; }
+  .home-friends-list li { gap: 2px; padding-inline: 2px; }
+  .home-friends-list .friend-identity { gap: 2px; }
+  .home-friends-list .friend-name { text-align: start; }
+  .home-friends-list .player-avatar { width: 15px; height: 15px; }
+  .home-friends-list .friend-presence { width: 5px; height: 5px; }
+  .home-friends-list .rn-badge { padding-inline: 2px; }
+}
+
 .friend-invite-actions {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
