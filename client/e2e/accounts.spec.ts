@@ -81,13 +81,13 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await expect(page.getByRole("button", { name: "Créer un Hub", exact: true })).toHaveCSS("min-height", "38px");
     const statistics = page.getByRole("navigation", { name: "Statistiques" });
     const podium = page.getByRole("region", { name: "Podium RN" });
-    await expect(podium.getByRole("link")).toHaveCount(3);
-    await expect(podium.getByRole("heading")).toHaveCount(0);
+    await expect(podium).toHaveCount(0);
     const tile = statistics.getByRole("button", { name: "Classement", exact: true });
-    for (const property of ["border-top-color", "border-top-width", "border-top-left-radius", "border-bottom-right-radius"]) {
-      await expect(podium).toHaveCSS(property, await tile.evaluate((button, name) => getComputedStyle(button).getPropertyValue(name), property));
-    }
-    const podiumNames = await podium.locator(".podium-name").allTextContents();
+    const tileBorder = await tile.evaluate((button) => {
+      const style = getComputedStyle(button);
+      return Object.fromEntries(["border-top-color", "border-top-width", "border-top-left-radius", "border-bottom-right-radius"]
+        .map((property) => [property, style.getPropertyValue(property)]));
+    });
     for (const [width, height] of [[320, 568], [360, 640], [740, 360], [1280, 800]]) {
       await page.setViewportSize({ width, height });
       await expectCreateAlongside(page, guestIdentity(page));
@@ -95,39 +95,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
       const panel = (await hubPanel.boundingBox())!;
       const buttons = (await statistics.boundingBox())!;
       expect(buttons.y).toBeGreaterThanOrEqual(panel.y + panel.height);
-      const topThree = (await podium.boundingBox())!;
-      expect(topThree.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
-      await expect(podium).toBeInViewport({ ratio: 1 });
-      const steps = await podium.locator(".podium-step").evaluateAll((items) => items.map((item) => {
-        const { height, top, bottom, left, width } = item.getBoundingClientRect();
-        const avatar = item.querySelector(".player-avatar")!.getBoundingClientRect();
-        const name = item.querySelector(".podium-name")!.getBoundingClientRect();
-        const rating = item.querySelector(".podium-rating")!.getBoundingClientRect();
-        return { height, top, bottom, left, width, avatarRight: avatar.right, nameLeft: name.left, nameTop: name.top,
-          nameBottom: name.bottom, ratingTop: rating.top, ratingRight: rating.right, ratingBottom: rating.bottom };
-      }));
-      const [first, second, third] = steps;
-      expect(second.left).toBeLessThan(first.left);
-      expect(first.left).toBeLessThan(third.left);
-      const previousHeight = height <= 450 ? 50 : Math.min(62, Math.max(51, (topThree.width - 8) * 0.13));
-      expect(first.height).toBeCloseTo(previousHeight * 0.7, 1);
-      expect(second.height / first.height).toBeCloseTo(0.85, 2);
-      expect(third.height / first.height).toBeCloseTo(0.65, 2);
-      for (const step of steps) {
-        expect(Math.abs(step.width - first.width)).toBeLessThan(0.1);
-        expect(step.bottom).toBeCloseTo(first.bottom);
-        expect(step.avatarRight).toBeLessThan(step.nameLeft);
-        expect(step.nameTop).toBeGreaterThanOrEqual(step.top);
-        expect(step.ratingTop).toBeGreaterThanOrEqual(step.nameBottom);
-        expect(step.ratingRight).toBeLessThanOrEqual(step.left + step.width);
-        expect(step.ratingBottom).toBeLessThanOrEqual(step.bottom);
-      }
-      await expect(podium.locator(".podium-laurels")).toHaveCount(1);
-      await expect(podium.locator(".podium-rating[data-rn-band]")).toHaveCount(3);
       await page.screenshot({ path: testInfo.outputPath(`accueil-invite-${width}.png`) });
-      if (width === 320 || width === 1280) {
-        await podium.screenshot({ path: testInfo.outputPath(`podium-${width}.png`) });
-      }
     }
     await page.setViewportSize({ width: 360, height: 640 });
     await page.getByRole("button", { name: "Mes stats" }).click();
@@ -143,13 +111,52 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     expect(await nativeBack()).toBe(false);
     expect(await nativeBack()).toBe(false);
     await expect(guestIdentity(page)).toBeVisible();
-    await page.getByRole("button", { name: "Classement", exact: true }).click();
+    await tile.click();
     const directory = page.getByRole("table", { name: "Classement des joueurs" });
     const showBots = page.getByRole("checkbox", { name: "Afficher les bots" });
     await expect(showBots).not.toBeChecked();
     await expect(page.getByText("Aucun joueur trouvé.")).toBeVisible();
+    await expect(podium.getByRole("link")).toHaveCount(3);
+    await expect(podium.getByRole("heading")).toHaveCount(0);
+    for (const [property, value] of Object.entries(tileBorder)) await expect(podium).toHaveCSS(property, value);
     await showBots.check();
     await expect(directory.getByRole("row")).toHaveCount(21);
+    const podiumNames = await podium.locator(".podium-name").allTextContents();
+    for (const [width, height] of [[320, 568], [360, 640], [740, 360], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      const topThree = (await podium.boundingBox())!;
+      expect(topThree.y + topThree.height).toBeLessThan((await directory.boundingBox())!.y);
+      await expect(podium).toBeInViewport({ ratio: 1 });
+      const steps = await podium.locator(".podium-step").evaluateAll((items) => items.map((item) => {
+        const { height, top, bottom, left, width } = item.getBoundingClientRect();
+        const avatar = item.querySelector(".player-avatar")!.getBoundingClientRect();
+        const name = item.querySelector(".podium-name")!.getBoundingClientRect();
+        const rating = item.querySelector(".podium-rating")!.getBoundingClientRect();
+        return { height, top, bottom, left, width, avatarRight: avatar.right, nameLeft: name.left, nameTop: name.top,
+          nameBottom: name.bottom, ratingTop: rating.top, ratingRight: rating.right, ratingBottom: rating.bottom };
+      }));
+      const [first, second, third] = steps;
+      expect(second.left).toBeLessThan(first.left);
+      expect(first.left).toBeLessThan(third.left);
+      const oldStepHeight = height <= 450 ? 35 : Math.min(43.4, Math.max(35.7, (topThree.width - 12) * 0.091));
+      expect(topThree.height).toBeCloseTo((oldStepHeight + 8) * 1.5, 1);
+      expect(first.height).toBeCloseTo(oldStepHeight * 1.5, 1);
+      expect(second.height / first.height).toBeCloseTo(0.85, 2);
+      expect(third.height / first.height).toBeCloseTo(0.65, 2);
+      for (const step of steps) {
+        expect(Math.abs(step.width - first.width)).toBeLessThan(0.1);
+        expect(step.bottom).toBeCloseTo(first.bottom);
+        expect(step.avatarRight).toBeLessThan(step.nameLeft);
+        expect(step.nameTop).toBeGreaterThanOrEqual(step.top);
+        expect(step.ratingTop).toBeGreaterThanOrEqual(step.nameBottom);
+        expect(step.ratingRight).toBeLessThanOrEqual(step.left + step.width);
+        expect(step.ratingBottom).toBeLessThanOrEqual(step.bottom);
+      }
+      await expect(podium.locator(".podium-laurels")).toHaveCount(1);
+      await expect(podium.locator(".podium-rating[data-rn-band]")).toHaveCount(3);
+      await page.screenshot({ path: testInfo.outputPath(`classement-podium-${width}.png`) });
+    }
+    await page.setViewportSize({ width: 360, height: 640 });
     await expect(directory.getByRole("columnheader")).toHaveText(["Rang", "Nom", "Manches", "Victoires", "RN", "7j"]);
     await expect(directory.locator(".directory-position")).toHaveText([
       ...Array.from({ length: 15 }, (_, i) => String(i + 1)), "-", "-", "-", "-", "-",
@@ -200,6 +207,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await search.pressSequentially("haBotté");
     await expect(directory.getByRole("row")).toHaveCount(2);
     await expect(directory.locator(".directory-position")).toHaveText(String(names.indexOf("ChaBotté") + 1));
+    await expect(podium.locator(".podium-name")).toHaveText(podiumNames);
     await page.screenshot({ path: testInfo.outputPath("autres-joueurs.png") });
     await showBots.uncheck();
     await expect(page.getByText("Aucun joueur trouvé.")).toBeVisible();
@@ -1202,9 +1210,8 @@ test("les amis se valident sur demande, voient leur présence et peuvent se reti
     await david.getByRole("button", { name: "Créer un Hub", exact: true }).click();
     await expect(alice.getByRole("button", { name: "Aperçu du Hub de DavidAmis" })).toBeVisible();
     await alice.setViewportSize({ width: 320, height: 568 });
-    const podium = alice.getByRole("region", { name: "Podium RN" });
-    await expect(podium).toBeInViewport({ ratio: 1 });
-    expect((await friends(alice).boundingBox())!.y).toBeLessThan((await podium.boundingBox())!.y);
+    await expect(friends(alice)).toBeInViewport({ ratio: 1 });
+    await expect(alice.getByRole("region", { name: "Podium RN" })).toHaveCount(0);
     expect(await list.evaluate((element) => element.scrollHeight === element.clientHeight)).toBe(true);
     await alice.screenshot({ path: testInfo.outputPath("amis-accueil-320.png") });
 
@@ -1247,8 +1254,7 @@ test("l’accueil montre deux rangées et demie d’amis et tronque les longs ps
   await expect(longLabel).not.toHaveText(`${longName}.`);
   const shortLabel = list.getByRole("link", { name: /^Camille/ }).locator(".friend-name-label");
   await expect(shortLabel).toHaveText("Camille");
-  const podium = page.getByRole("region", { name: "Podium RN" });
-  await expect(podium).toBeInViewport({ ratio: 1 });
+  await expect(panel).toBeInViewport({ ratio: 1 });
 
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 800 });
@@ -1266,7 +1272,7 @@ test("l’accueil montre deux rangées et demie d’amis et tronque les longs ps
     for (const tile of tiles) expect(tile.width).toBeCloseTo(tiles[0].width, 1);
     expect(scrollHeight).toBeGreaterThan(frame.height);
     expect(scrollWidth).toBe(clientWidth);
-    await page.screenshot({ path: testInfo.outputPath(`accueil-amis-podium-${width}.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`accueil-amis-${width}.png`) });
   }
 
   await page.setViewportSize({ width: 320, height: 568 });

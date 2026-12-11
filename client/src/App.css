@@ -4480,19 +4480,19 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 .home-create-row input { min-width: 0; height: 38px; border-radius: 6px; }
 .home-create-row .home-identity > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-create-row .primary-button { min-height: 38px; margin-top: 0; padding-block: 4px; border-radius: 6px; white-space: nowrap; }
-.home-stats button, .home-friends, .home-podium, .archive-card, .account-card {
+.home-stats button, .home-friends, .rating-podium, .archive-card, .account-card {
   background: var(--tile-background);
   color: var(--tile-ink);
 }
 
-.home-stats button, .home-friends, .home-podium, .archive-card, .account-card,
+.home-stats button, .home-friends, .rating-podium, .archive-card, .account-card,
 .join-button:not(:disabled), .preview-button, .lobby-actions > .start-game-button:not(:disabled) {
   -webkit-backdrop-filter: brightness(0.64);
   backdrop-filter: brightness(0.64);
 }
 
 .home-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.home-stats button, .home-podium {
+.home-stats button, .rating-podium {
   border: 1px solid var(--tile-border, #9ab8a7);
   border-radius: 8px;
 }
@@ -4664,7 +4664,6 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 .profile-friend-actions button { display: inline-flex; align-items: center; gap: 5px; }
 .profile-friend-footer { margin-top: 14px; }
 
-.home-entry-layout:has(.home-podium) .hub-list { max-height: min(240px, 28dvh); }
 @media (orientation: portrait) and (max-height: 650px) {
   .home-content:has(.home-friends) { padding-block: 6px; }
   .home-entry-layout:has(.home-friends) { gap: 6px; }
@@ -4672,13 +4671,14 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   .home-entry-layout:has(.home-friends) .hub-list { max-height: 52px; }
 }
 
-.home-podium {
-  --podium-height: clamp(35.7px, 9.1cqi, 43.4px);
+.rating-podium {
+  --podium-height: clamp(53.55px, 13.65cqi, 65.1px);
   min-width: 0;
   container-type: inline-size;
-  padding: 3px;
+  margin-bottom: 12px;
+  padding: 5px;
 }
-.home-podium ol {
+.rating-podium ol {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-areas: "second first third";
@@ -4689,8 +4689,8 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   padding: 0;
   list-style: none;
 }
-.home-podium .podium-step { min-width: 0; }
-.home-podium li[data-place="1"] {
+.rating-podium .podium-step { min-width: 0; }
+.rating-podium li[data-place="1"] {
   grid-area: first;
   height: 100%;
   --step-top: #fff0ac;
@@ -4698,7 +4698,7 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   --step-base: #eab239;
   --step-glow: #ffe493;
 }
-.home-podium li[data-place="2"] {
+.rating-podium li[data-place="2"] {
   grid-area: second;
   height: 85%;
   --step-top: #eef4fa;
@@ -4706,7 +4706,7 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   --step-base: #a9bac4;
   --step-glow: #f3f8fa;
 }
-.home-podium li[data-place="3"] {
+.rating-podium li[data-place="3"] {
   grid-area: third;
   height: 65%;
   --step-top: #ffdfc5;
@@ -4726,7 +4726,7 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
     radial-gradient(ellipse at 6% 110%, var(--step-glow), transparent 58%),
     linear-gradient(var(--step-top), var(--step-middle) 40%, var(--step-base) 94%);
   color: #211a11;
-  font-size: clamp(0.625rem, 2.8cqi, 0.81rem);
+  font-size: clamp(0.7rem, 3cqi, 0.94rem);
   line-height: 1;
   text-decoration: none;
 }
@@ -4737,7 +4737,7 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   flex: none;
   place-items: center;
   width: 1em;
-  font-size: clamp(0.92rem, 4.65cqi, 1.28rem);
+  font-size: clamp(0.92rem, 4.65cqi, 1.45rem);
   font-weight: 850;
 }
 .podium-step[data-place="1"] .podium-rank { width: 1.62em; color: #543207; }
@@ -4749,7 +4749,7 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   color: #956014;
 }
 .podium-step .player-avatar {
-  width: clamp(16px, 4.9cqi, 23px);
+  width: clamp(16px, 5.2cqi, 28px);
   height: auto;
   aspect-ratio: 1;
 }
@@ -4872,12 +4872,7 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 }
 
 @media (orientation: landscape) and (max-height: 450px) {
-  .home-content:has(.home-podium) { padding-block: 3px; }
-  .home-entry-layout:has(.home-podium) { gap: 5px; }
-  .home-entry-layout:has(.home-podium) .home-panel { padding-block: 4px; }
-  .home-entry-layout:has(.home-podium) .home-stats button { min-height: 34px; }
-  .home-podium { --podium-height: 35px; }
-  .podium-player { font-size: 0.65rem; }
+  .rating-podium { --podium-height: 52.5px; }
 }
 
 @media (orientation: landscape) and (max-height: 400px) {
@@ -4889,7 +4884,6 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 @media (orientation: landscape) and (min-width: 600px) and (max-height: 450px) {
   .home-create-row .primary-button { min-height: 38px; padding-inline: 7px; font-size: 0.85rem; }
   .home-create-row input { height: 38px; }
-  .home-entry-layout:has(.home-podium) .hub-list { max-height: 62px; }
 }
 
 body[data-personal-theme] {
@@ -4963,7 +4957,7 @@ body[data-personal-theme="presidentielle"] .game-table[data-theme="presidentiell
 }
 
 body[data-personal-theme="ghibli"]
-  :is(.home-stats button, .home-friends, .home-podium, .archive-card, .account-card,
+  :is(.home-stats button, .home-friends, .rating-podium, .archive-card, .account-card,
     .round-results, .archive-actions a, .settings-trigger, .hub-management) {
   border-color: var(--tile-border);
 }

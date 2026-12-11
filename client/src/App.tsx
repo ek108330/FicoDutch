@@ -39,7 +39,6 @@ import { useRewards } from "./network/useRewards";
 import { RewardDot } from "./ui/RewardDot";
 import { RewardUnlocked } from "./ui/RewardBadge";
 import FriendHubInvitations from "./ui/FriendHubInvitations";
-import RatingPodium from "./ui/RatingPodium";
 import { guestMatchToken, matchPath, readAccount, readMatch, rememberGuestMatch, signOut, tableSummaryPath, type AccountSession } from "./network/accountApi";
 import { completedRoundsAfter, logDeal, logMatch } from "./game/matchJournal";
 import type { HostRound } from "./game/roundBackup";
@@ -1021,7 +1020,6 @@ function App() {
                   <button type="button" onClick={() => navigate("/joueurs")}>Classement</button>
                 </nav>
                 {account && <FriendsPanel key={account.id} navigate={navigate} connected={networkReady} directory={friends} />}
-                <RatingPodium navigate={navigate} />
               </>}
             </div>
           )}

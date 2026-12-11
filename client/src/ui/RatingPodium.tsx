@@ -23,7 +23,7 @@ export default function RatingPodium({ navigate }: { navigate: (path: string) =>
     return () => controller.abort();
   }, []);
   if (!players.length) return null;
-  return <section className="home-podium" aria-label="Podium RN">
+  return <section className="rating-podium" aria-label="Podium RN">
     <ol>{players.slice(0, 3).map(({ id, name, avatarStyle, avatarPhotoId, rating, demoBot }, index) => {
       const label = demoBot ? botThemeName(theme, id, name) : name;
       return (

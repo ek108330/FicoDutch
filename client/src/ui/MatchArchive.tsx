@@ -8,6 +8,7 @@ import PlayerAvatar from "./PlayerAvatar";
 import Link from "./ScreenLink";
 import FriendProfileActions from "./FriendProfileActions";
 import RatingBadge from "./RatingBadge";
+import RatingPodium from "./RatingPodium";
 import { serverNow } from "../network/serverClock";
 import RatingChange from "./RatingChange";
 import { describeCardFace, suits } from "./cardLabels";
@@ -485,6 +486,7 @@ export function PlayersDirectory(props: RouteProps) {
     ["week", "7j", "Évolution du RN sur les sept derniers jours"],
   ] as const;
   return <ArchiveFrame title="Classement" className="directory-screen" {...props}>
+    <RatingPodium navigate={props.navigate} />
     <input className="player-search" type="search" placeholder="Rechercher un joueur" aria-label="Rechercher un joueur"
       autoComplete="off" maxLength={15} value={query} onChange={(event) => {
         setQuery(event.target.value.normalize("NFC").replace(/[^\p{L}0-9]/gu, ""));

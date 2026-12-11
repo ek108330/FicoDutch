@@ -99,12 +99,14 @@ try {
   const home = await phase("Accueil connecté", () => Promise.all(pages.map(async (page) => {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90000 });
     await expect(page.getByRole("list", { name: "Liste d’amis" })).toBeVisible({ timeout: 60000 });
-    await expect(page.getByRole("region", { name: "Podium RN" })).toBeVisible({ timeout: 60000 });
   })));
-  await pages[0].screenshot({ path: resolve(output, `${label}-amis-podium.png`) });
+  await pages[0].screenshot({ path: resolve(output, `${label}-accueil.png`) });
   const ranking = await phase("Première page du classement", () => Promise.all(pages.map(async (page) => {
+    const podium = page.getByRole("region", { name: "Podium RN" });
+    const podiumOnHome = await podium.isVisible();
     await page.getByRole("button", { name: "Classement", exact: true }).click({ timeout: 60000 });
     await expect(page.getByRole("table", { name: "Classement des joueurs" })).toBeVisible({ timeout: 60000 });
+    if (!podiumOnHome) await expect(podium).toBeVisible({ timeout: 60000 });
   })));
   await pages[0].screenshot({ path: resolve(output, `${label}-classement.png`) });
   const duplicates = await phase("Lectures privées simultanées", () => Promise.all(pages.map((page, i) =>
