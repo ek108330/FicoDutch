@@ -5,6 +5,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { Server } = require("socket.io");
 const { openDatabase } = require("./database");
+const { createMetrics } = require("./metrics");
 const { mountAccounts, uuidPattern } = require("./accounts");
 const { mountFriends, acceptedFriends, profileRoom } = require("./friends");
 const { createMatchStore, mountMatchRoutes, matchId } = require("./matchStore");
@@ -30,6 +31,7 @@ const unrankedRounds = new WeakMap();
 let guestSessions;
 const httpServer = http.createServer(app);
 const buildRevision = process.env.RENDER_GIT_COMMIT || process.env.FICODUTCH_BUILD_REVISION;
+const metrics = createMetrics({ revision: buildRevision });
 const allowedOrigins = new Set((process.env.CLIENT_ORIGINS || process.env.RENDER_EXTERNAL_URL ||
   "http://localhost:5173,http://127.0.0.1:5173")
   .split(",").map((origin) => origin.trim()).filter(Boolean));
@@ -43,6 +45,7 @@ const io = new Server(httpServer, {
   cors: { origin: originPolicy, methods: ["GET", "POST"], credentials: true },
   allowRequest: (request, callback) => callback(null, acceptsOrigin(request.headers.origin)),
 });
+metrics?.attach(httpServer, io);
 
 app.get("/healthz", (_request, response) => response.json({ status: "online" }));
 let matchStore;
@@ -578,6 +581,7 @@ async function persistRatings(hub, rounds) {
 }
 
 io.on("connection", (socket) => {
+  const onEvent = metrics ? metrics.on(socket) : socket.on.bind(socket);
   console.log("Connexion établie :", socket.id);
   socket.emit("hubs:update", getAllHubs(), Date.now());
 
@@ -590,7 +594,7 @@ io.on("connection", (socket) => {
     }
   }
 
-  socket.on("hub:invite-friends", (request, acknowledge) => {
+  onEvent("hub:invite-friends", (request, acknowledge) => {
     if (typeof acknowledge !== "function") return;
     if (!checkClientBuild(socket)) return acknowledge({ error: "Recharge la page avant d’inviter tes amis." });
     void inviteFriends(socket, request ?? {}).then(acknowledge, (error) => {
@@ -599,7 +603,7 @@ io.on("connection", (socket) => {
     });
   });
 
-  socket.on("hub:friend-invitation-decision", (request, acknowledge) => {
+  onEvent("hub:friend-invitation-decision", (request, acknowledge) => {
     if (typeof acknowledge !== "function") return;
     if (!checkClientBuild(socket)) return acknowledge({ error: "Recharge la page pour rejoindre le Hub." });
     void decideFriendInvitation(socket, request).then(acknowledge, (error) => {
@@ -608,37 +612,37 @@ io.on("connection", (socket) => {
     });
   });
 
-  socket.on("hub:peer-signal", (request) => {
+  onEvent("hub:peer-signal", (request) => {
     const relay = resolvePeerRelay(socket.id, request);
     if (relay) io.to(relay.socketId).emit("hub:peer-signal", relay.signal);
   });
 
-  socket.on("hub:peer-relay", (request) => {
+  onEvent("hub:peer-relay", (request) => {
     const relay = resolveEncryptedRelay(socket.id, request);
     if (relay) io.to(relay.socketId).emit("hub:peer-relay", relay.signal);
   });
 
-  socket.on("hub:lobby-chat", (request, acknowledge) => {
+  onEvent("hub:lobby-chat", (request, acknowledge) => {
     const result = relayLobbyMessage(socket.id, request);
     if (result.status === "ok") io.to(result.socketIds).emit("hub:lobby-chat", result.message);
     if (typeof acknowledge === "function") acknowledge(result.status);
   });
 
-  socket.on("hub:chat-history", (request, acknowledge) => {
+  onEvent("hub:chat-history", (request, acknowledge) => {
     if (typeof acknowledge === "function") acknowledge(readHubChat(socket.id, request?.hubId));
   });
 
-  socket.on("hub:chat-typing", (request) => {
+  onEvent("hub:chat-typing", (request) => {
     const result = relayLobbyTyping(socket.id, request);
     if (result?.socketIds.length) io.to(result.socketIds).emit("hub:chat-typing", result.signal);
   });
 
-  socket.on("network:latency", (acknowledge) => {
+  onEvent("network:latency", (acknowledge) => {
     if (typeof acknowledge === "function") acknowledge();
   });
 
   let latestCardBlockReport = -Infinity;
-  socket.on("hub:card-blocked", (request, acknowledge) => {
+  onEvent("hub:card-blocked", (request, acknowledge) => {
     if (typeof acknowledge !== "function") return;
     const now = Date.now();
     const current = findPlayerHub(socket.id);
@@ -656,7 +660,7 @@ io.on("connection", (socket) => {
     acknowledge(true);
   });
 
-  socket.on("hub:create", (data) => {
+  onEvent("hub:create", (data) => {
     if (!checkClientBuild(socket)) return;
     void admit(socket, data, async (identity) => {
       const rating = identity.id ? await matchStore?.getRating(identity.id) : undefined;
@@ -672,7 +676,7 @@ io.on("connection", (socket) => {
     }).catch((error) => socketError(socket, error));
   });
 
-  socket.on("hub:join", async (data) => {
+  onEvent("hub:join", async (data) => {
     if (!checkClientBuild(socket)) return;
     const hubId = data?.hubId;
     if (typeof hubId !== "string" || !hubId) {
@@ -752,7 +756,7 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("hub:round-variants", (request) => {
+  onEvent("hub:round-variants", (request) => {
     const hub = getHub(request?.hubId);
     if (hub?.startingRound !== undefined && hub.startingRound === request.roundNumber && publishRoundVariants(socket.id, request)) {
       startRatingRound(hub, request.roundNumber);
@@ -760,7 +764,7 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("hub:round-results", (request) => {
+  onEvent("hub:round-results", (request) => {
     if (!openRoundResults(socket.id, request)) return;
     const hub = getHub(request.hubId);
     ratingRoundNames.get(hub)?.set(request.roundNumber,
@@ -769,18 +773,18 @@ io.on("connection", (socket) => {
     else void seatWaitingFriends(hub, request.roundNumber).catch((error) => socketError(socket, error));
   });
 
-  socket.on("hub:round-option", (request) => {
+  onEvent("hub:round-option", (request) => {
     if (toggleRoundOption(socket.id, request)) broadcastHubs();
   });
 
-  socket.on("hub:round-start", (request, acknowledge) => {
+  onEvent("hub:round-start", (request, acknowledge) => {
     if (typeof acknowledge !== "function" || closing.has(request?.hubId)) return;
     const settings = lockNextRound(socket.id, request);
     acknowledge(settings);
     if (settings) broadcastHubs();
   });
 
-  socket.on("hub:cancel-round-start", (request) => {
+  onEvent("hub:cancel-round-start", (request) => {
     if (cancelNextRound(socket.id, request)) {
       const hub = getHub(request.hubId);
       broadcastHubs();
@@ -788,7 +792,7 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("hub:cancel-admission", (request) => {
+  onEvent("hub:cancel-admission", (request) => {
     const hubId = request?.hubId;
     if (!hubId || (privateRequests.get(socket.id)?.hubId !== hubId && friendSeatRequests.get(socket.id)?.hubId !== hubId)) return;
     privateRequests.delete(socket.id);
@@ -797,7 +801,7 @@ io.on("connection", (socket) => {
     broadcastHubs();
   });
 
-  socket.on("hub:admission-decision", (request) => {
+  onEvent("hub:admission-decision", (request) => {
     const current = findPlayerHub(socket.id);
     if (!current?.player.isHost || current.hub.id !== request?.hubId ||
         !canRequestAdmission(current.hub) || typeof request.accept !== "boolean") return;
@@ -830,7 +834,7 @@ io.on("connection", (socket) => {
     void (id ? decide() : withPlayerName(pseudo, decide)).catch((error) => socketError(socket, error));
   });
 
-  socket.on("hub:resume", (request, acknowledge) => {
+  onEvent("hub:resume", (request, acknowledge) => {
     if (typeof acknowledge !== "function") return;
     const resumed = resumeHub(socket.id, request, Date.now(), accountIdentity(socket)?.id);
     if (!resumed) {
@@ -851,11 +855,11 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("hub:host-ready", () => {
+  onEvent("hub:host-ready", () => {
     if (completeHostResume(socket.id)) broadcastHubs();
   });
 
-  socket.on("hub:pause", (request) => {
+  onEvent("hub:pause", (request) => {
     if (closing.has(request?.hubId)) return;
     const hub = changeManualPause(socket.id, request);
     if (!hub) return;
@@ -871,19 +875,19 @@ io.on("connection", (socket) => {
     setTimeout(resume, Math.max(0, resumeAt - Date.now()));
   });
 
-  socket.on("hub:backup-ready", (request) => {
+  onEvent("hub:backup-ready", (request) => {
     const current = findPlayerHub(socket.id);
     if (!current || current.player.isHost || current.hub.id !== request?.hubId || current.hub.hostId !== request.hostId) return;
     if (!backupHolders.has(current.hub)) backupHolders.set(current.hub, new Map());
     backupHolders.get(current.hub).set(current.player.id, current.player.connectionVersion);
   });
 
-  socket.on("hub:backup-round", (request) => {
+  onEvent("hub:backup-round", (request) => {
     const current = findPlayerHub(socket.id);
     if (current && !current.hub.hostPause) saveRoundBackup(current, request);
   });
 
-  socket.on("hub:checkpoint", (request, acknowledge) => {
+  onEvent("hub:checkpoint", (request, acknowledge) => {
     const current = findPlayerHub(socket.id);
     const hub = current?.hub;
     if (!tracksMatches(hub) || !current?.player.isHost || !hub.gameStarted || hub.gameFinished || closing.has(hub.id) ||
@@ -898,7 +902,7 @@ io.on("connection", (socket) => {
     }).catch((error) => console.error("Point de reprise non enregistré :", error.code ?? error.name));
   });
 
-  socket.on("hub:finish", (request, acknowledge) => {
+  onEvent("hub:finish", (request, acknowledge) => {
     if (!tracksMatches(findPlayerHub(socket.id)?.hub)) {
       if (finishHubGame(socket.id, request)) broadcastHubs();
       return;
@@ -906,7 +910,7 @@ io.on("connection", (socket) => {
     void persistEnd(socket, request, "finished", acknowledge).catch((error) => socketError(socket, error, acknowledge));
   });
 
-  socket.on("hub:rate-rounds", (request, acknowledge) => {
+  onEvent("hub:rate-rounds", (request, acknowledge) => {
     const current = findPlayerHub(socket.id);
     const hub = current?.hub;
     if (typeof acknowledge !== "function") return;
@@ -918,7 +922,7 @@ io.on("connection", (socket) => {
     });
   });
 
-  socket.on("hub:restart", async (request, acknowledge) => {
+  onEvent("hub:restart", async (request, acknowledge) => {
     const hub = findPlayerHub(socket.id)?.hub;
     if (hub?.restartAt) {
       if (typeof acknowledge === "function") acknowledge(false);
@@ -960,7 +964,7 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("hub:add-bot", async (request) => {
+  onEvent("hub:add-bot", async (request) => {
     const hub = getHub(request?.hubId);
     if (!hub || closing.has(hub.id) || seatingFriends.has(hub.id) || !addHubBot(socket.id, hub.id, botProfiles)) {
       socket.emit("hub:error", "L’ajout d’un bot nécessite une place libre dans ton Hub.");
@@ -976,7 +980,7 @@ io.on("connection", (socket) => {
     broadcastHubs();
   });
 
-  socket.on("hub:theme", (theme) => {
+  onEvent("hub:theme", (theme) => {
     const current = findPlayerHub(socket.id);
     if (!current?.player.isHost || !validTheme(theme) || theme === current.hub.theme) return;
     current.hub.theme = theme;
@@ -984,7 +988,7 @@ io.on("connection", (socket) => {
     broadcastHubs();
   });
 
-  socket.on("hub:remove-guest", async (request) => {
+  onEvent("hub:remove-guest", async (request) => {
     const { hubId, playerId } = request ?? {};
     const result = removeHubGuest(socket.id, hubId, playerId);
     if (!result) {
@@ -1000,7 +1004,7 @@ io.on("connection", (socket) => {
     broadcastHubs();
   });
 
-  socket.on("hub:interrupt", (request, acknowledge) => {
+  onEvent("hub:interrupt", (request, acknowledge) => {
     const { hubId } = request ?? {};
     if (tracksMatches(findPlayerHub(socket.id)?.hub)) {
       void persistEnd(socket, request, "interrupted", acknowledge).catch((error) => socketError(socket, error, acknowledge));
@@ -1015,7 +1019,7 @@ io.on("connection", (socket) => {
     broadcastHubs();
   });
 
-  socket.on("hub:update-settings", async (settings) => {
+  onEvent("hub:update-settings", async (settings) => {
     const current = findPlayerHub(socket.id);
     const wasFriendsOnly = current?.hub.isFriendsOnly;
     const hub = updateHubSettings(socket.id, settings);
@@ -1030,7 +1034,7 @@ io.on("connection", (socket) => {
     console.log("Paramètres du Hub modifiés :", hub.name);
   });
 
-  socket.on("hub:start", async (request, acknowledge) => {
+  onEvent("hub:start", async (request, acknowledge) => {
     const result = startHubGame(socket.id, request);
     if (result.error) {
       if (typeof acknowledge === "function") acknowledge(false);
@@ -1056,7 +1060,7 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("hub:leave", async (request, acknowledge) => {
+  onEvent("hub:leave", async (request, acknowledge) => {
     const current = findPlayerHub(socket.id);
     if (current?.player.isHost && current.hub.gameStarted && !current.hub.gameFinished) {
       try {
@@ -1079,7 +1083,7 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("disconnect", () => {
+  onEvent("disconnect", () => {
     console.log("Déconnexion :", socket.id);
     const current = findPlayerHub(socket.id);
     const hadRequest = privateRequests.delete(socket.id);
@@ -1107,7 +1111,7 @@ io.on("connection", (socket) => {
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
 async function start() {
-  const db = await openDatabase();
+  const db = await openDatabase({ metrics });
   guestSessions = await createGuestSessions(db);
   setInterval(() => {
     let updated = false;

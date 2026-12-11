@@ -49,6 +49,26 @@ L’appareil hôte conserve le journal privé et calcule les récompenses. Penda
 
 ## Préproduction
 
+### Mesures de référence
+
+Sur Render, le serveur écrit une ligne JSON `ficodutch-metrics` toutes les cinq minutes dans les logs du service. En local, les mesures sont désactivées par défaut. La variable `FICODUTCH_METRICS_INTERVAL_SECONDS` accepte un intervalle entier de 5 à 3 600 secondes. La valeur `0` désactive les mesures au prochain démarrage.
+
+- `http` compte les réponses par méthode, route et statut, avec les octets de corps, les requêtes `Range`, l’encodage des réponses et les durées. Pour le corps entrant, le serveur utilise la longueur annoncée ou les octets effectivement lus si le corps est fragmenté.
+- `engine` et `socket` séparent les paquets de transport, les événements logiques, les pièces jointes binaires et les accusés de réception. Une diffusion est comptée une fois par destinataire. Les octets de ces deux groupes sont relevés avant compression et se recoupent avec l’HTTP en mode polling. `tcp` mesure les octets sur les connexions TCP acceptées par Node, en-têtes et trames compris. Le TLS terminé en amont et le trafic direct entre navigateurs sont hors de ce compteur.
+- `handlers` chronomètre la partie synchrone et les opérations attendues du traitement Socket.IO. `sql` donne les commandes, les erreurs, les lignes et les lectures avec verrou. La durée inclut le temps d’accès au pilote. L’attente d’un client du pool est relevée séparément pour les transactions PostgreSQL. `process` contient le CPU rapporté à un cœur, la mémoire du processus et le retard de la boucle événementielle.
+
+Les compteurs sont agrégés par fenêtre. Les durées sont réparties selon `latencyLimitsMs`, de la borne la plus basse à la dernière classe ouverte. Les millisecondes et maximums sont conservés sans arrondi dans le JSON. Les logs de mesure ne contiennent ni contenu de requête ou de jeu, ni paramètres SQL, ni identifiants de joueurs. Les libellés inconnus sont regroupés.
+
+Après compilation du client, le banc crée son propre serveur sur `127.0.0.1:15529`. Il force une base de test PGlite en mémoire pour les scénarios Edge et utilise une base vide de toute connexion SQL pour la comparaison CPU HTTP.
+
+```powershell
+npm.cmd --prefix client run build
+node client/scripts/measure.mjs browser
+node client/scripts/measure.mjs http
+```
+
+Le relevé navigateur compare l’accueil froid et chaud, l’inactivité, une manche entre humains en WebRTC direct et en relais forcé, puis une manche classée et une manche non classée contre un bot. Les canaux directs sont mesurés dans Edge avec `RTCPeerConnection.getStats()`. Le scénario HTTP alterne six séries avec et sans instrumentation. Les résultats et les captures sont enregistrés dans `client/test-results/mesures/` ou dans le dossier passé en dernier argument. Le port local se règle avec `NOK_BENCH_PORT`.
+
 ### Sur Render
 
 Le fichier `render.yaml` crée un seul service Web Node.js, sur l’offre gratuite et dans la région de Francfort. Le service compile le client, sert le jeu et la signalisation Socket.IO sous la même adresse HTTPS, puis vérifie `/healthz`.
