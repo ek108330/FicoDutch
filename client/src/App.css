@@ -1502,13 +1502,14 @@ input {
 
 .game-table[data-theme]:not([data-theme="standard"]) {
   background-image: radial-gradient(ellipse at center, rgb(5 26 23 / 55%), rgb(5 26 23 / 40%)),
-    var(--round-art, var(--theme-art));
+    var(--displayed-round-art, var(--round-art, var(--theme-art)));
   background-size: cover;
   background-position: center;
 }
 
 .game-table[data-theme="pokemon"] {
-  background: var(--round-art, url("./assets/table-pokemon-1.png")) center bottom / cover no-repeat #145139;
+  --displayed-round-art: var(--round-art, url("./assets/table-pokemon-1.webp"));
+  background: var(--displayed-round-art) center bottom / cover no-repeat #145139;
 }
 
 .game-table[data-theme="pokemon"][data-round-art="2"] {
@@ -4880,7 +4881,7 @@ body[data-personal-theme] {
 }
 
 body[data-personal-theme="pokemon"] {
-  --theme-art: url("./assets/table-pokemon-3.png");
+  --theme-art: url("./assets/table-pokemon-3.webp");
   --theme-art-position: right bottom;
   --card-face-emblem: "ϟ";
   --card-foil: #ffea81;
@@ -4922,7 +4923,7 @@ body[data-personal-theme="ghibli"] {
 
 body[data-personal-theme="presidentielle"] {
   /* The approved sheet contains the table at left and the card artwork at right. */
-  --theme-art: url("./assets/presidentielle-soiree-electorale.png");
+  --theme-art: url("./assets/presidentielle-soiree-electorale.webp");
   --theme-art-position: left center;
   --theme-art-size: 160.15% 100%;
   --card-paper: #f5f7fb;
@@ -4948,11 +4949,22 @@ body[data-personal-theme="ghibli"]
 
 @media (max-aspect-ratio: 3/4) {
   body[data-personal-theme="pokemon"] {
-    --theme-art: url("./assets/table-pokemon-2.png");
+    --theme-art: url("./assets/table-pokemon-2.webp");
     --theme-art-position: 84% bottom;
   }
   body[data-personal-theme="noel"] { --theme-art: url("./assets/home-noel-moonlight-mobile.webp"); }
   body[data-personal-theme="ghibli"] { --theme-art-position: 88% center; }
+}
+
+@media (max-width: 540px) and (max-height: 860px) and (max-resolution: 2dppx) {
+  .game-table[data-theme="pokemon"] {
+    --displayed-round-art: var(--round-art-compact, var(--round-art, url("./assets/table-pokemon-1.webp")));
+  }
+  body[data-personal-theme="pokemon"] { --theme-art: url("./assets/table-pokemon-3-compact.webp"); }
+}
+
+@media (max-aspect-ratio: 3/4) and (max-width: 540px) and (max-height: 860px) and (max-resolution: 2dppx) {
+  body[data-personal-theme="pokemon"] { --theme-art: url("./assets/table-pokemon-2-compact.webp"); }
 }
 
 body[data-personal-theme]:not([data-personal-theme="standard"]) {

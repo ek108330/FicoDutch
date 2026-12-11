@@ -13,7 +13,7 @@ import { variantsChanged } from "../game/roundCycle";
 import type { useHubPeers } from "../network/useHubPeers";
 import { useNetworkLatency } from "../network/useNetworkLatency";
 import { useTableEmojis } from "../network/useTableEmojis";
-import GameTable from "./GameTable";
+import GameTable, { UpcomingTableArt } from "./GameTable";
 import TableEmojiPicker from "./TableEmojiPicker";
 import CardBlockReportButton from "./CardBlockReportButton";
 import { emojis as emojiChoices } from "../../../shared/hubSocial.json";
@@ -377,6 +377,7 @@ export default function RoundScreen({
 
   if (firstStartVisible) {
     return <main className="game-screen">
+      <UpcomingTableArt roundNumber={roundNumber} />
       <div className="game-actions">{settings}</div>
       <section className="table-pause-panel first-game-countdown" aria-labelledby="first-game-title">
         <h1 id="first-game-title">La partie va commencer</h1>
@@ -401,7 +402,7 @@ export default function RoundScreen({
       );
     }
     const inviting = !paused && canInviteFriends && resultsRound === roundNumber && !restarting && !nextRoundLocked && countdown === undefined;
-    return (
+    return <>
       <RoundResults
         key={roundNumber}
         result={scene.result}
@@ -447,7 +448,8 @@ export default function RoundScreen({
         canRestart={!paused && gameFinished && !seatingFriends && !restarting && countdown === undefined &&
           members.filter(({ connected }) => connected).length >= GAME_CONFIG.players.min}
       />
-    );
+      {countdown !== undefined && <UpcomingTableArt roundNumber={restartDeadline === undefined ? roundNumber + 1 : 1} />}
+    </>;
   }
 
   const memorization = canSelect ? { revealed, chosen, limit, toggle } : undefined;

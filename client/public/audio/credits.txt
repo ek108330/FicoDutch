@@ -20,7 +20,8 @@ The Battle — Marcus Rasseli
 https://opengameart.org/content/the-battle
 CC BY 3.0 — https://creativecommons.org/licenses/by/3.0/
 
-Les morceaux ont été encodés en MP3. Leur volume se règle dans l’application.
+Les morceaux sont disponibles en MP3. The Battle est aussi encodé en Opus pour les navigateurs compatibles.
+Le volume se règle dans l’application.
 Les cinq notifications proviennent des maquettes audio originales de FicoDutch.
 
 Victory Chime — Scratchonix

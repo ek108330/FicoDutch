@@ -64,9 +64,18 @@ let publishFriendPresence = () => {};
 
 if (process.env.SERVE_CLIENT === "1") {
   const clientFiles = path.resolve(__dirname, "../client/dist");
+  const assetDirectory = path.join(clientFiles, "assets");
+  const audioDirectory = path.join(clientFiles, "audio");
   app.use(express.static(clientFiles, {
     setHeaders(response, file) {
-      if (path.extname(file) === ".html") response.setHeader("Cache-Control", "no-store");
+      const directory = path.dirname(file);
+      if (path.extname(file) === ".html") {
+        response.setHeader("Cache-Control", "no-store");
+      } else if (directory === assetDirectory && /-[\w-]{8}\.[a-z0-9]+$/i.test(path.basename(file))) {
+        response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      } else if (directory === audioDirectory && path.extname(file) === ".mp3") {
+        response.setHeader("Cache-Control", "public, max-age=3600");
+      }
     },
   }));
   app.get(["/parties/:id", "/bilans/:id", "/joueurs/:id", "/joueurs", "/mes-parties", "/mes-stats", "/recompenses", "/compte", "/compte/inscription", "/bots", "/didacticiel", "/didacticiel/:section"], (_request, response) =>

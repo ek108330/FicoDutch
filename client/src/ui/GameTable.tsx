@@ -79,8 +79,26 @@ type GameTableProps = {
   };
 };
 
-const tableArt = import.meta.glob<string>("../assets/table-*.{png,webp}", { eager: true, import: "default", query: "?url" });
+const tableArt = import.meta.glob<string>("../assets/table-*.webp", { eager: true, import: "default", query: "?url" });
 const scenesPerTheme = { standard: 0, pokemon: 3, "one-piece": 3, noel: 4, ghibli: 3 };
+const compactArtMedia = "(max-width: 540px) and (max-height: 860px) and (max-resolution: 2dppx)";
+
+function getTableArt(theme: ReturnType<typeof usePersonalTheme>, roundNumber?: number) {
+  const count = theme === "presidentielle" ? 0 : scenesPerTheme[theme];
+  if (!roundNumber || !count) return;
+  const index = (roundNumber - 1) % count + 1;
+  const base = `../assets/table-${theme}-${index}`;
+  return { index, image: tableArt[`${base}.webp`], compact: tableArt[`${base}-compact.webp`] };
+}
+
+export function UpcomingTableArt({ roundNumber }: { roundNumber: number }) {
+  const art = getTableArt(usePersonalTheme(), roundNumber);
+  if (!art) return null;
+  return <picture hidden>
+    {art.compact && <source media={compactArtMedia} srcSet={art.compact} />}
+    <img src={art.image} alt="" fetchPriority="low" />
+  </picture>;
+}
 
 const positionLayouts: Record<number, string[]> = {
   2: ["top"],
@@ -139,14 +157,7 @@ export default function GameTable({
   const lastDealSound = useRef(-1);
   const anonymous = anonymousProfiles !== undefined;
   const theme = usePersonalTheme();
-  const sceneCount = theme === "presidentielle" ? 0 : scenesPerTheme[theme];
-  const sceneIndex = roundNumber && sceneCount ? (roundNumber - 1) % sceneCount + 1 : undefined;
-  const artExtension = theme === "pokemon" ? "png" : "webp";
-  const sceneArt = sceneIndex ? tableArt[`../assets/table-${theme}-${sceneIndex}.${artExtension}`] : undefined;
-  const nextArt = sceneIndex ? tableArt[`../assets/table-${theme}-${sceneIndex % sceneCount + 1}.${artExtension}`] : undefined;
-  useEffect(() => {
-    if (nextArt) new Image().src = nextArt;
-  }, [nextArt]);
+  const art = getTableArt(theme, roundNumber);
   const dealing = dealingUntil !== undefined;
   const dealCardCount = dealing ? players.reduce((count, player) => count + player.cardCount, 0) : 0;
   const publicMove = !inert && cardMotion?.move.kind === "reaction" && cardMotion.move.playerId === localPlayerId ? undefined : cardMotion;
@@ -212,8 +223,9 @@ export default function GameTable({
 
   return (
     <div className={`game-table${dealing ? " is-dealing" : ""}${players.length >= 4 ? " is-large-table" : ""}`}
-      ref={table} data-theme={theme} data-round-art={sceneArt ? sceneIndex : undefined}
-      style={sceneArt ? { "--round-art": `url("${sceneArt}")` } as CSSProperties : undefined}
+      ref={table} data-theme={theme} data-round-art={art?.index}
+      style={art ? { "--round-art": `url("${art.image}")`,
+        ...(art.compact && { "--round-art-compact": `url("${art.compact}")` }) } as CSSProperties : undefined}
       data-player-count={players.length} inert={inert}>
       {latency !== undefined && <span className="table-latency" aria-label="Latence du serveur">{latency}</span>}
       {isUnranked && <span className="table-ranking-mode">Partie non classée</span>}

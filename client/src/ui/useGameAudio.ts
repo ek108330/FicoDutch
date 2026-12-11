@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import scoreOpus from "../assets/score-the-battle.webm?url";
 
 type FeedbackKind = "draw" | "discard" | "power" | "reaction";
 type GameSound = FeedbackKind | "click" | "tap" | "slide" | "flip" | "select" | "swap" | "gift" | "penalty" |
@@ -27,6 +28,7 @@ const musicKey = "ficodutch-music-volume";
 const effectsKey = "ficodutch-effects-volume";
 const soundKey = "ficodutch-game-sound";
 const audioPath = `${import.meta.env.BASE_URL}audio/`;
+const scoreOpusType = 'audio/webm; codecs="opus"';
 const musicFadeSeconds = 0.3;
 const maximumMusicGain = 0.5;
 type Tone = readonly [from: number, to: number, seconds: number, peak: number];
@@ -96,6 +98,11 @@ function createAudio() {
     if (!state.foreground || document.hidden) music.pause();
     else if (state.switchTimer === undefined) fadeMusic(state, 1);
   });
+  music.addEventListener("error", () => {
+    if (music.getAttribute("src") !== scoreOpus) return;
+    music.src = audioPath + musicTracks.score[0];
+    playMusic(state);
+  });
   return state;
 }
 
@@ -161,7 +168,7 @@ function switchMusic(state: ReturnType<typeof createAudio>) {
   state.fade.gain.cancelScheduledValues(state.context.currentTime);
   state.fade.gain.setValueAtTime(0, state.context.currentTime);
   music.loop = requestedScene !== "score";
-  music.src = audioPath + track;
+  music.src = requestedScene === "score" && music.canPlayType(scoreOpusType) ? scoreOpus : audioPath + track;
   playMusic(state);
 }
 

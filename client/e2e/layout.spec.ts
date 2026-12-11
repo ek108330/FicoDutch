@@ -199,7 +199,7 @@ test("les six tuiles d’accueil donnent accès à Politico et à ses cartes", a
   await expect(electionTile).toHaveAttribute("aria-pressed", "true");
   await expect(electionTile.locator("svg")).toHaveCount(1);
   await expect(page.locator(".home-page")).not.toContainText("Politico", { useInnerText: true });
-  const art = /presidentielle-soiree-electorale\.png/;
+  const art = /presidentielle-soiree-electorale\.webp/;
   await expect(page.locator(".home-page")).toHaveCSS("background-image", art);
   for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1280, 800]]) {
     await page.setViewportSize({ width, height });
