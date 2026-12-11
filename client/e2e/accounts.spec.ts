@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SavedMatch } from "../../shared/statistics";
+import type { Rewards } from "../../shared/rewardTypes";
 import anonymousNames from "../../shared/anonymousNames.json" with { type: "json" };
 import rewardDefinitions from "../../shared/rewards.json" with { type: "json" };
 import { anonymousThemeName } from "../src/game/anonymousProfiles";
@@ -538,6 +539,11 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await signIn(host, "MarieBadges", true);
     await signIn(guest, "InviteBadges", true);
     await signIn(mobile, "MarieBadges");
+    const session = await host.request.get("http://127.0.0.1:15301/api/session");
+    const { account } = await session.json();
+    const initialRewardResponse = await mobile.request.get(`http://127.0.0.1:15301/api/players/${account.id}/rewards`);
+    const initialRewards: Rewards = await initialRewardResponse.json();
+    const bronzeWinners = (initialRewards.population.wins?.[0] ?? 0) + 1;
     const hostSettings = await openSettings(host);
     await hostSettings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "Standard" });
     await hostSettings.getByRole("button", { name: "Fermer les paramètres" }).click();
@@ -652,7 +658,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     const population = info.locator(".reward-detail-population");
     const status = info.locator("p");
     await expect(tierLabel).toHaveText("Bronze · Nouveau");
-    await expect(population).toHaveText("1 joueur");
+    await expect(population).toHaveText(`${bronzeWinners} ${bronzeWinners === 1 ? "joueur" : "joueurs"}`);
     await expect(status).toHaveText(/^Débloqué le \d/);
     const [tierBox, populationBox, statusBox] = await Promise.all(
       [tierLabel, population, status].map((element) => element.boundingBox()),
@@ -685,8 +691,6 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await bronze.click();
     await expect(featured.locator(".reward-card-number")).toHaveText("1");
     await mobile.screenshot({ path: testInfo.outputPath("recompenses-carte-au-premier-plan.png") });
-    const session = await host.request.get("http://127.0.0.1:15301/api/session");
-    const { account } = await session.json();
     await expect.poll(async () => {
       const result = await mobile.request.get(`http://127.0.0.1:15301/api/players/${account.id}/rewards`);
       return (await result.json()).badges.find(({ category }: { category: string }) => category === "wins")?.unseen;
