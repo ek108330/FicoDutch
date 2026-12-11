@@ -1,7 +1,7 @@
 import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { io } from "socket.io-client";
-import type { HubListing } from "../../shared/hubTypes";
+import type { HubDirectorySnapshot } from "../../shared/hubTypes";
 import { discard, drawDeck, drawnCard, expectScreenFits, fixDeckOrder, openLobby, openSettings, openTwoPlayerHub } from "./tableFlow";
 
 const privateHub = (page: Page) => page.locator(".hub-item").filter({ hasText: `Hub de ${guestName("SalonPrive")}` });
@@ -112,11 +112,12 @@ test("une longue file privée défile et se filtre sans déplacer le bouton de l
     for (const [index, client] of applicants.entries()) {
       const hubId = await new Promise<string>((resolve, reject) => {
         client.once("connect_error", reject);
-        client.once("hubs:update", (listings: HubListing[]) => {
-          const hub = listings.find(({ name }) => name === `Hub de ${guestName("FilePrivee")}`);
+        client.once("hubs:snapshot", ({ hubs }: HubDirectorySnapshot) => {
+          const hub = hubs.find(({ name }) => name === `Hub de ${guestName("FilePrivee")}`);
           if (hub) resolve(hub.id);
           else reject(new Error("Hub privé absent"));
         });
+        client.once("connect", () => client.emit("hubs:watch", true));
         client.connect();
       });
       const guestToken = randomBytes(32).toString("hex");

@@ -7,12 +7,13 @@ import { hubPlayerName, PersonalThemeContext, readPersonalTheme, savePersonalThe
 import { Anchor, BookOpen, Landmark, Leaf, Plus, Settings, Snowflake, Spade, X, Zap } from "lucide-react";
 import "./App.css";
 import { socket, connectToServer, disconnectFromServer } from "./network/socket";
+import { useHubDirectory } from "./network/useHubDirectory";
 import { useHubPeers } from "./network/useHubPeers";
 import { useHostTransfer } from "./network/useHostTransfer";
 import { readHubReturnToken, readHubSession, saveHubSession } from "./network/hubSession";
 import { readGuest, type GuestIdentity } from "./network/guestIdentity";
 import { serverNow, syncServerClock } from "./network/serverClock";
-import type { Hub, HubAdmission, HubEnd, HubListing, HubMembership, HubSession, LobbyChatMessage, RestartHubRequest, StartHubRequest } from "../../shared/hubTypes";
+import type { Hub, HubAdmission, HubClosed, HubEnd, HubListing, HubMembership, HubSession, LegacyHubListing, LobbyChatMessage, RestartHubRequest, StartHubRequest } from "../../shared/hubTypes";
 import type { FriendHubInvitation, FriendPresence } from "../../shared/friends";
 import type { RewardRound } from "../../shared/rewardTypes";
 import { createRound } from "./game/createRound";
@@ -92,9 +93,7 @@ function App() {
   const [guest, setGuest] = useState<GuestIdentity>();
   const [guestMode, setGuestMode] = useState(() => sessionStorage.getItem(guestModeKey) === "1");
   const settingsDialog = useRef<HTMLDialogElement>(null);
-  const [hubs, setHubs] = useState<HubListing[]>([]);
   const [pendingAdmission, setPendingAdmission] = useState<{ hubId: string; nextRound: boolean } | null>(null);
-  const [previewHubId, setPreviewHubId] = useState<string | null>(null);
   const [currentHub, setCurrentHub] = useState<CurrentHub | null>(null);
   const [session, setSession] = useState(readHubSession);
   const [networkReady, setNetworkReady] = useState(false);
@@ -128,6 +127,7 @@ function App() {
   const waitingForAccount = !accountSession && !sessionNotice && !session && !currentHub;
   const signInEntry = path === "/" && !account && !guestAccess && accountSession?.enabled === true;
   const homeEntry = path === "/" && !currentHub && !signInEntry && !waitingForAccount;
+  const { hubs, preview: previewHub, setPreviewId: setPreviewHubId } = useHubDirectory(homeEntry && !session);
   const homeIdentity = account ?? guest;
   const friends = useFriends(!!account);
   const rewards = useRewards(account?.id, !showTutorial && !currentHub?.gameStarted, visibleScoreRound, playSound);
@@ -431,6 +431,7 @@ function App() {
     }
 
     function acceptMembership({ hub, session }: HubMembership, serverTime: number) {
+      syncServerClock(serverTime);
       if (sessionRef.current && sessionRef.current.hubId !== hub.id) clearTable();
       const match = hub.gameStarted && hub.tracked ? `${hub.id}:${hub.gameNumber}` : undefined;
       if (match && !hub.players.find(({ id }) => id === session.playerId)?.accountId) rememberGuestMatch(match, session.token);
@@ -476,29 +477,52 @@ function App() {
       tryResume();
     }
 
-    function onHubs(updatedHubs: HubListing[], serverTime: number) {
-      syncServerClock(serverTime);
-      setHubs(updatedHubs);
+    function onHubClosed({ hubId, successor, deleted }: HubClosed) {
       const current = hubRef.current;
-      if (!current || !readyRef.current) return;
-      const update = updatedHubs.find(({ id }) => id === current.id);
-      if (!update || !("variants" in update) || !update.players.some(({ id }) => id === sessionRef.current?.playerId)) {
-        const saved = sessionRef.current;
-        clearTable();
-        if (socket.connected) storeReady(true);
-        if (!update) recoverMatch(saved);
-        if (current.gameStarted) setSessionNotice(update && "hostId" in update && update.hostId !== current.hostId
-          ? `${update.isAnonymous ? "Le nouvel hôte" : update.hostPseudo} a repris la table.`
-          : current.hostPause ? "La partie est terminée. L’hôte n’est pas revenu à temps." : "Le Hub de la partie a été fermé.");
-        return;
-      }
-      applyHub(update, serverTime);
+      if (current?.id !== hubId || !readyRef.current) return;
+      const saved = sessionRef.current;
+      clearTable();
+      if (socket.connected) storeReady(true);
+      if (deleted) recoverMatch(saved);
+      if (current.gameStarted) setSessionNotice(successor ? `${successor} a repris la table.`
+        : current.hostPause ? "La partie est terminée. L’hôte n’est pas revenu à temps." : "Le Hub de la partie a été fermé.");
+    }
+
+    function onHubState(update: Hub, serverTime: number, keepQueue = true) {
+      const current = hubRef.current;
+      if (current?.id !== update.id || !readyRef.current ||
+          !update.players.some(({ id }) => id === sessionRef.current?.playerId)) return;
+      syncServerClock(serverTime);
+      const joinRequests = keepQueue && update.isPrivate && update.hostId === sessionRef.current?.playerId
+        ? current.joinRequests : update.joinRequests;
+      applyHub({ ...update, joinRequests }, serverTime);
       if (update.gameStarted && sessionRef.current && update.tracked) {
         const id = `${update.id}:${update.gameNumber}`;
         if (!update.players.find(({ id: seat }) => seat === sessionRef.current?.playerId)?.accountId) {
           rememberGuestMatch(id, sessionRef.current.token);
         }
         if (sessionRef.current.matchId !== id) storeSession({ ...sessionRef.current, matchId: id });
+      }
+    }
+
+    function onRequests({ hubId, requests }: { hubId: string; requests: NonNullable<Hub["joinRequests"]> }) {
+      const hub = hubRef.current;
+      if (hub?.id === hubId && hub.isPrivate && readyRef.current && hub.hostId === sessionRef.current?.playerId) {
+        storeHub({ ...hub, joinRequests: requests });
+      }
+    }
+
+    function onLegacyHubs(updatedHubs: LegacyHubListing[], serverTime: number) {
+      syncServerClock(serverTime);
+      const current = hubRef.current;
+      if (!current || !readyRef.current) return;
+      const update = updatedHubs.find(({ id }) => id === current.id);
+      if (update && "variants" in update && update.players.some(({ id }) => id === sessionRef.current?.playerId)) {
+        onHubState(update, serverTime, false);
+      } else {
+        onHubClosed({ hubId: current.id, deleted: !update ? true : undefined,
+          successor: update && "hostId" in update && update.hostId !== current.hostId
+            ? update.isAnonymous ? "Le nouvel hôte" : update.hostPseudo : undefined });
       }
     }
 
@@ -540,7 +564,10 @@ function App() {
 
     socket.on("connect", onConnect);
     socket.on("disconnect", onDisconnect);
-    socket.on("hubs:update", onHubs);
+    socket.on("hubs:update", onLegacyHubs);
+    socket.on("hub:state", onHubState);
+    socket.on("hub:closed", onHubClosed);
+    socket.on("hub:requests", onRequests);
     socket.on("hub:error", onHubError);
     socket.on("hub:ended", onHubEnded);
     socket.on("hub:admission", onAdmission);
@@ -554,7 +581,10 @@ function App() {
     return () => {
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
-      socket.off("hubs:update", onHubs);
+      socket.off("hubs:update", onLegacyHubs);
+      socket.off("hub:state", onHubState);
+      socket.off("hub:closed", onHubClosed);
+      socket.off("hub:requests", onRequests);
       socket.off("hub:error", onHubError);
       socket.off("hub:ended", onHubEnded);
       socket.off("hub:admission", onAdmission);
@@ -565,7 +595,7 @@ function App() {
       window.clearTimeout(resumeRetry);
       disconnectFromServer();
     };
-  }, [clearTable, navigate, storeHostRound, storeHub, storeReady, storeSession]);
+  }, [clearTable, navigate, setPreviewHubId, storeHostRound, storeHub, storeReady, storeSession]);
 
   useEffect(() => {
     if (!networkReady || !currentHub?.hostPause || currentHub.hostId !== playerId ||
@@ -768,9 +798,8 @@ function App() {
   } : undefined;
 
   function canJoinHub(hub: HubListing) {
-    const hostAccount = "hostId" in hub && hub.players.find(({ isHost }) => isHost)?.accountId;
-    const canReplaceBot = !hub.isPrivate && !!account && (hub.status === "full" || hub.status === "finished") &&
-      hub.players.some(({ isBot }) => isBot) && friends.data?.friends.some(({ id }) => id === hostAccount);
+    const canReplaceBot = "hasBot" in hub && !!account && (hub.status === "full" || hub.status === "finished") &&
+      hub.hasBot && friends.data?.friends.some(({ id }) => id === hub.hostAccountId);
     return networkReady && !pendingAdmission && !!homeIdentity &&
       (!hub.isFriendsOnly || !!account || !!readHubReturnToken(hub.id)) &&
       (canReplaceBot || hub.status === "waiting" || (hub.status === "in-progress" && (!hub.isPrivate || !!readHubReturnToken(hub.id))));
@@ -873,7 +902,7 @@ function App() {
     }
 
     const isHost = currentHub?.hostId === playerId;
-    const previewHub = hubs.find((hub): hub is Hub => hub.id === previewHubId && !hub.isPrivate && "variants" in hub);
+    const previewListing = hubs.find(({ id, isPrivate }) => id === previewHub?.id && !isPrivate);
     return (
       <main className="home-page" data-theme={theme} data-home-entry={homeEntry || undefined}>
         {theme === "noel" && <div className="home-snow" aria-hidden="true" />}
@@ -910,7 +939,7 @@ function App() {
                 }}><X size={17} aria-hidden="true" /></button>
               </div>}
               <div className="home-panel home-entry">
-                {previewHub && <HubPreview key={previewHub.id} hub={previewHub} canJoin={canJoinHub(previewHub)}
+                {previewHub && previewListing && <HubPreview key={previewHub.id} hub={previewHub} canJoin={canJoinHub(previewListing)}
                   onClose={() => setPreviewHubId(null)} onJoin={() => joinHub(previewHub.id)} />}
                 <form className="home-create" onSubmit={(event) => {
                   event.preventDefault();
@@ -941,9 +970,9 @@ function App() {
                       <div className="hub-item" key={hub.id}>
                         <div className="hub-info">
                           <strong><HubName hub={hub} /></strong>
-                          {hub.isPrivate
+                          {"gameStarted" in hub
                             ? <span>Hub Privé{hub.isFriendsOnly && " · Amis"} · {hub.gameFinished ? "Terminée" : hub.gameStarted ? "En partie" : "En attente"}</span>
-                            : <span>{hub.isFriendsOnly ? "Hub Amis · " : `${hub.players.length}/${hub.maxPlayers} joueurs · `}{hubStatusLabels[hub.status]}</span>}
+                            : <span>{hub.isFriendsOnly ? "Hub Amis · " : `${hub.playerCount}/${hub.maxPlayers} joueurs · `}{hubStatusLabels[hub.status]}</span>}
                           {hub.isUnranked && <span>Non classé</span>}
                           {pendingAdmission?.hubId === hub.id && <span role="status">{pendingAdmission.nextRound
                             ? "En attente de la prochaine manche" : "En attente de validation"}</span>}

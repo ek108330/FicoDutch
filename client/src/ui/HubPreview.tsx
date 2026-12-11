@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef } from "react";
-import type { Hub } from "../../../shared/hubTypes";
+import type { HubPreview as Preview } from "../../../shared/hubTypes";
 import { hubStatusLabels } from "../config/gameConfig";
 import { VARIANT_LABELS } from "../game/variants";
 import HubName from "./HubName";
 import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
 
-type Props = { hub: Hub; canJoin: boolean; onClose: () => void; onJoin: () => void };
+type Props = { hub: Preview; canJoin: boolean; onClose: () => void; onJoin: () => void };
 
 export default function HubPreview({ hub, canJoin, onClose, onJoin }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -23,7 +23,7 @@ export default function HubPreview({ hub, canJoin, onClose, onJoin }: Props) {
       <p>{hub.endThreshold === null ? "Partie sans limite de points" : `Fin de partie à ${hub.endThreshold} points`}</p>
       <div className="variant-grid preview-variants" role="group" aria-label="Variantes">
         {Object.entries(VARIANT_LABELS).map(([key, label]) => {
-          const active = hub.variants[key as keyof Hub["variants"]];
+          const active = hub.variants[key as keyof Preview["variants"]];
           return <span key={key} data-active={active}>
             {label}<span className="sr-only">{active ? ", activée" : ", désactivée"}</span>
           </span>;

@@ -3,13 +3,13 @@ const { monitorEventLoopDelay, performance } = require("node:perf_hooks");
 const latencyLimits = [0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1000, 2500, 5000, 10000];
 const eventName = /^[256](?:\d+-)?\d*\["([a-z:-]{1,48})"/;
 const allowedEvents = new Set((
-  "friends:changed friends:presence rewards:updated hubs:update network:latency " +
+  "friends:changed friends:presence rewards:updated hubs:update hubs:watch hubs:snapshot hubs:delta network:latency " +
   "hub:add-bot hub:admission hub:admission-decision hub:backup-ready hub:backup-round hub:cancel-admission " +
   "hub:cancel-round-start hub:card-blocked hub:chat-history hub:chat-typing hub:checkpoint hub:create hub:created " +
-  "hub:ended hub:error hub:finish hub:friend-invitation hub:friend-invitation-closed hub:friend-invitation-decision " +
+  "hub:closed hub:ended hub:error hub:finish hub:friend-invitation hub:friend-invitation-closed hub:friend-invitation-decision " +
   "hub:host-ready hub:interrupt hub:invite-friends hub:join hub:joined hub:leave hub:left hub:lobby-chat hub:pause " +
-  "hub:peer-relay hub:peer-signal hub:promotion hub:rate-rounds hub:remove-guest hub:restart hub:resume " +
-  "hub:round-option hub:round-results hub:round-start hub:round-variants hub:start hub:theme hub:update-settings"
+  "hub:peer-relay hub:peer-signal hub:preview hub:preview-watch hub:promotion hub:rate-rounds hub:remove-guest hub:requests " +
+  "hub:restart hub:resume hub:round-option hub:round-results hub:round-start hub:round-variants hub:start hub:state hub:theme hub:update-settings"
 ).split(" "));
 const enginePackets = new Set(["open", "close", "ping", "pong", "upgrade", "noop", "error"]);
 const methods = new Set(["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]);

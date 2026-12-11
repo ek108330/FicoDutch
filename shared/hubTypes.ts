@@ -67,8 +67,18 @@ export type Hub = {
 
 export type CreateHubRequest = { guestToken?: string; theme?: string };
 
-export type HubListing = Hub | (Pick<Hub, "id" | "name" | "creatorAvatar" | "status" |
-  "gameStarted" | "gameFinished" | "isFriendsOnly" | "isUnranked"> & { isPrivate: true; players: [] });
+type HubListingBase = Pick<Hub, "id" | "name" | "creatorAvatar" | "status" | "isFriendsOnly" | "isUnranked">;
+type PrivateHubListing = HubListingBase & Pick<Hub, "gameStarted" | "gameFinished"> & { isPrivate: true };
+export type HubListing = PrivateHubListing | (HubListingBase & Pick<Hub, "maxPlayers"> & {
+  isPrivate?: undefined; playerCount: number; hostAccountId?: string; hasBot: boolean;
+});
+export type LegacyHubListing = Hub | (PrivateHubListing & { players: [] });
+export type HubPreview = HubListingBase & Pick<Hub, "maxPlayers" | "endThreshold" | "variants"> & {
+  players: Pick<HubPlayer, "id" | "pseudo" | "isHost" | "isBot" | "namedInHub">[];
+};
+export type HubDirectorySnapshot = { version: number; hubs: HubListing[] };
+export type HubDirectoryDelta = { version: number; updates: HubListing[]; removed: string[] };
+export type HubClosed = { hubId: string; successor?: string; deleted?: true };
 
 export type HubSession = { hubId: string; playerId: string; token: string; isHost: boolean; matchId?: string };
 export type HubMembership = { hub: Hub; session: HubSession };

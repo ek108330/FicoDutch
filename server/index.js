@@ -6,6 +6,7 @@ const { randomUUID } = require("node:crypto");
 const { Server } = require("socket.io");
 const { openDatabase } = require("./database");
 const { createMetrics } = require("./metrics");
+const { createHubSync } = require("./hubSync");
 const { mountAccounts, uuidPattern } = require("./accounts");
 const { mountFriends, acceptedFriends, profileRoom } = require("./friends");
 const { createMatchStore, mountMatchRoutes, matchId } = require("./matchStore");
@@ -46,6 +47,7 @@ const io = new Server(httpServer, {
   allowRequest: (request, callback) => callback(null, acceptsOrigin(request.headers.origin)),
 });
 metrics?.attach(httpServer, io);
+const hubSync = process.env.FICODUTCH_HUB_SYNC === "legacy" ? null : createHubSync(io);
 
 app.get("/healthz", (_request, response) => response.json({ status: "online" }));
 let matchStore;
@@ -121,6 +123,10 @@ function broadcastHubs() {
       privateRequests.delete(socketId);
       io.to(socketId).emit("hub:admission", { hubId: entry.hubId, status: "closed" });
     }
+  }
+  if (hubSync) {
+    hubSync.publish(queues);
+    return;
   }
   const listings = getAllHubs();
   const now = Date.now();
@@ -583,7 +589,10 @@ async function persistRatings(hub, rounds) {
 io.on("connection", (socket) => {
   const onEvent = metrics ? metrics.on(socket) : socket.on.bind(socket);
   console.log("Connexion établie :", socket.id);
-  socket.emit("hubs:update", getAllHubs(), Date.now());
+  if (!hubSync) socket.emit("hubs:update", getAllHubs(), Date.now());
+
+  onEvent("hubs:watch", (enabled) => hubSync?.watch(socket, enabled));
+  onEvent("hub:preview-watch", (id) => hubSync?.watchPreview(socket, id));
 
   const friendId = accountIdentity(socket)?.id;
   if (friendId && !getPlayingAccounts().has(friendId) && invitationSockets(friendId).includes(socket.id)) {

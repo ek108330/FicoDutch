@@ -69,6 +69,19 @@ node client/scripts/measure.mjs http
 
 Le relevé navigateur compare l’accueil froid et chaud, l’inactivité, une manche entre humains en WebRTC direct et en relais forcé, puis une manche classée et une manche non classée contre un bot. Les canaux directs sont mesurés dans Edge avec `RTCPeerConnection.getStats()`. Le scénario HTTP alterne six séries avec et sans instrumentation. Les résultats et les captures sont enregistrés dans `client/test-results/mesures/` ou dans le dossier passé en dernier argument. Le port local se règle avec `NOK_BENCH_PORT`.
 
+### Répertoire des Hubs
+
+L’accueil visible s’abonne aux fiches publiques. Il reçoit un instantané à l’abonnement et à la reconnexion, puis les ajouts, modifications et suppressions versionnés. Un saut de version déclenche une resynchronisation. L’aperçu détaillé est chargé et actualisé sur demande pour un Hub public. Le serveur envoie l’état de la table à ses membres et les demandes privées à l’hôte. `FICODUTCH_HUB_SYNC=legacy` réactive les diffusions globales au démarrage du serveur si un retour arrière est nécessaire.
+
+Le banc suivant lance un serveur local indépendant sur `127.0.0.1:15531` avec 100 connexions et 30 Hubs, sans base ni médias. Il compare les octets et les livraisons du répertoire, de l’état des Hubs et des files privées sur des scénarios identiques. Les octets sont ceux des paquets Engine.IO avant compression et hors en-têtes réseau.
+
+```powershell
+node client/scripts/measure-hubs.mjs legacy
+node client/scripts/measure-hubs.mjs targeted
+```
+
+Les résultats sont enregistrés dans `client/test-results/mesures-hubs/` ou dans le dossier passé en dernier argument. Le banc accélère les transitions de fin de manche et mesure les diffusions du serveur. Le jeu effectif en navigateur, les médias et les échanges WebRTC sont couverts par des scénarios séparés.
+
 ### Sur Render
 
 Le fichier `render.yaml` crée un seul service Web Node.js, sur l’offre gratuite et dans la région de Francfort. Le service compile le client, sert le jeu et la signalisation Socket.IO sous la même adresse HTTPS, puis vérifie `/healthz`.

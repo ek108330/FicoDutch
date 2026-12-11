@@ -12,9 +12,9 @@ test("la signalisation accepte l’origine autorisée et refuse une autre origin
   expect(blocked.status()).toBe(403);
 });
 
-test("la version affiche le commit et le serveur signale un onglet ancien", async ({ page }) => {
+test("la version affiche le suffixe du commit et le serveur signale un onglet ancien", async ({ page }) => {
   await openLobby(page, "HoteVersion");
-  await expect(page.getByText("Version 0.1.0+abcdef0", { exact: true })).toBeVisible();
+  await expect(page.locator(".version")).toHaveText("ef0");
 
   const oldClient = io("http://127.0.0.1:15300", { autoConnect: false, reconnection: false });
   try {
@@ -27,7 +27,7 @@ test("la version affiche le commit et le serveur signale un onglet ancien", asyn
     await expect(page.getByText("Hub de AncienClient", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Créer un Hub" }).click();
     await expect(page.getByRole("heading", { name: `Hub de ${guestName("HoteVersion")}` })).toBeVisible();
-    await expect(page.getByText("Version 0.1.0+abcdef0", { exact: true })).toBeVisible();
+    await expect(page.locator(".version")).toHaveText("ef0");
   } finally {
     oldClient.disconnect();
   }
@@ -36,17 +36,18 @@ test("la version affiche le commit et le serveur signale un onglet ancien", asyn
 test("l’aperçu du Hub et les sons de jeu avec commande de coupure", async ({
   page: host, browser, baseURL,
 }, testInfo) => {
-  test.setTimeout(40_000);
+  test.setTimeout(50_000);
   await fixDeckOrder(host);
   const guest = await browser.newPage({ baseURL, hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   try {
     await guest.addInitScript(() => {
       const tune = AudioParam.prototype.setValueAtTime;
       AudioParam.prototype.setValueAtTime = function (value, time) {
+        const { dataset } = document.documentElement;
         if (value === 880) {
-          const { dataset } = document.documentElement;
           dataset.testTurnTones = String(Number(dataset.testTurnTones ?? 0) + 1);
         }
+        if (value === 360) dataset.testDrawTones = String(Number(dataset.testDrawTones ?? 0) + 1);
         return tune.call(this, value, time);
       };
       const create = AudioContext.prototype.createOscillator;
@@ -69,6 +70,7 @@ test("l’aperçu du Hub et les sons de jeu avec commande de coupure", async ({
     await preview.getByRole("button", { name: "Rejoindre" }).tap();
     await host.getByRole("button", { name: "Lancer la partie" }).click();
 
+    await expect(guest.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 10_000 });
     await expectLocalTurn(guest, 20_000);
     const deck = guest.locator(".deck-slot");
     await expect(deck).toHaveCSS("animation-name", "turn-draw-pulse");
@@ -89,21 +91,22 @@ test("l’aperçu du Hub et les sons de jeu avec commande de coupure", async ({
     await openSettings(guest);
     await expect(sound).toHaveValue("100");
     await closeSettings(guest);
-    const tones = Number(await guest.locator("html").getAttribute("data-test-tones"));
+    const drawTones = Number(await guest.locator("html").getAttribute("data-test-draw-tones"));
     await drawDeck(guest).click();
     await expect(deck).not.toHaveAttribute("data-turn-draw");
     await expect(guest.locator("html")).toHaveAttribute("data-test-turn-tones", "1");
     await expect(guest.locator(".feedback-draw")).toHaveCount(1);
-    await expect(guest.locator("html")).toHaveAttribute("data-test-tones", String(tones + 1));
+    await expect(guest.locator("html")).toHaveAttribute("data-test-draw-tones", String(drawTones + 1));
     await openSettings(guest);
     await sound.press("Home");
     await expect(sound).toHaveAttribute("aria-valuetext", "Coupé");
     await expect(music).toHaveValue("30");
     await guest.screenshot({ path: testInfo.outputPath("parametres-audio-table-mobile.png") });
     await closeSettings(guest);
+    const mutedTones = (await guest.locator("html").getAttribute("data-test-tones"))!;
     await discardDrawn(guest);
     await expect(guest.locator(".card-feedback:not(.feedback-draw)")).toHaveCount(1);
-    await expect(guest.locator("html")).toHaveAttribute("data-test-tones", String(tones + 1));
+    await expect(guest.locator("html")).toHaveAttribute("data-test-tones", mutedTones);
   } finally {
     await guest.close();
   }
