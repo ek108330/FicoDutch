@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SavedMatch } from "../../shared/statistics";
 import type { Rewards } from "../../shared/rewardTypes";
+import type { FriendsList } from "../../shared/friends";
 import anonymousNames from "../../shared/anonymousNames.json" with { type: "json" };
 import rewardDefinitions from "../../shared/rewards.json" with { type: "json" };
 import { anonymousThemeName } from "../src/game/anonymousProfiles";
@@ -70,6 +71,10 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     const podium = page.getByRole("region", { name: "Podium RN" });
     await expect(podium.getByRole("link")).toHaveCount(3);
     await expect(podium.getByRole("heading")).toHaveCount(0);
+    const tile = statistics.getByRole("button", { name: "Classement", exact: true });
+    for (const property of ["border-top-color", "border-top-width", "border-top-left-radius", "border-bottom-right-radius"]) {
+      await expect(podium).toHaveCSS(property, await tile.evaluate((button, name) => getComputedStyle(button).getPropertyValue(name), property));
+    }
     const podiumNames = await podium.locator(".podium-name").allTextContents();
     for (const [width, height] of [[320, 568], [360, 640], [740, 360], [1280, 800]]) {
       await page.setViewportSize({ width, height });
@@ -1173,13 +1178,7 @@ test("les amis se valident sur demande, voient leur présence et peuvent se reti
     const podium = alice.getByRole("region", { name: "Podium RN" });
     await expect(podium).toBeInViewport({ ratio: 1 });
     expect((await friends(alice).boundingBox())!.y).toBeLessThan((await podium.boundingBox())!.y);
-    expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
-    await expect(list).toHaveCSS("overflow-y", "scroll");
-    await expect(list).toHaveCSS("scrollbar-width", "thin");
-    await list.hover();
-    await alice.mouse.wheel(0, 80);
-    await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-    await list.evaluate((element) => { element.scrollTop = 0; });
+    expect(await list.evaluate((element) => element.scrollHeight === element.clientHeight)).toBe(true);
     await alice.screenshot({ path: testInfo.outputPath("amis-accueil-320.png") });
 
     await friend(alice, "BobbyAmis").getByRole("link").click();
@@ -1193,6 +1192,62 @@ test("les amis se valident sur demande, voient leur présence et peuvent se reti
   } finally {
     await Promise.all([bobContext.close(), ...[claire, david].map((tab) => tab.isClosed() ? undefined : tab.close())]);
   }
+});
+
+test("l’accueil montre deux rangées et demie d’amis et tronque les longs pseudos d’un point", async ({ page, baseURL }, testInfo) => {
+  const longName = "WilliamWallaceW";
+  const data: FriendsList = {
+    friends: [longName, "Camille", "AugusteDeParis", "Noemie", "Bernard", "Sophie", "Laurent"].map((name, index) => ({
+      id: `ami-test-${index}`, name, rating: 50 + index, avatarStyle: index, avatarPhotoId: null, online: index < 5, playing: false,
+    })),
+    incoming: [],
+  };
+  const headers = { "Access-Control-Allow-Origin": baseURL!, "Access-Control-Allow-Credentials": "true" };
+  await page.route("**/api/session", (route) => route.fulfill({ headers, json: {
+    enabled: true, account: { id: "profil-test-amis", name: "Alexis", handle: "Alexis" },
+  } }));
+  await page.route("**/api/friends", (route) => route.fulfill({ headers, json: data }));
+  await page.addInitScript(() => localStorage.setItem("ficodutch-theme", "standard"));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+
+  const panel = page.getByRole("region", { name: "Amis", exact: true });
+  const list = panel.getByRole("list", { name: "Liste d’amis" });
+  const cards = list.getByRole("listitem");
+  await expect(cards).toHaveCount(7);
+  const longLabel = list.getByRole("link", { name: new RegExp(`^${longName}`) }).locator(".friend-name-label");
+  await expect(longLabel).toHaveText(/^[A-Za-z]+\.$/);
+  await expect(longLabel).not.toHaveText(`${longName}.`);
+  const shortLabel = list.getByRole("link", { name: /^Camille/ }).locator(".friend-name-label");
+  await expect(shortLabel).toHaveText("Camille");
+  const podium = page.getByRole("region", { name: "Podium RN" });
+  await expect(podium).toBeInViewport({ ratio: 1 });
+
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 800 });
+    if (width === 1280) await expect(longLabel).toHaveText(longName);
+    const { frame, tiles, scrollHeight, scrollWidth, clientWidth } = await list.evaluate((element) => {
+      const bounds = (item: Element) => item.getBoundingClientRect().toJSON() as DOMRect;
+      return { frame: bounds(element), tiles: Array.from(element.children, bounds),
+        scrollHeight: element.scrollHeight, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
+    });
+    expect(tiles[0].top).toBeCloseTo(frame.top);
+    expect(tiles[2].bottom).toBeLessThan(frame.bottom);
+    expect(tiles[4].top + tiles[4].height / 2).toBeCloseTo(frame.bottom);
+    expect(tiles[6].top).toBeGreaterThan(frame.bottom);
+    for (const tile of tiles) expect(tile.width).toBeCloseTo(tiles[0].width, 1);
+    expect(scrollHeight).toBeGreaterThan(frame.height);
+    expect(scrollWidth).toBe(clientWidth);
+    await page.screenshot({ path: testInfo.outputPath(`accueil-amis-podium-${width}.png`) });
+  }
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(longLabel).toHaveText(/^[A-Za-z]+\.$/);
+  await list.hover();
+  await page.mouse.wheel(0, 120);
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(cards.last()).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("accueil-amis-defilement-320.png") });
 });
 
 test("le Hub Amis exige une amitié acceptée, avec ou sans validation de l’hôte", async ({ page: host, browser, baseURL }, testInfo) => {
