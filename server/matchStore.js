@@ -1,7 +1,7 @@
 const { uuidPattern } = require("./accounts");
 const { createHash } = require("node:crypto");
 const { recordRatedRounds } = require("./roundRating");
-const { reconcileArchivedActions } = require("./rewards");
+const { reconcileArchivedActions, rewardCardCounts } = require("./rewards");
 const { accountPrefix, themes } = require("../shared/botThemes.json");
 const botAliases = Object.fromEntries(Object.entries(themes).map(([theme, names]) => [
   theme, JSON.stringify(Object.fromEntries(names.map((name, index) => [accountPrefix + String(index + 1).padStart(12, "0"), name]))),
@@ -83,10 +83,18 @@ function cleanReport(raw, seats, status, partial) {
     });
     if (clean.length) awards[key] = clean;
   }
-  const unfinished = status === "interrupted" && raw.unfinished?.round === raw.rounds + 1 ? {
-    round: raw.unfinished.round, reactions: count(raw.unfinished.reactions), penalties: count(raw.unfinished.penalties),
-    exchanges: count(raw.unfinished.exchanges), gifts: count(raw.unfinished.gifts),
-  } : undefined;
+  let unfinished;
+  if (status === "interrupted" && raw.unfinished?.round === raw.rounds + 1) {
+    const discardsByPlayer = Object.fromEntries([...ids].flatMap((id) => {
+      const { discards, duo } = rewardCardCounts(raw.unfinished.discardsByPlayer?.[id]);
+      return discards ? [[id, { discards, duoSeries: duo }]] : [];
+    }));
+    unfinished = {
+      round: raw.unfinished.round, reactions: count(raw.unfinished.reactions), penalties: count(raw.unfinished.penalties),
+      exchanges: count(raw.unfinished.exchanges), gifts: count(raw.unfinished.gifts),
+      ...(Object.keys(discardsByPlayer).length && { discardsByPlayer }),
+    };
+  }
   return { status, partial, rounds: raw.rounds, players, awards, ...(unfinished && { unfinished }) };
 }
 

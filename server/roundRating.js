@@ -150,14 +150,14 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime) {
       const humans = new Set(stats.filter(({ is_demo_bot }) => !is_demo_bot).map(({ account_id }) => account_id));
       const actions = Object.fromEntries(round.scores.flatMap(({ id }) => {
         if (!humans.has(seats.get(id).account_id)) return [];
-        const { duo, magnet } = rewardCardCounts(round.activity?.cards?.[id]);
-        return duo || magnet ? [[id, { duo, magnet }]] : [];
+        const { discards, duo, magnet } = rewardCardCounts(round.activity?.cards?.[id]);
+        return discards || magnet ? [[id, { discards, duoSeries: duo, magnet }]] : [];
       }));
       await tx.query(`
         INSERT INTO rated_rounds (match_id, number, scores, rewards_counted, extended_rewards_counted, recorded_at, reward_actions)
         VALUES ($1, $2, $3, true, true, $4, $5)
       `, [matchId, round.number, JSON.stringify(round.scores), at, actions]);
-      const rewards = await recordRoundRewards(tx, matchId, round, seats, humans, at, actions);
+      const rewards = await recordRoundRewards(tx, matchId, round, seats, humans, at);
       for (const id of rewards.updated) updated.add(id);
       unlocked.push(...rewards.unlocked);
       if (changes.length) {

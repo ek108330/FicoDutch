@@ -1,3 +1,5 @@
+import type { DiscardRewardCounts } from "./rewardTypes";
+
 export type MatchStatus = "finished" | "interrupted";
 export type ReactionTiming = { durationMs: number; date: number };
 
@@ -32,7 +34,8 @@ export type MatchStats = {
   rounds: number;
   players: MatchPlayer[];
   awards: Partial<Record<AwardId, Award[]>>;
-  unfinished?: { round: number; reactions: number; penalties: number; exchanges: number; gifts: number };
+  unfinished?: { round: number; reactions: number; penalties: number; exchanges: number; gifts: number;
+    discardsByPlayer?: Record<string, DiscardRewardCounts> };
 };
 
 export type RatingMovement = { accountId: string; name: string; delta: number };

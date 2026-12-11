@@ -1,6 +1,6 @@
 import { getCardValue, type Card } from "./cards.ts";
 import type { GameState, PowerKind } from "./gameTypes";
-import type { CardRewardCounts, RoundRewardActivity } from "../../../shared/rewardTypes";
+import type { CardRewardCounts, DiscardRewardCounts, RoundRewardActivity } from "../../../shared/rewardTypes";
 
 type JournalCard = { id: string; points: number; blackKing: boolean };
 type HandCard = { playerId: string; card: JournalCard };
@@ -61,13 +61,23 @@ export function matchEntries(journal?: MatchJournal): JournalEntry[] {
   return entries.reverse();
 }
 
+type DiscardSeries = { playerId: string; length: number };
+
+export function tallyDiscard(previous: DiscardSeries | undefined, playerId: string, counts: DiscardRewardCounts): DiscardSeries {
+  const length = previous?.playerId === playerId ? previous.length + 1 : 1;
+  counts.discards++;
+  if (length === 2) counts.duoSeries++;
+  return { playerId, length };
+}
+
 export function completedRoundsAfter(journal: MatchJournal | undefined, after: number) {
   const rounds: { number: number; announcer: string | null; emptyHand: string | null;
     scores: Omit<RoundScore, "total">[]; activity: RoundRewardActivity }[] = [];
   let current: (typeof rounds)[number] | undefined;
   let announcerTurns = 0;
+  let discardSeries: DiscardSeries | undefined;
   const counts = (id: string): CardRewardCounts =>
-    current!.activity.cards[id] ??= { discards: 0, exchanges: 0, blackKings: 0, duo: 0, magnet: 0 };
+    current!.activity.cards[id] ??= { discards: 0, exchanges: 0, blackKings: 0, duoSeries: 0, magnet: 0 };
   for (let node = journal; node && node.entry.round > after; node = node.previous) {
     const { entry } = node;
     if (entry.kind === "round-result") {
@@ -79,10 +89,12 @@ export function completedRoundsAfter(journal: MatchJournal | undefined, after: n
         activity: { cards: Object.create(null), firstDutch: false },
       };
       announcerTurns = 0;
+      discardSeries = undefined;
       rounds.push(current);
     } else if (current?.number === entry.round) {
-      if (entry.kind === "discard" || entry.kind === "reaction") counts(entry.playerId).discards++;
-      if (entry.kind === "reaction") counts(entry.playerId).duo++;
+      if (entry.kind === "discard" || entry.kind === "reaction") {
+        discardSeries = tallyDiscard(discardSeries, entry.playerId, counts(entry.playerId));
+      }
       if (entry.kind === "penalty") counts(entry.playerId).magnet++;
       if (entry.kind === "swap") {
         const [one, two] = entry.cards;

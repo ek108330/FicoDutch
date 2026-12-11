@@ -31,11 +31,11 @@ test("les manches validées débloquent les 105 badges, une seule fois, avec une
     for (const [category, { maximum }] of Object.entries(categories)) {
       await db.query(`INSERT INTO reward_totals VALUES ($1, $2, $3)
         ON CONFLICT (account_id, category) DO UPDATE SET total = EXCLUDED.total`,
-      [alice.accountId, category, thresholds[maximum][tier] - 1]);
+      [alice.accountId, category === "duo" ? "duo_series" : category, thresholds[maximum][tier] - 1]);
     }
     const first = { number: tier * 5 + 1, announcer: alice.id, emptyHand: null,
       scores: [{ ...score(alice, 0), blackKingsInHand: 2 }, score(bot, 22)],
-      activity: { firstDutch: true, cards: { [alice.id]: { discards: 1, exchanges: 1, blackKings: 1, duo: 1, magnet: 1 } } } };
+      activity: { firstDutch: true, cards: { [alice.id]: { discards: 2, exchanges: 1, blackKings: 1, duoSeries: 1, magnet: 1 } } } };
     const counter = { number: first.number + 1, announcer: bot.id, emptyHand: null, scores: [score(alice, 11), score(bot, 12, 22)] };
     const invalid = { ...counter, scores: [score(alice, 11), score(bot, 12)] };
     assert.equal(await matches.recordRounds(id, [first, invalid], at), null);
@@ -91,7 +91,7 @@ test("la reprise historique n’invente aucun exploit et se joue une seule fois"
   }]);
   await backfillRewards(db, at + 1);
   const original = await rewards.get(alice.accountId, true);
-  assert.deepEqual(original.counters, { rounds: 2, perfect: 1, wins: 1, dutch: 1, discards: 3, duo: 3, magnet: 2 });
+  assert.deepEqual(original.counters, { rounds: 2, perfect: 1, wins: 1, dutch: 1, discards: 3, magnet: 2 });
   assert.ok(original.badges.every(({ historical, unseen, unlockedAt }) => historical && unseen && unlockedAt === at + 1));
   assert.deepEqual((await rewards.get(bob.accountId, true)).counters, { rounds: 2, perfect: 1, wins: 1, overTen: 1 });
   assert.equal(original.population.rounds[0], 2);
@@ -106,35 +106,34 @@ test("la reprise historique n’invente aucun exploit et se joue une seule fois"
   assert.deepEqual(await backfillRewards(db, at + 30), []);
 });
 
-test("Duo recalcule les anciens paliers et redébloque Légende au seuil de 5 000", async (t) => {
+test("Duo conserve les anciens enregistrements à part et débloque Légende à 5 000 séries validées", async (t) => {
   const { db, accounts: [alice, bob], rewards, matches } = await setup(t, ["Alice", "Bob"]);
   const hub = { id: randomUUID(), gameNumber: 1, players: [alice, bob] };
   const id = matchId(hub);
   await matches.register(hub, at - 600_000);
-  await db.query("INSERT INTO reward_totals (account_id, category, total) VALUES ($1, 'duo', 1000), ($2, 'duo', 4998)",
+  await db.query(`INSERT INTO reward_totals (account_id, category, total)
+    VALUES ($1, 'duo', 1000), ($2, 'duo_series', 4998), ($2, 'discards', 9996)`,
     [alice.accountId, bob.accountId]);
   await db.query(`
     INSERT INTO reward_badges (account_id, category, tier, unlocked_at, viewed_at)
     VALUES ($1, 'duo', 0, $3, $3), ($1, 'duo', 2, $3, $3), ($1, 'duo', 4, $3, $3),
       ($1, 'duo', 6, $3, $3), ($2, 'duo', 6, $3, NULL)
   `, [alice.accountId, bob.accountId, at - 2]);
-  assert.deepEqual((await rewards.get(alice.accountId, true)).badges.map(({ tier }) => tier), [0]);
+  assert.deepEqual((await rewards.get(alice.accountId, true)).badges, []);
+  assert.deepEqual(await rewards.markViewed(alice.accountId, [{ category: "duo", tier: 0 }]), []);
   assert.deepEqual(await rewards.markViewed(bob.accountId, [{ category: "duo", tier: 6 }]), []);
 
   await backfillRewards(db, at - 1);
   const updated = await rewards.get(alice.accountId, true);
-  assert.equal(updated.counters.duo, 1000);
-  assert.deepEqual(updated.badges.map(({ tier }) => tier), [0, 1, 2, 3, 4]);
-  assert.deepEqual(updated.population.duo, [2, 2, 2, 2, 2, 1, 0]);
-  assert.equal(updated.badges[0].unlockedAt, at - 2);
-  assert.equal(updated.badges[4].unlockedAt, at - 1);
-  assert.equal(updated.badges[4].historical, true);
+  assert.equal(updated.counters.duo, undefined);
+  assert.deepEqual(updated.badges, []);
   assert.deepEqual(await backfillRewards(db, at), []);
   const { rows } = await db.query("SELECT earned_threshold FROM reward_badges WHERE account_id = $1 AND category = 'duo' AND tier = 6", [alice.accountId]);
   assert.deepEqual(rows, [{ earned_threshold: null }]);
 
   const round = (number) => ({ number, announcer: null, emptyHand: null, scores: [score(alice, 2), score(bob, 12)],
-    activity: { cards: { [alice.id]: { discards: 1, duo: 1 }, [bob.id]: { discards: 1, duo: 1 } } } });
+    activity: { cards: { [alice.id]: number === 1 ? { discards: 2, duo: 2 } : { discards: 1, duoSeries: 1 },
+      [bob.id]: { discards: 2, duoSeries: 1 } } } });
   const before = await matches.recordRounds(id, [round(1)], at);
   assert.equal((await rewards.get(bob.accountId, true)).counters.duo, 4999);
   assert.ok(!before.rewards.unlocked.some(({ category, tier }) => category === "duo" && tier === 6));
@@ -144,9 +143,12 @@ test("Duo recalcule les anciens paliers et redébloque Légende au seuil de 5 00
     round: { matchId: id, number: 2 } });
   assert.equal((await rewards.get(bob.accountId, true)).counters.duo, 5000);
   const profile = await rewards.get(bob.accountId, true);
+  assert.equal(profile.counters.discards, 10_000);
   assert.equal(profile.population.duo[6], 1);
   assert.equal(profile.badges.find(({ category, tier }) => category === "duo" && tier === 6).unseen, true);
   assert.ok(!(await rewards.get(alice.accountId, true)).badges.some(({ category, tier }) => category === "duo" && tier === 6));
+  assert.equal((await rewards.get(alice.accountId, true)).counters.duo, undefined);
+  assert.deepEqual(await rewards.markViewed(bob.accountId, [{ category: "duo", tier: 6 }]), [{ category: "duo", tier: 6 }]);
 });
 
 test("les séries historiques se poursuivent entre parties et une défaite conserve les séries déjà gagnées", async (t) => {
@@ -176,7 +178,7 @@ test("les séries historiques se poursuivent entre parties et une défaite conse
     { ...score(alice, 0), blackKingsInHand: 2 }, { ...score(bob, 0), blackKingsInHand: 1 },
   ]);
   assert.equal(await matches.recordRounds(id, [invalid], at), null);
-  const cards = { [alice.id]: { discards: 4, duo: 2, magnet: 3 } };
+  const cards = { [alice.id]: { discards: 4, duoSeries: 2, magnet: 3 } };
   await matches.recordRounds(id, [
     record(1, winningScores, { cards }),
     record(2, winningScores),
@@ -192,14 +194,39 @@ test("les séries historiques se poursuivent entre parties et une défaite conse
   await matches.recordRounds(id, [record(9, winningScores)], at);
   const finalReport = { rounds: 9, players: [
     { id: alice.id, rounds: 9, reactions: 3, penalties: 5 }, { id: bob.id, rounds: 9, reactions: 0, penalties: 0 },
-  ], unfinished: { round: 10, reactions: 1, penalties: 2 } };
+  ], unfinished: { round: 10, reactions: 1, penalties: 2, discardsByPlayer: {
+    [alice.id]: { discards: 2, duoSeries: 1 }, [bob.id]: { discards: 1, duoSeries: 1 },
+  } } };
   await matches.finish(id, "interrupted", finalReport, at);
   const final = await rewards.get(alice.accountId, true);
   assert.equal(final.counters.invincible, 3);
   assert.equal(final.counters.domination, 13);
   assert.equal(final.counters.duo, 3);
+  assert.equal(final.counters.discards, 6);
+  const other = await rewards.get(bob.accountId, true);
+  assert.equal(other.counters.discards, 1);
+  assert.equal(other.counters.duo, undefined);
   assert.equal(final.counters.magnet, 5);
   assert.deepEqual(final.badges.find(({ category, tier }) => category === "invincible" && tier === 1).round, { matchId: id, number: 9 });
   await backfillRewards(db, at + 1);
   assert.deepEqual(await rewards.get(alice.accountId, true), final);
+});
+
+test("un point de reprise antérieur au score ne crédite pas deux fois la série", async (t) => {
+  const { accounts: [alice, bob], rewards, matches } = await setup(t, ["Alice", "Bob"]);
+  const hub = { id: randomUUID(), gameNumber: 1, players: [alice, bob] };
+  const id = matchId(hub);
+  await matches.register(hub, at - 600_000);
+  const cards = { [alice.id]: { discards: 2, duoSeries: 1 } };
+  await matches.checkpoint(id, 1, {
+    rounds: 0, players: [{ id: alice.id, reactions: 1 }, { id: bob.id }],
+    unfinished: { round: 1, discardsByPlayer: cards },
+  });
+  await matches.recordRounds(id, [{
+    number: 1, announcer: null, emptyHand: null, scores: [score(alice, 2), score(bob, 12)], activity: { cards },
+  }], at);
+  await matches.finish(id, "interrupted", undefined, at);
+  const { counters } = await rewards.get(alice.accountId, true);
+  assert.equal(counters.discards, 2);
+  assert.equal(counters.duo, 1);
 });

@@ -404,6 +404,53 @@ test("le navigateur rouvre la session et mémorise l’identifiant après décon
   }
 });
 
+test("une série de deux défausses du même joueur valide Duo et crédite les deux cartes", async ({ page: host, browser, baseURL }, testInfo) => {
+  test.setTimeout(60_000);
+  const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
+  try {
+    await fixDeckOrder(host);
+    await signIn(host, "HoteDuo", true);
+    await signIn(guest, "InviteDuo", true);
+    await host.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+    await join(guest, "HoteDuo");
+    const adjacent = "+1 / -1";
+    await host.getByRole("button", { name: adjacent, exact: true }).click();
+    await expect(guest.getByRole("button", { name: adjacent, exact: true })).toHaveAttribute("aria-pressed", "true");
+    await game(host).click();
+
+    await expectLocalTurn(guest, 25_000);
+    await drawDeck(guest).click();
+    await expect(discard(guest)).toHaveRole("button");
+    await discard(guest).click();
+    await expect(discard(guest)).toHaveAccessibleName("Défausse, 5 de pique");
+    await guest.getByRole("button", { name: "Carte 4 face cachée", exact: true }).press("r");
+    await expect(discard(host)).toHaveAccessibleName("Défausse, 6 de pique");
+    await expectLocalTurn(host);
+    await drawDeck(host).click();
+    const dutch = host.getByRole("button", { name: "Annoncer Dutch en fin de tour" });
+    await dutch.click();
+    await expect(dutch).toHaveAttribute("aria-pressed", "true");
+    await discardDrawn(host);
+    await expectLocalTurn(guest);
+    await drawDeck(guest).click();
+    await discardDrawn(guest);
+
+    const unlocked = guest.getByRole("status", { name: "Récompenses débloquées", exact: true });
+    await expect(unlocked).toContainText("Duo");
+    await expect(unlocked).toContainText("Cartes défaussées");
+    await guest.screenshot({ path: testInfo.outputPath("duo-debloque-et-cartes-defaussees.png") });
+
+    const api = "http://127.0.0.1:15301/api";
+    const accountOf = async (page: Page) => (await (await page.request.get(`${api}/session`)).json()).account.id;
+    const [guestId, hostId] = await Promise.all([accountOf(guest), accountOf(host)]);
+    const getCounters = async (id: string) => (await (await guest.request.get(`${api}/players/${id}/rewards`)).json()).counters;
+    expect(await getCounters(guestId)).toMatchObject({ duo: 1, discards: 3 });
+    const hostCounters = await getCounters(hostId);
+    expect(hostCounters.discards).toBe(1);
+    expect(hostCounters.duo).toBeUndefined();
+  } finally { await guest.close(); }
+});
+
 test("les barres de progression des récompenses restent alignées et les compteurs sur une ligne", async ({ page }, testInfo) => {
   const categories = Object.keys(rewardDefinitions.categories);
   const tierCounts: Record<string, number> = { duo: 5, discards: 6, exchanges: 7 };
@@ -464,6 +511,8 @@ test("les barres de progression des récompenses restent alignées et les compte
   await duo.click();
   const details = page.getByRole("dialog", { name: "Duo", exact: true });
   expect(await details.locator(".reward-progress > span").textContent()).toBe("1 200 / 2 000");
+  await expect(details).toContainText("Réussir une série d’au moins deux défausses sans pose adverse.");
+  await page.screenshot({ path: testInfo.outputPath("duo-regle-mobile.png") });
   await details.getByRole("button", { name: "Fermer les paliers" }).click();
   await penalty.click();
   const penaltyDetails = page.getByRole("dialog", { name: "Pénalité", exact: true });

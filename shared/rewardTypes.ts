@@ -10,5 +10,6 @@ export type Rewards = {
   badges: RewardBadge[];
 };
 
-export type CardRewardCounts = { discards: number; exchanges: number; blackKings: number; duo: number; magnet: number };
+export type DiscardRewardCounts = { discards: number; duoSeries: number };
+export type CardRewardCounts = DiscardRewardCounts & { exchanges: number; blackKings: number; magnet: number };
 export type RoundRewardActivity = { firstDutch: boolean; cards: Record<string, CardRewardCounts> };

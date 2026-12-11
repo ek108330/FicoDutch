@@ -109,12 +109,41 @@ test("les récompenses utilisent les tours personnels, les vraies défausses et 
   const [round] = completedRoundsAfter(journal(actions), 0);
   assert.equal(round.activity.firstDutch, true);
   assert.deepEqual({ ...round.activity.cards }, {
-    alice: { discards: 1, exchanges: 1, blackKings: 0, duo: 0, magnet: 1 },
-    bob: { discards: 1, exchanges: 1, blackKings: 1, duo: 1, magnet: 0 },
+    alice: { discards: 1, exchanges: 1, blackKings: 0, duoSeries: 0, magnet: 1 },
+    bob: { discards: 1, exchanges: 1, blackKings: 1, duoSeries: 0, magnet: 0 },
   });
   assert.deepEqual(completedRoundsAfter(journal(actions), 1), []);
   const [second] = completedRoundsAfter(journal([actions[2], ...actions]), 0);
   assert.equal(second.activity.firstDutch, false);
+});
+
+test("Duo compte une seule réussite par série de poses du même joueur, en manche jouée ou interrompue", () => {
+  const actions: MatchEvent[] = [
+    { kind: "discard", playerId: "alice", card: fit, reference: 1 },
+    { kind: "reaction", playerId: "alice", card: fit, reference: 1, openedAt: 0 },
+    { kind: "reaction", playerId: "alice", card: fit, reference: 2, openedAt: 1 },
+    { kind: "reaction", playerId: "alice", card: fit, reference: 3, openedAt: 2 },
+    { kind: "reaction", playerId: "bob", card: fit, reference: 4, openedAt: 3 },
+    { kind: "reaction", playerId: "alice", card: fit, reference: 5, openedAt: 4 },
+    { kind: "incorrect", playerId: "bob", card: red, reference: 6 },
+    { kind: "reaction", playerId: "alice", card: fit, reference: 6, openedAt: 5 },
+  ];
+  const state = sample(actions.map((event, at) => ({ at, event })));
+  const unfinished = matchStatistics(state.journal, "interrupted").unfinished;
+  assert.deepEqual({ ...unfinished?.discardsByPlayer }, {
+    alice: { discards: 6, duoSeries: 2 },
+    bob: { discards: 1, duoSeries: 0 },
+  });
+  const finished = logMatch(state, 20, {
+    kind: "round-result", announcer: null, dutchPenalty: false, winners: ["alice"], scores: [],
+  });
+  const [round] = completedRoundsAfter(finished.journal, 0);
+  assert.equal(round.activity.cards.alice.duoSeries, 2);
+  assert.equal(round.activity.cards.alice.discards, 6);
+  assert.equal(round.activity.cards.bob.duoSeries, 0);
+  const newRound = logDeal({ ...finished, roundNumber: 2 }, 30);
+  const newDiscard = logMatch(newRound, 40, actions[0]);
+  assert.equal(matchStatistics(newDiscard.journal, "interrupted").unfinished?.discardsByPlayer?.alice.duoSeries, 0);
 });
 
 test("les prix du Hub cumulent les échanges, réactions et erreurs de plusieurs parties", () => {

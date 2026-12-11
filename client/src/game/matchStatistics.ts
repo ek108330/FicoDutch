@@ -1,5 +1,5 @@
 import type { Award, AwardId, MatchPlayer, MatchStats, MatchStatus } from "../../../shared/statistics";
-import { matchEntries, type MatchJournal } from "./matchJournal.ts";
+import { matchEntries, tallyDiscard, type MatchJournal } from "./matchJournal.ts";
 
 type Totals = { count: number; points: number };
 type Activity = {
@@ -58,6 +58,7 @@ export function matchStatistics(journal: MatchJournal | undefined, status: Match
   let discardOrigin: string | undefined;
   let rounds = 0;
   let unfinished: MatchStats["unfinished"];
+  let discardSeries: ReturnType<typeof tallyDiscard> | undefined;
   let official: Extract<ReturnType<typeof matchEntries>[number], { kind: "round-result" }>["scores"] = [];
   const collect = (owner: string, card: { id: string; blackKing: boolean }) => {
     if (card.blackKing) lookUp(owner)?.rois.add(card.id);
@@ -70,9 +71,16 @@ export function matchStatistics(journal: MatchJournal | undefined, status: Match
   };
 
   for (const event of [...previousGames, journal].flatMap(matchEntries)) {
+    if (unfinished && (event.kind === "discard" || event.kind === "reaction")) {
+      const byPlayer = unfinished.discardsByPlayer ??= Object.create(null);
+      const counts = byPlayer[canonical(event.playerId)] ??= { discards: 0, duoSeries: 0 };
+      discardSeries = tallyDiscard(discardSeries, event.playerId, counts);
+    }
+
     switch (event.kind) {
       case "deal":
         discardOrigin = undefined;
+        discardSeries = undefined;
         unfinished = { round: rounds + 1, reactions: 0, penalties: 0, exchanges: 0, gifts: 0 };
         for (const { id, name, accountId, cards, isBot } of event.players) {
           if (previousGames.length && accountId) {
