@@ -13,11 +13,12 @@ async function openGuest(page: Page) {
   return name(page).innerText();
 }
 
-async function register(page: Page, pseudo: string) {
+async function register(page: Page, pseudo: string, screenshot?: string) {
   await page.goto("/compte/inscription");
   await page.getByLabel("Pseudo", { exact: true }).fill(pseudo);
   await page.getByLabel("Mot de passe", { exact: true }).fill("essai");
   await page.getByRole("button", { name: "Changer d’icône" }).click();
+  if (screenshot) await page.screenshot({ path: screenshot });
   await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(name(page)).toHaveText(pseudo);
 }
@@ -54,7 +55,7 @@ test("les invités gardent leurs initiales et leur aide après une reconnexion",
 
 test("un nouveau compte affiche H-24 après les joueurs actifs du classement", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await register(page, "JoueurProtege");
+  await register(page, "JoueurProtege", testInfo.outputPath("inscription-icone-mobile.png"));
   await page.getByRole("button", { name: "Classement", exact: true }).click();
   await page.getByRole("checkbox", { name: "Afficher les bots" }).check();
   const table = page.getByRole("table", { name: "Classement des joueurs" });

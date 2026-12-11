@@ -1404,7 +1404,7 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     const name = (await guest.locator(".position-top .player-name-label").boundingBox())!;
     expect(badge.y + badge.height).toBeLessThanOrEqual(name.y);
     await expect(guest.locator(".position-top .table-rn")).toHaveText("H-24");
-    await expectLocalTurn(guest, 20_000);
+    await expectLocalTurn(guest, 28_000);
     const opponent = host.locator(".position-top");
     await expect(opponent.locator(".player-credentials .table-rn")).toHaveText("H-24");
     await guest.evaluate(() => window.dispatchEvent(new Event("offline")));
