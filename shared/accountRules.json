@@ -1,0 +1,11 @@
+{
+  "handle": {
+    "minLength": 5,
+    "maxLength": 15,
+    "pattern": "[A-Za-z][A-Za-z0-9]*"
+  },
+  "password": {
+    "minLength": 5,
+    "maxLength": 128
+  }
+}

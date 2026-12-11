@@ -2,13 +2,17 @@ const { randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } = require
 const { promisify } = require("node:util");
 const { findPlayerHub, guestNameInUse, withPlayerName } = require("./hubManager");
 const { colors, legacyStyleCount } = require("../shared/avatarPalette.json");
+const { handle: handleRules, password: passwordRules } = require("../shared/accountRules.json");
 const avatarStyleCount = legacyStyleCount + 4 * colors.length * (colors.length - 1);
 
 const derive = promisify(scrypt);
 const cookie = "ficodutch_account";
 const dayMs = 24 * 60 * 60 * 1_000;
 const sessionLength = 30 * dayMs;
-const namePattern = /^[A-Za-z][A-Za-z0-9]{4,14}$/;
+const namePattern = new RegExp(`^${handleRules.pattern}$`);
+const validLength = (value, { minLength, maxLength }) =>
+  typeof value === "string" && value.length >= minLength && value.length <= maxLength;
+const validName = (value) => validLength(value, handleRules) && namePattern.test(value);
 const capitalizeName = (name) => name[0].toUpperCase() + name.slice(1);
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const hashOptions = { N: 131_072, r: 8, p: 1, maxmem: 144 * 1024 * 1024 };
@@ -117,8 +121,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
 
   async function authenticate(request, response, register) {
     const { handle: input, password } = request.body ?? {};
-    if (typeof input !== "string" || !namePattern.test(input) ||
-        typeof password !== "string" || password.length < 5 || password.length > 128) {
+    if (!validName(input) || !validLength(password, passwordRules)) {
       return response.status(400).json({ error: "Identifiant de 5 à 15 caractères et mot de passe de 5 à 128 caractères requis." });
     }
     const handle = register ? capitalizeName(input) : input;
@@ -182,7 +185,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
     const session = await readAccount(request.headers);
     if (!session) return response.status(401).json({ error: "Connecte-toi pour modifier ton pseudo." });
     const { name } = request.query;
-    if (typeof name !== "string" || !namePattern.test(name) || guestNameInUse(name)) {
+    if (!validName(name) || guestNameInUse(name)) {
       return response.json({ available: false });
     }
     const { rows } = await db.query(`
@@ -196,7 +199,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
     const session = await readAccount(request.headers);
     if (!session) return response.status(401).json({ error: "Connecte-toi pour modifier ton pseudo." });
     const input = request.body?.name;
-    if (typeof input !== "string" || !namePattern.test(input)) {
+    if (!validName(input)) {
       return response.status(400).json({ error: "Saisis 5 à 15 lettres ou chiffres, en commençant par une lettre." });
     }
     const name = capitalizeName(input);

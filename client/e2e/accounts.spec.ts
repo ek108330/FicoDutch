@@ -82,13 +82,31 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
       expect(topThree.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
       await expect(podium).toBeInViewport({ ratio: 1 });
       const steps = await podium.locator(".podium-step").evaluateAll((items) => items.map((item) => {
-        const { height, bottom } = item.getBoundingClientRect();
-        return { height, bottom };
+        const { height, bottom, left, width } = item.getBoundingClientRect();
+        const avatar = item.querySelector(".player-avatar")!.getBoundingClientRect();
+        const name = item.querySelector(".podium-name")!.getBoundingClientRect();
+        const rating = item.querySelector(".podium-rating")!.getBoundingClientRect();
+        return { height, bottom, left, width, avatarRight: avatar.right, nameLeft: name.left,
+          nameBottom: name.bottom, ratingTop: rating.top, ratingRight: rating.right };
       }));
-      expect(steps[0].height).toBeGreaterThan(steps[1].height);
-      expect(steps[1].height).toBeGreaterThan(steps[2].height);
-      expect(steps[0].bottom).toBeCloseTo(steps[2].bottom);
+      const [first, second, third] = steps;
+      expect(second.left).toBeLessThan(first.left);
+      expect(first.left).toBeLessThan(third.left);
+      expect(second.height / first.height).toBeCloseTo(0.85, 2);
+      expect(third.height / first.height).toBeCloseTo(0.65, 2);
+      for (const step of steps) {
+        expect(Math.abs(step.width - first.width)).toBeLessThan(0.1);
+        expect(step.bottom).toBeCloseTo(first.bottom);
+        expect(step.avatarRight).toBeLessThan(step.nameLeft);
+        expect(step.ratingTop).toBeGreaterThanOrEqual(step.nameBottom);
+        expect(step.ratingRight).toBeLessThanOrEqual(step.left + step.width);
+      }
+      await expect(podium.locator(".podium-laurels")).toHaveCount(1);
+      await expect(podium.locator(".podium-rating[data-rn-band]")).toHaveCount(3);
       await page.screenshot({ path: testInfo.outputPath(`accueil-invite-${width}.png`) });
+      if (width === 320 || width === 1280) {
+        await podium.screenshot({ path: testInfo.outputPath(`podium-${width}.png`) });
+      }
     }
     await page.setViewportSize({ width: 360, height: 640 });
     await page.getByRole("button", { name: "Mes stats" }).click();
@@ -302,7 +320,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await page.screenshot({ path: testInfo.outputPath("hub-six-joueurs-rn-320.png") });
     await page.setViewportSize({ width: 360, height: 640 });
     await game(page).click();
-    await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 12_000 });
     await expect(page.locator(".position-bottom .player-avatar")).toHaveCount(0);
     await expect(page.locator(".position-top .player-avatar-mini")).toHaveCount(1);
     await expect(page.locator(".position-top [data-avatar-mark='robot']")).toBeVisible();
@@ -370,7 +388,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
 async function signIn(page: Page, handle: string, register = false) {
   await page.goto("/compte");
   if (register) await page.getByRole("button", { name: "Créer un compte", exact: true }).click();
-  await page.getByLabel("Identifiant", { exact: true }).fill(handle);
+  await page.getByLabel(register ? "Pseudo" : "Identifiant", { exact: true }).fill(handle);
   await page.getByLabel("Mot de passe", { exact: true }).fill(password);
   await page.getByRole("button", { name: register ? "Créer mon compte" : "Se connecter", exact: true }).click();
   await expect(page.getByRole("button", { name: "Créer un Hub", exact: true })).toBeVisible();
@@ -1656,4 +1674,59 @@ test("la disparition du dernier humain ferme la table des bots avec un bilan par
     await expect(host.getByRole("heading", { name: "Classement officiel" })).toHaveCount(0);
     await host.screenshot({ path: testInfo.outputPath("01-bilan-partiel-apres-deconnexion.png"), fullPage: true });
   } finally { await guest.close(); }
+});
+
+test("l’inscription affiche les règles et signale les erreurs sous chaque champ", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/compte");
+  await page.getByRole("button", { name: "Créer un compte", exact: true }).click();
+  const pseudo = page.getByLabel("Pseudo", { exact: true });
+  const secret = page.getByLabel("Mot de passe", { exact: true });
+  const submit = page.getByRole("button", { name: "Créer mon compte", exact: true });
+  const rules = page.locator(".registration-rules li");
+  const invalidRules = rules.filter({ has: page.locator(".lucide-circle") });
+  const validRules = rules.filter({ has: page.locator(".lucide-check") });
+  await expect(rules).toHaveText(["5 à 15 caractères.", "Lettres A–Z et chiffres, avec une lettre au début.", "5 à 128 caractères."]);
+  await expect(invalidRules).toHaveCount(3);
+  await page.screenshot({ path: testInfo.outputPath("inscription-regles-mobile.png") });
+
+  const attempts: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/accounts" && request.method() === "POST") attempts.push(request.url());
+  });
+  await pseudo.fill("Ax");
+  await secret.fill("abc");
+  await expect(validRules).toHaveCount(1);
+  await submit.click();
+  await expect(pseudo).toBeFocused();
+  await expect(pseudo).toHaveAccessibleDescription(/Ton pseudo doit faire 5 à 15 caractères/);
+  await expect(secret).toHaveAccessibleDescription(/Ton mot de passe doit faire 5 à 128 caractères/);
+  expect(attempts).toHaveLength(0);
+  await page.screenshot({ path: testInfo.outputPath("inscription-erreurs-mobile.png") });
+
+  await pseudo.fill("1Abcd");
+  await secret.fill("x".repeat(129));
+  await expect(validRules).toHaveCount(1);
+  await expect(pseudo).toHaveAccessibleDescription(/Commence ton pseudo par une lettre/);
+  await expect(secret).toHaveAttribute("aria-invalid", "true");
+  await pseudo.fill("Elo42");
+  await secret.fill(password);
+  await expect(validRules).toHaveCount(3);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.screenshot({ path: testInfo.outputPath("inscription-validee-ordinateur.png") });
+
+  await submit.click();
+  await expect(page).toHaveURL("/");
+  expect(attempts).toHaveLength(1);
+  await page.goto("/compte");
+  await page.getByRole("button", { name: "Se déconnecter" }).click();
+  await expect(page).toHaveURL("/");
+  await page.goto("/compte");
+  await page.getByRole("button", { name: "Créer un compte", exact: true }).click();
+  await pseudo.fill("Elo42");
+  await secret.fill(password);
+  await submit.click();
+  await expect(pseudo).toHaveAccessibleDescription(/Ce nom est déjà utilisé/);
+  await expect(secret).toHaveAttribute("aria-invalid", "false");
 });

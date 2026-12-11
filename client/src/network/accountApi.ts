@@ -7,6 +7,15 @@ import { SERVER_URL } from "./socket";
 export type AccountSession = { enabled: boolean; account: Account | null; demo?: boolean };
 export type RecentMatch = { id: string; date: number; status: MatchStatus };
 
+export class AccountRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 const rememberedAccountKey = "ficodutch-account-handle";
 
 export function rememberedAccountHandle() {
@@ -30,7 +39,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     ...(options?.body && { headers: { "Content-Type": "application/json" } }),
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error ?? "Cette page est momentanément indisponible.");
+  if (!response.ok) throw new AccountRequestError(data.error ?? "Cette page est momentanément indisponible.", response.status);
   return data as T;
 }
 
