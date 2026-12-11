@@ -264,7 +264,8 @@ export default function RoundScreen({
         activePlayerId: reportTurn.playerId, hasDrawn: reportTurn.hasDrawn, power: reportTurn.power?.kind ?? null,
         remainingMs: Math.round(turn.remaining), discardReference: reportTurn.reaction.reference,
         handVersion: reportTurn.players.find(({ id }) => id === playerId)?.handVersion ?? 0,
-        canPlay: turn.canPlay, canReact: turn.canReact, blockedCards: reportTurn.reaction.blockedPositions?.length ?? 0,
+        canPlay: turn.canPlay, canReact: turn.canReact, reactionSpent: reportTurn.reaction.spent,
+        blockedCards: reportTurn.reaction.blockedPositions?.length ?? 0,
         connection: playerId === hostId ? "host" : !hostConnected ? "unavailable" :
           peers.relayedPeers.includes(hostId) ? "relay" : "direct",
       }} />}

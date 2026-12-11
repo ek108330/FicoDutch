@@ -153,6 +153,7 @@ test("pose infinie autorise deux réactions de suite", async ({ page: host, brow
 
     await react(guest, 5);
     await expect(discard(host)).toHaveAccessibleName("Défausse, 4 de pique");
+    await expect(discard(host).getByText("Réaction déjà jouée")).toHaveCount(0);
     await expect(ownCards(guest)).toHaveCount(5);
     await react(guest, 5);
     await expect(discard(host)).toHaveAccessibleName("Défausse, 3 de pique");
@@ -164,6 +165,37 @@ test("pose infinie autorise deux réactions de suite", async ({ page: host, brow
   } finally {
     await guest.close();
   }
+});
+
+test("une réaction déjà jouée est indiquée quand le joueur doit piocher", async ({ page: host, browser, baseURL }, testInfo) => {
+  test.setTimeout(45_000);
+  await host.setViewportSize({ width: 320, height: 568 });
+  const guest = await browser.newPage({ baseURL });
+  try {
+    await openReactionRound(host, guest, "AlicePose", "BobPose");
+    await react(guest, 4);
+    await expectLocalTurn(host);
+    await expect(discard(host)).toHaveAccessibleName("Défausse, 6 de pique");
+    await expect(discard(host).getByText("Réaction déjà jouée")).toBeVisible();
+    await expect(reactiveCards(host)).toHaveCount(0);
+    await expect(drawDeck(host)).toBeEnabled();
+    await expect(drawDeck(host)).toHaveAccessibleDescription("Une réaction a déjà été jouée sur cette défausse.");
+    await expect(host.locator(".discard-cover")).toHaveCount(0);
+    await expectTableFits(host);
+    await host.screenshot({ path: testInfo.outputPath("reaction-deja-jouee-mobile.png") });
+
+    await host.setViewportSize({ width: 740, height: 360 });
+    await expect(discard(host).getByText("Réaction déjà jouée")).toBeInViewport({ ratio: 1 });
+    await expectTableFits(host);
+    await host.screenshot({ path: testInfo.outputPath("reaction-deja-jouee-paysage.png") });
+
+    await drawDeck(host).click();
+    await expect(drawnCard(host)).toHaveAccessibleName("Carte tirée, 4 de pique");
+    await discard(host).click();
+    await expect(discard(guest)).toHaveAccessibleName("Défausse, 4 de pique");
+    await expect(host.getByText("Réaction déjà jouée")).toHaveCount(0);
+    await expect(reactiveCards(guest)).toHaveCount(3);
+  } finally { await guest.close(); }
 });
 
 test("trois appuis réagissent sans remplacer la carte tirée et un clic simple la remplace", async ({ page: host, browser, baseURL }) => {

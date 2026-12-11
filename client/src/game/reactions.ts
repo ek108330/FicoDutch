@@ -39,9 +39,13 @@ export function presentDiscard(
   };
 }
 
+export function isDiscardReactionSpent(state: GameState) {
+  return !state.variants.infinitePose && state.reaction.notice?.outcome === "played";
+}
+
 export function canReactToDiscard(state: GameState, playerId: string) {
   return state.phase === "playing" && state.discardPile.length > 0 &&
-    (state.variants.infinitePose || state.reaction.notice?.outcome !== "played") &&
+    !isDiscardReactionSpent(state) &&
     state.players.some(({ id, hasLeft, cards }) => id === playerId && !hasLeft && cards.length > 0);
 }
 

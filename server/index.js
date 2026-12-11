@@ -256,7 +256,7 @@ const reportPowers = new Set([null, "look-own", "look-other", "blind-swap", "loo
 
 function readCardBlockReport(hub, request) {
   const { round, turn, clockVersion, activePlayerId, hasDrawn, power, remainingMs, discardReference,
-    handVersion, canPlay, canReact, blockedCards, connection } = request ?? {};
+    handVersion, canPlay, canReact, reactionSpent, blockedCards, connection } = request ?? {};
   const active = hub.players.find(({ id }) => id === activePlayerId);
   if (!active || ![round, turn].every((value) => Number.isSafeInteger(value) && value > 0) ||
       ![clockVersion, remainingMs, discardReference, handVersion, blockedCards].every((value) =>
@@ -264,7 +264,8 @@ function readCardBlockReport(hub, request) {
       ![hasDrawn, canPlay, canReact].every((value) => typeof value === "boolean") ||
       !reportConnections.has(connection) || !reportPowers.has(power)) return null;
   return { round, turn, clockVersion, activePlayerId: active.id, activePlayerIsBot: !!active.isBot, hasDrawn,
-    power, remainingMs, discardReference, handVersion, canPlay, canReact, blockedCards, connection };
+    power, remainingMs, discardReference, handVersion, canPlay, canReact,
+    ...(typeof reactionSpent === "boolean" && { reactionSpent }), blockedCards, connection };
 }
 
 function invitationSockets(id) {

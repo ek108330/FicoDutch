@@ -11,6 +11,7 @@ export type CardBlockReport = {
   handVersion: number;
   canPlay: boolean;
   canReact: boolean;
+  reactionSpent?: boolean;
   blockedCards: number;
   connection: "host" | "direct" | "relay" | "unavailable";
 };

@@ -32,7 +32,7 @@ test("un joueur signale un blocage de carte et reçoit la confirmation du serveu
     await reportButton.tap();
     await expect(guest.getByRole("status").filter({ hasText: "Signalement enregistré" })).toBeVisible();
     await expect(reportButton).toHaveAttribute("data-report-status", "saved");
-    expect(reports).toEqual([expect.objectContaining({ round: 1, turn: 1, hasDrawn: true, canPlay: true, power: null })]);
+    expect(reports).toEqual([expect.objectContaining({ round: 1, turn: 1, hasDrawn: true, canPlay: true, reactionSpent: false, power: null })]);
     expect(reports[0]).not.toHaveProperty("drawnCard");
     await expect(drawnCard(guest)).toBeVisible();
     await guest.screenshot({ path: testInfo.outputPath("signalement-enregistre.png") });

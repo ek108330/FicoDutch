@@ -128,9 +128,13 @@ export function TurnPiles({ view, canPlay, act, spectating, feedback, onGiftSlid
     </>
   );
   const discardLabel = view.topDiscard ? `Défausse, ${describeCardFace(view.topDiscard)}` : "Défausse vide";
+  const reactionSpent = !spectating && view.reaction.spent;
+  const reactionHint = reactionSpent ? "Une réaction a déjà été jouée sur cette défausse." : undefined;
   const discardPile = (
     <>
-      <span>Défausse</span>
+      <span className={reactionSpent ? "discard-reaction-spent" : undefined}>
+        {reactionSpent ? "Réaction déjà jouée" : "Défausse"}
+      </span>
       <span className={`pile-card discard-slot${view.topDiscard ? " face-up" : ""}`}
         data-stacked={view.discardCount > 1 || undefined}>
         {feedback?.pile === "discard" && <span key={feedback.id}
@@ -151,6 +155,7 @@ export function TurnPiles({ view, canPlay, act, spectating, feedback, onGiftSlid
         className="pile-slot"
         type="button"
         aria-label="Piocher dans la pioche"
+        aria-description={canDraw ? reactionHint : undefined}
         disabled={!canDraw}
         onClick={() => act({ kind: "draw", source: "deck" })}
       >
@@ -158,11 +163,11 @@ export function TurnPiles({ view, canPlay, act, spectating, feedback, onGiftSlid
       </button>}
       {canDiscard ? (
         <button className="pile-slot discard-target" type="button" aria-label={discardLabel}
-          aria-description="Défausse la carte tirée."
+          aria-description={reactionSpent ? `Défausse la carte tirée. ${reactionHint}` : "Défausse la carte tirée."}
           onClick={() => act({ kind: "discard" })}>
           {discardPile}
         </button>
-      ) : <div className="pile-slot" role="img" aria-label={discardLabel}>{discardPile}</div>}
+      ) : <div className="pile-slot" role="img" aria-label={discardLabel} aria-description={reactionHint}>{discardPile}</div>}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import type { GameState, GamePlayer, PublicCardMove, ReactionNotice, Turn } from
 import { changeHand, finishRound, recordCardMove } from "./hands.ts";
 import { getHandLayout } from "./handLayout.ts";
 import { applyPowerAction, getPowerView, isPowerTargetLocked, POWER_DURATION_MS, resolveBlindSwap, startPower, type PowerAction, type PowerView } from "./powers.ts";
-import { canReactToDiscard, presentDiscard, reactToDiscard, type ReactionAction } from "./reactions.ts";
+import { canReactToDiscard, isDiscardReactionSpent, presentDiscard, reactToDiscard, type ReactionAction } from "./reactions.ts";
 import { journalCard, logMatch } from "./matchJournal.ts";
 import { memorizeBotCards } from "./memorization.ts";
 
@@ -47,7 +47,7 @@ export type TurnView = {
   power: PowerView | null;
   cardMotion: CardMotionView | null;
   players: Array<{ id: string; pseudo: string; isBot?: true; cardCount: number; handVersion: number; handLayout?: HandLayout }>;
-  reaction: { reference: number; canAttempt: boolean; notice: ReactionNotice | null; blockedPositions?: number[] };
+  reaction: { reference: number; canAttempt: boolean; spent: boolean; notice: ReactionNotice | null; blockedPositions?: number[] };
   dutch: { announcerId: string; lastTurns: number; announcementMs: number } | null;
   canAnnounceDutch: boolean;
   dutchArmed: boolean;
@@ -298,6 +298,7 @@ export function getTurnView(state: GameState, viewerId: string | undefined, now:
     reaction: {
       reference: state.reaction.reference,
       canAttempt: viewerId !== undefined && (!turn.finalReaction || now < turn.deadline) && canReactToDiscard(state, viewerId),
+      spent: isDiscardReactionSpent(state),
       blockedPositions: turn.power && viewerId ? state.players.find(({ id }) => id === viewerId)?.cards.flatMap((card, index) =>
         isPowerTargetLocked(turn.power, card.id, state.dutch?.announcerId) ? [index] : []) : undefined,
       notice: state.reaction.notice,
