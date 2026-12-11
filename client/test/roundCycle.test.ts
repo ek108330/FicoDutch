@@ -27,6 +27,21 @@ function completedRound(totals: number[], ranks: CardRank[], threshold: number |
   }, finishedAt);
 }
 
+test("les cumuls de score restent propres à chaque mode lorsque l’hôte alterne", () => {
+  const ranked = completedRound([8, 3, 5], ["A", "A", "2"], null);
+  const countdown = scheduleNextRound(ranked, 1, finishedAt, true);
+  const practice = advanceRoundSetup(countdown, 1, members, countdown.phaseDeadline!);
+  assert.equal(practice.isUnranked, true);
+  assert.deepEqual(practice.players.map(({ totalScore }) => totalScore), [0, 0, 0]);
+  const memorizing = advanceRoundSetup(practice, 2, members, practice.phaseDeadline!);
+  const practiceResult = finishRound(beginPlay(memorizing, 6000, () => 0), 6000);
+  const returnCountdown = scheduleNextRound(practiceResult, 2, 6000, false);
+  const resumed = advanceRoundSetup(returnCountdown, 2, members, returnCountdown.phaseDeadline!);
+  assert.equal(resumed.isUnranked, undefined);
+  assert.deepEqual(resumed.players.map(({ totalScore }) => totalScore), [9, 4, 7]);
+  assert.deepEqual(resumed.players.map(({ scoreHistory }) => scoreHistory), ranked.players.map(({ scoreHistory }) => scoreHistory));
+});
+
 test("les propositions s’ajoutent aux résultats et le lancement anticipé accorde trois secondes", () => {
   const results = completedRound([0, 0, 0], ["A", "A", "2"], null);
   const proposed = toggleVariantProposal(results, 1, "bob", "sixCards", true);

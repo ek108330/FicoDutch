@@ -33,9 +33,10 @@ export type MatchStats = {
   status: MatchStatus;
   partial: boolean;
   rounds: number;
+  includesUnranked?: true;
   players: MatchPlayer[];
   awards: Partial<Record<AwardId, Award[]>>;
-  unfinished?: { round: number; reactions: number; penalties: number; exchanges: number; gifts: number;
+  unfinished?: { round: number; gameRound?: number; reactions: number; penalties: number; exchanges: number; gifts: number;
     discardsByPlayer?: Record<string, DiscardRewardCounts> };
 };
 

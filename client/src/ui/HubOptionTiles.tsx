@@ -5,16 +5,18 @@ const optionKeys = Object.keys(labels) as HubOption[];
 const optionTips: Partial<Record<HubOption, string>> = {
   isAnonymous: "Des noms de personnalités sont attribués au hasard pendant la partie.",
   extraBotDiscardDelay: "Ajoute une seconde avant les réactions, défausses et remplacements des bots.",
+  isUnranked: "Manche d’entraînement sans effet sur le RN, les statistiques et les récompenses.",
 };
 
-export default function HubOptionTiles({ options, hostHasAccount, label = "Options de partie", onToggle }: {
+export default function HubOptionTiles({ options, hostHasAccount, label = "Options de partie", withRanking = false, onToggle }: {
   options: HubOptions;
   hostHasAccount: boolean;
   label?: string;
+  withRanking?: boolean;
   onToggle: (option: HubOption) => void;
 }) {
-  return <div className="variant-grid hub-option-tiles" role="group" aria-label={label}>
-    {optionKeys.map((option) => {
+  return <div className={`variant-grid hub-option-tiles${withRanking ? " hub-options-with-ranking" : ""}`} role="group" aria-label={label}>
+    {optionKeys.filter((option) => withRanking || option !== "isUnranked").map((option) => {
       const active = !!options[option];
       const needsAccount = option === "isFriendsOnly" && !hostHasAccount;
       return <button key={option} type="button" aria-pressed={active} disabled={needsAccount && !active}

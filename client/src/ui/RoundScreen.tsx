@@ -48,6 +48,8 @@ type RoundScreenProps = {
   hostRound: GameState | null;
   peers: ReturnType<typeof useHubPeers>;
   updateHostRound: UpdateHostRound;
+  onStartNextRound?: (roundNumber: number) => void;
+  nextRoundLocked?: boolean;
   onRestart: (endThreshold: Hub["endThreshold"]) => void;
   onLeave: () => void;
   onInterrupt?: () => void;
@@ -87,7 +89,7 @@ function readGuide(key: string | undefined, defaultValue: boolean) {
 export default function RoundScreen({
   hubId, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
-  peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariants, resultsRound, seatingFriends,
+  peers, updateHostRound, onStartNextRound, nextRoundLocked, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariants, resultsRound, seatingFriends,
   canInviteFriends, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
@@ -115,7 +117,8 @@ export default function RoundScreen({
   const paused = pause !== null;
   const manualPause = pause?.reason === "manual" ? pause : null;
   const turn = useRoundTurn({ hubId, hostId, playerId, members, firstDeadline,
-    hostRound, extraBotDiscardDelay, peers, updateHostRound, now: manualPause?.startedAt ?? now, paused, resultsRound, seatingFriends, practice, clockVersion });
+    hostRound, extraBotDiscardDelay, peers, updateHostRound, onStartNextRound,
+    now: manualPause?.startedAt ?? now, paused, resultsRound, seatingFriends, practice, clockVersion });
   const { scene, deadline, spectating, receive: receiveTurn } = turn;
   const phase = scene?.phase;
   const latency = useNetworkLatency(connected && !practice && !!phase && phase !== "results");
@@ -345,12 +348,14 @@ export default function RoundScreen({
   const initialVariants = firstStartVisible && scene.variants && Object.values(scene.variants).some(Boolean)
     ? scene.variants : undefined;
   const announcedVariants = initialVariants ?? (scene.phase === "results" && !turn.waitingForClock && connectionReady ? startVariants : undefined);
-  const announcementRemaining = initialVariants ? firstCountdown : countdown;
-  if (announcedVariants && announcementRemaining !== undefined) {
-    const startLabel = initialVariants ? "Début de la partie dans"
+  const announcedUnranked = firstStartVisible ? scene.isUnranked : scene.phase === "results" && !turn.waitingForClock && connectionReady &&
+    (restartDeadline === undefined ? scene.nextRoundUnranked : roundOptions?.isUnranked);
+  const announcementRemaining = firstStartVisible ? firstCountdown : countdown;
+  if ((announcedVariants || announcedUnranked) && announcementRemaining !== undefined) {
+    const startLabel = firstStartVisible ? "Début de la partie dans"
       : restartDeadline === undefined ? "Manche suivante dans" : "Nouvelle partie dans";
-    const hasActiveVariants = Object.values(announcedVariants).some(Boolean);
-    const announcedRound = initialVariants ? roundNumber : restartDeadline === undefined ? roundNumber + 1 : 1;
+    const hasActiveVariants = announcedVariants && Object.values(announcedVariants).some(Boolean);
+    const announcedRound = firstStartVisible ? roundNumber : restartDeadline === undefined ? roundNumber + 1 : 1;
     return (
       <main className="game-screen table-screen">
         <GameTable localPlayerId={playerId} roundNumber={announcedRound}
@@ -361,10 +366,10 @@ export default function RoundScreen({
           overlay={<section className="table-start-panel" aria-labelledby={startTitleId}>
             <PerimeterClock remaining={announcementRemaining} duration={roundStartMs} label={startLabel} radius={15} />
             <header>
-              <h1 id={startTitleId}>{hasActiveVariants ? "Variantes actives" : "Aucune variante active"}</h1>
+              <h1 id={startTitleId}>{announcedUnranked ? "Partie non classée" : hasActiveVariants ? "Variantes actives" : "Aucune variante active"}</h1>
               <strong aria-hidden="true">{Math.max(1, Math.ceil(announcementRemaining / 1_000))}</strong>
             </header>
-            <ActiveVariants variants={announcedVariants} announcement />
+            {announcedVariants && <ActiveVariants variants={announcedVariants} announcement />}
           </section>} />
       </main>
     );
@@ -385,7 +390,7 @@ export default function RoundScreen({
     if (turn.finalMotion && !paused && connectionReady) {
       return (
         <main className="game-screen table-screen">
-          <GameTable localPlayerId={playerId} roundNumber={roundNumber} members={membersById}
+          <GameTable localPlayerId={playerId} roundNumber={roundNumber} members={membersById} isUnranked={scene.isUnranked}
             anonymousProfiles={anonymousProfiles} cardMotion={turn.finalMotion}
             playSound={playSound} leaderIds={scene.leaderIds}
             players={scene.result.players.map(({ id, pseudo, cards, handLayout }) => ({ id, pseudo, cardCount: cards.length, handLayout }))}
@@ -395,13 +400,14 @@ export default function RoundScreen({
         </main>
       );
     }
-    const inviting = !paused && canInviteFriends && resultsRound === roundNumber && !restarting && countdown === undefined;
+    const inviting = !paused && canInviteFriends && resultsRound === roundNumber && !restarting && !nextRoundLocked && countdown === undefined;
     return (
       <RoundResults
         key={roundNumber}
         result={scene.result}
+        isUnranked={scene.isUnranked}
         chat={chat}
-        rewards={rewards?.filter((badge) => badge.round?.number === roundNumber)}
+        rewards={scene.isUnranked ? undefined : rewards?.filter((badge) => badge.round?.number === roundNumber)}
         settings={<>
           {inviting && <TablePanel label="Amis connectés" triggerLabel="Ajouter des amis" icon={<UserRoundPlus aria-hidden="true" />}>
             <TableFriends hubId={hubId} memberAccounts={new Set(members.map(({ accountId }) => accountId))}
@@ -412,7 +418,7 @@ export default function RoundScreen({
         members={membersById}
         management={!paused && !restarting && countdown === undefined ? management : undefined}
         roundNumber={roundNumber}
-        ratingDeltas={roundRating?.number === roundNumber ? roundRating.deltas : undefined}
+        ratingDeltas={!scene.isUnranked && roundRating?.number === roundNumber ? roundRating.deltas : undefined}
         showProtectedRatings={!anonymousProfiles}
         remaining={turn.remaining}
         waitingForNextRound={spectating}
@@ -420,7 +426,7 @@ export default function RoundScreen({
         canEditVariants={!paused && playerId === hostId && !restarting && countdown === undefined}
         options={roundOptions}
         hostHasAccount={!!membersById.get(hostId)?.accountId}
-        onToggleOption={!paused && playerId === hostId && resultsRound === roundNumber && !restarting && countdown === undefined && onToggleRoundOption
+        onToggleOption={!paused && playerId === hostId && resultsRound === roundNumber && !restarting && !nextRoundLocked && countdown === undefined && onToggleRoundOption
           ? (option) => onToggleRoundOption(option, roundNumber) : undefined}
         canStartNext={turn.canStartNext}
         showStartNext={turn.showStartNext}
@@ -479,6 +485,7 @@ export default function RoundScreen({
       </header>}
       <GameTable
         latency={latency}
+        isUnranked={scene.isUnranked}
         localPlayerId={playerId}
         roundNumber={roundNumber}
         members={membersById}

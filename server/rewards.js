@@ -246,7 +246,7 @@ async function reconcileArchivedActions(tx, at, matchId = null) {
       SELECT m.report->'unfinished'->'discardsByPlayer'->p.id::text AS cards
       WHERE NOT EXISTS (
         SELECT 1 FROM rated_rounds rated WHERE rated.match_id = m.id
-          AND rated.number = (m.report->'unfinished'->>'round')::integer
+          AND rated.number = coalesce((m.report->'unfinished'->>'gameRound')::integer, (m.report->'unfinished'->>'round')::integer)
       )
     ) unfinished ON true
   `, [matchId]);

@@ -101,6 +101,11 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
     <section className={`home-panel lobby-panel${managesAdmission ? " private-lobby" : ""}`} aria-labelledby="lobby-title">
       <header className="lobby-heading">
         <h1 id="lobby-title">{hub.name}</h1>
+        <button type="button" className="lobby-ranking-mode" disabled={!isHost || !connected || hub.gameStarted}
+          aria-pressed={!!hub.isUnranked} aria-label={hub.isUnranked ? "Mode de classement : Non classé" : "Mode de classement : Classé"}
+          onClick={() => onUpdate(hub.variants, hub.endThreshold, { isUnranked: !hub.isUnranked })}>
+          {hub.isUnranked ? "Non classé" : "Classé"}
+        </button>
       </header>
       <fieldset className="hub-settings" aria-label="Paramètres de la partie" disabled={!isHost || !connected}>
         <EndThresholdSetting value={hub.endThreshold} onChange={(endThreshold) => onUpdate(hub.variants, endThreshold)} />

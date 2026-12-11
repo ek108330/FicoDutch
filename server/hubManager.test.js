@@ -5,6 +5,7 @@ const {
   addHubBot, completeHostResume, createHub, disconnectPlayer, expireHostPause, finishHubGame, getAllHubs, getHub, interruptHub, joinHub,
   relayLobbyMessage, removeHubGuest, removePlayer, resolveEncryptedRelay, resolvePeerRelay, restartHubGame, resumeHub, startHubGame, updateHubSettings,
   changeManualPause, finishManualResume, openRoundResults, publishRoundVariants, readHubChat, scheduleFirstRound, toggleRoundOption,
+  lockNextRound, cancelNextRound,
 } = require("./hubManager");
 
 function openTable(t, hostSocket, guestSocket) {
@@ -203,9 +204,20 @@ test("les choix d’options de l’hôte s’appliquent à la manche suivante et
   assert.equal(toggleRoundOption("options-host", privateOption), true);
   assert.equal(live.nextOptions.isPrivate, false);
   assert.equal(toggleRoundOption("options-host", { ...results, option: "extraBotDiscardDelay" }), true);
+  const ranking = { ...results, option: "isUnranked" };
+  assert.equal(toggleRoundOption("options-host", ranking), true);
+  assert.equal(live.isUnranked, undefined);
+  assert.equal(lockNextRound("options-guest", results), null);
+  assert.deepEqual(lockNextRound("options-host", results), { isUnranked: true });
+  assert.equal(toggleRoundOption("options-host", ranking), false);
+  assert.equal(cancelNextRound("options-guest", results), false);
+  assert.equal(cancelNextRound("options-host", results), true);
+  assert.deepEqual(lockNextRound("options-host", results), { isUnranked: true });
   assert.equal(live.extraBotDiscardDelay, undefined);
   assert.equal(publishRoundVariants("options-host", { ...results, roundNumber: 2, variants: hub.variants }), true);
   assert.equal(live.extraBotDiscardDelay, true);
+  assert.equal(live.isUnranked, true);
+  assert.equal(live.startingRound, undefined);
   assert.equal(live.isPrivate, undefined);
   assert.equal(live.nextOptions, undefined);
 

@@ -62,6 +62,7 @@ export type Turn = {
 };
 
 export type AnonymousProfiles = Record<string, { pseudo: string; avatarStyle: number; rating: number }>;
+type TableScores = Record<string, Pick<GamePlayer, "totalScore" | "scoreHistory"> & { displayName?: string; anonymous?: true }>;
 
 export type GameState = {
   matchId?: string;
@@ -70,10 +71,13 @@ export type GameState = {
   phase: GamePhase;
   phaseDeadline: number | null;
   startingNextRound?: true;
+  isUnranked?: true;
+  nextRoundUnranked?: true;
   openingPlayerId: string | null;
   players: GamePlayer[];
   anonymousProfiles?: AnonymousProfiles;
-  departedScores?: Record<string, Pick<GamePlayer, "totalScore" | "scoreHistory"> & { displayName?: string; anonymous?: true }>;
+  departedScores?: TableScores;
+  otherModeScores?: TableScores;
   drawPile: Card[];
   discardPile: Card[];
   currentPlayerId: string | null;

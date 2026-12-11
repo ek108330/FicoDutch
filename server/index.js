@@ -20,12 +20,13 @@ const {
   addHubBot, removeHubGuest, interruptHub, relayLobbyMessage, resolveEncryptedRelay, findPlayerHub, getHub, getActiveMatchIds,
   undoJoiningSeat, hasRoomForFriend,
   guestNameInUse, expiredGuests, withPlayerName, applyRoundRating, nextHumanHost, promoteHost, privateHubMembers, returningPlayer, publishRoundVariants,
-  findAccountHub, getPlayingAccounts, openRoundResults, readHubChat, relayLobbyTyping, toggleRoundOption,
+  findAccountHub, getPlayingAccounts, openRoundResults, readHubChat, relayLobbyTyping, toggleRoundOption, lockNextRound, cancelNextRound,
 } = require("./hubManager");
 
 const app = express();
 const ratingRoundStarts = new WeakMap();
 const ratingRoundNames = new WeakMap();
+const unrankedRounds = new WeakMap();
 let guestSessions;
 const httpServer = http.createServer(app);
 const buildRevision = process.env.RENDER_GIT_COMMIT || process.env.FICODUTCH_BUILD_REVISION;
@@ -199,8 +200,8 @@ async function departHost(socket, current, request, explicit) {
   try {
     if (tracksMatches(hub)) {
       if (explicit && request?.rounds?.length) await persistRatings(hub, request.rounds);
-      const saved = explicit && request?.report &&
-        await matchStore.finish(id, "interrupted", request.report, Date.now(), request.table);
+      const report = explicit && request?.report && rankedReport(hub, request.report);
+      const saved = report && await matchStore.finish(id, "interrupted", report, Date.now(), request.table);
       if (!saved) await matchStore.finish(id, "interrupted");
     }
     const sockets = interruptHub(socket.id, hub.id);
@@ -255,13 +256,27 @@ function accountIdentity(socket) {
 
 function startRatingRound(hub, number) {
   const starts = ratingRoundStarts.get(hub);
-  if (starts && !starts.has(number)) starts.set(number, Date.now());
+  if (!starts || starts.has(number)) return;
+  starts.set(number, Date.now());
+  if (hub.isUnranked) unrankedRounds.get(hub)?.add(number);
 }
 
 function startRatingGame(hub) {
   ratingRoundStarts.set(hub, new Map());
   ratingRoundNames.set(hub, new Map());
+  unrankedRounds.set(hub, new Set());
   startRatingRound(hub, 1);
+}
+
+function rankedReport(hub, report, through = ratingRoundStarts.get(hub)?.size ?? 0) {
+  const excluded = unrankedRounds.get(hub);
+  const ranked = through - [...(excluded ?? [])].filter((number) => number <= through).length;
+  if (!excluded?.size) return report.rounds <= ranked ? report : null;
+  const currentRound = ratingRoundStarts.get(hub).size;
+  if (currentRound === excluded.size) return { rounds: 0, players: [], awards: {}, includesUnranked: true };
+  const unfinished = report.unfinished?.gameRound ?? report.unfinished?.round;
+  if (!(report.rounds <= ranked) || (unfinished !== undefined && (unfinished !== currentRound || excluded.has(unfinished)))) return null;
+  return { ...report, includesUnranked: true };
 }
 
 const reportConnections = new Set(["host", "direct", "relay", "unavailable"]);
@@ -305,7 +320,8 @@ function notifyRewardBatch({ updated, unlocked }) {
 function availableInvitationHub(invite) {
   const hub = getHub(invite.hubId);
   return hub && hub.hostId === invite.hostId && !hub.hostPause &&
-    (invite.roundNumber === undefined ? !hub.gameStarted : hub.resultsRound === invite.roundNumber && !hub.restartAt) &&
+    (invite.roundNumber === undefined ? !hub.gameStarted
+      : hub.resultsRound === invite.roundNumber && !hub.restartAt && hub.startingRound === undefined) &&
     hub.players.some(({ id, accountId, connected }) => id === invite.senderId && accountId === invite.senderAccountId && connected) &&
     hasRoomForFriend(hub) ? hub : null;
 }
@@ -355,13 +371,13 @@ async function seatWaitingFriends(hub, roundNumber) {
   try {
     for (const [socketId, entry] of friendSeatRequests) {
       if (entry.hubId !== hub.id) continue;
-      if (hub.resultsRound !== roundNumber || hub.restartAt || closing.has(hub.id) || getHub(hub.id) !== hub) break;
+      if (hub.resultsRound !== roundNumber || hub.restartAt || hub.startingRound !== undefined || closing.has(hub.id) || getHub(hub.id) !== hub) break;
       const socket = io.sockets.sockets.get(socketId);
       const identity = socket && accountIdentity(socket);
       try {
         const hostId = !hub.isPrivate && identity?.id === entry.accountId && await friendHostFor(hub, identity.id);
         if (friendSeatRequests.get(socketId) !== entry) continue;
-        if (hub.resultsRound !== roundNumber || hub.restartAt || closing.has(hub.id) || getHub(hub.id) !== hub) break;
+        if (hub.resultsRound !== roundNumber || hub.restartAt || hub.startingRound !== undefined || closing.has(hub.id) || getHub(hub.id) !== hub) break;
         friendSeatRequests.delete(socketId);
         if (socket?.connected && hostId === entry.hostId && hostId === hub.hostId &&
             !findPlayerHub(socketId) && !findAccountHub(identity.id) &&
@@ -401,7 +417,7 @@ async function inviteFriends(socket, { ids, hubId } = {}) {
   let hub = current?.hub;
   const seat = current?.player;
   if (hubId && (hub?.id !== hubId || seat?.accountId !== sender.id || hub.resultsRound === undefined ||
-      hub.hostPause || hub.restartAt || closing.has(hubId) || !hasRoomForFriend(hub))) {
+      hub.hostPause || hub.restartAt || hub.startingRound !== undefined || closing.has(hubId) || !hasRoomForFriend(hub))) {
     return { error: "Les invitations sont disponibles entre deux manches s’il reste une place ou si un bot peut la libérer." };
   }
   if (!hubId && (current || findAccountHub(sender.id))) return { error: "Pour inviter des amis, quitte d’abord ton Hub actuel." };
@@ -505,11 +521,13 @@ async function persistEnd(socket, request, status, acknowledge) {
   try {
     const id = matchId(hub);
     const through = request.rounds?.length ? await persistRatings(hub, request.rounds) : hub.roundRating?.number ?? 0;
-    if (through === null || (Number.isSafeInteger(request.report.rounds) && request.report.rounds > through)) {
+    const report = through === null ? null : rankedReport(hub, request.report, through);
+    if (!report) {
       if (typeof acknowledge === "function") acknowledge(false);
       return;
     }
-    if (!await matchStore.finish(id, status, request.report, Date.now(), request.table)) {
+    const archiveStatus = hub.isUnranked ? "interrupted" : status;
+    if (!await matchStore.finish(id, archiveStatus, report, Date.now(), request.table)) {
       if (typeof acknowledge === "function") acknowledge(false);
       return;
     }
@@ -532,7 +550,8 @@ async function persistEnd(socket, request, status, acknowledge) {
 
 async function persistRatings(hub, rounds) {
   const gameNumber = hub.gameNumber;
-  const saved = await matchStore.recordRounds(matchId(hub), rounds, Date.now(), ratingRoundStarts.get(hub), ratingRoundNames.get(hub));
+  const saved = await matchStore.recordRounds(matchId(hub), rounds, Date.now(), ratingRoundStarts.get(hub),
+    ratingRoundNames.get(hub), unrankedRounds.get(hub));
   if (!saved) return null;
   notifyRewardBatch(saved.rewards);
   if (hub.gameNumber === gameNumber && saved.results.length &&
@@ -668,7 +687,7 @@ io.on("connection", (socket) => {
       if (hub?.isFriendsOnly && !returning && friendHostId !== hub.hostId) {
         return socket.emit("hub:error", "Ce Hub est réservé aux amis de l’hôte.");
       }
-      if (fullWithBot && !hub.isPrivate && friendHostId === hub.hostId && !hub.hostPause && !hub.restartAt &&
+      if (fullWithBot && !hub.isPrivate && friendHostId === hub.hostId && !hub.hostPause && !hub.restartAt && hub.startingRound === undefined &&
           !findPlayerHub(socket.id) && !findAccountHub(identity.id)) {
         if (hub.gameStarted && !hub.gameFinished && hub.resultsRound === undefined && hub.players.length >= hub.maxPlayers) {
           const waiting = [...friendSeatRequests.values()];
@@ -725,8 +744,9 @@ io.on("connection", (socket) => {
   });
 
   socket.on("hub:round-variants", (request) => {
-    if (publishRoundVariants(socket.id, request)) {
-      startRatingRound(getHub(request.hubId), request.roundNumber);
+    const hub = getHub(request?.hubId);
+    if (hub?.startingRound !== undefined && hub.startingRound === request.roundNumber && publishRoundVariants(socket.id, request)) {
+      startRatingRound(hub, request.roundNumber);
       broadcastHubs();
     }
   });
@@ -742,6 +762,21 @@ io.on("connection", (socket) => {
 
   socket.on("hub:round-option", (request) => {
     if (toggleRoundOption(socket.id, request)) broadcastHubs();
+  });
+
+  socket.on("hub:round-start", (request, acknowledge) => {
+    if (typeof acknowledge !== "function" || closing.has(request?.hubId)) return;
+    const settings = lockNextRound(socket.id, request);
+    acknowledge(settings);
+    if (settings) broadcastHubs();
+  });
+
+  socket.on("hub:cancel-round-start", (request) => {
+    if (cancelNextRound(socket.id, request)) {
+      const hub = getHub(request.hubId);
+      broadcastHubs();
+      void seatWaitingFriends(hub, request.roundNumber).catch((error) => socketError(socket, error));
+    }
   });
 
   socket.on("hub:cancel-admission", (request) => {
@@ -843,11 +878,13 @@ io.on("connection", (socket) => {
     const current = findPlayerHub(socket.id);
     const hub = current?.hub;
     if (!tracksMatches(hub) || !current?.player.isHost || !hub.gameStarted || hub.gameFinished || closing.has(hub.id) ||
-        hub.id !== request?.hubId || hub.gameNumber !== request.gameNumber) return;
+        hub.id !== request?.hubId || hub.gameNumber !== request.gameNumber || !request.report) return;
+    const report = rankedReport(hub, request.report);
+    if (!report) return;
     const now = Date.now();
     if (now - (recentCheckpoints.get(hub) ?? 0) < 12_000) return;
     recentCheckpoints.set(hub, now);
-    void matchStore.checkpoint(matchId(hub), request.sequence, request.report, request.table).then((accepted) => {
+    void matchStore.checkpoint(matchId(hub), request.sequence, report, request.table).then((accepted) => {
       if (typeof acknowledge === "function") acknowledge(accepted);
     }).catch((error) => console.error("Point de reprise non enregistré :", error.code ?? error.name));
   });

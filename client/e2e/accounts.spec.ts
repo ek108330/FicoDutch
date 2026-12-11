@@ -1543,6 +1543,118 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
   }
 });
 
+test("les manches non classées s’annoncent à chaque départ et restent hors des récompenses et du bilan", async ({ page: host, browser, baseURL }, testInfo) => {
+  test.setTimeout(145_000);
+  const guest = await browser.newPage({ baseURL, viewport: { width: 1280, height: 800 } });
+  const api = "http://127.0.0.1:15301/api";
+  const rail = (page: Page) => page.locator(".game-table .table-ranking-mode");
+  const preview = (page: Page) => page.getByRole("region", { name: "Partie non classée", exact: true });
+  const option = (page: Page) => page.getByRole("button", { name: "Non classé", exact: true });
+  const openOptions = (page: Page) => page.getByRole("button", { name: "Options", exact: true }).click();
+  const next = () => host.getByRole("button", { name: "Manche suivante", exact: true }).click();
+  const end = async () => {
+    await (await openSettings(host)).getByRole("button", { name: "Terminer la partie", exact: true }).click();
+    await host.getByRole("button", { name: "Confirmer la fin de la partie" }).click();
+  };
+  const playRound = async () => {
+    let first: Page = host;
+    await expect.poll(async () => {
+      for (const page of [host, guest]) {
+        const draw = drawDeck(page);
+        if (await draw.count() && await draw.isEnabled()) {
+          first = page;
+          return true;
+        }
+      }
+      return false;
+    }, { timeout: 25_000 }).toBe(true);
+    const second = first === host ? guest : host;
+    await drawDeck(first).click();
+    await first.getByRole("button", { name: "Annoncer Dutch en fin de tour" }).click();
+    await discardDrawn(first);
+    await expectLocalTurn(second);
+    await drawDeck(second).click();
+    await discardDrawn(second);
+    await expect(host.getByRole("table", { name: "Classement cumulé" })).toBeVisible({ timeout: 9000 });
+  };
+  try {
+    await host.setViewportSize({ width: 390, height: 844 });
+    await fixDeckOrder(host);
+    await signIn(host, "HoteLibre", true);
+    await signIn(guest, "InviteLibre", true);
+    const id = (await (await host.request.get(`${api}/session`)).json()).account.id;
+    const counters = async () => (await (await host.request.get(`${api}/players/${id}/rewards`)).json()).counters;
+    const profile = async () => (await (await host.request.get(`${api}/players/${id}`)).json());
+    await host.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+    const lobbyMode = (page: Page) => page.getByRole("button", { name: /^Mode de classement/ });
+    await expect(lobbyMode(host)).toHaveAttribute("aria-pressed", "false");
+    await join(guest, "HoteLibre");
+    await expect(lobbyMode(guest)).toBeDisabled();
+    await host.getByRole("slider", { name: "Fin de partie" }).press("End");
+    await expect(host.getByRole("slider", { name: "Fin de partie" })).toHaveAttribute("aria-valuetext", "Sans limite");
+    await lobbyMode(host).click();
+    await expect(lobbyMode(guest)).toHaveAttribute("aria-pressed", "true");
+    await expect(game(host)).toBeEnabled({ timeout: 12_000 });
+    await host.screenshot({ path: testInfo.outputPath("01-bouton-compact-hub-mobile.png") });
+    await game(host).click();
+    await Promise.all([host, guest].map(async (page) => {
+      await expect(preview(page)).toBeVisible();
+      await expect(preview(page).getByRole("progressbar", { name: "Début de la partie dans" })).toBeVisible();
+    }));
+    await guest.screenshot({ path: testInfo.outputPath("02-annonce-non-classee-ordinateur.png") });
+    await expect(host.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 8000 });
+    await expect(rail(host)).toBeVisible();
+    const hand = host.locator(".position-bottom .player-cards");
+    const table = host.locator(".game-table");
+    const [badgeBox, handBox, tableBox] = await Promise.all([rail(host).boundingBox(), hand.boundingBox(), table.boundingBox()]);
+    expect(badgeBox!.y).toBeGreaterThan(handBox!.y + handBox!.height);
+    expect(badgeBox!.x + badgeBox!.width / 2).toBeCloseTo(tableBox!.x + tableBox!.width / 2, 0);
+    await host.screenshot({ path: testInfo.outputPath("03-indicateur-table-mobile.png") });
+    await playRound();
+    expect((await counters()).rounds ?? 0).toBe(0);
+    await Promise.all([openOptions(host), openOptions(guest)]);
+    await expect(option(host)).toHaveAttribute("aria-pressed", "true");
+    await expect(option(guest)).toBeDisabled();
+    await host.screenshot({ path: testInfo.outputPath("04-cinq-options-fin-de-manche.png") });
+    await next();
+    await expect(preview(guest)).toBeVisible();
+    await expect(preview(guest).getByRole("group", { name: "Variantes actives" })).toHaveCount(0);
+    await playRound();
+    expect((await counters()).rounds ?? 0).toBe(0);
+    await openOptions(host);
+    await option(host).click();
+    await expect(option(host)).toHaveAttribute("aria-pressed", "false");
+    await next();
+    await expect(host.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 9000 });
+    await expect(rail(host)).toHaveCount(0);
+    await playRound();
+    await expect.poll(async () => (await counters()).rounds).toBe(1);
+    await openOptions(host);
+    await option(host).click();
+    await next();
+    await expect(preview(host)).toBeVisible();
+    await expect(rail(host)).toBeVisible({ timeout: 9000 });
+    await end();
+    await expect(ready(guest)).toBeVisible();
+    await expect(guest.getByRole("group", { name: "Totaux" })).toContainText("1 manche");
+    await expect(guest.getByRole("heading", { name: /interrompue|Classement officiel/ })).toHaveCount(0);
+    expect(await profile()).toMatchObject({ rounds: 1, matches: 1, interrupted: 1, victories: 0 });
+    await guest.screenshot({ path: testInfo.outputPath("05-bilan-mixte-manches-classees.png"), fullPage: true });
+
+    await host.getByRole("button", { name: "Revenir à l’accueil" }).click();
+    await host.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+    await lobbyMode(host).click();
+    await host.getByRole("button", { name: "Ajouter un bot" }).click();
+    await game(host).click();
+    await expect(rail(host)).toBeVisible({ timeout: 9000 });
+    await end();
+    await expect(host.getByText("Aucune manche classée à récapituler.", { exact: true })).toBeVisible();
+    expect(await profile()).toMatchObject({ rounds: 1, matches: 1, interrupted: 1, victories: 0 });
+    expect((await counters()).rounds).toBe(1);
+    await host.screenshot({ path: testInfo.outputPath("06-bilan-entrainement-sans-manche-classee.png") });
+  } finally { await guest.close(); }
+});
+
 test("l’interruption d’une manche conserve une réaction et une pénalité sans résultat officiel", async ({ page: host, browser, baseURL }, testInfo) => {
   test.setTimeout(55_000);
   await fixDeckOrder(host);
@@ -1556,7 +1668,7 @@ test("l’interruption d’une manche conserve une réaction et une pénalité s
     await host.getByRole("button", { name: "+1 / -1", exact: true }).click();
     await expect(guest.getByRole("button", { name: "+1 / -1", exact: true })).toHaveAttribute("aria-pressed", "true");
     await game(host).click();
-    await expectLocalTurn(guest, 20_000);
+    await expectLocalTurn(guest, 25_000);
     await drawDeck(guest).click();
     await discardDrawn(guest);
     await expect(discard(host)).toHaveAccessibleName("Défausse, 5 de pique");

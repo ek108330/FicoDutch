@@ -25,13 +25,14 @@ type RoundView = {
   playerIds: string[];
   leaderIds?: string[];
   variants?: GameVariants;
+  isUnranked?: true;
   anonymousProfiles?: GameState["anonymousProfiles"];
 } & (
   | { phase: "dealing"; players: SetupPlayers; sixCards: boolean }
   | { phase: "memorization"; players: SetupPlayers; sixCards: boolean; memorized: MemorizedCard[];
       observedPositions: Record<string, number[]> }
   | { phase: "playing"; turn: TurnView }
-  | { phase: "results"; result: RoundResultView; cardMotion: CardMotionView | null; startingNextRound?: true }
+  | { phase: "results"; result: RoundResultView; cardMotion: CardMotionView | null; startingNextRound?: true; nextRoundUnranked?: true }
 );
 type ReceivedView = { view: RoundView; deadline: number | null; receivedAt: number };
 export type UpdateHostRound = (hubId: string,
@@ -51,6 +52,7 @@ type Options = {
   hostRound: GameState | null;
   extraBotDiscardDelay: boolean;
   updateHostRound: UpdateHostRound;
+  onStartNextRound?: (roundNumber: number) => void;
   peers: ReturnType<typeof useHubPeers>;
   now: number;
 };
@@ -84,6 +86,7 @@ function projectRound(
       : Math.max(0, Math.min(phaseLength[state.phase] + dutchAnnouncementRemaining(state, now), deadline - now)),
     leaderIds: getRoundLeaders(state),
     variants: state.variants,
+    isUnranked: state.isUnranked,
     playerIds,
     ...anonymous,
   };
@@ -94,6 +97,7 @@ function projectRound(
   if (state.phase === "results") {
     const result = getRoundResultView(state, isPlayingRound);
     return result && { ...base, phase: "results", result, startingNextRound: state.startingNextRound,
+      nextRoundUnranked: state.nextRoundUnranked,
       cardMotion: isPlayingRound ? getCardMotionView(state, now) : null };
   }
   const setup = {
@@ -150,7 +154,7 @@ function acceptRoundView(current: ReceivedView | null, view: RoundView, received
 
 export function useRoundTurn({
   hubId, hostId, playerId, members, firstDeadline, paused, resultsRound, seatingFriends, practice,
-  clockVersion, hostRound, extraBotDiscardDelay, updateHostRound, peers, now,
+  clockVersion, hostRound, extraBotDiscardDelay, updateHostRound, onStartNextRound, peers, now,
 }: Options) {
   const { connectedPeers, hostConnected, send } = peers;
   const [received, setReceived] = useState<ReceivedView | null>(null);
@@ -245,15 +249,9 @@ export function useRoundTurn({
     } else if (!paused && !seatingFriends && isHost && message.type === "start-next-round") {
       const request = message as { roundNumber?: unknown; clockVersion?: unknown };
       if (request.clockVersion !== clockVersion || typeof request.roundNumber !== "number" || request.roundNumber !== resultsRound) return;
-      const { roundNumber } = request;
-      updateHostRound(hubId, (state, currentMembers) => {
-        const time = performance.now();
-        return (state.phaseDeadline === null || time >= state.phaseDeadline) &&
-          currentMembers.filter(({ connected }) => connected).length >= GAME_CONFIG.players.min &&
-          currentMembers.some(({ id, connected, isBot }) => id === senderId && connected && !isBot) &&
-          state.players.some(({ id, hasLeft }) => id === senderId && !hasLeft)
-          ? scheduleNextRound(state, roundNumber, time) : state;
-      });
+      if (hostRound && (hostRound.phaseDeadline === null || performance.now() >= hostRound.phaseDeadline) &&
+          enoughPlayers && members.some(({ id, connected, isBot }) => id === senderId && connected && !isBot) &&
+          hostRound.players.some(({ id, hasLeft }) => id === senderId && !hasLeft)) onStartNextRound?.(request.roundNumber);
     } else if (!paused && isHost && message.type === "memorize") {
       const request = message as Partial<MemorizeRequest>;
       if (request.clockVersion !== clockVersion) return;
@@ -280,7 +278,8 @@ export function useRoundTurn({
       const receivedAt = performance.now();
       setReceived((current) => acceptRoundView(current, view, receivedAt));
     }
-  }, [clockVersion, firstDeadline, hostId, hubId, isHost, members, paused, resultsRound, seatingFriends, sendView, updateHostRound]);
+  }, [clockVersion, enoughPlayers, firstDeadline, hostId, hostRound, hubId, isHost, members, onStartNextRound,
+    paused, resultsRound, seatingFriends, sendView, updateHostRound]);
 
   const scene = isHost
     ? hostRound && projectRound(hostRound, playerId, now, firstDeadline, clockVersion)
@@ -365,6 +364,10 @@ export function useRoundTurn({
     if (!canStartNext) return;
     if (!isHost) {
       send(hostId, { type: "start-next-round", roundNumber, clockVersion });
+      return;
+    }
+    if (onStartNextRound) {
+      onStartNextRound(roundNumber);
       return;
     }
     updateHostRound(hubId, (state, currentMembers) =>

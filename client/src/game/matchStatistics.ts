@@ -57,6 +57,8 @@ export function matchStatistics(journal: MatchJournal | undefined, status: Match
   const lookUp = (id: string) => activities.get(canonical(id));
   let discardOrigin: string | undefined;
   let rounds = 0;
+  let includesUnranked = false;
+  let skipRound = false;
   let unfinished: MatchStats["unfinished"];
   let discardSeries: ReturnType<typeof tallyDiscard> | undefined;
   let official: Extract<ReturnType<typeof matchEntries>[number], { kind: "round-result" }>["scores"] = [];
@@ -71,6 +73,11 @@ export function matchStatistics(journal: MatchJournal | undefined, status: Match
   };
 
   for (const event of [...previousGames, journal].flatMap(matchEntries)) {
+    if (event.kind === "deal") {
+      skipRound = !!event.isUnranked;
+      if (skipRound) includesUnranked = true;
+    }
+    if (skipRound) continue;
     if (unfinished && (event.kind === "discard" || event.kind === "reaction")) {
       const byPlayer = unfinished.discardsByPlayer ??= Object.create(null);
       const counts = byPlayer[canonical(event.playerId)] ??= { discards: 0, duoSeries: 0 };
@@ -81,7 +88,8 @@ export function matchStatistics(journal: MatchJournal | undefined, status: Match
       case "deal":
         discardOrigin = undefined;
         discardSeries = undefined;
-        unfinished = { round: rounds + 1, reactions: 0, penalties: 0, exchanges: 0, gifts: 0 };
+        unfinished = { round: rounds + 1, ...(event.round !== rounds + 1 && { gameRound: event.round }),
+          reactions: 0, penalties: 0, exchanges: 0, gifts: 0 };
         for (const { id, name, accountId, cards, isBot } of event.players) {
           if (previousGames.length && accountId) {
             const firstSeat = seatsByAccount.get(accountId) ?? id;
@@ -90,7 +98,7 @@ export function matchStatistics(journal: MatchJournal | undefined, status: Match
           }
           const seat = canonical(id);
           if (isBot) botIds.add(seat);
-          if (!activities.has(seat)) activities.set(seat, newActivity(seat, name, event.round));
+          if (!activities.has(seat)) activities.set(seat, newActivity(seat, name, rounds + 1));
           for (const card of cards) collect(id, card);
         }
         break;
@@ -223,6 +231,6 @@ export function matchStatistics(journal: MatchJournal | undefined, status: Match
     add("pire", players.flatMap(({ worstSwap }) => worstSwap ? [worstSwap] : []));
   }
   add("bourreau", individual((entry) => entry.blocked));
-  return { status, partial, rounds, players: players.map(({ player }) => player), awards,
+  return { status, partial, rounds, ...(includesUnranked && { includesUnranked: true }), players: players.map(({ player }) => player), awards,
     ...(status === "interrupted" && unfinished && { unfinished }) };
 }

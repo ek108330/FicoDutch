@@ -482,6 +482,8 @@ input {
   align-self: stretch;
 }
 
+.lobby-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
 .lobby-heading h1 {
   margin: 0;
   font: 800 clamp(1.45rem, 6vw, 2.15rem)/1.12 var(--sans);
@@ -489,6 +491,24 @@ input {
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+
+.lobby-ranking-mode {
+  flex: none;
+  min-height: 32px;
+  padding: 3px 8px;
+  border: 1px solid #a48a56;
+  border-radius: 6px;
+  background: #433921;
+  color: #ffe4a3;
+  font: 750 0.75rem/1.1 var(--sans);
+}
+.lobby-ranking-mode[aria-pressed="true"], .result-ranking-mode {
+  border-color: #78b9a2;
+  background: #164c42;
+  color: #d7f0e5;
+}
+.lobby-ranking-mode:disabled { cursor: default; }
+.result-ranking-mode { margin-inline-end: auto; padding: 3px 6px; border-radius: 5px; font-size: 0.74rem; }
 
 .lobby-footer p {
   font-size: 0.82rem;
@@ -1196,6 +1216,9 @@ input {
   color: #102b45;
 }
 
+.hub-options-with-ranking { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.hub-options-with-ranking button { overflow-wrap: anywhere; }
+
 .preview-variants { margin-bottom: 16px; }
 .preview-variants > span { display: grid; place-items: center; text-align: center; cursor: default; }
 
@@ -1719,6 +1742,23 @@ input {
 }
 
 .game-table:has(> .table-start-overlay) .hand-line { display: none; }
+
+.table-ranking-mode {
+  position: absolute;
+  inset-inline: 0;
+  bottom: -6px;
+  z-index: 2;
+  margin-inline: auto;
+  width: max-content;
+  max-width: 100%;
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: #34372d;
+  color: #d7f0e5;
+  font: 650 11px/1.1 var(--sans);
+  text-align: center;
+  pointer-events: none;
+}
 
 .table-start-panel {
   position: relative;

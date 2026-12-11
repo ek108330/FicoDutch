@@ -41,10 +41,11 @@ export function toggleVariantProposal(
   return { ...state, result: { ...result, variantProposals } };
 }
 
-export function scheduleNextRound(state: GameState, roundNumber: number, now: number): GameState {
+export function scheduleNextRound(state: GameState, roundNumber: number, now: number, isUnranked = !!state.isUnranked): GameState {
   if (state.phase !== "results" || state.startingNextRound || state.roundNumber !== roundNumber ||
       !state.result || state.result.gameWinnerIds.length) return state;
-  return { ...state, startingNextRound: true, phaseDeadline: now + roundTiming.roundStartMs };
+  return { ...state, startingNextRound: true, nextRoundUnranked: isUnranked ? true : undefined,
+    phaseDeadline: now + roundTiming.roundStartMs };
 }
 
 function chooseOpeningPlayer(players: GamePlayer[], winners: string[], random: () => number) {
@@ -70,15 +71,28 @@ export function startNextRound(
   if (state.phase !== "results" || state.roundNumber !== roundNumber ||
       !result || result.gameWinnerIds.length > 0) return state;
 
-  const previousRanks = new Map(rankPlayers(state.players).map(({ player, rank }) => [player.id, rank]));
+  const isUnranked = state.startingNextRound ? state.nextRoundUnranked : state.isUnranked;
+  const switchingMode = isUnranked !== state.isUnranked;
+  const previousRanks = new Map((switchingMode ? [] : rankPlayers(state.players)).map(({ player, rank }) => [player.id, rank]));
+  const departedScores = { ...(switchingMode ? state.otherModeScores : state.departedScores) };
+  const otherModeScores = switchingMode ? { ...state.departedScores, ...Object.fromEntries(state.players.map(
+    ({ id, pseudo, totalScore, scoreHistory }) => {
+      const alias = state.anonymousProfiles?.[id]?.pseudo;
+      return [id, { totalScore, scoreHistory, displayName: alias ?? pseudo, ...(alias && { anonymous: true as const }) }];
+    })) } : state.otherModeScores;
+  const startingScore = Math.max(0, ...(switchingMode
+    ? Object.values(departedScores).map(({ totalScore }) => totalScore)
+    : state.players.map(({ totalScore }) => totalScore)));
   const players = state.players.filter(({ hasLeft }) => !hasLeft)
-    .map((player) => ({ ...player, pseudo: members.find(({ id }) => id === player.id)?.pseudo ?? player.pseudo,
-      previousRank: previousRanks.get(player.id) }));
+    .map((player) => {
+      const score = switchingMode ? departedScores[player.id] ?? { totalScore: startingScore, scoreHistory: [] } : player;
+      delete departedScores[player.id];
+      return { ...player, totalScore: score.totalScore, scoreHistory: score.scoreHistory,
+        pseudo: members.find(({ id }) => id === player.id)?.pseudo ?? player.pseudo, previousRank: previousRanks.get(player.id) };
+    });
   const previousIds = new Set(players.map(({ id }) => id));
-  const startingScore = Math.max(...state.players.map(({ totalScore }) => totalScore));
-  const departedScores = { ...state.departedScores };
   for (const { id, pseudo, hasLeft, totalScore, scoreHistory } of state.players) {
-    if (!hasLeft) continue;
+    if (!hasLeft || switchingMode) continue;
     const alias = state.anonymousProfiles?.[id]?.pseudo;
     departedScores[id] = { totalScore, scoreHistory, displayName: alias ?? pseudo, ...(alias && { anonymous: true }) };
   }
@@ -91,14 +105,15 @@ export function startNextRound(
   const participants = [...players, ...arrivals];
   const onlineIds = new Set(members.filter(({ connected }) => connected).map(({ id }) => id));
   if (participants.filter(({ id }) => onlineIds.has(id)).length < GAME_CONFIG.players.min) return state;
-  const next = createRound(participants, result.nextVariants, state.endThreshold, roundNumber + 1);
+  const next = { ...createRound(participants, result.nextVariants, state.endThreshold, roundNumber + 1), isUnranked };
   return {
     ...(state.journal ? logDeal({ ...next, matchId: state.matchId, journal: state.journal }, now) : next),
     ...(anonymous && { anonymousProfiles: dealAnonymousProfiles(participants, state.anonymousProfiles) }),
     phase: "dealing",
     phaseDeadline: now + GAME_CONFIG.round.dealingMs,
     departedScores,
-    openingPlayerId: chooseOpeningPlayer(players.length ? players : next.players, result.winnerIds, random),
+    otherModeScores,
+    openingPlayerId: switchingMode ? null : chooseOpeningPlayer(players.length ? players : next.players, result.winnerIds, random),
   };
 }
 
@@ -108,7 +123,7 @@ export function advanceRoundSetup(
   if (state.roundNumber !== roundNumber || state.phaseDeadline === null || now < state.phaseDeadline) return state;
   if (state.phase === "results" && state.startingNextRound) {
     const next = startNextRound(state, roundNumber, members, now, Math.random, anonymous);
-    return next === state ? { ...state, phaseDeadline: null, startingNextRound: undefined } : next;
+    return next === state ? { ...state, phaseDeadline: null, startingNextRound: undefined, nextRoundUnranked: undefined } : next;
   }
   if (state.phase === "dealing") {
     return { ...state, phase: "memorization", phaseDeadline: now + GAME_CONFIG.round.memorizationMs };

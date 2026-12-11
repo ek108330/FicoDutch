@@ -157,6 +157,39 @@ test("le serveur valide les manches et les forfaits, mémorise le RN et départa
   assert.equal((await store.recordRounds(zeroMatch, [zero], start + 60_000)).through, 1);
 });
 
+test("les manches non classées n’écrivent ni RN ni récompense et laissent les manches classées suivantes valides", async (t) => {
+  const db = await openDatabase({ local: "memory://" });
+  t.after(() => db.close());
+  const store = createMatchStore(db);
+  const now = Date.now();
+  const players = ["AzurLibre", "SableLibre"].map((pseudo) => ({ id: randomUUID(), accountId: randomUUID(), pseudo }));
+  for (const { accountId, pseudo } of players) {
+    await db.query("INSERT INTO accounts (id, handle, display_name, password_hash, registered_at) VALUES ($1, $2, $2, 'test', NULL)", [accountId, pseudo]);
+    await db.query("INSERT INTO player_stats (account_id, reward_win_run) VALUES ($1, 3)", [accountId]);
+  }
+  const hub = { id: randomUUID(), gameNumber: 1, players, isUnranked: true };
+  await store.register(hub, now - 100_000);
+  const id = matchId(hub);
+  const starts = new Map([[1, now - 100_000], [2, now - 80_000], [3, now - 50_000], [4, now - 25_000]]);
+  const practice = new Set([1, 3]);
+  const round = (number) => ({ number, announcer: null, emptyHand: null, scores: players.map(({ id }, index) =>
+    ({ id, score: index * 10, base: index * 10, left: false })) });
+  assert.equal(await store.recordRounds(id, [round(1)], now, starts, undefined, practice), null);
+  assert.equal(await store.recordRounds(id, [round(4)], now, starts, undefined, practice), null);
+  assert.equal(await store.getRating(players[0].accountId), 50);
+  const saved = await store.recordRounds(id, [round(2), round(4)], now, starts, undefined, practice);
+  assert.deepEqual(saved.results.map(({ number }) => number), [2, 4]);
+  assert.equal((await store.recordRounds(id, [round(2), round(4)], now, starts, undefined, practice)).results.length, 0);
+  const { rows } = await db.query("SELECT number FROM rated_rounds WHERE match_id = $1 ORDER BY number", [id]);
+  assert.deepEqual(rows.map(({ number }) => number), [2, 4]);
+  const profile = await store.getProfile(players[0].accountId);
+  assert.ok(profile.rating > 50);
+  assert.equal(profile.ratings.length, 2);
+  const totals = await db.query("SELECT category, total FROM reward_totals WHERE account_id = $1", [players[0].accountId]);
+  assert.equal(Number(totals.rows.find(({ category }) => category === "rounds").total), 2);
+  assert.equal(Number(totals.rows.find(({ category }) => category === "invincible").total), 1);
+});
+
 test("l’expiration du RN n’affecte que les manches suivantes, sans exclure les récompenses", async (t) => {
   const db = await openDatabase({ local: "memory://" });
   t.after(() => db.close());

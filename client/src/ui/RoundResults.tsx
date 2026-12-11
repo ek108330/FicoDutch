@@ -26,6 +26,7 @@ type Props = {
   rewards?: RewardBadge[];
   roundNumber: number;
   ratingDeltas?: Record<string, number>;
+  isUnranked?: true;
   showProtectedRatings?: boolean;
   remaining: number;
   waitingForNextRound?: boolean;
@@ -148,7 +149,7 @@ function Ranking({ result, ratingDeltas, members, showProtectedRatings }: Pick<P
 }
 
 export default function RoundResults({
-  result, members, management, settings, chat, rewards, roundNumber, ratingDeltas, showProtectedRatings, remaining, waitingForNextRound, isHost, canEditVariants,
+  result, members, management, settings, chat, rewards, roundNumber, ratingDeltas, isUnranked, showProtectedRatings, remaining, waitingForNextRound, isHost, canEditVariants,
   options, hostHasAccount, onToggleOption, canStartNext, showStartNext, waitingNotice, countdown,
   playerId, proposalPlayerName,
   proposeVariant, toggleVariant, startNext,
@@ -191,7 +192,7 @@ export default function RoundResults({
           {countdown !== undefined && <p className="result-countdown" aria-hidden="true">
             {startLabel} <strong>{startSeconds}</strong>
           </p>}
-          <div className="result-tools">{settings}</div>
+          <div className="result-tools">{isUnranked && <span className="result-ranking-mode">Partie non classée</span>}{settings}</div>
           {chat && <div className="result-chat">{chat}</div>}
           {!isFinal && waitingForNextRound && <p role="status">Tu entreras en jeu à la prochaine manche.</p>}
           {waitingNotice}
@@ -238,7 +239,7 @@ export default function RoundResults({
               {options && <div id={optionsId} hidden={!optionsOpen}>
                 <fieldset className="result-options" disabled={!onToggleOption}
                   aria-label={isFinal ? "Options de la prochaine partie" : "Options de la prochaine manche"}>
-                  <HubOptionTiles options={options} hostHasAccount={hostHasAccount} onToggle={(option) => onToggleOption?.(option)} />
+                  <HubOptionTiles options={options} withRanking hostHasAccount={hostHasAccount} onToggle={(option) => onToggleOption?.(option)} />
                 </fieldset>
                 {management && <button className="result-manage-table" type="button" aria-haspopup="dialog" onClick={() => {
                   managementDialog.current?.showModal();

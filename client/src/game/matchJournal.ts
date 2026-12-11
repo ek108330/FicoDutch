@@ -8,7 +8,7 @@ type RoundScore = { id: string; score: number; base: number; total: number; left
   remainingCards?: number; blackKingsInHand?: number };
 
 export type MatchEvent =
-  | { kind: "deal"; players: { id: string; accountId?: string; name: string; isBot?: true; cards: JournalCard[] }[] }
+  | { kind: "deal"; isUnranked?: true; players: { id: string; accountId?: string; name: string; isBot?: true; cards: JournalCard[] }[] }
   | { kind: "replace"; playerId: string; added: JournalCard; removed: JournalCard }
   | { kind: "discard"; playerId: string; card: JournalCard; reference: number }
   | { kind: "reaction"; playerId: string; card: JournalCard; reference: number; openedAt: number | null }
@@ -51,6 +51,7 @@ export function logMatch(state: GameState, at: number, ...events: MatchEvent[]):
 export function logDeal(state: GameState, at: number) {
   return logMatch(state, at, {
     kind: "deal",
+    ...(state.isUnranked && { isUnranked: true }),
     players: state.players.map(({ id, accountId, pseudo, cards, isBot }) => ({ id, accountId, isBot, name: pseudo, cards: cards.map(journalCard) })),
   });
 }
@@ -92,6 +93,11 @@ export function completedRoundsAfter(journal: MatchJournal | undefined, after: n
       discardSeries = undefined;
       rounds.push(current);
     } else if (current?.number === entry.round) {
+      if (entry.kind === "deal" && entry.isUnranked) {
+        rounds.pop();
+        current = undefined;
+        continue;
+      }
       if (entry.kind === "discard" || entry.kind === "reaction") {
         discardSeries = tallyDiscard(discardSeries, entry.playerId, counts(entry.playerId));
       }

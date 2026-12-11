@@ -34,6 +34,7 @@ type GameTableProps = {
   localPlayerId: string;
   roundNumber?: number;
   latency?: number;
+  isUnranked?: true;
   players: TablePlayer[];
   members?: ReadonlyMap<string, HubPlayer>;
   anonymousProfiles?: AnonymousProfiles;
@@ -102,6 +103,7 @@ function DutchButton({ armed, toggle }: NonNullable<GameTableProps["dutchControl
 export default function GameTable({
   localPlayerId,
   roundNumber,
+  isUnranked,
   players,
   members,
   anonymousProfiles,
@@ -214,6 +216,7 @@ export default function GameTable({
       style={sceneArt ? { "--round-art": `url("${sceneArt}")` } as CSSProperties : undefined}
       data-player-count={players.length} inert={inert}>
       {latency !== undefined && <span className="table-latency" aria-label="Latence du serveur">{latency}</span>}
+      {isUnranked && <span className="table-ranking-mode">Partie non classée</span>}
       {overlay && <div className="table-start-overlay">{overlay}</div>}
       <div className="table-center" ref={center}>
         {controls}

@@ -224,7 +224,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await host.screenshot({ path: testInfo.outputPath("options-masquees-mobile.png") });
     await optionsToggle(host).press("Enter");
     await expect(optionsToggle(host)).toHaveAttribute("aria-expanded", "true");
-    await expect(roundOptions(host).getByRole("button")).toHaveCount(4);
+    await expect(roundOptions(host).getByRole("button")).toHaveCount(5);
     await expect(roundOptions(guest)).toBeHidden();
     await optionsToggle(guest).click();
     await expect(botDelay(host)).toHaveAttribute("aria-pressed", "false");
@@ -309,7 +309,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(options).toHaveAttribute("aria-expanded", "false");
       await expect(tiles).toBeHidden();
       await options.click();
-      await expect(tiles.getByRole("button")).toHaveCount(4);
+      await expect(tiles.getByRole("button")).toHaveCount(5);
       await expect(botDelay(page)).toHaveAttribute("aria-pressed", "true");
       await options.click();
       await expect(tiles).toBeHidden();
@@ -378,6 +378,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await host.setViewportSize({ width: 1280, height: 800 });
     await finalOptions.click();
     await expect(botDelay(host)).toHaveAttribute("aria-pressed", "true");
+    await host.getByRole("button", { name: "Non classé", exact: true }).click();
     await host.screenshot({ path: testInfo.outputPath("resultats-options-ouvertes.png") });
     await finalOptions.click();
     await host.setViewportSize({ width: 320, height: 568 });
@@ -391,7 +392,10 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     for (const seconds of ["3", "2", "1"]) {
       await Promise.all([host, guest].map((page) =>
         expect(page.locator(".table-start-panel").getByRole("progressbar", { name: "Nouvelle partie dans" })).toHaveAttribute("aria-valuenow", seconds)));
-      if (seconds === "3") await host.screenshot({ path: testInfo.outputPath("variantes-nouvelle-partie-mobile.png") });
+      if (seconds === "3") {
+        await expect(host.getByRole("region", { name: "Partie non classée" })).toBeVisible();
+        await host.screenshot({ path: testInfo.outputPath("variantes-nouvelle-partie-mobile.png") });
+      }
     }
     await expect.poll(async () => (await heardCues(guest)).filter((cue) => cue === "countdown-start.mp3")).toHaveLength(3);
     await guest.screenshot({ path: testInfo.outputPath("08-compte-a-rebours-nouvelle-partie.png") });
@@ -399,6 +403,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expectMusic(guest, "game-wave.mp3", true);
     for (const page of [host, guest]) {
       await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 9_000 });
+      await expect(page.locator(".table-ranking-mode")).toHaveText("Partie non classée");
       await expect(crowns(page)).toHaveCount(0);
       await expect(page.locator(".position-bottom .playing-card.face-down")).toHaveCount(6);
       await expect(page.locator(".position-top .playing-card.face-up")).toHaveCount(0);

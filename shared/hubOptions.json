@@ -2,5 +2,6 @@
   "isPrivate": "Hub Privé",
   "isFriendsOnly": "Hub Amis",
   "isAnonymous": "Partie anonyme",
-  "extraBotDiscardDelay": "Bot +1s"
+  "extraBotDiscardDelay": "Bot +1s",
+  "isUnranked": "Non classé"
 }

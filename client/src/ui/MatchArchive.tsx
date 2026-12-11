@@ -190,12 +190,18 @@ function MatchRanking({ match, navigate }: { match: SavedMatch; navigate: Naviga
 function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Navigate }) {
   const roster = new Map(match.players.map((player) => [player.id, player]));
   const rounds = match.totalRounds ?? match.rounds + Number(!!match.unfinished);
+  if (match.includesUnranked && rounds === 0) return <>
+    <p className="archive-note">Aucune manche classée à récapituler.</p>
+    <button type="button" className="archive-home-button" onClick={() => navigate("/")}>
+      <ArrowLeft size={17} aria-hidden="true" /> Revenir à l’accueil
+    </button>
+  </>;
   const activity = match.unfinished;
   const elapsed = Math.floor(Math.max(0, match.endedAt - match.startedAt) / 1_000);
   const duration = elapsed >= 60 ? `${Math.floor(elapsed / 60)} min ${elapsed % 60} s` : `${elapsed} s`;
   return <>
     <div className="archive-meta" role="group" aria-label="Totaux">
-      <span>{duration}</span>
+      {!match.includesUnranked && <span>{duration}</span>}
       <span>{plural(match.playerCount ?? match.players.length, "joueur")}</span>
       <span>{plural(rounds, "manche")}</span>
       <span>{plural(match.games ?? 1, "partie")}</span>

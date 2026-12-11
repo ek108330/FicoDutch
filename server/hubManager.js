@@ -40,11 +40,31 @@ function toggleRoundOption(socketId, request) {
   const hub = current?.hub;
   if (!current?.player.isHost || hub.id !== request?.hubId || !hub.gameStarted || hub.hostPause || hub.manualPause ||
       hub.gameNumber !== request.gameNumber || hub.resultsRound === undefined || hub.resultsRound !== request.roundNumber ||
-      hub.restartAt || typeof request.option !== "string" || !Object.hasOwn(optionLabels, request.option)) return false;
+      hub.restartAt || hub.startingRound !== undefined || typeof request.option !== "string" || !Object.hasOwn(optionLabels, request.option)) return false;
   const { option } = request;
   const enabled = !(hub.nextOptions?.[option] ?? hub[option]);
   if (enabled && option === "isFriendsOnly" && !current.player.accountId) return false;
   hub.nextOptions = { ...hub.nextOptions, [option]: enabled };
+  return true;
+}
+
+function lockNextRound(socketId, request) {
+  const current = findPlayerHub(socketId);
+  const hub = current?.hub;
+  if (!current?.player.isHost || hub.id !== request?.hubId || hub.gameNumber !== request.gameNumber ||
+      !hub.gameStarted || hub.gameFinished || hub.hostPause || hub.manualPause || hub.seatingFriends || hub.restartAt ||
+      hub.resultsRound === undefined || hub.resultsRound !== request.roundNumber ||
+      hub.players.filter(({ connected }) => connected).length < 2) return null;
+  hub.startingRound = hub.resultsRound + 1;
+  return { isUnranked: hub.nextOptions?.isUnranked ?? !!hub.isUnranked };
+}
+
+function cancelNextRound(socketId, request) {
+  const current = findPlayerHub(socketId);
+  const hub = current?.hub;
+  if (!current?.player.isHost || hub.id !== request?.hubId || hub.gameNumber !== request.gameNumber ||
+      hub.resultsRound !== request.roundNumber || hub.startingRound !== request.roundNumber + 1) return false;
+  delete hub.startingRound;
   return true;
 }
 
@@ -68,6 +88,7 @@ function publishRoundVariants(socketId, request) {
   if (!keys.every((key) => typeof request.variants?.[key] === "boolean")) return false;
   publishedVariantRounds.set(hub, request.roundNumber);
   delete hub.resultsRound;
+  delete hub.startingRound;
   applyNextOptions(hub);
   const changed = keys.some((key) => hub.variants[key] !== request.variants[key]);
   if (changed) hub.variants = Object.fromEntries(keys.map((key) => [key, request.variants[key]]));
@@ -186,7 +207,7 @@ function membership(hub, player) {
 function getAllHubs() {
   return Array.from(hubs.values(), (hub) => hub.isPrivate ? {
     id: hub.id, name: hub.name, creatorAvatar: hub.creatorAvatar, isPrivate: true, isFriendsOnly: hub.isFriendsOnly,
-    gameStarted: hub.gameStarted, gameFinished: hub.gameFinished,
+    gameStarted: hub.gameStarted, gameFinished: hub.gameFinished, isUnranked: hub.isUnranked,
     players: [], status: getHubStatus(hub),
   } : getPublicHub(hub));
 }
@@ -292,9 +313,9 @@ function joinHub(hubId, socketId, pseudo, accountId, avatarStyle, avatarPhotoId,
   const hub = hubs.get(hubId);
   const returning = hub && returningPlayer(hub, { id: accountId, pseudo }, token);
   const invited = !!hub && approved && !!accountId && friendHostId === hub.hostId;
-  const invitedDuringResults = invited && (hub.resultsRound !== undefined || hub.gameFinished) && !hub.restartAt;
+  const invitedDuringResults = invited && (hub.resultsRound !== undefined || hub.gameFinished) && !hub.restartAt && hub.startingRound === undefined;
   const botIndex = replaceBot && hub && hub.players.length >= hub.maxPlayers && !!accountId && friendHostId === hub.hostId &&
-    !hub.hostPause && !hub.restartAt && (!hub.gameStarted || hub.resultsRound !== undefined || hub.gameFinished)
+    !hub.hostPause && !hub.restartAt && hub.startingRound === undefined && (!hub.gameStarted || hub.resultsRound !== undefined || hub.gameFinished)
     ? hub.players.findIndex(({ isBot }) => isBot) : -1;
   if (!hub || (hub.gameFinished && !invitedDuringResults && botIndex < 0) || (hub.players.length >= hub.maxPlayers && botIndex < 0) ||
       (hub.isPrivate && !returning && !invitedDuringResults && (!approved || hub.gameStarted)) ||
@@ -496,7 +517,7 @@ function startHubGame(socketId, request) {
   const { cardCounts, variants, endThreshold } = request ?? {};
   const cardsPerPlayer = hub.variants.sixCards ? 6 : 4;
   const settingsMatch = request?.hubId === hub.id && endThreshold === hub.endThreshold &&
-    request.isAnonymous === hub.isAnonymous &&
+    request.isAnonymous === hub.isAnonymous && request.isUnranked === hub.isUnranked &&
     Object.keys(hub.variants).every((key) => variants?.[key] === hub.variants[key]);
   const countsMatch = cardCounts && typeof cardCounts === "object" && !Array.isArray(cardCounts) &&
     Object.keys(cardCounts).length === hub.players.length &&
@@ -540,6 +561,7 @@ function restartHubGame(socketId, request) {
   delete hub.manualPause;
   delete hub.roundRating;
   delete hub.resultsRound;
+  delete hub.startingRound;
   delete hub.restartAt;
   delete hub.restartVariants;
   publishedVariantRounds.delete(hub);
@@ -599,6 +621,7 @@ function resolveEncryptedRelay(socketId, request) {
 
 module.exports = {
   guestNameInUse, expiredGuests, withPlayerName, returningPlayer, publishRoundVariants, openRoundResults, toggleRoundOption,
+  lockNextRound, cancelNextRound,
   findPlayerHub, findAccountHub, getPlayingAccounts, getHub: (id) => hubs.get(id),
   getActiveMatchIds: () => [...hubs.values()].filter((hub) => hub.gameStarted).map((hub) => `${hub.id}:${hub.gameNumber}`),
   getAllHubs, privateHubMembers, createHub, joinHub, undoJoiningSeat, hasRoomForFriend, updateHubSettings,

@@ -18,6 +18,7 @@ import type { RewardRound } from "../../shared/rewardTypes";
 import { createRound } from "./game/createRound";
 import { anonymousThemeName, dealAnonymousProfiles } from "./game/anonymousProfiles";
 import { resumeGameClock } from "./game/gameClock";
+import { scheduleNextRound } from "./game/roundCycle";
 import { applyDepartures } from "./game/turn";
 import type { UpdateHostRound } from "./game/useRoundTurn";
 import GameSettings from "./ui/GameSettings";
@@ -65,7 +66,8 @@ function readTutorialProgress(): string[] {
 function prepareGame(hub: Hub) {
   const initial = createRound(hub.players.map(({ id, pseudo, accountId, isBot }) => ({ id, pseudo, accountId, isBot, totalScore: 0 })),
     hub.variants, hub.endThreshold);
-  const state = hub.isAnonymous ? { ...initial, anonymousProfiles: dealAnonymousProfiles(initial.players) } : initial;
+  const state = { ...initial, isUnranked: hub.isUnranked,
+    ...(hub.isAnonymous && { anonymousProfiles: dealAnonymousProfiles(initial.players) }) };
   return hub.tracked
     ? logDeal({ ...state, matchId: `${hub.id}:${hub.gameNumber}` }, performance.now()) : state;
 }
@@ -74,7 +76,7 @@ function matchClosure(round: HostRound, hub: Hub, status: "finished" | "interrup
   const { state, previousGames } = round;
   const journal = logMatch(state, performance.now(), { kind: "match-end", status }).journal;
   return {
-    report: matchStatistics(journal, status),
+    report: matchStatistics(journal, state.isUnranked ? "interrupted" : status),
     rounds: completedRoundsAfter(state.journal, hub.roundRating?.number ?? 0),
     ...(previousGames?.length && { table: matchStatistics(journal, "interrupted", false, previousGames) }),
   };
@@ -317,8 +319,23 @@ function App() {
         pausedAt.current !== null || !socket.connected || sealed.current === current.state.matchId) return;
     const state = update(current.state, hub.players, hub.nextOptions?.isAnonymous ?? !!hub.isAnonymous);
     if (hub.seatingFriends && current.state.phase === "results" && state.phase !== "results") return;
+    if (current.state.startingNextRound && !state.startingNextRound && state.roundNumber === current.state.roundNumber) {
+      socket.emit("hub:cancel-round-start", { hubId, gameNumber: hub.gameNumber, roundNumber: state.roundNumber });
+    }
     if (state !== current.state) storeHostRound({ ...current, state });
   }, [storeHostRound]);
+
+  const startNextRound = useCallback((roundNumber: number) => {
+    const hub = hubRef.current;
+    const state = hostRoundRef.current?.state;
+    if (!hub || !state || state.phase !== "results" || state.roundNumber !== roundNumber ||
+        state.startingNextRound || state.result?.gameWinnerIds.length || hub.resultsRound !== roundNumber) return;
+    const request = { hubId: hub.id, gameNumber: hub.gameNumber, roundNumber };
+    socket.timeout(5_000).emit("hub:round-start", request, (error: Error | null, settings?: { isUnranked: boolean }) => {
+      if (error || !settings || hubRef.current?.gameNumber !== request.gameNumber) return;
+      updateHostRound(hub.id, (current) => scheduleNextRound(current, roundNumber, performance.now(), settings.isUnranked));
+    });
+  }, [updateHostRound]);
 
   const restorePromotion = useCallback((round: HostRound) => {
     const hub = hubRef.current;
@@ -685,6 +702,7 @@ function App() {
       variants: state.variants,
       endThreshold: state.endThreshold,
       isAnonymous: hub.isAnonymous,
+      isUnranked: hub.isUnranked,
       backup,
       cardCounts: Object.fromEntries(
         state.players.map(({ id, cards }) => [id, cards.length])
@@ -822,6 +840,8 @@ function App() {
           hostRound={hostRound?.hubId === currentHub.id && hostRound.gameNumber === currentHub.gameNumber ? hostRound.state : null}
           peers={peers}
           updateHostRound={updateHostRound}
+          onStartNextRound={startNextRound}
+          nextRoundLocked={currentHub.startingRound !== undefined}
           onRestart={restartGame}
           onLeave={leaveHub}
           onInterrupt={interrupt}
@@ -924,6 +944,7 @@ function App() {
                           {hub.isPrivate
                             ? <span>Hub Privé{hub.isFriendsOnly && " · Amis"} · {hub.gameFinished ? "Terminée" : hub.gameStarted ? "En partie" : "En attente"}</span>
                             : <span>{hub.isFriendsOnly ? "Hub Amis · " : `${hub.players.length}/${hub.maxPlayers} joueurs · `}{hubStatusLabels[hub.status]}</span>}
+                          {hub.isUnranked && <span>Non classé</span>}
                           {pendingAdmission?.hubId === hub.id && <span role="status">{pendingAdmission.nextRound
                             ? "En attente de la prochaine manche" : "En attente de validation"}</span>}
                         </div>

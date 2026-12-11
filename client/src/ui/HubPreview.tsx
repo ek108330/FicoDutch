@@ -19,7 +19,7 @@ export default function HubPreview({ hub, canJoin, onClose, onJoin }: Props) {
   return (
     <dialog className="hub-management" ref={dialog} aria-labelledby={title} onClose={onClose}>
       <h2 id={title}><HubName hub={hub} /></h2>
-      <p>{hubStatusLabels[hub.status]} · {hub.players.length}/{hub.maxPlayers} joueurs</p>
+      <p>{hubStatusLabels[hub.status]} · {hub.players.length}/{hub.maxPlayers} joueurs{hub.isUnranked && " · Non classé"}</p>
       <p>{hub.endThreshold === null ? "Partie sans limite de points" : `Fin de partie à ${hub.endThreshold} points`}</p>
       <div className="variant-grid preview-variants" role="group" aria-label="Variantes">
         {Object.entries(VARIANT_LABELS).map(([key, label]) => {

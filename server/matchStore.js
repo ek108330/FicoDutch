@@ -94,10 +94,12 @@ function cleanReport(raw, seats, status, partial) {
     unfinished = {
       round: raw.unfinished.round, reactions: count(raw.unfinished.reactions), penalties: count(raw.unfinished.penalties),
       exchanges: count(raw.unfinished.exchanges), gifts: count(raw.unfinished.gifts),
+      ...(integer(raw.unfinished.gameRound) && raw.unfinished.gameRound > raw.unfinished.round && { gameRound: raw.unfinished.gameRound }),
       ...(Object.keys(discardsByPlayer).length && { discardsByPlayer }),
     };
   }
-  return { status, partial, rounds: raw.rounds, players, awards, ...(unfinished && { unfinished }) };
+  return { status, partial, rounds: raw.rounds, players, awards, ...(unfinished && { unfinished }),
+    ...(raw.includesUnranked === true && { includesUnranked: true }) };
 }
 
 function createMatchStore(db, onRewards) {
@@ -112,7 +114,8 @@ function createMatchStore(db, onRewards) {
   async function register(hub, now = Date.now()) {
     const id = matchId(hub);
     return db.transaction(async (tx) => {
-      await tx.query("INSERT INTO matches (id, started_at, checkpoint_at) VALUES ($1, $2, $2) ON CONFLICT DO NOTHING", [id, now]);
+      const checkpoint = hub.isUnranked ? { status: "interrupted", partial: true, rounds: 0, players: [], awards: {}, includesUnranked: true } : null;
+      await tx.query("INSERT INTO matches (id, started_at, checkpoint_at, checkpoint) VALUES ($1, $2, $2, $3) ON CONFLICT DO NOTHING", [id, now, checkpoint]);
       for (const seat of hub.players) await addSeat(tx, id, seat, true);
     });
   }
@@ -261,17 +264,18 @@ function createMatchStore(db, onRewards) {
   async function getTableSummary(match) {
     const { rows } = await db.query(`
       SELECT m.id, m.started_at, m.report->>'status' AS status, m.report->'players' AS players,
-        m.report->'rounds' AS rounds, m.report ? 'unfinished' AS unfinished
+        m.report->'rounds' AS rounds, m.report ? 'unfinished' AS unfinished, m.report ? 'includesUnranked' AS unranked
       FROM matches m WHERE m.id LIKE $1 AND m.ended_at IS NOT NULL AND m.started_at <= $2
       ORDER BY m.started_at DESC, m.id DESC
     `, [match.id.split(":")[0] + ":%", match.startedAt]);
     const { table, ...report } = match;
     const summary = table ? { ...report, ...table, status: report.status } : report;
-    const official = rows.find(({ status }) => status === "finished");
+    const rankedGames = rows.filter(({ unranked, rounds, unfinished }) => !unranked || rounds > 0 || unfinished);
+    const official = rankedGames.find(({ status }) => status === "finished");
     const playerKey = ({ accountId, id }) => accountId ?? id;
     const participants = new Map(summary.players.map((player) => [playerKey(player), player]));
     if (!table) {
-      for (const previous of rows) {
+      for (const previous of rankedGames) {
         if (previous.id === match.id) continue;
         for (const { rank, total, eligible, ...player } of previous.players) {
           const key = playerKey(player);
@@ -292,11 +296,12 @@ function createMatchStore(db, onRewards) {
     });
     return { ...summary, players: [...players, ...ranks.values()],
       startedAt: Number(rows.at(-1)?.started_at ?? report.startedAt),
-      games: rows.length,
-      totalRounds: rows.reduce((total, { rounds, unfinished }) => total + rounds + Number(unfinished), 0),
-      playerCount: new Set(rows.flatMap(({ players }) => players.map(playerKey))).size,
-      ratingMovements: await getRatingMovements(rows.map(({ id }) => id)),
-      scopeIncomplete: rows.length > 1 && !table };
+      games: rankedGames.length,
+      totalRounds: rankedGames.reduce((total, { rounds, unfinished }) => total + rounds + Number(unfinished), 0),
+      playerCount: new Set(rankedGames.flatMap(({ players }) => players.map(playerKey))).size,
+      ratingMovements: await getRatingMovements(rankedGames.map(({ id }) => id)),
+      ...(rows.some(({ unranked }) => unranked) && { includesUnranked: true }),
+      scopeIncomplete: rankedGames.length > 1 && !table };
   }
 
   async function listPlayers(query, after = null, limit = 30, weekAt = Date.now(), includeBots = true, activeAt = null) {
@@ -468,7 +473,7 @@ function createMatchStore(db, onRewards) {
 
   return { register, addSeat: (id, seat) => addSeat(db, id, seat), replaceBotSeat,
     hasSeat, nameReserved, checkpoint, finish, recordDeparture, getRating,
-    recordRounds: (id, rounds, now, starts, names) => recordRatedRounds(db, id, rounds, now, starts, names), reportHistory,
+    recordRounds: (id, rounds, now, starts, names, unranked) => recordRatedRounds(db, id, rounds, now, starts, names, unranked), reportHistory,
     getMatch, getRatingMovements, getTableSummary, getProfile, listPlayers, listSortedPlayers, listMatches, listBots, staleMatches };
 }
 

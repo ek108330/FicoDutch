@@ -56,7 +56,7 @@ function cleanRound(round, seats, previous) {
       blackKings += blackKingsInHand;
       if (blackKings > 2) return null;
     }
-    if (!previous && !seat.starting) return null;
+    if (round.number === 1 && !seat.starting) return null;
     ids.add(id);
   }
   if (ids.size !== scores.length) return null;
@@ -73,11 +73,11 @@ function cleanRound(round, seats, previous) {
       (entry === dutch && failedDutch || entry === empty && failedEmpty ? 10 : 0))) return null;
   const required = previous ? previous.filter(({ left }) => !left).map(({ id }) => id) :
     [...seats.values()].filter(({ starting }) => starting).map(({ seat_id }) => seat_id);
-  if (required.some((id) => !ids.has(id) && !(previous && seats.get(id)?.departure))) return null;
+  if (required.some((id) => !ids.has(id) && !(round.number > 1 && seats.get(id)?.departure))) return null;
   return scores.map(({ id, score, left, remainingCards, blackKingsInHand }) => ({ id, score, left, remainingCards, blackKingsInHand }));
 }
 
-async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts, roundNames) {
+async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts, roundNames, unrankedRounds) {
   if (!Array.isArray(rounds) || !rounds.length || rounds.length > 20) return null;
   return db.transaction(async (tx) => {
     const { rows: [match] } = await tx.query("SELECT started_at, ended_at FROM matches WHERE id = $1 FOR UPDATE", [matchId]);
@@ -91,12 +91,16 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts
     const validated = [];
     for (const round of rounds) {
       if (!Number.isSafeInteger(round?.number) || round.number < 1 || round.number > 1_000_000) return null;
+      if (unrankedRounds?.has(round.number) || (unrankedRounds && !roundStarts?.has(round.number))) return null;
       if (round.number <= number && round.number <= (last?.number ?? 0)) continue;
-      if (match.ended_at !== null || round.number !== number + 1) return null;
+      let next = number + 1;
+      while (unrankedRounds?.has(next)) next++;
+      if (match.ended_at !== null || round.number !== next) return null;
       if ((referenceTime ?? Date.now()) + 1_000 < Number(match.started_at) + round.number * minimumRoundMs) return null;
       const scores = cleanRound(round, seats, previous);
       if (!scores) return null;
-      validated.push({ number: ++number, scores, announcer: round.announcer, activity: round.activity });
+      number = round.number;
+      validated.push({ number, scores, announcer: round.announcer, activity: round.activity });
       previous = scores;
     }
     const results = [];

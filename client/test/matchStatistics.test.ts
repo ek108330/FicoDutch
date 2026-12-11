@@ -13,6 +13,24 @@ const red = card("hearts-K", 13);
 const fit = card("spades-5", 5);
 const hand = (playerId: string, selected: typeof black) => ({ playerId, card: selected });
 
+test("les bilans mixtes excluent entièrement les actions et résultats non classés", () => {
+  let state = createRound(players, DEFAULT_VARIANTS, null);
+  for (const number of [1, 2, 3]) {
+    state = logDeal({ ...state, roundNumber: number, isUnranked: number === 2 ? undefined : true }, 0);
+    state = logMatch(state, 300, { kind: "reaction", playerId: "alice", card: fit, reference: 1, openedAt: 0 });
+    if (number < 3) state = logMatch(state, 500, {
+      kind: "round-result", announcer: null, dutchPenalty: false, winners: ["alice"],
+      scores: [{ id: "alice", score: 0, base: 0, total: 0, left: false }, { id: "bob", score: 6, base: 6, total: 6, left: false }],
+    });
+  }
+  const report = matchStatistics(state.journal, "interrupted");
+  assert.equal(report.includesUnranked, true);
+  assert.equal(report.rounds, 1);
+  assert.equal(report.unfinished, undefined);
+  assert.equal(report.players.find(({ id }) => id === "alice")?.reactions, 1);
+  assert.deepEqual(completedRoundsAfter(state.journal, 0).map(({ number }) => number), [2]);
+});
+
 function sample(events: { at: number; event: MatchEvent }[], twoRounds = false) {
   const initial = createRound(players, DEFAULT_VARIANTS, 50);
   let state = logMatch({ ...initial, matchId: "a-match" }, 0, {
