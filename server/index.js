@@ -21,7 +21,7 @@ const {
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, finishHubGame, canRestartHubGame, restartHubGame,
   changeManualPause, finishManualResume,
   addHubBot, removeHubGuest, interruptHub, relayLobbyMessage, resolveEncryptedRelay, findPlayerHub, getHub, getActiveMatchIds,
-  undoJoiningSeat, hasRoomForFriend,
+  undoJoiningSeat, hasRoomForFriend, removeSeat, watchLobbyTyping,
   guestNameInUse, expiredGuests, withPlayerName, applyRoundRating, nextHumanHost, promoteHost, privateHubMembers, returningPlayer, publishRoundVariants,
   findAccountHub, getPlayingAccounts, openRoundResults, readHubChat, relayLobbyTyping, toggleRoundOption, lockNextRound, cancelNextRound,
 } = require("./hubManager");
@@ -631,8 +631,10 @@ io.on("connection", (socket) => {
   });
 
   onEvent("hub:chat-history", (request, acknowledge) => {
-    if (typeof acknowledge === "function") acknowledge(readHubChat(socket.id, request?.hubId));
+    if (typeof acknowledge === "function") acknowledge(readHubChat(socket.id, request));
   });
+
+  onEvent("hub:chat-watch", (request) => watchLobbyTyping(socket.id, request));
 
   onEvent("hub:chat-typing", (request) => {
     const result = relayLobbyTyping(socket.id, request);
@@ -1119,7 +1121,7 @@ async function start() {
     let updated = false;
     for (const { hub, player } of expiredGuests()) {
       if (getHub(hub.id) !== hub) continue;
-      removePlayer(player.socketId);
+      removeSeat(hub, player);
       updated = true;
     }
     if (updated) broadcastHubs();

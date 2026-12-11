@@ -5,7 +5,7 @@ const {
   addHubBot, completeHostResume, createHub, disconnectPlayer, expireHostPause, finishHubGame, getAllHubs, getHub, interruptHub, joinHub,
   relayLobbyMessage, removeHubGuest, removePlayer, resolveEncryptedRelay, resolvePeerRelay, restartHubGame, resumeHub, startHubGame, updateHubSettings,
   changeManualPause, finishManualResume, openRoundResults, publishRoundVariants, readHubChat, scheduleFirstRound, toggleRoundOption,
-  lockNextRound, cancelNextRound,
+  lockNextRound, cancelNextRound, findPlayerHub, undoJoiningSeat, promoteHost, removeSeat, relayLobbyTyping, watchLobbyTyping,
 } = require("./hubManager");
 
 function openTable(t, hostSocket, guestSocket) {
@@ -385,6 +385,7 @@ test("le chat conserve son historique pendant le Hub et limite son accès aux me
   const { hub: otherHub } = createHub("chat-other", "Camille");
   t.after(() => removePlayer("chat-other"));
   const text = { hubId: hub.id, kind: "text", text: "  Salut tout le monde !  ", pseudo: "Alice" };
+  const history = (socketId) => readHubChat(socketId, { hubId: hub.id })?.messages ?? null;
   assert.equal(relayLobbyMessage("chat-other", text, 1_000).status, "unavailable");
   assert.equal(relayLobbyMessage("chat-guest", { ...text, hubId: otherHub.id }, 1_000).status, "unavailable");
   assert.equal(relayLobbyMessage("chat-guest", { ...text, text: "   " }, 1_000).status, "invalid");
@@ -406,32 +407,92 @@ test("le chat conserve son historique pendant le Hub et limite son accès aux me
   startHubGame("chat-host", request);
   assert.equal(relayLobbyMessage("chat-guest", text, 7_000).status, "unavailable");
   assert.equal(relayLobbyMessage("chat-guest", emoji, 7_000).status, "unavailable");
-  assert.equal(readHubChat("chat-guest", hub.id), null);
+  assert.equal(history("chat-guest"), null);
 
   const round = { hubId: hub.id, gameNumber: 1, roundNumber: 1 };
   const paused = changeManualPause("chat-host", { ...round, action: "pause" }, 7_000);
-  assert.equal(readHubChat("chat-guest", hub.id).length, 2);
+  assert.equal(history("chat-guest").length, 2);
   assert.equal(relayLobbyMessage("chat-guest", { ...text, text: "En pause" }, 7_000).status, "ok");
   changeManualPause("chat-host", { ...round, action: "resume" }, 8_000);
   finishManualResume(paused, 11_000, 11_000);
-  assert.equal(readHubChat("chat-guest", hub.id), null);
+  assert.equal(history("chat-guest"), null);
 
   assert.equal(openRoundResults("chat-guest", round), false);
   assert.equal(openRoundResults("chat-host", { ...round, roundNumber: 2 }), false);
   assert.equal(openRoundResults("chat-host", round), true);
-  assert.deepEqual(readHubChat("chat-guest", hub.id).map(({ text, emoji }) => text ?? emoji),
+  assert.deepEqual(history("chat-guest").map(({ text, emoji }) => text ?? emoji),
     ["Salut tout le monde !", "clap", "En pause"]);
-  assert.equal(readHubChat("chat-other", hub.id), null);
+  assert.equal(history("chat-other"), null);
   assert.equal(publishRoundVariants("chat-host", { ...round, roundNumber: 2, variants: hub.variants }), true);
-  assert.equal(readHubChat("chat-guest", hub.id), null);
+  assert.equal(history("chat-guest"), null);
   assert.equal(openRoundResults("chat-host", { ...round, roundNumber: 2 }), true);
   assert.equal(finishHubGame("chat-host", 1), true);
   assert.equal(restartHubGame("chat-host", { ...round, variants: hub.variants }), true);
-  assert.equal(readHubChat("chat-guest", hub.id), null);
+  assert.equal(history("chat-guest"), null);
   assert.equal(openRoundResults("chat-host", { ...round, gameNumber: 2 }), true);
-  assert.equal(readHubChat("chat-guest", hub.id).length, 3);
+  assert.equal(history("chat-guest").length, 3);
   assert.ok(interruptHub("chat-host", hub.id));
-  assert.equal(readHubChat("chat-guest", hub.id), null);
+  assert.equal(history("chat-guest"), null);
+});
+
+test("les pages du chat gardent leur borne quand un nouveau message arrive", (t) => {
+  const { hub } = openTable(t, "history-host", "history-guest");
+  const request = { hubId: hub.id };
+  function send(index) {
+    const text = String(index);
+    return relayLobbyMessage("history-host", { ...request, kind: "text", text }, index * 3000).message;
+  }
+  const messages = Array.from({ length: 45 }, (_, index) => send(index));
+  const recent = readHubChat("history-guest", request);
+  assert.equal(recent.nextBefore, 25);
+  assert.deepEqual(recent.messages, messages.slice(25));
+  send(45);
+  const previous = readHubChat("history-guest", { ...request, before: recent.nextBefore });
+  assert.deepEqual(previous, { messages: messages.slice(5, 25), nextBefore: 5 });
+  assert.deepEqual(readHubChat("history-guest", { ...request, before: previous.nextBefore }),
+    { messages: messages.slice(0, 5), nextBefore: null });
+  assert.equal(readHubChat("history-guest", { ...request, before: 50 }), null);
+  assert.equal(readHubChat("history-guest", { ...request, before: "5" }), null);
+  assert.equal(readHubChat("absent", { ...request, before: 5 }), null);
+});
+
+test("la saisie cible le chat visible, ignore les répétitions rapprochées et suit la nouvelle connexion", (t) => {
+  const { hub, guest } = openTable(t, "typing-host", "typing-guest");
+  const request = { hubId: hub.id };
+  watchLobbyTyping("typing-host", { ...request, enabled: true });
+  const active = { ...request, typing: true };
+  assert.deepEqual(relayLobbyTyping("typing-host", active, 1000).socketIds, []);
+  watchLobbyTyping("typing-guest", { ...request, enabled: true });
+  assert.equal(relayLobbyTyping("typing-host", active, 2000), null);
+  assert.deepEqual(relayLobbyTyping("typing-host", active, 3000).socketIds, ["typing-guest"]);
+  assert.ok(resumeHub("typing-replacement", guest, 3500));
+  assert.deepEqual(relayLobbyTyping("typing-host", active, 5000).socketIds, []);
+  watchLobbyTyping("typing-replacement", { ...request, enabled: true });
+  assert.deepEqual(relayLobbyTyping("typing-host", active, 7000).socketIds, ["typing-replacement"]);
+  watchLobbyTyping("typing-replacement", { ...request, enabled: false });
+  assert.deepEqual(relayLobbyTyping("typing-host", { ...request, typing: false }, 7001).socketIds, []);
+  assert.equal(relayLobbyTyping("typing-host", { ...request, typing: false }, 7002), null);
+});
+
+test("l’index des connexions suit les annulations d’admission, les départs et la promotion", (t) => {
+  const { hub, request } = openTable(t, "index-host", "index-guest");
+  t.after(() => removePlayer("index-guest"));
+  const table = getHub(hub.id);
+  const { session } = joinHub(hub.id, "index-third", "Camille");
+  assert.equal(findPlayerHub("index-third").hub, table);
+  undoJoiningSeat(table, session.playerId);
+  assert.equal(findPlayerHub("index-third"), null);
+  assert.ok(startHubGame("index-host", request).hub);
+  const current = findPlayerHub("index-host");
+  assert.ok(promoteHost(current, findPlayerHub("index-guest").player, 1000));
+  assert.equal(findPlayerHub("index-host"), null);
+  assert.equal(findPlayerHub("index-guest").player.isHost, true);
+  const { player } = findPlayerHub("index-guest");
+  disconnectPlayer("index-guest", 2000);
+  assert.equal(findPlayerHub("index-guest"), null);
+  assert.equal(findPlayerHub(null), null);
+  removeSeat(table, player);
+  assert.equal(getHub(hub.id), undefined);
 });
 
 test("le relais chiffré vérifie les identités et ne transmet que l’enveloppe autorisée", (t) => {

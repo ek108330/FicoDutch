@@ -5,7 +5,7 @@ const eventName = /^[256](?:\d+-)?\d*\["([a-z:-]{1,48})"/;
 const allowedEvents = new Set((
   "friends:changed friends:presence rewards:updated hubs:update hubs:watch hubs:snapshot hubs:delta network:latency " +
   "hub:add-bot hub:admission hub:admission-decision hub:backup-confirmed hub:backup-ready hub:backup-round hub:cancel-admission " +
-  "hub:cancel-round-start hub:card-blocked hub:chat-history hub:chat-typing hub:checkpoint hub:create hub:created " +
+  "hub:cancel-round-start hub:card-blocked hub:chat-history hub:chat-typing hub:chat-watch hub:checkpoint hub:create hub:created " +
   "hub:closed hub:ended hub:error hub:finish hub:friend-invitation hub:friend-invitation-closed hub:friend-invitation-decision " +
   "hub:host-ready hub:interrupt hub:invite-friends hub:join hub:joined hub:leave hub:left hub:lobby-chat hub:pause " +
   "hub:peer-relay hub:peer-signal hub:preview hub:preview-watch hub:promotion hub:rate-rounds hub:remove-guest hub:requests " +

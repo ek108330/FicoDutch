@@ -1,5 +1,8 @@
 {
   "maxMessageLength": 200,
+  "historyPageSize": 20,
+  "typingIdleMs": 2200,
+  "typingRefreshMs": 2000,
   "emojis": {
     "pause": { "symbol": "⏸︎", "label": "Demande de pause" },
     "wave": { "symbol": "👋", "label": "Salut" },

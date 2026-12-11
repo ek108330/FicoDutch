@@ -1,13 +1,15 @@
 const { randomBytes, randomUUID } = require("crypto");
-const { emojis, maxMessageLength } = require("../shared/hubSocial.json");
+const { emojis, historyPageSize, maxMessageLength, typingRefreshMs } = require("../shared/hubSocial.json");
 const endThresholds = require("../shared/endThresholds.json");
 const optionLabels = require("../shared/hubOptions.json");
 const { validTheme, resolveBotNames } = require("./botNames");
 
 const hubs = new Map();
+const connectedSeats = new Map();
 const departedPlayers = new WeakMap();
 const publishedVariantRounds = new WeakMap();
 const chatHistories = new WeakMap();
+const typingSubscribers = new WeakSet();
 const botParticipants = new WeakMap();
 
 function rememberBots(hub) {
@@ -149,11 +151,24 @@ const HOST_GRACE_MS = 120_000;
 const CHAT_INTERVAL_MS = 3_000;
 
 function findPlayerHub(socketId) {
-  for (const hub of hubs.values()) {
-    const player = hub.players.find((entry) => entry.socketId === socketId);
-    if (player) return { hub, player };
-  }
-  return null;
+  return connectedSeats.get(socketId) ?? null;
+}
+
+function forgetSocket(player) {
+  connectedSeats.delete(player.socketId);
+  typingSubscribers.delete(player);
+  delete player.lastLobbyTypingAt;
+}
+
+function attachSocket(hub, player, socketId) {
+  forgetSocket(player);
+  player.socketId = socketId;
+  connectedSeats.set(socketId, { hub, player });
+}
+
+function deleteHub(hub) {
+  for (const player of hub.players) forgetSocket(player);
+  hubs.delete(hub.id);
 }
 
 function findAccountHub(accountId) {
@@ -223,12 +238,23 @@ function canUseHubChat(hub) {
   return !hub.gameStarted || hub.manualPause || hub.hostPause || hub.resultsRound !== undefined || hub.gameFinished;
 }
 
-function readHubChat(socketId, hubId) {
+function readHubChat(socketId, request) {
   const current = findPlayerHub(socketId);
-  if (!current || current.hub.id !== hubId || !canUseHubChat(current.hub)) return null;
+  if (!current || current.hub.id !== request?.hubId || !canUseHubChat(current.hub)) return null;
   const history = chatHistories.get(current.hub) ?? [];
-  return current.hub.gameStarted && current.hub.isAnonymous
-    ? history.map((message) => ({ ...message, pseudo: "Joueur anonyme" })) : history;
+  const end = request.before === undefined ? history.length : request.before;
+  if (!Number.isSafeInteger(end) || end < 0 || end > history.length) return null;
+  const start = Math.max(0, end - historyPageSize);
+  const messages = history.slice(start, end);
+  return { nextBefore: start || null, messages: current.hub.gameStarted && current.hub.isAnonymous
+    ? messages.map((message) => ({ ...message, pseudo: "Joueur anonyme" })) : messages };
+}
+
+function watchLobbyTyping(socketId, request) {
+  const current = findPlayerHub(socketId);
+  if (!current || current.hub.id !== request?.hubId) return;
+  if (request.enabled === true && canUseHubChat(current.hub)) typingSubscribers.add(current.player);
+  if (request.enabled === false) typingSubscribers.delete(current.player);
 }
 
 function relayLobbyTyping(socketId, request, now = Date.now()) {
@@ -236,11 +262,13 @@ function relayLobbyTyping(socketId, request, now = Date.now()) {
   if (!current || current.hub.id !== request?.hubId || !canUseHubChat(current.hub) ||
       typeof request.typing !== "boolean") return null;
   const { hub, player } = current;
-  if (request.typing && now - (player.lastLobbyTypingAt ?? 0) < 600) return null;
+  const previous = player.lastLobbyTypingAt;
+  if (request.typing ? !typingSubscribers.has(player) || (previous !== undefined && now - previous < typingRefreshMs - 200)
+    : previous === undefined) return null;
   if (request.typing) player.lastLobbyTypingAt = now;
   else delete player.lastLobbyTypingAt;
   return {
-    socketIds: hub.players.flatMap((member) => member.socketId && member !== player ? [member.socketId] : []),
+    socketIds: hub.players.flatMap((member) => member.socketId && member !== player && typingSubscribers.has(member) ? [member.socketId] : []),
     signal: { hubId: hub.id, playerId: player.id, typing: request.typing,
       pseudo: hub.gameStarted && hub.isAnonymous ? "Joueur anonyme" : player.pseudo },
   };
@@ -264,6 +292,7 @@ function relayLobbyMessage(socketId, request, now = Date.now()) {
     return { status: "slow" };
   }
   player.lastLobbyMessageAt = now;
+  delete player.lastLobbyTypingAt;
   const message = { ...content, id: randomUUID(), hubId: hub.id, playerId: player.id, sentAt: now,
     pseudo: hub.gameStarted && hub.isAnonymous ? "Joueur anonyme" : player.pseudo };
   const history = chatHistories.get(hub) ?? [];
@@ -302,6 +331,7 @@ function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, av
     endThreshold: 100,
   };
   hubs.set(hub.id, hub);
+  attachSocket(hub, host, socketId);
   return membership(hub, host);
 }
 
@@ -331,6 +361,7 @@ function joinHub(hubId, socketId, pseudo, accountId, avatarStyle, avatarPhotoId,
     guestExpiresAt: identity.guestExpiresAt ?? player.guestExpiresAt });
   const replacedBot = botIndex < 0 ? undefined : hub.players.splice(botIndex, 1)[0];
   hub.players.push(player);
+  attachSocket(hub, player, socketId);
   resolveBotNames(hub);
   if (returning) departedPlayers.get(hub).delete(returning.token);
   return { ...membership(hub, player), ...(replacedBot && { replacedBot, botIndex }) };
@@ -339,7 +370,7 @@ function joinHub(hubId, socketId, pseudo, accountId, avatarStyle, avatarPhotoId,
 function undoJoiningSeat(hub, playerId, replacedBot, botIndex) {
   if (hubs.get(hub.id) !== hub) return;
   const index = hub.players.findIndex(({ id }) => id === playerId);
-  if (index >= 0) hub.players.splice(index, 1);
+  if (index >= 0) forgetSocket(hub.players.splice(index, 1)[0]);
   if (replacedBot && hub.players.length < hub.maxPlayers) hub.players.splice(botIndex, 0, replacedBot);
 }
 
@@ -386,14 +417,19 @@ function addHubBot(socketId, hubId, profiles = []) {
 
 function removePlayer(socketId, allowReturn = false) {
   const current = findPlayerHub(socketId);
-  if (!current) return null;
-  const { hub, player } = current;
+  return current ? removeSeat(current.hub, current.player, allowReturn) : null;
+}
+
+function removeSeat(hub, player, allowReturn = false) {
+  const index = hub.players.indexOf(player);
+  if (hubs.get(hub.id) !== hub || index < 0) return null;
   if (player.isHost) {
-    hubs.delete(hub.id);
+    deleteHub(hub);
     return { hubId: hub.id, deleted: true };
   }
+  forgetSocket(player);
   if (allowReturn && hub.gameStarted && !hub.gameFinished) reserveReturn(hub, player);
-  hub.players.splice(hub.players.indexOf(player), 1);
+  hub.players.splice(index, 1);
   return { hubId: hub.id, deleted: false };
 }
 
@@ -404,6 +440,7 @@ function removeHubGuest(socketId, hubId, playerId) {
   const index = hub.players.findIndex(({ id, isHost }) => id === playerId && !isHost);
   if (index === -1) return null;
   const [guest] = hub.players.splice(index, 1);
+  forgetSocket(guest);
   return { socketId: guest.socketId };
 }
 
@@ -413,7 +450,7 @@ function interruptHub(socketId, hubId) {
     return null;
   }
   const socketIds = current.hub.players.map((player) => player.socketId).filter(Boolean);
-  hubs.delete(hubId);
+  deleteHub(current.hub);
   return socketIds;
 }
 
@@ -425,6 +462,7 @@ function promoteHost(current, successor, now = Date.now(), eligible) {
   const { hub, player } = current;
   if (!player.isHost || !successor || successor !== nextHumanHost(hub, eligible)) return false;
   hub.players.splice(hub.players.indexOf(player), 1);
+  forgetSocket(player);
   successor.isHost = true;
   reserveReturn(hub, player);
   hub.hostId = successor.id;
@@ -439,6 +477,7 @@ function disconnectPlayer(socketId, now = Date.now()) {
   const current = findPlayerHub(socketId);
   if (!current || !current.hub.gameStarted) return removePlayer(socketId);
   const { hub, player } = current;
+  forgetSocket(player);
   player.socketId = null;
   player.connected = false;
   if (player.isHost) {
@@ -452,7 +491,7 @@ function disconnectPlayer(socketId, now = Date.now()) {
 function expireHostPause(hubId, pauseUntil, now = Date.now()) {
   const hub = hubs.get(hubId);
   if (!hub?.hostPause || hub.hostPause.until !== pauseUntil || now < pauseUntil) return false;
-  hubs.delete(hubId);
+  deleteHub(hub);
   return true;
 }
 
@@ -472,7 +511,7 @@ function resumeHub(socketId, request, now = Date.now(), accountId) {
       hub.hostPause ??= { startedAt: now, until: now + HOST_GRACE_MS };
       if (hub.manualPause) delete hub.manualPause.resumeAt;
     }
-    player.socketId = socketId;
+    attachSocket(hub, player, socketId);
     player.connected = true;
     player.connectionVersion++;
   }
@@ -626,8 +665,9 @@ module.exports = {
   getActiveMatchIds: () => [...hubs.values()].filter((hub) => hub.gameStarted).map((hub) => `${hub.id}:${hub.gameNumber}`),
   getAllHubs, privateHubMembers, getPublicHub, listHubs: () => hubs.values(),
   createHub, joinHub, undoJoiningSeat, hasRoomForFriend, updateHubSettings,
-  startHubGame, scheduleFirstRound, removePlayer,
+  startHubGame, scheduleFirstRound, removePlayer, removeSeat,
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, resolvePeerRelay, changeManualPause, finishManualResume,
   finishHubGame, canRestartHubGame, restartHubGame, resolveEncryptedRelay,
-  addHubBot, removeHubGuest, interruptHub, readHubChat, relayLobbyMessage, relayLobbyTyping, applyRoundRating, nextHumanHost, promoteHost,
+  addHubBot, removeHubGuest, interruptHub, readHubChat, relayLobbyMessage, relayLobbyTyping, watchLobbyTyping,
+  applyRoundRating, nextHumanHost, promoteHost,
 };

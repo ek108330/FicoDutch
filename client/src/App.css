@@ -794,6 +794,18 @@ input {
 
 .private-lobby .chat-log { height: 100%; }
 
+.chat-previous {
+  display: block;
+  align-self: flex-start;
+  margin: 0 0 4px;
+  padding: 2px 6px;
+  border: 1px solid #91bca6;
+  border-radius: 5px;
+  background: #e8f4ec;
+  color: #172d22;
+  font: inherit;
+}
+
 .chat-log ol {
   display: grid;
   gap: 3px;

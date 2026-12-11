@@ -87,6 +87,7 @@ export type HubEnd = { hubId: string; reason: "removed" | "interrupted"; matchId
 export type HubEmoji = keyof typeof hubSocial.emojis;
 export type LobbyChatContent = { kind: "text"; text: string } | { kind: "emoji"; emoji: HubEmoji };
 export type LobbyChatMessage = LobbyChatContent & { id: string; hubId: string; playerId: string; pseudo: string; sentAt: number };
+export type LobbyChatPage = { messages: LobbyChatMessage[]; nextBefore: number | null };
 export type LobbyChatTyping = { hubId: string; playerId: string; pseudo: string; typing: boolean };
 export type LobbyChatStatus = "ok" | "unavailable" | "invalid" | "slow";
 

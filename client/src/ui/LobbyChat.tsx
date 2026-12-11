@@ -1,17 +1,16 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Smile } from "lucide-react";
-import { emojis, maxMessageLength } from "../../../shared/hubSocial.json";
-import type { LobbyChatContent, LobbyChatMessage, LobbyChatStatus, LobbyChatTyping } from "../../../shared/hubTypes";
+import { emojis, maxMessageLength, typingIdleMs, typingRefreshMs } from "../../../shared/hubSocial.json";
+import type { LobbyChatContent, LobbyChatMessage, LobbyChatPage, LobbyChatStatus, LobbyChatTyping } from "../../../shared/hubTypes";
 import { socket } from "../network/socket";
 import EmojiButtons from "./EmojiButtons";
 
 type Props = { hubId: string; connected: boolean; playerNames?: Record<string, { pseudo: string }> };
 const chatTime = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
-const typingIdleMs = 2200;
-const typingRefreshMs = 1000;
 
 export default function LobbyChat({ hubId, connected, playerNames }: Props) {
   const [messages, setMessages] = useState<LobbyChatMessage[]>([]);
+  const [pagination, setPagination] = useState<{ connection?: string; before: number | null; loading?: boolean }>();
   const [text, setText] = useState("");
   const [notice, setNotice] = useState("");
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -21,10 +20,30 @@ export default function LobbyChat({ hubId, connected, playerNames }: Props) {
   const emojiPicker = useRef<HTMLDivElement>(null);
   const emojiTrigger = useRef<HTMLButtonElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  const historyRequest = useRef<AbortController | null>(null);
+  const scroll = useRef<"bottom" | { top: number; height: number } | null>(null);
+  const connection = connected ? socket.id : undefined;
+  const currentPage = pagination?.connection === connection ? pagination : undefined;
+  const nextBefore = connection === undefined ? null : currentPage?.before ?? null;
+  const loadingPrevious = currentPage?.loading ?? false;
+
+  const stopTyping = useCallback(() => {
+    window.clearTimeout(typing.current.idleTimer);
+    window.clearTimeout(typing.current.refreshTimer);
+    if (typing.current.advertised && socket.connected) socket.emit("hub:chat-typing", { hubId, typing: false });
+    typing.current = { advertised: false, idleTimer: 0, refreshTimer: 0 };
+  }, [hubId]);
 
   useEffect(() => {
-    let active = true;
+    const request = new AbortController();
+    historyRequest.current = request;
     const expiry = new Map<string, number>();
+    let tail: Set<string> | undefined = new Set();
+    function clearWriters() {
+      for (const timer of expiry.values()) window.clearTimeout(timer);
+      expiry.clear();
+      setWriters({});
+    }
     function removeWriter(id: string) {
       window.clearTimeout(expiry.get(id));
       expiry.delete(id);
@@ -36,7 +55,7 @@ export default function LobbyChat({ hubId, connected, playerNames }: Props) {
       });
     }
     function receiveTyping(signal: LobbyChatTyping) {
-      if (!connected || signal.hubId !== hubId) return;
+      if (!connected || document.hidden || signal.hubId !== hubId) return;
       if (!signal.typing) return removeWriter(signal.playerId);
       window.clearTimeout(expiry.get(signal.playerId));
       expiry.set(signal.playerId, window.setTimeout(() => removeWriter(signal.playerId), typingIdleMs + typingRefreshMs));
@@ -45,32 +64,51 @@ export default function LobbyChat({ hubId, connected, playerNames }: Props) {
     function receive(message: LobbyChatMessage) {
       if (message.hubId !== hubId) return;
       removeWriter(message.playerId);
+      tail?.add(message.id);
+      const box = log.current;
+      if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 24) scroll.current ??= "bottom";
       setMessages((current) => [...current, message]);
+    }
+    function watchTyping() {
+      if (!connected || !socket.connected) return;
+      if (document.hidden) {
+        stopTyping();
+        clearWriters();
+      }
+      socket.emit("hub:chat-watch", { hubId, enabled: !document.hidden });
     }
     socket.on("hub:lobby-chat", receive);
     socket.on("hub:chat-typing", receiveTyping);
+    document.addEventListener("visibilitychange", watchTyping);
+    if (connected && socket.connected && !document.hidden) socket.emit("hub:chat-watch", { hubId, enabled: true });
     if (connected) socket.timeout(3_000).emit("hub:chat-history", { hubId },
-      (error: Error | null, history: LobbyChatMessage[] | null) => {
-        if (error || !active || !history) return;
-        const ids = new Set(history.map(({ id }) => id));
-        setMessages((current) => [...history, ...current.filter(({ id }) => !ids.has(id))]);
+      (error: Error | null, page: LobbyChatPage | null) => {
+        if (request.signal.aborted) return;
+        const received = tail;
+        tail = undefined;
+        if (error || !page) return;
+        const ids = new Set(page.messages.map(({ id }) => id));
+        scroll.current = "bottom";
+        setPagination({ connection, before: page.nextBefore });
+        setMessages((current) => [...page.messages, ...current.filter(({ id }) => received?.has(id) && !ids.has(id))]);
       });
     return () => {
-      active = false;
+      request.abort();
       socket.off("hub:lobby-chat", receive);
       socket.off("hub:chat-typing", receiveTyping);
-      for (const timer of expiry.values()) window.clearTimeout(timer);
-      setWriters({});
-      const { advertised, idleTimer, refreshTimer } = typing.current;
-      window.clearTimeout(idleTimer);
-      window.clearTimeout(refreshTimer);
-      if (advertised && socket.connected) socket.emit("hub:chat-typing", { hubId, typing: false });
-      typing.current = { advertised: false, idleTimer: 0, refreshTimer: 0 };
+      document.removeEventListener("visibilitychange", watchTyping);
+      clearWriters();
+      stopTyping();
+      if (connected && socket.connected) socket.emit("hub:chat-watch", { hubId, enabled: false });
     };
-  }, [connected, hubId]);
+  }, [connected, connection, hubId, stopTyping]);
 
-  useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  useLayoutEffect(() => {
+    const box = log.current;
+    const position = scroll.current;
+    if (box && position) box.scrollTop = position === "bottom" ? box.scrollHeight
+      : position.top + box.scrollHeight - position.height;
+    scroll.current = null;
   }, [messages]);
 
   useEffect(() => {
@@ -91,15 +129,29 @@ export default function LobbyChat({ hubId, connected, playerNames }: Props) {
     };
   }, [emojiOpen]);
 
-  function stopTyping() {
-    window.clearTimeout(typing.current.idleTimer);
-    window.clearTimeout(typing.current.refreshTimer);
-    if (typing.current.advertised && socket.connected) socket.emit("hub:chat-typing", { hubId, typing: false });
-    typing.current = { advertised: false, idleTimer: 0, refreshTimer: 0 };
+  function loadPrevious() {
+    if (!connected || !socket.connected || loadingPrevious || nextBefore === null) return;
+    const signal = historyRequest.current?.signal;
+    if (!signal || signal.aborted) return;
+    setPagination({ connection, before: nextBefore, loading: true });
+    setNotice("");
+    socket.timeout(3_000).emit("hub:chat-history", { hubId, before: nextBefore },
+      (error: Error | null, page: LobbyChatPage | null) => {
+        if (signal.aborted) return;
+        if (error || !page) {
+          setPagination({ connection, before: nextBefore });
+          setNotice("Les messages précédents n’ont pas pu être chargés.");
+          return;
+        }
+        const box = log.current;
+        if (box) scroll.current = { top: box.scrollTop, height: box.scrollHeight };
+        setPagination({ connection, before: page.nextBefore });
+        setMessages((current) => [...page.messages, ...current]);
+      });
   }
 
   function reportTyping() {
-    if (!connected || !socket.connected) return;
+    if (!connected || !socket.connected || document.hidden) return;
     if (typing.current.refreshTimer === 0) {
       socket.emit("hub:chat-typing", { hubId, typing: true });
       typing.current.advertised = true;
@@ -129,6 +181,8 @@ export default function LobbyChat({ hubId, connected, playerNames }: Props) {
   return (
     <section className="lobby-chat" aria-label="Chat du Hub">
       <div className="chat-log" ref={log} role="log" aria-label="Messages du Hub" tabIndex={0}>
+        {nextBefore !== null && <button className="chat-previous" type="button" onClick={loadPrevious}
+          disabled={!connected || loadingPrevious}>{loadingPrevious ? "Chargement…" : "Messages précédents"}</button>}
         {messages.length ? (
           <ol>
             {messages.map((message) => (

@@ -21,6 +21,7 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
   const online = (id) => (io.sockets.adapter.rooms.get(profileRoom(id))?.size ?? 0) > 0;
   const presence = (id) => ({ id, online: online(id), playing: isPlaying(id) });
   const directory = createReadCache({ maxEntries: 2048, ttlMs: 15_000 });
+  const pendingPresence = new Map();
 
   function getRows(id) {
     return directory.get(id, async () => {
@@ -125,15 +126,24 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
   });
 
   async function publishPresence(id, justConnected = false) {
+    const queued = pendingPresence.get(id);
+    if (queued) {
+      queued.justConnected ||= justConnected;
+      return;
+    }
+    const update = { justConnected };
+    pendingPresence.set(id, update);
     try {
-      const rows = (await getRows(id)).filter(({ accepted }) => accepted);
+      const recipients = (await getRows(id)).filter(({ accepted, id: friendId }) => accepted && online(friendId));
       const status = presence(id);
-      if (rows.length) io.to(rows.map((friend) => profileRoom(friend.id))).emit("friends:presence", {
+      if (recipients.length) io.to(recipients.map((friend) => profileRoom(friend.id))).emit("friends:presence", {
         ...status,
-        ...(justConnected && status.online && { justConnected: true }),
+        ...(update.justConnected && status.online && { justConnected: true }),
       });
     } catch (error) {
       console.error("Présence des amis indisponible :", error.code ?? error.name);
+    } finally {
+      pendingPresence.delete(id);
     }
   }
 

@@ -1,6 +1,7 @@
 import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { drawDeck, expectScreenFits, fixDeckOrder, openLobby, openTwoPlayerHub, expectLocalTurn } from "./tableFlow";
+import roundTiming from "../../shared/roundTiming.json" with { type: "json" };
 
 const chat = (page: Page) => page.getByRole("region", { name: "Chat du Hub" });
 const messages = (page: Page) => page.getByRole("log", { name: "Messages du Hub" });
@@ -72,7 +73,7 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
       await expect(guest.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
     }
     await start.click();
-    await expectLocalTurn(newcomer, 19_000);
+    await expectLocalTurn(newcomer, roundTiming.roundStartMs + roundTiming.dealingMs + roundTiming.memorizationMs + 5_000);
     for (const page of [host, guest, newcomer]) {
       await expect(chat(page)).toHaveCount(0);
       await expect(page.getByRole("textbox", { name: "Message du Hub" })).toHaveCount(0);

@@ -121,6 +121,19 @@ npm.cmd --prefix client run build
 node client/scripts/measure-reads.mjs apres
 ```
 
+### Relais, chat et présence
+
+Le relais retrouve le siège émetteur par son identifiant de connexion. L’index est mis à jour avec les admissions, départs, reprises et fermetures de Hub. Les vérifications du destinataire et des versions de connexion s’appliquent à chaque trame.
+
+Le chat affiche les 20 messages les plus récents, puis des pages d’au plus 20 messages via **Messages précédents**. Les pages sont des tranches stables de l’historique conservé pendant la vie du Hub. Les nouveaux messages continuent d’arriver en direct. Les indicateurs de saisie sont réservés aux membres qui affichent le chat au premier plan. La présence des amis est diffusée aux comptes amis connectés et les mises à jour qui se chevauchent partagent la même lecture.
+
+Le banc ouvre 100 sessions locales, dont une dans Edge, et crée dix Hubs. Il mesure le poids de l’historique, les indicateurs de saisie, le relais et la présence après une reconnexion. Un essai séparé mesure le temps CPU de la résolution du relais sans transport réseau. Compiler le client de chaque révision et utiliser un libellé de sortie distinct. Copier le script dans `client/scripts/` pour mesurer une révision antérieure au banc. Le port 15537 est configurable par `NOK_SOCIAL_PORT`.
+
+```powershell
+npm.cmd --prefix client run build
+node client/scripts/measure-social.mjs apres
+```
+
 ### Sur Render
 
 Le fichier `render.yaml` crée un seul service Web Node.js, sur l’offre gratuite et dans la région de Francfort. Le service compile le client, sert le jeu et la signalisation Socket.IO sous la même adresse HTTPS, puis vérifie `/healthz`.

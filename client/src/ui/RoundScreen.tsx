@@ -210,7 +210,7 @@ export default function RoundScreen({
   const endCueOffset = useEffectEvent(() =>
     endCueDeadline === null ? Infinity : Math.max(0, (FINAL_REACTION_MS + performance.now() - endCueDeadline) / 1000));
   const vibrateWin = useEffectEvent(() => vibrate?.(38));
-  const chat = !practice && <LobbyChat hubId={hubId}
+  const chat = !practice && <LobbyChat key={hubId} hubId={hubId}
     connected={connected && (paused || resultsRound === roundNumber || gameFinished)} playerNames={anonymousProfiles} />;
   const pauseChat = chat && <div className="pause-chat">{chat}</div>;
 
