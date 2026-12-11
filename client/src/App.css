@@ -4956,15 +4956,17 @@ body[data-personal-theme="ghibli"]
   body[data-personal-theme="ghibli"] { --theme-art-position: 88% center; }
 }
 
-@media (max-width: 540px) and (max-height: 860px) and (max-resolution: 2dppx) {
+@media (max-width: 600px) and (max-aspect-ratio: 3/4) {
   .game-table[data-theme="pokemon"] {
-    --displayed-round-art: var(--round-art-compact, var(--round-art, url("./assets/table-pokemon-1.webp")));
+    --displayed-round-art: var(--round-art-portrait, var(--round-art, url("./assets/table-pokemon-1.webp")));
   }
-  body[data-personal-theme="pokemon"] { --theme-art: url("./assets/table-pokemon-3-compact.webp"); }
-}
-
-@media (max-aspect-ratio: 3/4) and (max-width: 540px) and (max-height: 860px) and (max-resolution: 2dppx) {
-  body[data-personal-theme="pokemon"] { --theme-art: url("./assets/table-pokemon-2-compact.webp"); }
+  .game-table[data-theme="pokemon"]:is([data-round-art="2"], [data-round-art="3"]) {
+    background-position: center;
+  }
+  body[data-personal-theme="pokemon"] {
+    --theme-art: url("./assets/table-pokemon-2-portrait.webp");
+    --theme-art-position: center;
+  }
 }
 
 body[data-personal-theme]:not([data-personal-theme="standard"]) {

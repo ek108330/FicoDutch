@@ -84,7 +84,7 @@ export function musicState(page: Page) {
   return page.evaluate(() => {
     const music = (window as AudioTestWindow).audioObservation.music;
     return {
-      track: music?.currentSrc.split("/").at(-1),
+      track: music?.currentSrc ? new URL(music.currentSrc).pathname.split("/").at(-1) : undefined,
       loop: music?.loop,
       playing: !!music && !music.paused && music.currentTime > 0,
     };
@@ -93,6 +93,10 @@ export function musicState(page: Page) {
 
 export function musicPosition(page: Page) {
   return page.evaluate(() => (window as AudioTestWindow).audioObservation.music?.currentTime ?? 0);
+}
+
+export function musicDuration(page: Page) {
+  return page.evaluate(() => (window as AudioTestWindow).audioObservation.music?.duration ?? 0);
 }
 
 export async function expectMusic(page: Page, track: string | RegExp, loop: boolean) {

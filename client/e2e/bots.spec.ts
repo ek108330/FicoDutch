@@ -23,7 +23,7 @@ test("deux joueurs gardent leur thème et voient le même nom de bot", async ({ 
     await expect(host.locator(".home-page")).toHaveCSS("background-image", /table-pokemon-3\.webp/);
     await expect(host.locator(".home-page")).toHaveCSS("background-size", "cover");
     await expect(host.locator(".home-top-bar .settings-trigger")).toHaveCSS("background-color", "rgba(255, 255, 255, 0.55)");
-    await expect(guest.locator(".home-page")).toHaveCSS("background-image", /table-pokemon-2-compact\.webp/);
+    await expect(guest.locator(".home-page")).toHaveCSS("background-image", /table-pokemon-2-portrait\.webp/);
     await guest.screenshot({ path: testInfo.outputPath("accueil-pokemon-mobile.png") });
     await chooseTheme(guest, "One Piece");
     await expect(guest.locator(".home-page")).toHaveCSS("background-image", /home-one-piece/);

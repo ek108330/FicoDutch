@@ -29,6 +29,7 @@ const effectsKey = "ficodutch-effects-volume";
 const soundKey = "ficodutch-game-sound";
 const audioPath = `${import.meta.env.BASE_URL}audio/`;
 const scoreOpusType = 'audio/webm; codecs="opus"';
+const scoreFallback = `${audioPath}${musicTracks.score[0]}?v=2`;
 const musicFadeSeconds = 0.3;
 const maximumMusicGain = 0.5;
 type Tone = readonly [from: number, to: number, seconds: number, peak: number];
@@ -100,7 +101,7 @@ function createAudio() {
   });
   music.addEventListener("error", () => {
     if (music.getAttribute("src") !== scoreOpus) return;
-    music.src = audioPath + musicTracks.score[0];
+    music.src = scoreFallback;
     playMusic(state);
   });
   return state;
@@ -168,7 +169,11 @@ function switchMusic(state: ReturnType<typeof createAudio>) {
   state.fade.gain.cancelScheduledValues(state.context.currentTime);
   state.fade.gain.setValueAtTime(0, state.context.currentTime);
   music.loop = requestedScene !== "score";
-  music.src = requestedScene === "score" && music.canPlayType(scoreOpusType) ? scoreOpus : audioPath + track;
+  if (requestedScene === "score") {
+    music.src = music.canPlayType(scoreOpusType) ? scoreOpus : scoreFallback;
+  } else {
+    music.src = audioPath + track;
+  }
   playMusic(state);
 }
 

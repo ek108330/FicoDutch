@@ -81,21 +81,21 @@ type GameTableProps = {
 
 const tableArt = import.meta.glob<string>("../assets/table-*.webp", { eager: true, import: "default", query: "?url" });
 const scenesPerTheme = { standard: 0, pokemon: 3, "one-piece": 3, noel: 4, ghibli: 3 };
-const compactArtMedia = "(max-width: 540px) and (max-height: 860px) and (max-resolution: 2dppx)";
+const portraitArtMedia = "(max-width: 600px) and (max-aspect-ratio: 3/4)";
 
 function getTableArt(theme: ReturnType<typeof usePersonalTheme>, roundNumber?: number) {
   const count = theme === "presidentielle" ? 0 : scenesPerTheme[theme];
   if (!roundNumber || !count) return;
   const index = (roundNumber - 1) % count + 1;
   const base = `../assets/table-${theme}-${index}`;
-  return { index, image: tableArt[`${base}.webp`], compact: tableArt[`${base}-compact.webp`] };
+  return { index, image: tableArt[`${base}.webp`], portrait: tableArt[`${base}-portrait.webp`] };
 }
 
 export function UpcomingTableArt({ roundNumber }: { roundNumber: number }) {
   const art = getTableArt(usePersonalTheme(), roundNumber);
   if (!art) return null;
   return <picture hidden>
-    {art.compact && <source media={compactArtMedia} srcSet={art.compact} />}
+    {art.portrait && <source media={portraitArtMedia} srcSet={art.portrait} />}
     <img src={art.image} alt="" fetchPriority="low" />
   </picture>;
 }
@@ -225,7 +225,7 @@ export default function GameTable({
     <div className={`game-table${dealing ? " is-dealing" : ""}${players.length >= 4 ? " is-large-table" : ""}`}
       ref={table} data-theme={theme} data-round-art={art?.index}
       style={art ? { "--round-art": `url("${art.image}")`,
-        ...(art.compact && { "--round-art-compact": `url("${art.compact}")` }) } as CSSProperties : undefined}
+        ...(art.portrait && { "--round-art-portrait": `url("${art.portrait}")` }) } as CSSProperties : undefined}
       data-player-count={players.length} inert={inert}>
       {latency !== undefined && <span className="table-latency" aria-label="Latence du serveur">{latency}</span>}
       {isUnranked && <span className="table-ranking-mode">Partie non classée</span>}

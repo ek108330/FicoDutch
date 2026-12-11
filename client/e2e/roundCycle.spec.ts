@@ -1,6 +1,6 @@
 import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
-import { cueLevels, expectMusic, heardCues, heardTone, musicMix, observeAudio, observeVibration } from "./audioFlow";
+import { cueLevels, expectMusic, heardCues, heardTone, musicDuration, musicMix, observeAudio, observeVibration } from "./audioFlow";
 import { closeSettings, discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openSettings,
   openTwoPlayerHub, expectLocalTurn, expectClockFromTop } from "./tableFlow";
 
@@ -171,6 +171,11 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect.poll(() => heardCues(guest)).toContain("countdown-end.mp3");
     await expectMusic(guest, "score-the-battle.webm", false);
     await expectMusic(host, "score-the-battle.mp3", false);
+    for (const page of [host, guest]) {
+      const duration = await musicDuration(page);
+      expect(duration).toBeGreaterThan(59);
+      expect(duration).toBeLessThanOrEqual(60);
+    }
     await guest.screenshot({ path: testInfo.outputPath("scores-audio-opus.png") });
     await expect.poll(async () => (await musicMix(guest)).fadeTargets.slice(fadesBeforeScores)).toEqual([0, 1]);
     await expect.poll(() => heardCues(host)).toContain("round-win.mp3");
@@ -300,9 +305,9 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(pokemonTable).toHaveCSS("background-position", /80% 56%$/);
     await guest.screenshot({ path: testInfo.outputPath("04-couronne-manche-2.png") });
     await guest.setViewportSize({ width: 390, height: 844 });
-    await expect(pokemonTable).toHaveCSS("background-image", /table-pokemon-2-compact\.webp/);
+    await expect(pokemonTable).toHaveCSS("background-image", /table-pokemon-2-portrait\.webp/);
     await expect(pokemonTable).toHaveCSS("background-size", /cover$/);
-    await expect(pokemonTable).toHaveCSS("background-position", /84% 100%$/);
+    await expect(pokemonTable).toHaveCSS("background-position", /50% 50%$/);
     await guest.screenshot({ path: testInfo.outputPath("04-table-pokemon-portrait.png") });
     await guest.setViewportSize({ width: 844, height: 390 });
     await guest.getByRole("button", { name: "Carte 1 face cachée", exact: true }).click();
