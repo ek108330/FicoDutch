@@ -146,7 +146,7 @@ function Rules({ onBack, titleId }: RulesProps) {
           <ul>
             <li>La première réaction valide reçue par l'hôte est prioritaire.</li>
             <li>Une tentative reçue après le changement de la défausse laisse la main intacte.</li>
-            <li>Une réaction invalide entraîne la récupération de la carte tentée et l'ajout d'une carte de pénalité aléatoire face cachée.</li>
+            <li>Une carte incorrecte reste dans la main et ajoute une carte de pénalité face cachée, même après une pose réussie.</li>
             <li>Après la fin du dernier tour, la dernière défausse ouvre une fenêtre de réaction de 3 secondes avant le calcul des scores.</li>
           </ul>
           <p>

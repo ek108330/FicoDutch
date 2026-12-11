@@ -11,6 +11,7 @@ export type CardReaction = {
   center: RefObject<HTMLDivElement | null>;
   play: (gesture: ReactionGesture) => void;
   playSound: PlayGameSound;
+  spent?: boolean;
   keyboardShortcut?: false;
 };
 
@@ -55,9 +56,11 @@ export function useCardGestures(card: RefObject<HTMLButtonElement | null>, react
 
   function playReaction(element: HTMLButtonElement, gesture: ReactionGesture) {
     if (!reaction) return;
-    const target = reaction.center.current?.querySelector(".discard-slot");
-    if (target) flyToDiscard(element.getBoundingClientRect(), target, "reaction");
-    reaction.playSound("reaction");
+    if (!reaction.spent) {
+      const target = reaction.center.current?.querySelector(".discard-slot");
+      if (target) flyToDiscard(element.getBoundingClientRect(), target, "reaction");
+      reaction.playSound("reaction");
+    }
     reaction.play(gesture);
   }
 
@@ -104,7 +107,7 @@ export function useCardGestures(card: RefObject<HTMLButtonElement | null>, react
         element.style.translate = translate(offset);
         playReaction(element, "drag");
       }
-      resetDrag(element, !releaseTowardCenter);
+      resetDrag(element, !releaseTowardCenter || reaction.spent);
       resetTaps();
       return;
     }

@@ -129,11 +129,11 @@ export function TurnPiles({ view, canPlay, act, spectating, feedback, onGiftSlid
   );
   const discardLabel = view.topDiscard ? `Défausse, ${describeCardFace(view.topDiscard)}` : "Défausse vide";
   const reactionSpent = !spectating && view.reaction.spent;
-  const reactionHint = reactionSpent ? "Une réaction a déjà été jouée sur cette défausse." : undefined;
+  const reactionHint = reactionSpent ? "Une pose a déjà réussi sur cette défausse. Une erreur reste pénalisée." : undefined;
   const discardPile = (
     <>
       <span className={reactionSpent ? "discard-reaction-spent" : undefined}>
-        {reactionSpent ? "Réaction déjà jouée" : "Défausse"}
+        {reactionSpent ? "Pose déjà jouée" : "Défausse"}
       </span>
       <span className={`pile-card discard-slot${view.topDiscard ? " face-up" : ""}`}
         data-stacked={view.discardCount > 1 || undefined}>

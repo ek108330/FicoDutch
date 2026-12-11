@@ -34,18 +34,22 @@ export function presentDiscard(
     reaction: {
       reference: state.reaction.reference + 1,
       presentedAt: now,
+      played: notice?.outcome === "played",
       notice,
     },
   };
 }
 
+function wasPlacedByReaction({ played, notice }: GameState["reaction"]) {
+  return played ?? (notice?.outcome === "played");
+}
+
 export function isDiscardReactionSpent(state: GameState) {
-  return !state.variants.infinitePose && state.reaction.notice?.outcome === "played";
+  return !state.variants.infinitePose && wasPlacedByReaction(state.reaction);
 }
 
 export function canReactToDiscard(state: GameState, playerId: string) {
   return state.phase === "playing" && state.discardPile.length > 0 &&
-    !isDiscardReactionSpent(state) &&
     state.players.some(({ id, hasLeft, cards }) => id === playerId && !hasLeft && cards.length > 0);
 }
 
@@ -70,7 +74,7 @@ export function reactToDiscard(
   if (!matchesDiscard(card.rank, top.rank, state.variants.plusMinusOne)) {
     const drawn = takeFromPile(state.drawPile, state.discardPile);
     const notice: ReactionNotice = { playerId, outcome: drawn ? "penalty" : "empty-pile" };
-    const reaction = { ...state.reaction, notice };
+    const reaction = { ...state.reaction, played: wasPlacedByReaction(state.reaction), notice };
     const attempted = logMatch({ ...state, reaction }, now, {
       kind: "incorrect", playerId, card: journalCard(card), reference: state.reaction.reference,
     });
@@ -83,6 +87,8 @@ export function reactToDiscard(
       players: state.players.map((entry) => entry === player ? appendCard(entry, penalty) : entry),
     }, now, { kind: "penalty", playerId, card: journalCard(penalty) });
   }
+
+  if (isDiscardReactionSpent(state)) return state;
 
   const slot = getHandLayout(player.cards.length, player.handLayout).slots[position];
   const remaining = removeCard(player, position);

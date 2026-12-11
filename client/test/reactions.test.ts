@@ -50,7 +50,7 @@ test("la variante +1/-1 gère As et Roi et garde le Joker hors de la suite", () 
   assert.equal(matchesDiscard("JOKER", "JOKER", false), true);
 });
 
-test("la première réaction valide remplace la référence et bloque les tentatives concurrentes", () => {
+test("la première pose remplace la référence et laisse les erreurs sur la carte visible pénalisables", () => {
   const start = setup(
     [[card("a-a", "A")], [card("b-8", "8"), card("b-2", "2")], [card("c-8", "8")]],
     card("top", "8"), [card("pen", "7")]
@@ -62,12 +62,22 @@ test("la première réaction valide remplace la référence et bloque les tentat
   assert.equal(winner.reaction.reference, start.reaction.reference + 1);
   assert.equal(attempt(winner, "charlie", 0, start.reaction.reference), winner);
   assert.equal(attempt(winner, "charlie", 0), winner);
-  assert.equal(getTurnView(winner, "charlie", 1_001)?.reaction.canAttempt, false);
+  assert.equal(getTurnView(winner, "charlie", 1_001)?.reaction.canAttempt, true);
+  assert.equal(getTurnView(winner, "charlie", 1_001)?.reaction.spent, true);
   assert.equal(attempt(winner, "alice", 0, start.reaction.reference), winner);
   assert.equal(winner.drawPile.length, 1);
   assert.deepEqual(getTurnView(winner, "alice", 1_001)?.cardMotion?.move, {
     kind: "reaction", playerId: "bob", slot: 0, face: { rank: "8", suit: "spades" },
   });
+
+  const restored = { ...winner, reaction: { ...winner.reaction, played: undefined } };
+  const penalized = attempt(restored, "alice", 0);
+  assert.deepEqual(penalized.players[0].cards.map(({ id }) => id), ["a-a", "pen"]);
+  assert.equal(penalized.discardPile, winner.discardPile);
+  assert.equal(penalized.reaction.reference, winner.reaction.reference);
+  assert.equal(penalized.reaction.notice?.outcome, "penalty");
+  assert.equal(getTurnView(penalized, "charlie", 1_001)?.reaction.spent, true);
+  assert.equal(attempt(penalized, "charlie", 0), penalized);
 });
 
 test("le même rang avec +1/-1 conserve la défausse et ajoute une pénalité", () => {

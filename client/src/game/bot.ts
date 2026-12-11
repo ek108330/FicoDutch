@@ -3,7 +3,7 @@ import type { BotObservation, GamePlayer, GameState, Power, PowerKind } from "./
 import { getHandLayout } from "./handLayout.ts";
 import { observeCard } from "./memorization.ts";
 import { canTargetCard, getPowerView, isPowerTargetLocked } from "./powers.ts";
-import { canReactToDiscard, matchesDiscard } from "./reactions.ts";
+import { canReactToDiscard, isDiscardReactionSpent, matchesDiscard } from "./reactions.ts";
 import { playTurn, type TurnAction } from "./turn.ts";
 
 const unknownPoints = 7;
@@ -90,7 +90,7 @@ export function getBotStep(state: GameState, now: number, reactionDelay: (player
   const discard = state.discardPile.at(-1);
   const { reference, presentedAt } = state.reaction;
   const extraDelay = slowBots ? 1_000 : 0;
-  if (discard && presentedAt !== null && now <= presentedAt + MAX_REACTION_MS + extraDelay) {
+  if (discard && presentedAt !== null && !isDiscardReactionSpent(state) && now <= presentedAt + MAX_REACTION_MS + extraDelay) {
     let nextReaction: BotStep | undefined;
     let nextReactionAt = Infinity;
     for (const bot of bots) {

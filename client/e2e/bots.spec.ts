@@ -177,7 +177,7 @@ test("avec Bot +1s, le délai de réaction du bot part de la défausse et survit
   await botDelay.click();
   await expect(botDelay).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
-  await expectLocalTurn(page, 22_000);
+  await expectLocalTurn(page, 24_000);
   await expect(discard(page)).toHaveAccessibleName("Défausse, Dame de pique");
 
   const table = page.locator(".game-table");

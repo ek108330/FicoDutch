@@ -54,7 +54,7 @@ type GameTableProps = {
   onDiscardDrawn?: () => void;
   dutchControl?: { armed: boolean; toggle: () => void };
   look?: { target: CardTarget; remaining: number };
-  reaction?: { scope: string; play: (position: number, gesture: ReactionGesture) => void; keyboardShortcut?: false;
+  reaction?: { scope: string; play: (position: number, gesture: ReactionGesture) => void; keyboardShortcut?: false; spent?: boolean;
     blockedPositions?: readonly number[] };
   guideTarget?: CardTarget;
   inert?: boolean;
@@ -317,7 +317,7 @@ export default function GameTable({
                       face={revealed}
                       powerReveal={!!powerFace || !!(inert && ownSelection && revealed)}
                       onToggle={cardAction}
-                      reaction={react && !viewed && !react.blockedPositions?.includes(index) ? { scope: react.scope, keyboardShortcut: react.keyboardShortcut, center,
+                      reaction={react && !viewed && !react.blockedPositions?.includes(index) ? { scope: react.scope, keyboardShortcut: react.keyboardShortcut, spent: react.spent, center,
                         play: (gesture) => react.play(index, gesture), playSound } : undefined}
                       guided={guideTarget && sameTarget(guideTarget, target)}
                       memorized={observedPositions?.[player.id]?.includes(index)}

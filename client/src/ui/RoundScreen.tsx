@@ -435,6 +435,7 @@ export default function RoundScreen({
   const reaction = turnControls && localHand && turn.canReact ? {
     scope: [roundNumber, clockVersion, turnControls.view.reaction.reference, localHand.handVersion].join(":"),
     play: turn.react,
+    spent: turnControls.view.reaction.spent,
     blockedPositions: turnControls.view.reaction.blockedPositions,
   } : undefined;
   const powerControls = turnControls?.canPlay && power?.selection
