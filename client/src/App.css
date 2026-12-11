@@ -4376,6 +4376,20 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 body[data-personal-theme="standard"] .access-screen { background: radial-gradient(ellipse at 50% 38%, #205440, transparent 72%), #102f29; }
 .access-screen .brand-lockup { width: min(100%, 258px); margin: 0 auto 12px; }
 .access-screen .account-card { margin-block-start: 0; }
+.reward-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  border: 1px solid #fff4f4;
+  border-radius: 50%;
+  background: #e8414b;
+}
+
+.home-rewards-tile { position: relative; }
+
 .account-loading { padding-block-start: clamp(24px, 8vh, 68px); text-align: center; }
 .account-sign-in { gap: 9px; padding: clamp(12px, 4vw, 18px); }
 .account-sign-in h1 { font-size: clamp(1.35rem, 5vw, 1.65rem); }

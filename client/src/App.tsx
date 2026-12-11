@@ -1,7 +1,8 @@
 
-import { useState, useEffect, useCallback, useLayoutEffect, useRef } from "react";
+import { lazy, useState, useEffect, useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import { GAME_CONFIG, hubStatusLabels } from "./config/gameConfig";
 import { updateHomeLayout } from "./config/homeLayout";
+import { tutorialChapterIds, tutorialChaptersByName, tutorialPath } from "./config/tutorialRoutes";
 import { hubPlayerName, PersonalThemeContext, readPersonalTheme, savePersonalTheme, themeLabels,
   type PersonalTheme } from "./config/personalTheme";
 import { Anchor, BookOpen, Landmark, Leaf, Plus, Settings, Snowflake, Spade, X, Zap } from "lucide-react";
@@ -28,22 +29,32 @@ import HubPreview from "./ui/HubPreview";
 import HubName from "./ui/HubName";
 import HomeLogo from "./ui/HomeLogo";
 import PlayerAvatar from "./ui/PlayerAvatar";
-import RoundScreen from "./ui/RoundScreen";
+import DeferredScreen from "./ui/DeferredScreen";
 import { useGameAudio } from "./ui/useGameAudio";
 import { useGameHaptics } from "./ui/useGameHaptics";
 import AccountScreen from "./ui/AccountScreen";
 import FriendsPanel from "./ui/FriendsPanel";
 import { useFriends } from "./network/useFriends";
 import { useRewards } from "./network/useRewards";
-import { RewardDot, RewardUnlocked } from "./ui/RewardsPanel";
+import { RewardDot } from "./ui/RewardDot";
+import { RewardUnlocked } from "./ui/RewardBadge";
 import FriendHubInvitations from "./ui/FriendHubInvitations";
-import TutorialScreen, { tutorialPath } from "./ui/TutorialScreen";
-import { tutorialChapters } from "./game/tutorial";
-import { DemoBots, MatchArchive, PlayersDirectory, PublicProfile, RatingPodium, RecentMatches, RewardsScreen } from "./ui/MatchArchive";
+import RatingPodium from "./ui/RatingPodium";
 import { guestMatchToken, matchPath, readAccount, readMatch, rememberGuestMatch, signOut, tableSummaryPath, type AccountSession } from "./network/accountApi";
 import { completedRoundsAfter, logDeal, logMatch } from "./game/matchJournal";
 import type { HostRound } from "./game/roundBackup";
 import { matchStatistics } from "./game/matchStatistics";
+
+const loadRoundScreen = () => import("./ui/RoundScreen");
+const loadArchive = () => import("./ui/MatchArchive");
+const RoundScreen = lazy(loadRoundScreen);
+const TutorialScreen = lazy(() => import("./ui/TutorialScreen"));
+const DemoBots = lazy(() => loadArchive().then(({ DemoBots }) => ({ default: DemoBots })));
+const MatchArchive = lazy(() => loadArchive().then(({ MatchArchive }) => ({ default: MatchArchive })));
+const PlayersDirectory = lazy(() => loadArchive().then(({ PlayersDirectory }) => ({ default: PlayersDirectory })));
+const PublicProfile = lazy(() => loadArchive().then(({ PublicProfile }) => ({ default: PublicProfile })));
+const RecentMatches = lazy(() => loadArchive().then(({ RecentMatches }) => ({ default: RecentMatches })));
+const RewardsScreen = lazy(() => loadArchive().then(({ RewardsScreen }) => ({ default: RewardsScreen })));
 
 type CurrentHub = Hub & { memorizationDeadline?: number; pauseDeadline?: number; manualResumeDeadline?: number;
   manualPauseClock?: number; restartDeadline?: number };
@@ -59,8 +70,8 @@ const homeThemes = [
 function readTutorialProgress(): string[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(tutorialProgressKey) ?? "[]");
-    return Array.isArray(saved) ? tutorialChapters.filter(({ id }) => saved.includes(id) ||
-      (saved.includes("variantes") && (id === "plus-minus-one" || id === "pose-infinie"))).map(({ id }) => id) : [];
+    return Array.isArray(saved) ? tutorialChapterIds.filter((id) => saved.includes(id) ||
+      (saved.includes("variantes") && (id === tutorialChaptersByName.neighbors || id === tutorialChaptersByName.infinite))) : [];
   } catch { return []; }
 }
 
@@ -105,9 +116,13 @@ function App() {
   const [scoreRound, setScoreRound] = useState<RewardRound | null>(null);
   const atGame = path === "/" && currentHub?.gameStarted;
   const activeMatchId = currentHub?.gameStarted ? `${currentHub.id}:${currentHub.gameNumber}` : undefined;
+  const inHub = !!currentHub;
   const visibleScoreRound = atGame && scoreRound?.matchId === activeMatchId ? scoreRound : null;
   const { musicVolume, effectsVolume, changeMusicVolume, changeEffectsVolume, playSound, playCue } =
-    useGameAudio(atGame ? visibleScoreRound ? "score" : "game" : "menu");
+    useGameAudio(atGame ? visibleScoreRound ? "score" : "game" : "menu", inHub);
+  useEffect(() => {
+    if (inHub) void loadRoundScreen().catch(() => {});
+  }, [inHub]);
   const { hapticsEnabled, changeHapticsEnabled, vibrate } = useGameHaptics();
   const [tutorialProgress, setTutorialProgress] = useState(readTutorialProgress);
   const [tutorialHidden, setTutorialHidden] = useState(() => localStorage.getItem(tutorialHiddenKey) === "1");
@@ -812,6 +827,10 @@ function App() {
     </button>
   );
 
+  function deferScreen(screen: ReactNode, key = path) {
+    return <DeferredScreen key={key} onBack={path === "/" ? undefined : () => navigate("/")}>{screen}</DeferredScreen>;
+  }
+
   function renderScreen() {
     const tableMatch = routeId(path, "/bilans/");
     const match = tableMatch ?? routeId(path, "/parties/");
@@ -820,12 +839,12 @@ function App() {
       navigate, backToTable: !!currentHub,
       ...(currentHub?.gameFinished && { leaveTable: () => { leaveHub(); navigate("/"); } }),
     };
-    if (profile) return <PublicProfile key={profile} id={profile} viewerId={account?.id}
-      rewards={profile === account?.id ? rewards : undefined} {...archiveProps} />;
-    if (path === "/joueurs") return <PlayersDirectory {...archiveProps} />;
-    if (path === "/bots") return <DemoBots {...archiveProps} />;
-    if (path === "/mes-stats" && account) return <PublicProfile key={account.id} id={account.id} personal rewards={rewards} {...archiveProps} />;
-    if (path === "/recompenses" && account) return <RewardsScreen key={account.id} id={account.id} rewards={rewards} {...archiveProps} />;
+    if (profile) return deferScreen(<PublicProfile key={profile} id={profile} viewerId={account?.id}
+      rewards={profile === account?.id ? rewards : undefined} {...archiveProps} />);
+    if (path === "/joueurs") return deferScreen(<PlayersDirectory {...archiveProps} />);
+    if (path === "/bots") return deferScreen(<DemoBots {...archiveProps} />);
+    if (path === "/mes-stats" && account) return deferScreen(<PublicProfile key={account.id} id={account.id} personal rewards={rewards} {...archiveProps} />);
+    if (path === "/recompenses" && account) return deferScreen(<RewardsScreen key={account.id} id={account.id} rewards={rewards} {...archiveProps} />);
     if (waitingForAccount && (path === "/" || path === "/compte")) {
       return <main className="archive-screen account-loading"><p role="status">Vérification de la connexion…</p></main>;
     }
@@ -836,8 +855,8 @@ function App() {
         registrationPath={signInEntry || path === "/compte" || path === registrationPath ? registrationPath : undefined}
         forStats={path === "/mes-stats"} forRewards={path === "/recompenses"} startRegistration={path === registrationPath} />;
     }
-    if (match && accountSession) return <MatchArchive key={path} id={match} tableSummary={!!tableMatch} {...archiveProps} />;
-    if (path === "/mes-parties" && accountSession) return <RecentMatches {...archiveProps} />;
+    if (match && accountSession) return deferScreen(<MatchArchive key={path} id={match} tableSummary={!!tableMatch} {...archiveProps} />);
+    if (path === "/mes-parties" && accountSession) return deferScreen(<RecentMatches {...archiveProps} />);
     if (currentHub?.gameStarted) {
       const { memorizationDeadline } = currentHub;
       if (memorizationDeadline === undefined) {
@@ -849,7 +868,7 @@ function App() {
         );
       }
 
-      return (
+      return deferScreen(
         <RoundScreen
           key={`${currentHub.id}:${currentHub.gameNumber}`}
           hubId={currentHub.id}
@@ -897,7 +916,7 @@ function App() {
               : currentHub.manualPause ? { reason: "manual", deadline: currentHub.manualResumeDeadline,
                 startedAt: currentHub.manualPauseClock } : null}
           connected={networkReady}
-        />
+        />, currentHub.id
       );
     }
 
@@ -926,11 +945,11 @@ function App() {
               onDecision={(requestId, accept) => socket.emit("hub:admission-decision", { hubId: currentHub.id, requestId, accept })} />
           ) : (
             <div className="home-entry-layout">
-              {!tutorialHidden && tutorialProgress.length < tutorialChapters.length && <div className="home-tutorial">
+              {!tutorialHidden && tutorialProgress.length < tutorialChapterIds.length && <div className="home-tutorial">
                 <button type="button" className="home-tutorial-open" onClick={() => navigate(tutorialPath)}>
                   <BookOpen size={16} aria-hidden="true" /> Didacticiel
-                  <span aria-label={`${tutorialProgress.length} chapitres terminés sur ${tutorialChapters.length}`}>
-                    {tutorialProgress.length}/{tutorialChapters.length}
+                  <span aria-label={`${tutorialProgress.length} chapitres terminés sur ${tutorialChapterIds.length}`}>
+                    {tutorialProgress.length}/{tutorialChapterIds.length}
                   </span>
                 </button>
                 <button type="button" className="home-tutorial-hide" aria-label="Masquer le didacticiel sur l’accueil" onClick={() => {
@@ -1022,8 +1041,8 @@ function App() {
     <PersonalThemeContext.Provider value={theme}>
       <div className="screen-content" hidden={showTutorial}>{renderScreen()}</div>
       {rewards.toast && <RewardUnlocked badge={rewards.toast} />}
-      {showTutorial && <TutorialScreen key={path} section={routeId(path, `${tutorialPath}/`)} navigate={navigate}
-        playSound={playSound} completed={tutorialProgress} onChapterComplete={recordTutorialChapter} />}
+      {showTutorial && deferScreen(<TutorialScreen key={path} section={routeId(path, `${tutorialPath}/`)} navigate={navigate}
+        playSound={playSound} completed={tutorialProgress} onChapterComplete={recordTutorialChapter} />)}
       <FriendHubInvitations available={!!account && networkReady && !(currentHub?.gameStarted && !currentHub.gameFinished)}
         onJoin={() => navigate("/")} />
       <GameSettings dialog={settingsDialog} musicVolume={musicVolume} onMusicVolumeChange={changeMusicVolume}

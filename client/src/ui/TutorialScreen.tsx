@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Lightbulb, Play, RotateCcw } from "lucide-react";
 import type { HubPlayer } from "../../../shared/hubTypes";
 import { GAME_CONFIG } from "../config/gameConfig";
+import { tutorialPath } from "../config/tutorialRoutes";
 import { createRound } from "../game/createRound";
 import { getRoundResultView } from "../game/hands";
 import { getMemorizedCards, memorizationLimit, memorizeCard, setMemorizationReady } from "../game/memorization";
@@ -18,7 +19,6 @@ import TutorialGestureDemo from "./TutorialGestureDemo";
 import { flyCard, flyToDiscard } from "./cardAnimations";
 import "./Tutorial.css";
 
-export const tutorialPath = "/didacticiel";
 type Props = { section?: string; navigate: (path: string) => void; playSound: PlayGameSound;
   completed: string[]; onChapterComplete: (id: string) => void };
 type Drill = (typeof allTutorialDrills)[number];

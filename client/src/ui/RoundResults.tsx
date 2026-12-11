@@ -15,7 +15,7 @@ import RatingChange from "./RatingChange";
 import RatingBadge from "./RatingBadge";
 import EndThresholdSetting from "./EndThresholdSetting";
 import HubOptionTiles from "./HubOptionTiles";
-import { RoundRewards } from "./RewardsPanel";
+import { RoundRewards } from "./RewardBadge";
 
 type Props = {
   result: RoundResultView;

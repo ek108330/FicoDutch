@@ -122,10 +122,32 @@ test("la première interaction démarre la piste si le navigateur bloque la lect
   try {
     const page = await browser.newPage({ baseURL });
     await observeAudio(page);
-    await page.goto("/");
-    await expect.poll(async () => (await musicState(page)).track).toMatch(menuTracks);
-    expect((await musicState(page)).playing).toBe(false);
+    const requests: string[] = [];
+    page.on("request", (request) => requests.push(new URL(request.url()).pathname));
+    await openLobby(page, "AudioBloque");
+    expect(await musicState(page)).toMatchObject({ playing: false });
+    expect(requests.some((path) => menuTracks.test(path.split("/").at(-1)!))).toBe(false);
     await openSettings(page);
     await expectMusic(page, menuTracks, true);
   } finally { await browser.close(); }
+});
+
+test("les quatre sons de manche se préchargent dans le Hub avec la musique coupée", async ({ page }) => {
+  const gameSounds = ["countdown-start", "countdown-end", "round-win", "dutch-loss"];
+  const loaded = new Set<string>();
+  const requested: string[] = [];
+  page.on("request", (request) => requested.push(new URL(request.url()).pathname));
+  page.on("response", (response) => {
+    if (response.ok()) loaded.add(new URL(response.url()).pathname);
+  });
+  await page.addInitScript(() => localStorage.setItem("ficodutch-music-volume", "0"));
+  await openLobby(page, "AudioSansMusique");
+  await openSettings(page);
+  await closeSettings(page);
+  await expect.poll(() => loaded.has("/audio/chat-message.mp3")).toBe(true);
+  expect(gameSounds.some((name) => requested.includes(`/audio/${name}.mp3`))).toBe(false);
+  await page.getByRole("button", { name: "Créer un Hub" }).click();
+  await expect(page.getByRole("list", { name: "Joueurs présents" })).toBeVisible();
+  await expect.poll(() => gameSounds.filter((name) => loaded.has(`/audio/${name}.mp3`))).toEqual(gameSounds);
+  expect(requested.some((path) => /\/(?:menu-|game-|score-the-battle)/.test(path))).toBe(false);
 });

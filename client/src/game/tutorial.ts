@@ -3,6 +3,7 @@ import { createRound } from "./createRound.ts";
 import type { CardTarget, GameState } from "./gameTypes.ts";
 import { beginPlay, DUTCH_GRACE_MS, expireTurn, playTurn, type TurnAction } from "./turn.ts";
 import { DEFAULT_VARIANTS, type GameVariants } from "./variants.ts";
+import { tutorialChaptersByName as chapterId } from "../config/tutorialRoutes.ts";
 
 export const learnerId = "apprenti";
 const nora = "nora";
@@ -140,12 +141,12 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
     description: "Apprends à mémoriser tes cartes, à jouer ton tour et à réagir à la défausse.",
     chapters: [
       {
-        id: "memorisation", title: "Mémoriser ses cartes", description: "Regarder et retourner deux cartes.",
+        id: chapterId.memory, title: "Mémoriser ses cartes", description: "Regarder et retourner deux cartes.",
         introduction: "Le but est de finir la partie avec le moins de points. Au début de la manche, tu reçois quatre cartes face cachée. Choisis-en deux à regarder. Tu peux retourner et revoir ces deux cartes pendant la mémorisation. Retiens leur valeur et leur emplacement.",
         drills: [memoryDrill(false)],
       },
       {
-        id: "poser", title: "Piocher, remplacer ou défausser", description: "Remplacer ou défausser, en touchant ou en glissant.",
+        id: chapterId.discard, title: "Piocher, remplacer ou défausser", description: "Remplacer ou défausser, en touchant ou en glissant.",
         introduction: "La carte piochée apparaît à côté de ta main. Pour la garder, glisse-la sur une de tes cartes ou touche la carte à remplacer. Pour la jeter, glisse-la sur la défausse ou touche la défausse.",
         drills: [
           { title: "Remplacer en glissant", deck: ["A"], steps: [
@@ -168,7 +169,7 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
         ],
       },
       {
-        id: "reactions", title: "Réagir à la défausse", description: "Trois appuis, glisser, et comprendre les pénalités.",
+        id: chapterId.reactions, title: "Réagir à la défausse", description: "Trois appuis, glisser, et comprendre les pénalités.",
         introduction: "Réagis avec une carte du même rang, même pendant le tour d’un autre joueur. Touche-la trois fois rapidement ou glisse-la vers le centre. Un autre rang ajoute une carte de pénalité. La première réaction valide prime et ne déclenche aucun pouvoir.",
         drills: [
           goodReaction("triple-tap"), goodReaction("drag"),
@@ -186,7 +187,7 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
     description: "Une carte action déclenche son pouvoir quand tu la défausses normalement pendant ton tour. Une réaction ne déclenche pas de pouvoir. Découvre aussi quand annoncer Dutch.",
     chapters: [
       {
-        id: "visions", title: "8 et 9 · Regarder une carte", description: "Consulter une carte puis la retourner.",
+        id: chapterId.views, title: "8 et 9 · Regarder une carte", description: "Consulter une carte puis la retourner.",
         introduction: [
           "8 · Regarde une de tes cartes.",
           "9 · Regarde une carte adverse.",
@@ -199,7 +200,7 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
         ] }],
       },
       {
-        id: "echanges", title: "10 et Valet · Échanger des cartes", description: "Échanger à l’aveugle, regarder, confirmer ou annuler.",
+        id: chapterId.swaps, title: "10 et Valet · Échanger des cartes", description: "Échanger à l’aveugle, regarder, confirmer ou annuler.",
         introduction: [
           "10 · Échange deux cartes face cachée.",
           "Valet · Regarde deux cartes. Flèches pour échanger, croix pour annuler.",
@@ -215,7 +216,7 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
         ],
       },
       {
-        id: "dutch", title: "Annoncer Dutch et lire le résultat", description: "Armer Dutch avant ou après la défausse et lire le score final.",
+        id: chapterId.dutch, title: "Annoncer Dutch et lire le résultat", description: "Armer Dutch avant ou après la défausse et lire le score final.",
         introduction: "Annonce Dutch avec le mégaphone si tu penses avoir le meilleur score. Les autres jouent un dernier tour. Tu peux encore réagir. Si un adversaire fait aussi bien ou mieux, tu prends 10 points. À 0 point, la main la plus courte l’emporte. Une main vide ne prend aucune pénalité.",
         drills: [
           { title: "Annoncer pendant ton tour", deck: ["Q"], steps: [
@@ -239,7 +240,7 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
     description: "L’hôte peut activer une ou plusieurs variantes pour la prochaine manche. Essaie chacune sur une table préparée.",
     chapters: [
       {
-        id: "plus-minus-one", title: "+1 / −1", description: "Réagir avec le rang voisin.",
+        id: chapterId.neighbors, title: "+1 / −1", description: "Réagir avec le rang voisin.",
         introduction: "Tu dois jouer le rang juste au-dessus ou juste en dessous. Sur un 6, tu peux poser un 5 ou un 7. Un autre 6 donne une pénalité. Le Roi et l’As se suivent, et le Joker ne participe pas à cette suite.",
         drills: [
           { title: "+1/−1 · Le rang voisin", botFirst: true, variants: { plusMinusOne: true }, deck: ["6"], hand: ["7", "6", "A", "2"], steps: [
@@ -253,7 +254,7 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
         ],
       },
       {
-        id: "pose-infinie", title: "Pose infinie", description: "Enchaîner les réactions.",
+        id: chapterId.infinite, title: "Pose infinie", description: "Enchaîner les réactions.",
         introduction: "Chaque réaction valide ouvre une nouvelle réaction sur la carte qui vient d’être posée. Tu peux réagir plusieurs fois de suite.",
         drills: [{ title: "Réagir deux fois de suite", botFirst: true, variants: { infinitePose: true }, deck: ["6"], hand: ["6", "6", "A", "2"], steps: [
           ...botTurn(), reaction("Réagis au 6 en touchant trois fois une carte de ton choix.", 0, "triple-tap"),
@@ -262,12 +263,12 @@ export const tutorialGroups: { title: string; description: string; chapters: Cha
         ] }],
       },
       {
-        id: "six-cartes", title: "6 cartes", description: "Mémoriser trois cartes sur six.",
+        id: chapterId.sixCards, title: "6 cartes", description: "Mémoriser trois cartes sur six.",
         introduction: "Tu commences la manche avec six cartes et tu peux en mémoriser trois.",
         drills: [memoryDrill(true)],
       },
       {
-        id: "joker", title: "Joker+", description: "Ajouter une carte face cachée à un adversaire.",
+        id: chapterId.joker, title: "Joker+", description: "Ajouter une carte face cachée à un adversaire.",
         introduction: "Deux Jokers entrent en jeu. Défausse un Joker, puis glisse une carte de la pioche vers un adversaire. Il la reçoit face cachée. Dutch protège de ce pouvoir.",
         drills: [{ title: "Donner une carte", variants: { jokerPlus: true }, deck: ["JOKER", "5"], steps: [
           ...introducePower("le Joker"),

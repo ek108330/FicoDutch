@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import scoreOpus from "../assets/score-the-battle.webm?url";
 
 type FeedbackKind = "draw" | "discard" | "power" | "reaction";
 type GameSound = FeedbackKind | "click" | "tap" | "slide" | "flip" | "select" | "swap" | "gift" | "penalty" |
@@ -22,6 +21,8 @@ const cues = {
   "dutch-loss": "dutch-loss.mp3",
 };
 type AudioCue = keyof typeof cues;
+const socialCues = ["friend-online", "chat-message", "friend-invitation"] satisfies AudioCue[];
+const gameCues = ["countdown-start", "countdown-end", "round-win", "dutch-loss"] satisfies AudioCue[];
 export type PlayAudioCue = (kind: AudioCue, getOffset?: () => number) => (() => void) | undefined;
 
 const musicKey = "ficodutch-music-volume";
@@ -94,13 +95,14 @@ function createAudio() {
   effectsGain.connect(context.destination);
   const state = { context, music, fade, musicGain, effectsGain, foreground: true, musicScene: null as MusicScene | null,
     requestedScene: "menu" as MusicScene, switchTimer: undefined as number | undefined,
+    selection: 0, scoreOpus: undefined as string | undefined,
     previousTracks: new Map<MusicScene, string>(), buffers: new Map<AudioCue, Promise<AudioBuffer | null>>() };
   music.addEventListener("playing", () => {
     if (!state.foreground || document.hidden) music.pause();
     else if (state.switchTimer === undefined) fadeMusic(state, 1);
   });
   music.addEventListener("error", () => {
-    if (music.getAttribute("src") !== scoreOpus) return;
+    if (!state.scoreOpus || music.getAttribute("src") !== state.scoreOpus) return;
     music.src = scoreFallback;
     playMusic(state);
   });
@@ -154,13 +156,14 @@ function cancelMusicSwitch(state: ReturnType<typeof createAudio>) {
 
 function playMusic(state: ReturnType<typeof createAudio>) {
   if (state.foreground && !document.hidden &&
-      state.musicGain.gain.value > 0 && state.music.paused && !state.music.ended) {
+      state.musicGain.gain.value > 0 && state.music.hasAttribute("src") && state.music.paused && !state.music.ended) {
     void state.music.play().catch(() => {});
   }
 }
 
 function switchMusic(state: ReturnType<typeof createAudio>) {
   const { music, requestedScene, previousTracks } = state;
+  const selection = ++state.selection;
   const tracks = musicTracks[requestedScene];
   const choices = tracks.length > 1 ? tracks.filter((track) => track !== previousTracks.get(requestedScene)) : tracks;
   const track = choices[Math.floor(Math.random() * choices.length)];
@@ -169,15 +172,26 @@ function switchMusic(state: ReturnType<typeof createAudio>) {
   state.fade.gain.cancelScheduledValues(state.context.currentTime);
   state.fade.gain.setValueAtTime(0, state.context.currentTime);
   music.loop = requestedScene !== "score";
-  if (requestedScene === "score") {
-    music.src = music.canPlayType(scoreOpusType) ? scoreOpus : scoreFallback;
-  } else {
-    music.src = audioPath + track;
+  if (requestedScene === "score" && music.canPlayType(scoreOpusType)) {
+    music.pause();
+    music.removeAttribute("src");
+    music.load();
+    function selectScore(source: string) {
+      if (state.selection !== selection) return;
+      music.src = source;
+      playMusic(state);
+    }
+    void import("../assets/score-the-battle.webm?url").then(({ default: source }) => {
+      state.scoreOpus = source;
+      selectScore(source);
+    }, () => selectScore(scoreFallback));
+    return;
   }
+  music.src = requestedScene === "score" ? scoreFallback : audioPath + track;
   playMusic(state);
 }
 
-function syncMusic(state: ReturnType<typeof createAudio>, scene: MusicScene, volume: number) {
+function syncMusic(state: ReturnType<typeof createAudio>, scene: MusicScene, volume: number, gesture = false) {
   const { music, context } = state;
   state.requestedScene = scene;
   state.musicGain.gain.value = volume / 100 * maximumMusicGain;
@@ -186,6 +200,7 @@ function syncMusic(state: ReturnType<typeof createAudio>, scene: MusicScene, vol
     music.pause();
     return;
   }
+  if (!gesture && context.state !== "running") return;
 
   if (scene === state.musicScene) {
     if (state.switchTimer !== undefined) {
@@ -219,14 +234,15 @@ function prepareCue(audio: ReturnType<typeof createAudio>, kind: AudioCue) {
   return request;
 }
 
-export function useGameAudio(scene: MusicScene) {
+export function useGameAudio(scene: MusicScene, inHub: boolean) {
   const [musicVolume, setMusicVolume] = useState(() => readVolume(musicKey, 30));
   const [effectsVolume, setEffectsVolume] = useState(() => readVolume(effectsKey, localStorage.getItem(soundKey) === "off" ? 0 : 100));
   const audio = useRef<ReturnType<typeof createAudio> | null>(null);
   const visibility = useRef({ pageShown: true, nativeForeground: true });
 
   useEffect(() => {
-    function updateAudio() {
+    let active = true;
+    function updateAudio(gesture = false) {
       if (!window.AudioContext) return;
       const { pageShown, nativeForeground } = visibility.current;
       const foreground = !document.hidden && pageShown && nativeForeground;
@@ -235,19 +251,22 @@ export function useGameAudio(scene: MusicScene) {
       const state = audio.current ??= createAudio();
       state.foreground = foreground;
       state.effectsGain.gain.value = effectsVolume / 100;
-      if (foreground && state.context.state !== "running") {
-        void state.context.resume().catch(() => {});
+      if (foreground && inHub && effectsVolume > 0) {
+        for (const kind of gameCues) void prepareCue(state, kind);
       }
-      syncMusic(state, scene, musicVolume);
+      if (foreground && state.context.state !== "running") {
+        void state.context.resume().then(() => {
+          if (active && audio.current === state) syncMusic(state, scene, musicVolume);
+        }, () => {});
+      }
+      syncMusic(state, scene, musicVolume, gesture);
     }
 
     function unlock(event: Event) {
-      updateAudio();
+      updateAudio(event.isTrusted);
       const state = audio.current;
       if (!state?.foreground || effectsVolume === 0) return;
-      if (state.buffers.size === 0) {
-        for (const kind of Object.keys(cues) as AudioCue[]) void prepareCue(state, kind);
-      }
+      for (const kind of socialCues) void prepareCue(state, kind);
       if (event.type !== "click" || !event.isTrusted || !(event.target instanceof Element)) return;
       const button = event.target.closest('button, input[type="button"], input[type="submit"], input[type="reset"], [role="button"]');
       if (!button || button.matches(':disabled, [aria-disabled="true"]')) return;
@@ -273,25 +292,28 @@ export function useGameAudio(scene: MusicScene) {
     }
 
     const events = ["pointerup", "touchend", "keydown", "click"];
+    const changeVisibility = () => updateAudio();
     for (const event of events) window.addEventListener(event, unlock, true);
-    document.addEventListener("visibilitychange", updateAudio);
+    document.addEventListener("visibilitychange", changeVisibility);
     window.addEventListener("pagehide", pageHidden);
     window.addEventListener("pageshow", pageShown);
     window.addEventListener("message", nativeVisibility);
     updateAudio();
 
     return () => {
+      active = false;
       for (const event of events) window.removeEventListener(event, unlock, true);
-      document.removeEventListener("visibilitychange", updateAudio);
+      document.removeEventListener("visibilitychange", changeVisibility);
       window.removeEventListener("pagehide", pageHidden);
       window.removeEventListener("pageshow", pageShown);
       window.removeEventListener("message", nativeVisibility);
     };
-  }, [effectsVolume, musicVolume, scene]);
+  }, [effectsVolume, inHub, musicVolume, scene]);
 
   useEffect(() => () => {
     const state = audio.current;
     if (!state) return;
+    state.selection++;
     cancelMusicSwitch(state);
     state.music.pause();
     state.music.removeAttribute("src");

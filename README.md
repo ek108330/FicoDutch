@@ -95,6 +95,19 @@ node client/scripts/measure-backups.mjs apres client/test-results/mesures-sauveg
 
 Le banc lance ses propres serveurs sur les ports 15533 et 15534. Les résultats distinguent les données directes des paquets qui transitent par le serveur. Les tailles serveur sont comptées avant compression du transport et hors en-têtes réseau.
 
+### Chargement de l’interface et de l’audio
+
+L’accueil garde le podium et l’accès au compte dans son chargement initial. Le didacticiel, le classement, les profils, les récompenses et les bilans chargent leur code à l’ouverture. La table de jeu est préparée à l’entrée dans le Hub. Les sons de compte à rebours, de victoire et d’échec Dutch sont préchargés à ce moment si les effets sonores sont activés. La musique dépend de la scène et du réglage de volume. La piste Opus des scores est demandée quand les scores s’affichent.
+
+Après compilation de la révision à mesurer, le banc ouvre 100 sessions invité dans Edge, chacune avec son cache. Il relève les octets Resource Timing à l’accueil, puis après l’ouverture des paramètres, d’abord à froid et ensuite au rechargement. Il photographie aussi le didacticiel et le classement dans une session de la cohorte.
+
+```powershell
+node client/scripts/measure-loading.mjs apres client/test-results/mesures-chargement allowed
+node client/scripts/measure-loading.mjs apres client/test-results/mesures-chargement blocked
+```
+
+`allowed` autorise la lecture automatique et `blocked` attend une interaction. Pour la comparaison, compiler chaque révision et utiliser un libellé de sortie distinct. Le serveur du banc reste local et utilise le port 15535, configurable par `NOK_LOADING_PORT`.
+
 ### Sur Render
 
 Le fichier `render.yaml` crée un seul service Web Node.js, sur l’offre gratuite et dans la région de Francfort. Le service compile le client, sert le jeu et la signalisation Socket.IO sous la même adresse HTTPS, puis vérifie `/healthz`.
