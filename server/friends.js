@@ -1,5 +1,6 @@
 const { uuidPattern } = require("./accounts");
 const { ratingProtectionMs } = require("../shared/accountTiming.json");
+const { createReadCache } = require("./readCache");
 
 const pair = "first_id = LEAST($1::uuid, $2::uuid) AND second_id = GREATEST($1::uuid, $2::uuid)";
 const otherAccount = "CASE WHEN first_id = $1 THEN second_id ELSE first_id END";
@@ -19,6 +20,35 @@ async function acceptedFriends(db, id, candidates) {
 function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
   const online = (id) => (io.sockets.adapter.rooms.get(profileRoom(id))?.size ?? 0) > 0;
   const presence = (id) => ({ id, online: online(id), playing: isPlaying(id) });
+  const directory = createReadCache({ maxEntries: 2048, ttlMs: 15_000 });
+
+  function getRows(id) {
+    return directory.get(id, async () => {
+      const { rows } = await db.query(`
+        SELECT a.id, a.display_name AS name, a.avatar_style AS "avatarStyle", a.avatar_photo_id AS "avatarPhotoId",
+          s.rn AS rating, a.registered_at, f.accepted, f.requester_id
+        FROM friendships f JOIN accounts a ON a.id = ${otherAccount}
+        JOIN player_stats s ON s.account_id = a.id
+        WHERE f.first_id = $1 OR f.second_id = $1
+        ORDER BY a.display_name, a.id
+      `, [id]);
+      return rows;
+    });
+  }
+
+  async function get(id) {
+    const rows = await getRows(id);
+    const shape = ({ accepted: _accepted, requester_id: _requester, registered_at, ...player }) =>
+      ({ ...player, ...(registered_at != null && { ratingAt: Number(registered_at) + ratingProtectionMs }) });
+    const friends = rows.filter(({ accepted }) => accepted).map((player) => ({ ...shape(player), ...presence(player.id) }));
+    const incoming = rows.filter(({ accepted, requester_id }) => !accepted && requester_id !== id).map(shape);
+    return { friends, incoming };
+  }
+
+  function friendshipChanged(ids) {
+    for (const id of ids) directory.delete(id);
+    io.to(ids.map(profileRoom)).emit("friends:changed", { ids });
+  }
 
   async function signedIn(request, response, next) {
     response.set("Cache-Control", "no-store");
@@ -50,25 +80,13 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
   }
 
   app.get("/api/friends", signedIn, async (_request, response) => {
-    const { playerId } = response.locals;
-    const { rows } = await db.query(`
-      SELECT a.id, a.display_name AS name, a.avatar_style AS "avatarStyle", a.avatar_photo_id AS "avatarPhotoId",
-        s.rn AS rating, a.registered_at, f.accepted
-      FROM friendships f JOIN accounts a ON a.id = ${otherAccount}
-      JOIN player_stats s ON s.account_id = a.id
-      WHERE (f.first_id = $1 OR f.second_id = $1) AND (f.accepted OR f.requester_id <> $1)
-      ORDER BY a.display_name, a.id
-    `, [playerId]);
-    const shape = ({ accepted: _accepted, registered_at, ...player }) =>
-      ({ ...player, ...(registered_at != null && { ratingAt: Number(registered_at) + ratingProtectionMs }) });
-    const friends = rows.filter(({ accepted }) => accepted).map((player) => ({ ...shape(player), ...presence(player.id) }));
-    const incoming = rows.filter(({ accepted }) => !accepted).map(shape);
-    response.json({ friends, incoming });
+    response.json(await get(response.locals.playerId));
   });
 
   app.get("/api/friends/:id", signedIn, validatePlayer, async (_request, response) => {
     const { playerId, otherId } = response.locals;
-    response.json({ relationship: await getRelationship(playerId, otherId) });
+    const rows = await getRows(playerId);
+    response.json({ relationship: relationship(rows.find(({ id }) => id === otherId), playerId) });
   });
 
   app.post("/api/friends/:id", requireOrigin, signedIn, validatePlayer, async (request, response) => {
@@ -90,7 +108,7 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
           WHERE ${pair} AND requester_id = $2 AND NOT accepted
           RETURNING accepted, requester_id
         `, ids);
-    if (rows.length) io.to(ids.map(profileRoom)).emit("friends:changed");
+    if (rows.length) friendshipChanged(ids);
     const state = rows.length ? relationship(rows[0], playerId) : await getRelationship(...ids);
     if (action === "request" && state === "none") return response.status(404).json({ error: "Ce joueur est indisponible." });
     if (action === "accept" && state !== "friends") {
@@ -102,15 +120,13 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
   app.delete("/api/friends/:id", requireOrigin, signedIn, validatePlayer, async (_request, response) => {
     const { playerId, otherId } = response.locals;
     const { rows } = await db.query(`DELETE FROM friendships WHERE ${pair} RETURNING first_id`, [playerId, otherId]);
-    if (rows.length) io.to([profileRoom(playerId), profileRoom(otherId)]).emit("friends:changed");
+    if (rows.length) friendshipChanged([playerId, otherId]);
     response.json({ relationship: "none" });
   });
 
   async function publishPresence(id, justConnected = false) {
     try {
-      const { rows } = await db.query(`
-        SELECT ${otherAccount} AS id FROM friendships WHERE (first_id = $1 OR second_id = $1) AND accepted
-      `, [id]);
+      const rows = (await getRows(id)).filter(({ accepted }) => accepted);
       const status = presence(id);
       if (rows.length) io.to(rows.map((friend) => profileRoom(friend.id))).emit("friends:presence", {
         ...status,
@@ -129,7 +145,7 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
       if (!online(id)) void publishPresence(id);
     });
   });
-  return publishPresence;
+  return { get, publishPresence, invalidateProfiles: directory.clear };
 }
 
 module.exports = { mountFriends, acceptedFriends, profileRoom };

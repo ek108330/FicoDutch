@@ -3,7 +3,7 @@ import { Bell, Check, UserRoundPlus, X } from "lucide-react";
 import type { FriendHubResponse, FriendPlayer, FriendPresence } from "../../../shared/friends";
 import { profilePath, updateFriendship } from "../network/accountApi";
 import { socket } from "../network/socket";
-import { useFriends } from "../network/useFriends";
+import type { useFriends } from "../network/useFriends";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
 
@@ -231,10 +231,12 @@ export default function FriendsPanel({ navigate, connected, directory }: {
   </section>;
 }
 
-export function TableFriends({ hubId, memberAccounts, full, botCanLeave }: {
-  hubId: string; memberAccounts: Set<string | undefined>; full: boolean; botCanLeave?: boolean;
+export type FriendDirectory = Pick<ReturnType<typeof useFriends>, "data" | "listError">;
+
+export function TableFriends({ hubId, memberAccounts, full, botCanLeave, directory }: {
+  hubId: string; memberAccounts: Set<string | undefined>; full: boolean; botCanLeave?: boolean; directory: FriendDirectory;
 }) {
-  const { data, listError } = useFriends();
+  const { data, listError } = directory;
   const [sending, setSending] = useState<string>();
   const [sent, setSent] = useState<string[]>([]);
   const [notice, setNotice] = useState("");

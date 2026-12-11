@@ -1,7 +1,7 @@
 const DAY = 86_400_000;
 const { dealingMs, memorizationMs } = require("../shared/roundTiming.json");
 const { ratingProtectionMs } = require("../shared/accountTiming.json");
-const { recordRoundRewards, rewardCardCounts } = require("./rewards");
+const { recordRoundRewards, rewardCardCounts, invalidateRewardReads } = require("./rewards");
 const minimumRoundMs = dealingMs + memorizationMs;
 
 function repetitionFactor(count) {
@@ -79,7 +79,7 @@ function cleanRound(round, seats, previous) {
 
 async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts, roundNames, unrankedRounds) {
   if (!Array.isArray(rounds) || !rounds.length || rounds.length > 20) return null;
-  return db.transaction(async (tx) => {
+  const saved = await db.transaction(async (tx) => {
     const { rows: [match] } = await tx.query("SELECT started_at, ended_at FROM matches WHERE id = $1 FOR UPDATE", [matchId]);
     if (!match) return null;
     const { rows: registered } = await tx.query("SELECT seat_id, account_id, starting, departure, bot_alias FROM match_seats WHERE match_id = $1", [matchId]);
@@ -202,6 +202,8 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts
     }
     return { through: number, results, rewards: { updated: [...updated], unlocked } };
   });
+  if (saved) invalidateRewardReads(db, saved.rewards.updated, saved.rewards.unlocked.length > 0);
+  return saved;
 }
 
 module.exports = { calculateRatings, recordRatedRounds };

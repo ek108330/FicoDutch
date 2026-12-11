@@ -51,7 +51,7 @@ function sessionCookie(headers) {
 
 const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 
-function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved = () => false) {
+function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved = () => false, onProfileChange = () => {}) {
   const secure = Boolean(process.env.RENDER_EXTERNAL_URL || process.env.NODE_ENV === "production");
   const cookieOptions = { httpOnly: true, secure, sameSite: "strict", path: "/" };
   const attempts = new Map();
@@ -163,6 +163,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
     } finally {
       hashing = false;
     }
+    if (register) onProfileChange();
     await openSession(response, row);
   }
 
@@ -212,7 +213,10 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
         AND NOT EXISTS (SELECT 1 FROM accounts WHERE NOT is_demo_bot AND lower(handle) = lower($1) AND id <> $2)
         RETURNING id, handle, display_name, avatar_style, avatar_photo_id, registered_at
       `, [name, session.account.id]));
-      if (rows.length) return response.json({ enabled: true, account: publicAccount(rows[0]) });
+      if (rows.length) {
+        onProfileChange();
+        return response.json({ enabled: true, account: publicAccount(rows[0]) });
+      }
     } catch (error) {
       if (error.code !== "23505") throw error;
     }
@@ -220,6 +224,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
   });
 
   async function publishAvatar(response, account) {
+    onProfileChange();
     let seated = false;
     for (const socket of await io.in("profile:" + account.id).fetchSockets()) {
       if (!socket.data.session) continue;

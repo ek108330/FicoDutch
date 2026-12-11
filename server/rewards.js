@@ -1,5 +1,14 @@
 const { categories, thresholds } = require("../shared/rewards.json");
 const { uuidPattern } = require("./accounts");
+const { createReadCache } = require("./readCache");
+const rewardReads = new WeakMap();
+
+function invalidateRewardReads(db, ids, populationChanged) {
+  const reads = rewardReads.get(db);
+  if (!reads) return;
+  for (const id of ids) reads.profiles.delete(id);
+  if (populationChanged) reads.population.clear();
+}
 
 // Reaction-only counts have no discard order. Keep their stored records distinct from verified series.
 const duoSeriesCategory = "duo_series";
@@ -259,29 +268,50 @@ async function backfillRewards(db, at = Date.now()) {
   const original = await backfillOriginalRewards(db, at);
   const rounds = await backfillRoundAchievements(db, at);
   const { updated } = await db.transaction((tx) => reconcileArchivedActions(tx, at));
-  return [...new Set([...original, ...rounds, ...updated])];
+  const affected = [...new Set([...original, ...rounds, ...updated])];
+  if (affected.length) invalidateRewardReads(db, affected, true);
+  return affected;
 }
 
 function createRewardStore(db) {
-  async function get(id, owner) {
-    const { rows: [result] } = await db.query(`
+  if (!rewardReads.has(db)) rewardReads.set(db, {
+    profiles: createReadCache({ maxEntries: 2048, ttlMs: 15_000 }),
+    population: createReadCache({ maxEntries: 1, ttlMs: 60_000 }),
+  });
+  const { profiles, population } = rewardReads.get(db);
+
+  async function readProfile(id) {
+    const { rows: [profile] } = await db.query(`
       WITH current_badges AS (SELECT * FROM reward_badges WHERE category <> 'duo')
       SELECT
         coalesce((SELECT jsonb_object_agg(category, total) FROM reward_totals WHERE account_id = $1 AND category <> 'duo'), '{}') AS counters,
-        coalesce((SELECT jsonb_agg(b ORDER BY category, tier) FROM current_badges b WHERE account_id = $1), '[]') AS badges,
-        coalesce((SELECT jsonb_agg(p) FROM (SELECT category, tier, count(*) AS players FROM current_badges GROUP BY category, tier) p), '[]') AS population
+        coalesce((SELECT jsonb_agg(b ORDER BY category, tier) FROM current_badges b WHERE account_id = $1), '[]') AS badges
       FROM accounts WHERE id = $1
     `, [id]);
-    if (!result) return null;
-    const population = {};
-    for (const entry of result.population) {
-      const { tier, players } = entry;
-      const category = publicCategory(entry.category);
-      if (validReward({ category, tier })) (population[category] ??= Array(thresholds[categories[category].maximum].length).fill(0))[tier] = players;
+    return profile;
+  }
+
+  async function readPopulation() {
+    const { rows } = await db.query(`
+      SELECT category, tier, count(*) AS players FROM reward_badges WHERE category <> 'duo' GROUP BY category, tier
+    `);
+    const counts = {};
+    for (const { category: stored, tier, players } of rows) {
+      const category = publicCategory(stored);
+      if (validReward({ category, tier })) (counts[category] ??= Array(thresholds[categories[category].maximum].length).fill(0))[tier] = Number(players);
     }
+    return counts;
+  }
+
+  async function get(id, owner) {
+    const [result, counts] = await Promise.all([
+      profiles.get(id, () => readProfile(id)),
+      population.get("all", readPopulation),
+    ]);
+    if (!result) return null;
     return {
       counters: Object.fromEntries(Object.entries(result.counters).map(([category, total]) => [publicCategory(category), total])),
-      population,
+      population: counts,
       badges: result.badges.map((row) => ({ ...badgeView(row, owner), ...(owner && { unseen: row.viewed_at === null }) })).filter(validReward),
     };
   }
@@ -293,6 +323,7 @@ function createRewardStore(db) {
       WHERE b.account_id = $1 AND b.category = d.category AND b.tier = d.tier AND b.viewed_at IS NULL
       RETURNING b.category, b.tier
     `, [id, JSON.stringify(badges.map(({ category, tier }) => ({ category: storedCategory(category), tier }))), Date.now()]);
+    if (rows.length) profiles.delete(id);
     return rows.map(({ category, tier }) => ({ category: publicCategory(category), tier }));
   }
 
@@ -322,4 +353,5 @@ function mountRewardRoutes(app, store, readAccount, acceptsOrigin, notifyViewed)
   });
 }
 
-module.exports = { recordRoundRewards, rewardCardCounts, backfillRewards, reconcileArchivedActions, createRewardStore, mountRewardRoutes };
+module.exports = { recordRoundRewards, rewardCardCounts, backfillRewards, reconcileArchivedActions, createRewardStore,
+  invalidateRewardReads, mountRewardRoutes };

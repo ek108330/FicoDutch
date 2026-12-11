@@ -144,7 +144,7 @@ function App() {
   const homeEntry = path === "/" && !currentHub && !signInEntry && !waitingForAccount;
   const { hubs, preview: previewHub, setPreviewId: setPreviewHubId } = useHubDirectory(homeEntry && !session);
   const homeIdentity = account ?? guest;
-  const friends = useFriends(!!account);
+  const friends = useFriends(account?.id);
   const rewards = useRewards(account?.id, !showTutorial && !currentHub?.gameStarted, visibleScoreRound, playSound);
   const showScoreRound = useCallback((number: number | null) => {
     setScoreRound(activeMatchId && number !== null ? { matchId: activeMatchId, number } : null);
@@ -898,7 +898,7 @@ function App() {
           restartVariants={currentHub.restartVariants}
           resultsRound={currentHub.resultsRound}
           seatingFriends={currentHub.seatingFriends}
-          canInviteFriends={!!account && networkReady}
+          friendDirectory={account && networkReady ? friends : undefined}
           settings={settings}
           management={management}
           playSound={playSound}

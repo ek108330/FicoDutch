@@ -28,7 +28,7 @@ import { CardBackMark } from "./PlayingCard";
 import { tablePlayerName } from "./playerAvatarConfig";
 import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
 import LobbyChat from "./LobbyChat";
-import { TableFriends } from "./FriendsPanel";
+import { TableFriends, type FriendDirectory } from "./FriendsPanel";
 import TablePanel from "./TablePanel";
 import type { HubManagementOptions } from "./HubManagement";
 
@@ -58,7 +58,7 @@ type RoundScreenProps = {
   restartVariants?: Hub["variants"];
   resultsRound?: number;
   seatingFriends?: boolean;
-  canInviteFriends?: boolean;
+  friendDirectory?: FriendDirectory;
   settings: ReactNode;
   management?: HubManagementOptions;
   playSound: PlayGameSound;
@@ -90,7 +90,7 @@ export default function RoundScreen({
   hubId, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
   peers, updateHostRound, onStartNextRound, nextRoundLocked, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariants, resultsRound, seatingFriends,
-  canInviteFriends, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice,
+  friendDirectory, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
   const theme = usePersonalTheme();
@@ -401,7 +401,7 @@ export default function RoundScreen({
         </main>
       );
     }
-    const inviting = !paused && canInviteFriends && resultsRound === roundNumber && !restarting && !nextRoundLocked && countdown === undefined;
+    const inviting = !paused && friendDirectory && resultsRound === roundNumber && !restarting && !nextRoundLocked && countdown === undefined;
     return <>
       <RoundResults
         key={roundNumber}
@@ -411,7 +411,7 @@ export default function RoundScreen({
         rewards={scene.isUnranked ? undefined : rewards?.filter((badge) => badge.round?.number === roundNumber)}
         settings={<>
           {inviting && <TablePanel label="Amis connectés" triggerLabel="Ajouter des amis" icon={<UserRoundPlus aria-hidden="true" />}>
-            <TableFriends hubId={hubId} memberAccounts={new Set(members.map(({ accountId }) => accountId))}
+            <TableFriends hubId={hubId} directory={friendDirectory} memberAccounts={new Set(members.map(({ accountId }) => accountId))}
               full={members.length >= GAME_CONFIG.players.max} botCanLeave={members.some(({ isBot }) => isBot)} />
           </TablePanel>}
           {settings}

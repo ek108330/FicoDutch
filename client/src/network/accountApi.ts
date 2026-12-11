@@ -5,6 +5,7 @@ import type { RewardKey, Rewards } from "../../../shared/rewardTypes";
 import { SERVER_URL } from "./socket";
 
 export type AccountSession = { enabled: boolean; account: Account | null; demo?: boolean };
+type PersonalSummary = { accountId: string; friends: FriendsList; rewards: Rewards };
 export type RecentMatch = { id: string; date: number; status: MatchStatus };
 
 export class AccountRequestError extends Error {
@@ -43,7 +44,58 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
+type PendingRead = { controller: AbortController; result: Promise<unknown>; readers: number };
+const pendingReads = new Map<string, PendingRead>();
+
+function sharedRead<T>(path: string, signal?: AbortSignal, scope = "public"): Promise<T> {
+  if (signal?.aborted) return Promise.reject(signal.reason);
+  const key = `${scope}:${path}`;
+  let pending = pendingReads.get(key);
+  if (!pending) {
+    const controller = new AbortController();
+    const started: PendingRead = { controller, result: request(path, { signal: controller.signal }), readers: 0 };
+    const forget = () => { if (pendingReads.get(key) === started) pendingReads.delete(key); };
+    pendingReads.set(key, started);
+    void started.result.then(forget, forget);
+    pending = started;
+  }
+  const shared = pending;
+  shared.readers++;
+  return new Promise<T>((resolve, reject) => {
+    function release() {
+      signal?.removeEventListener("abort", cancel);
+      shared.readers--;
+    }
+    function cancel() {
+      release();
+      reject(signal?.reason);
+      queueMicrotask(() => {
+        if (shared.readers || pendingReads.get(key) !== shared) return;
+        pendingReads.delete(key);
+        shared.controller.abort();
+      });
+    }
+    signal?.addEventListener("abort", cancel);
+    void shared.result.then((value) => {
+      if (signal?.aborted) return;
+      release();
+      resolve(value as T);
+    }, (error) => {
+      if (signal?.aborted) return;
+      release();
+      reject(error);
+    });
+  });
+}
+
 export const readAccount = (signal?: AbortSignal) => request<AccountSession>("/session", { signal }).then(rememberAccount);
+export async function readPersonalSummary(accountId: string, signal: AbortSignal) {
+  const summary = await sharedRead<PersonalSummary>("/account/summary", signal, accountId);
+  if (summary.accountId !== accountId || !summary.friends || !summary.rewards) {
+    throw new AccountRequestError("La session a changé.", 401);
+  }
+  return summary;
+}
 export const readRewards = (id: string, signal?: AbortSignal) =>
   request<Rewards>(`/players/${encodeURIComponent(id)}/rewards`, { signal });
 export const markRewardsSeen = (badges: RewardKey[]) =>
@@ -88,10 +140,10 @@ export const readTableSummary = (id: string, signal?: AbortSignal) =>
   request<SavedMatch>(`/matches/${encodeURIComponent(id)}?table=1`, matchOptions(id, signal));
 export type DirectorySort = { column: "position" | "name" | "rounds" | "wins" | "rating" | "week"; direction: "asc" | "desc" };
 export const readPlayers = (query: string, after: string, sort: DirectorySort, bots: boolean, theme: PersonalTheme, signal?: AbortSignal) =>
-  request<{ players: (DirectoryPlayer & { position: number | null })[]; next: string | null }>(
-    "/players?" + new URLSearchParams({ q: query, after, sort: sort.column, direction: sort.direction, bots: bots ? "1" : "0", theme }), { signal });
+  sharedRead<{ players: (DirectoryPlayer & { position: number | null })[]; next: string | null }>(
+    "/players?" + new URLSearchParams({ q: query, after, sort: sort.column, direction: sort.direction, bots: bots ? "1" : "0", theme }), signal);
 export const readProfile = (id: string, signal?: AbortSignal) => request<Profile>(`/players/${encodeURIComponent(id)}`, { signal });
-export const readPodium = (signal?: AbortSignal) => request<DirectoryPlayer[]>("/podium", { signal });
+export const readPodium = (signal?: AbortSignal) => sharedRead<DirectoryPlayer[]>("/podium", signal);
 export const readDemoBots = (signal?: AbortSignal) => request<Array<{ id: string; name: string; matches: number }>>("/demo-bots", { signal });
 export const readRecentMatches = (cursor: string | null, signal?: AbortSignal) =>
   request<{ matches: RecentMatch[]; next: string | null }>(

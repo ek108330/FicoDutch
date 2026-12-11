@@ -579,6 +579,12 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await signIn(mobile, "MarieBadges");
     const session = await host.request.get("http://127.0.0.1:15301/api/session");
     const { account } = await session.json();
+    const summaryUrl = "http://127.0.0.1:15301/api/account/summary";
+    const [summary, anonymous] = await Promise.all([mobile.request.get(summaryUrl), viewer.request.get(summaryUrl)]);
+    expect(summary.ok()).toBe(true);
+    expect(summary.headers()["cache-control"]).toBe("no-store");
+    expect(anonymous.status()).toBe(401);
+    expect(await summary.json()).toMatchObject({ accountId: account.id, friends: { friends: [], incoming: [] }, rewards: { badges: [] } });
     const initialRewardResponse = await mobile.request.get(`http://127.0.0.1:15301/api/players/${account.id}/rewards`);
     const initialRewards: Rewards = await initialRewardResponse.json();
     const bronzeWinners = (initialRewards.population.wins?.[0] ?? 0) + 1;

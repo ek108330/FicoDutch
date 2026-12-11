@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RewardBadge, RewardKey, RewardRound, Rewards } from "../../../shared/rewardTypes";
 import type { PlayGameSound } from "../ui/useGameAudio";
-import { markRewardsSeen, readRewards } from "./accountApi";
+import { markRewardsSeen, readPersonalSummary, readRewards } from "./accountApi";
 import { socket } from "./socket";
 
 type Update = { unlocked?: RewardBadge[]; viewed?: RewardKey[] };
@@ -22,6 +22,9 @@ export function useRewards(accountId: string | undefined, canToast: boolean, sco
   const notices = notifications?.id === accountId ? notifications?.entries ?? emptyNotices : emptyNotices;
   const toast = canToast && visible && !scoreRound ? notices.find(({ delivered }) => !delivered)?.badge : undefined;
   const sounded = useRef(new Set<string>());
+  const firstLoad = useRef<{ id: string; revision: number } | undefined>(undefined);
+  const pending = useRef<{ id: string; initial: boolean } | undefined>(undefined);
+  const viewedLocally = useRef<{ id: string; keys: Set<string> } | undefined>(undefined);
   const roundAwards = useMemo(() => {
     if (!scoreRound) return [];
     const badges = [...notices.map(({ badge }) => badge), ...(own?.data?.badges ?? [])];
@@ -30,7 +33,10 @@ export function useRewards(accountId: string | undefined, canToast: boolean, sco
 
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
   const applyViewed = useCallback((viewed: RewardKey[]) => {
+    if (!accountId || !viewed.length) return;
     const seen = new Set(viewed.map(key));
+    if (viewedLocally.current?.id !== accountId) viewedLocally.current = { id: accountId, keys: new Set() };
+    for (const badge of seen) viewedLocally.current.keys.add(badge);
     setLoaded((current) => current?.id === accountId && current?.data ? {
       ...current, data: { ...current.data, badges: current.data.badges.map((badge) =>
         seen.has(key(badge)) ? { ...badge, unseen: false } : badge) },
@@ -38,18 +44,40 @@ export function useRewards(accountId: string | undefined, canToast: boolean, sco
   }, [accountId]);
 
   useEffect(() => {
-    if (!accountId) return;
+    if (!accountId) {
+      firstLoad.current = undefined;
+      viewedLocally.current = undefined;
+      return;
+    }
+    if (firstLoad.current?.id !== accountId) firstLoad.current = { id: accountId, revision };
+    const initial = firstLoad.current.revision === revision;
+    const loading = { id: accountId, initial };
+    pending.current = loading;
     const controller = new AbortController();
-    void readRewards(accountId, controller.signal).then(
-      (data) => { if (!controller.signal.aborted) setLoaded({ id: accountId, data }); },
+    const request = initial ? readPersonalSummary(accountId, controller.signal).then(({ rewards }) => rewards).catch((error) => {
+      if (controller.signal.aborted) throw error;
+      return readRewards(accountId, controller.signal);
+    }) : readRewards(accountId, controller.signal);
+    void request.then(
+      (data) => {
+        if (controller.signal.aborted) return;
+        const seen = viewedLocally.current?.id === accountId ? viewedLocally.current.keys : undefined;
+        setLoaded({ id: accountId, data: seen ? { ...data,
+          badges: data.badges.map((badge) => seen.has(key(badge)) ? { ...badge, unseen: false } : badge),
+        } : data });
+      },
       (error: Error) => { if (!controller.signal.aborted) setLoaded({ id: accountId, error: error.message }); },
-    );
-    return () => controller.abort();
+    ).finally(() => { if (pending.current === loading) pending.current = undefined; });
+    return () => {
+      controller.abort();
+      if (pending.current === loading) pending.current = undefined;
+    };
   }, [accountId, revision]);
 
   useEffect(() => {
     if (!accountId) return;
     const received = new Set<string>();
+    let connectedBefore = socket.connected;
     function update({ unlocked, viewed }: Update) {
       if (viewed) applyViewed(viewed);
       if (unlocked) {
@@ -62,18 +90,23 @@ export function useRewards(accountId: string | undefined, canToast: boolean, sco
           id: accountId!, entries: [...(current && current.id === accountId ? current.entries : []), ...fresh.map((badge) => ({ badge }))],
         }));
       }
-      refresh();
+      if (unlocked || !viewed) refresh();
     }
     function pageVisibility() {
       setVisible(!document.hidden);
-      if (!document.hidden) refresh();
+      if (!document.hidden && pending.current?.id !== accountId) refresh();
+    }
+    function reconnect() {
+      const loading = pending.current;
+      if (connectedBefore || !loading?.initial || loading.id !== accountId) refresh();
+      connectedBefore = true;
     }
     socket.on("rewards:updated", update);
-    socket.on("connect", refresh);
+    socket.on("connect", reconnect);
     document.addEventListener("visibilitychange", pageVisibility);
     return () => {
       socket.off("rewards:updated", update);
-      socket.off("connect", refresh);
+      socket.off("connect", reconnect);
       document.removeEventListener("visibilitychange", pageVisibility);
     };
   }, [accountId, applyViewed, refresh]);
@@ -113,8 +146,7 @@ export function useRewards(accountId: string | undefined, canToast: boolean, sco
   const mark = useCallback(async (badges: RewardKey[]) => {
     const { viewed } = await markRewardsSeen(badges);
     applyViewed([...viewed, ...badges]);
-    refresh();
-  }, [applyViewed, refresh]);
+  }, [applyViewed]);
 
   return { data: own?.data, error: own?.error, refresh, mark, toast, roundAwards };
 }

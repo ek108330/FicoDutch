@@ -23,12 +23,15 @@ export default function FriendProfileActions({ id, children }: { id?: string; ch
         if (!controller.signal.aborted) setError("Action d’amitié indisponible.");
       });
     }
+    function changed(update?: { ids?: string[] }) {
+      if (!update?.ids || update.ids.includes(profileId)) load();
+    }
     load();
-    socket.on("friends:changed", load);
+    socket.on("friends:changed", changed);
     socket.on("connect", load);
     return () => {
       pending?.abort();
-      socket.off("friends:changed", load);
+      socket.off("friends:changed", changed);
       socket.off("connect", load);
     };
   }, [id]);

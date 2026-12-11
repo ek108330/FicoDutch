@@ -66,6 +66,8 @@ const friendInvitations = new Map();
 const friendInvitationMs = 120_000;
 let playingAccounts = new Set();
 let publishFriendPresence = () => {};
+let invalidateRankings = () => {};
+let invalidateFriendProfiles = () => {};
 
 if (process.env.SERVE_CLIENT === "1") {
   const clientFiles = path.resolve(__dirname, "../client/dist");
@@ -562,6 +564,7 @@ async function persistRatings(hub, rounds) {
     ratingRoundNames.get(hub), unrankedRounds.get(hub));
   if (!saved) return null;
   notifyRewardBatch(saved.rewards);
+  if (saved.results.length) invalidateRankings();
   if (hub.gameNumber === gameNumber && saved.results.length &&
       saved.through > (hub.roundRating?.number ?? 0)) {
     for (const { number, changes } of saved.results) {
@@ -1131,22 +1134,36 @@ async function start() {
   });
   if (db) {
     accountDatabase = db;
-    matchStore = createMatchStore(db, notifyRewardBatch);
+    const rewardsStore = createRewardStore(db);
+    matchStore = createMatchStore(db, notifyRewardBatch, () => invalidateRankings());
     const { seedDemoPopulation, seedGameBots } = require("./demoPopulation");
     const profiles = process.env.FICODUTCH_DEMO === "1"
       ? await seedDemoPopulation(db, matchStore) : await seedGameBots(db);
     const profileIds = new Set(profiles.map(({ id }) => id));
     botProfiles = (await matchStore.listBots()).filter(({ id }) => profileIds.has(id));
-    const readAccount = mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestSessions.reserved);
+    const readAccount = mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestSessions.reserved, () => {
+      invalidateRankings();
+      invalidateFriendProfiles();
+    });
     await backfillRewards(db);
     // The previous server can still write old-format rounds while Render switches traffic.
     setTimeout(() => void backfillRewards(db).then((ids) => {
       for (const id of ids) notifyRewards(id, {});
     }).catch((error) => console.error("Rattrapage des récompenses impossible :", error.message)), 90_000).unref();
-    mountRewardRoutes(app, createRewardStore(db), readAccount, acceptsOrigin,
+    mountRewardRoutes(app, rewardsStore, readAccount, acceptsOrigin,
       (id, viewed) => notifyRewards(id, { viewed }));
-    publishFriendPresence = mountFriends(app, io, db, readAccount, acceptsOrigin, (id) => playingAccounts.has(id));
-    mountMatchRoutes(app, matchStore, readAccount, acceptsOrigin);
+    const friends = mountFriends(app, io, db, readAccount, acceptsOrigin, (id) => playingAccounts.has(id));
+    publishFriendPresence = friends.publishPresence;
+    invalidateFriendProfiles = friends.invalidateProfiles;
+    invalidateRankings = mountMatchRoutes(app, matchStore, readAccount, acceptsOrigin);
+    app.get("/api/account/summary", async (request, response) => {
+      response.set("Cache-Control", "no-store");
+      const session = await readAccount(request.headers);
+      if (!session) return response.status(401).json({ error: "Connecte-toi pour retrouver ton compte." });
+      const accountId = session.account.id;
+      const [directory, rewards] = await Promise.all([friends.get(accountId), rewardsStore.get(accountId, true)]);
+      response.json({ accountId, friends: directory, rewards });
+    });
     setInterval(async () => {
       try {
         for (const id of await matchStore.staleMatches(Date.now() - 120_000, getActiveMatchIds())) {

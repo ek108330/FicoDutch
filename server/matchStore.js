@@ -1,9 +1,10 @@
 const { uuidPattern } = require("./accounts");
 const { createHash } = require("node:crypto");
 const { recordRatedRounds } = require("./roundRating");
-const { reconcileArchivedActions, rewardCardCounts } = require("./rewards");
+const { reconcileArchivedActions, rewardCardCounts, invalidateRewardReads } = require("./rewards");
 const { accountPrefix, themes } = require("../shared/botThemes.json");
 const { ratingProtectionMs } = require("../shared/accountTiming.json");
+const { createReadCache } = require("./readCache");
 const botAliases = Object.fromEntries(Object.entries(themes).map(([theme, names]) => [
   theme, JSON.stringify(Object.fromEntries(names.map((name, index) => [accountPrefix + String(index + 1).padStart(12, "0"), name]))),
 ]));
@@ -102,7 +103,7 @@ function cleanReport(raw, seats, status, partial) {
     ...(raw.includesUnranked === true && { includesUnranked: true }) };
 }
 
-function createMatchStore(db, onRewards) {
+function createMatchStore(db, onRewards, onRankingChange) {
   async function addSeat(source, id, seat, starting = false) {
     await source.query(`
       INSERT INTO match_seats (match_id, seat_id, account_id, name, starting, guest_token_hash, bot_alias) VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -236,7 +237,11 @@ function createMatchStore(db, onRewards) {
       rewardUpdates = await reconcileArchivedActions(tx, now, id);
       return true;
     });
-    if (rewardUpdates?.updated.length) onRewards?.(rewardUpdates);
+    if (rewardUpdates) onRankingChange?.();
+    if (rewardUpdates?.updated.length) {
+      invalidateRewardReads(db, rewardUpdates.updated, rewardUpdates.unlocked.length > 0);
+      onRewards?.(rewardUpdates);
+    }
     return saved;
   }
 
@@ -478,6 +483,16 @@ function createMatchStore(db, onRewards) {
 }
 
 function mountMatchRoutes(app, store, readAccount, acceptsOrigin) {
+  const protectionEnds = ({ players }) => players.reduce((deadline, player) =>
+    player.position === null && Number.isFinite(player.ratingAt) ? Math.min(deadline, player.ratingAt) : deadline, Infinity);
+  const rankings = createReadCache({ maxEntries: 256, ttlMs: 15_000, expiresAt: protectionEnds });
+  const podium = createReadCache({ maxEntries: 1, ttlMs: 10_000 });
+
+  function sendRanking(response, result) {
+    const maxAge = Math.max(0, Math.min(10, Math.floor((protectionEnds(result) - Date.now()) / 1000)));
+    response.set("Cache-Control", `public, max-age=${maxAge}`).json(result);
+  }
+
   app.get("/api/matches/recent", async (request, response) => {
     const session = await readAccount(request.headers);
     response.set("Cache-Control", "no-store");
@@ -506,7 +521,7 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin) {
     response.set("Cache-Control", "public, max-age=30").json(await store.listBots());
   });
   app.get("/api/podium", async (_request, response) => {
-    const { players } = await store.listPlayers("", null, 3, null, true, Date.now());
+    const { players } = await podium.get("top", () => store.listPlayers("", null, 3, null, true, Date.now()));
     response.set("Cache-Control", "public, max-age=15").json(players);
   });
   app.post("/api/players/:id/report", async (request, response) => {
@@ -534,9 +549,11 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin) {
           typeof after !== "string" || !/^\d{0,10}$/.test(after) || offset > 2_147_483_617) {
         return response.status(400).json({ error: "Tri ou page de classement invalide." });
       }
-      return response.set("Cache-Control", "public, max-age=30").json(
-        await store.listSortedPlayers(q.toLowerCase(), sort, direction, offset, undefined, undefined,
-          { includeBots, theme: typeof theme === "string" ? theme : undefined }));
+      const aliasTheme = includeBots && typeof theme === "string" && Object.hasOwn(botAliases, theme) ? theme : undefined;
+      const query = q.toLowerCase();
+      const key = JSON.stringify([query, sort, direction, offset, includeBots, aliasTheme]);
+      return sendRanking(response, await rankings.get(key, () =>
+        store.listSortedPlayers(query, sort, direction, offset, undefined, undefined, { includeBots, theme: aliasTheme })));
     }
     const parts = typeof after === "string" ? after.split("/") : [];
     const [rating, matches, roundWinRate] = parts.slice(0, 3).map(Number);
@@ -546,14 +563,17 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin) {
         !Number.isFinite(roundWinRate) || roundWinRate < 0 || roundWinRate > 1 || !uuidPattern.test(id ?? ""))) {
       return response.status(400).json({ error: "Page de classement invalide." });
     }
-    response.set("Cache-Control", "public, max-age=30").json(await store.listPlayers(q.toLowerCase(),
-      after ? { rating, matches, roundWinRate, id } : null, undefined, undefined, includeBots));
+    const query = q.toLowerCase();
+    const key = JSON.stringify([query, after, includeBots]);
+    sendRanking(response, await rankings.get(key, () => store.listPlayers(query,
+      after ? { rating, matches, roundWinRate, id } : null, undefined, undefined, includeBots)));
   });
   app.get("/api/players/:id", async (request, response) => {
     const profile = uuidPattern.test(request.params.id) && await store.getProfile(request.params.id);
     if (!profile) return response.status(404).json({ error: "Ce profil est introuvable." });
     response.set("Cache-Control", "public, max-age=30").json(profile);
   });
+  return () => { rankings.clear(); podium.clear(); };
 }
 
 module.exports = { createMatchStore, mountMatchRoutes, matchId };

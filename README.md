@@ -108,6 +108,19 @@ node client/scripts/measure-loading.mjs apres client/test-results/mesures-charge
 
 `allowed` autorise la lecture automatique et `blocked` attend une interaction. Pour la comparaison, compiler chaque révision et utiliser un libellé de sortie distinct. Le serveur du banc reste local et utilise le port 15535, configurable par `NOK_LOADING_PORT`.
 
+### Lectures du compte et du classement
+
+L’accueil connecté charge le carnet d’amis et les récompenses personnelles dans une seule requête authentifiée. La table partage le carnet déjà chargé. Les événements de présence continuent à actualiser le statut des amis en direct. Les lectures SQL simultanées d’un même carnet ou profil de récompenses partagent un résultat pendant 15 secondes au maximum. Une modification d’amitié ou de récompenses invalide les entrées concernées, et la confirmation de lecture actualise les badges sur les appareils connectés au compte.
+
+Le serveur mutualise le total public des joueurs par badge pendant une minute, le podium pendant dix secondes et les pages du classement pendant quinze secondes au maximum. Un changement de profil ou de résultats invalide le podium et le classement. Une page qui contient un joueur protégé expire au plus tard à la fin de sa protection. Ces caches sont propres à chaque processus serveur.
+
+Pour comparer deux révisions, compiler le client de chacune et exécuter le même script avec un libellé distinct. Pour une révision antérieure au banc, copier le script dans son dossier `client/scripts/` avant de le lancer. Le banc ouvre 100 sessions dans Edge vers un serveur local isolé et relève les compteurs HTTP et SQL de l’accueil connecté, du classement et d’un lot identique de lectures privées. Il exporte les fenêtres brutes et des captures. Le port 15536 est configurable par `NOK_READS_PORT`.
+
+```powershell
+npm.cmd --prefix client run build
+node client/scripts/measure-reads.mjs apres
+```
+
 ### Sur Render
 
 Le fichier `render.yaml` crée un seul service Web Node.js, sur l’offre gratuite et dans la région de Francfort. Le service compile le client, sert le jeu et la signalisation Socket.IO sous la même adresse HTTPS, puis vérifie `/healthz`.

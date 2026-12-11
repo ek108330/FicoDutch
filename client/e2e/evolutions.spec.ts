@@ -59,9 +59,16 @@ test("un nouveau compte affiche H-24 après les joueurs actifs du classement", a
   await page.getByRole("checkbox", { name: "Afficher les bots" }).check();
   const table = page.getByRole("table", { name: "Classement des joueurs" });
   const row = table.getByRole("row").filter({ has: page.getByRole("link", { name: "JoueurProtege", exact: true }) });
+  const directory = page.locator(".directory-card");
+  const next = page.getByRole("navigation", { name: "Pages des joueurs" }).getByRole("button", { name: "Suivant" });
+  await expect(directory).toHaveAttribute("aria-busy", "false");
+  await expect(table.locator("tbody tr").first().locator(".rn-badge")).not.toHaveText(/^H-/);
+  while (!(await row.count()) && await next.isVisible()) {
+    await next.click();
+    await expect(directory).toHaveAttribute("aria-busy", "false");
+  }
   await expect(row.locator(".rn-badge")).toHaveText("H-24");
   await expect(row.locator(".directory-position")).toHaveText("-");
-  await expect(table.locator("tbody tr").first().locator(".rn-badge")).not.toHaveText(/^H-/);
   expect(await row.evaluate((entry) => {
     const siblings = Array.from(entry.parentElement!.children);
     const later = siblings.slice(siblings.indexOf(entry) + 1);
