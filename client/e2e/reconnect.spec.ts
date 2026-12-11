@@ -57,13 +57,15 @@ test("reconnexion de l’invité après une coupure et un rechargement", async (
 });
 
 test("la déconnexion de l’hôte transmet les cartes et le chronomètre au joueur connecté", async ({ page: host, browser, baseURL }, testInfo) => {
-  test.setTimeout(50_000);
+  test.setTimeout(60_000);
   await fixDeckOrder(host);
   const guest = await browser.newPage({ baseURL });
   try {
     const start = await openTwoPlayerHub(host, guest, "AlicePause", "BobPause");
     await start.click();
     await drawFirstCard(guest);
+    const justDrawn = await secondsLeft(guest);
+    await expect.poll(() => secondsLeft(guest), { timeout: 14_000 }).toBeLessThanOrEqual(justDrawn - 9);
     const before = await secondsLeft(guest);
 
     await setConnection(host, false);
@@ -72,7 +74,9 @@ test("la déconnexion de l’hôte transmet les cartes et le chronomètre au jou
     await expect(management.getByRole("button", { name: `Retirer ${guestName("AlicePause")}` })).toHaveCount(0);
     await guest.screenshot({ path: testInfo.outputPath("03-nouvel-hote-portrait.png") });
     await management.getByRole("button", { name: "Fermer" }).click();
-    expect(await secondsLeft(guest)).toBeGreaterThanOrEqual(before - 2);
+    const resumed = await secondsLeft(guest);
+    expect(resumed).toBeGreaterThanOrEqual(before - 2);
+    expect(resumed).toBeLessThanOrEqual(before + 2);
     await expect(drawnCard(guest)).toHaveAccessibleName("Carte tirée, 5 de pique");
     await expectTableFits(guest);
     await guest.setViewportSize({ width: 844, height: 390 });

@@ -82,6 +82,19 @@ node client/scripts/measure-hubs.mjs targeted
 
 Les résultats sont enregistrés dans `client/test-results/mesures-hubs/` ou dans le dossier passé en dernier argument. Le banc accélère les transitions de fin de manche et mesure les diffusions du serveur. Le jeu effectif en navigateur, les médias et les échanges WebRTC sont couverts par des scénarios séparés.
 
+### Sauvegardes de reprise de l’hôte
+
+L’hôte distribue la clé de reprise sur les connexions entre joueurs jusqu’à confirmation pour le Hub, la clé et les versions de connexion des deux sièges. Le serveur conserve la dernière sauvegarde chiffrée et choisit, après une coupure, le premier humain connecté qui détient sa clé. L’hôte enregistre les changements d’état au fil de la partie, transmet une sauvegarde au lancement et lors d’un départ volontaire, et réessaie si une confirmation de sauvegarde manque. Le chronomètre tient compte de l’âge de la sauvegarde. La confirmation d’une nouvelle connexion permet de reprendre après une reconnexion du successeur.
+
+Le banc utilise le véritable mécanisme client dans Edge et ouvre 100 connexions locales. Il mesure dix tables actives de trois humains, dont cinq en direct et cinq avec relais chiffré forcé. La fenêtre débute après établissement des connexions et inclut trois changements d’état par table. Le troisième argument permet de charger le serveur et le mécanisme client de la révision de référence.
+
+```powershell
+node client/scripts/measure-backups.mjs avant client/test-results/mesures-sauvegardes f3cf3ce
+node client/scripts/measure-backups.mjs apres client/test-results/mesures-sauvegardes
+```
+
+Le banc lance ses propres serveurs sur les ports 15533 et 15534. Les résultats distinguent les données directes des paquets qui transitent par le serveur. Les tailles serveur sont comptées avant compression du transport et hors en-têtes réseau.
+
 ### Sur Render
 
 Le fichier `render.yaml` crée un seul service Web Node.js, sur l’offre gratuite et dans la région de Francfort. Le service compile le client, sert le jeu et la signalisation Socket.IO sous la même adresse HTTPS, puis vérifie `/healthz`.

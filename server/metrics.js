@@ -4,7 +4,7 @@ const latencyLimits = [0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 10
 const eventName = /^[256](?:\d+-)?\d*\["([a-z:-]{1,48})"/;
 const allowedEvents = new Set((
   "friends:changed friends:presence rewards:updated hubs:update hubs:watch hubs:snapshot hubs:delta network:latency " +
-  "hub:add-bot hub:admission hub:admission-decision hub:backup-ready hub:backup-round hub:cancel-admission " +
+  "hub:add-bot hub:admission hub:admission-decision hub:backup-confirmed hub:backup-ready hub:backup-round hub:cancel-admission " +
   "hub:cancel-round-start hub:card-blocked hub:chat-history hub:chat-typing hub:checkpoint hub:create hub:created " +
   "hub:closed hub:ended hub:error hub:finish hub:friend-invitation hub:friend-invitation-closed hub:friend-invitation-decision " +
   "hub:host-ready hub:interrupt hub:invite-friends hub:join hub:joined hub:leave hub:left hub:lobby-chat hub:pause " +

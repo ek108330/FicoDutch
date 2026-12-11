@@ -96,10 +96,15 @@ export type JoinHubRequest = {
   returnToken?: string;
 };
 
+export type HostBackup = { hubId: string; gameNumber: number; hostVersion: number; keyId: string;
+  sequence: number; captureAgeMs: number; bytes: Uint8Array };
+export type HostBackupConfirmation = { hubId: string; hostId: string; hostVersion: number;
+  playerId: string; connectionVersion: number; keyId: string };
+
 export type StartHubRequest = Pick<Hub, "variants" | "endThreshold" | "isAnonymous" | "isUnranked"> & {
   hubId: string;
   cardCounts: Record<string, number>;
-  backup?: { hubId: string; gameNumber: number; sequence: number; bytes: Uint8Array };
+  backup?: HostBackup;
 };
 
 export type RestartHubRequest = Pick<Hub, "gameNumber" | "variants" | "endThreshold"> & { hubId: string };

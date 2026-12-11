@@ -417,13 +417,13 @@ function interruptHub(socketId, hubId) {
   return socketIds;
 }
 
-function nextHumanHost(hub) {
-  return hub.players.find(({ isHost, isBot, connected, socketId }) => !isHost && !isBot && connected && socketId);
+function nextHumanHost(hub, eligible = () => true) {
+  return hub.players.find((player) => !player.isHost && !player.isBot && player.connected && player.socketId && eligible(player));
 }
 
-function promoteHost(current, successor, now = Date.now()) {
+function promoteHost(current, successor, now = Date.now(), eligible) {
   const { hub, player } = current;
-  if (!player.isHost || successor !== nextHumanHost(hub) || !successor) return false;
+  if (!player.isHost || !successor || successor !== nextHumanHost(hub, eligible)) return false;
   hub.players.splice(hub.players.indexOf(player), 1);
   successor.isHost = true;
   reserveReturn(hub, player);

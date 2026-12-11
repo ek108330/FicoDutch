@@ -7,6 +7,7 @@ const { Server } = require("socket.io");
 const { openDatabase } = require("./database");
 const { createMetrics } = require("./metrics");
 const { createHubSync } = require("./hubSync");
+const { createHostBackups } = require("./hostBackups");
 const { mountAccounts, uuidPattern } = require("./accounts");
 const { mountFriends, acceptedFriends, profileRoom } = require("./friends");
 const { createMatchStore, mountMatchRoutes, matchId } = require("./matchStore");
@@ -56,8 +57,7 @@ let accountDatabase;
 let botProfiles = [];
 const closing = new Set();
 const recentCheckpoints = new WeakMap();
-const roundBackups = new WeakMap();
-const backupHolders = new WeakMap();
+const hostBackups = createHostBackups();
 // Requests are tied to the connected socket and never included in the public directory.
 const privateRequests = new Map();
 const friendSeatRequests = new Map();
@@ -168,36 +168,26 @@ async function filterPrivateRequests(hub, host) {
   }
 }
 
-function saveRoundBackup(current, request, now = Date.now()) {
-  const { hub, player } = current;
-  if (!player.isHost || !hub.gameStarted || hub.gameFinished || hub.id !== request?.hubId ||
-      hub.gameNumber !== request.gameNumber || !Number.isSafeInteger(request.sequence) || request.sequence < 1 ||
-      !Buffer.isBuffer(request.bytes) || request.bytes.length <= 28 || request.bytes.length > 700_000) return;
-  const previous = roundBackups.get(hub);
-  if (previous?.hostId === player.id && previous.gameNumber === hub.gameNumber && previous.sequence >= request.sequence) return;
-  roundBackups.set(hub, { hostId: player.id, gameNumber: hub.gameNumber, sequence: request.sequence, bytes: request.bytes, at: now });
-}
-
 function sendPromotion(hub, socketId, snapshot, departedAt) {
   if (snapshot?.gameNumber === hub.gameNumber) {
     const stoppedAt = Math.min(departedAt, hub.manualPause?.startedAt ?? departedAt);
     io.to(socketId).emit("hub:promotion", { hubId: hub.id, gameNumber: hub.gameNumber,
-      age: Math.max(0, stoppedAt - snapshot.at), bytes: snapshot.bytes });
+      age: Math.max(0, stoppedAt - snapshot.at), keyId: snapshot.keyId, bytes: snapshot.bytes });
   }
 }
 
 async function departHost(socket, current, request, explicit) {
   const { hub, player } = current;
   const id = matchId(hub);
-  if (explicit) saveRoundBackup(current, request?.backup);
-  const successor = nextHumanHost(hub);
-  const snapshot = roundBackups.get(hub);
-  if (successor && snapshot?.gameNumber === hub.gameNumber &&
-      backupHolders.get(hub)?.get(successor.id) === successor.connectionVersion) {
+  if (explicit) hostBackups.save(current, request?.backup);
+  const snapshot = hostBackups.snapshot(hub);
+  const eligible = (candidate) => hostBackups.canRecover(hub, candidate, snapshot);
+  const successor = nextHumanHost(hub, eligible);
+  if (successor) {
     const departedAt = hub.hostPause?.startedAt ?? Date.now();
-    if (!promoteHost(current, successor)) return false;
+    if (!promoteHost(current, successor, Date.now(), eligible)) return false;
     const pauseUntil = hub.hostPause.until;
-    backupHolders.get(hub).delete(player.id);
+    hostBackups.forget(hub, player.id);
     if (tracksMatches(hub)) await matchStore.recordDeparture(id, player.id, "left").catch((error) => socketError(socket, error));
     broadcastHubs();
     if (hub.hostId === successor.id && successor.socketId) {
@@ -206,7 +196,7 @@ async function departHost(socket, current, request, explicit) {
     scheduleHostExpiry(hub.id, pauseUntil);
     return true;
   }
-  if (successor) {
+  if (nextHumanHost(hub)) {
     if (explicit) return false;
     const { pauseUntil } = disconnectPlayer(socket.id);
     broadcastHubs();
@@ -860,7 +850,7 @@ io.on("connection", (socket) => {
     broadcastHubs();
     if (membership.session.isHost && membership.hub.hostPause?.transfer) {
       const hub = getHub(membership.hub.id);
-      if (hub) sendPromotion(hub, socket.id, roundBackups.get(hub), hub.hostPause.startedAt);
+      if (hub) sendPromotion(hub, socket.id, hostBackups.snapshot(hub), hub.hostPause.startedAt);
     }
   });
 
@@ -886,14 +876,14 @@ io.on("connection", (socket) => {
 
   onEvent("hub:backup-ready", (request) => {
     const current = findPlayerHub(socket.id);
-    if (!current || current.player.isHost || current.hub.id !== request?.hubId || current.hub.hostId !== request.hostId) return;
-    if (!backupHolders.has(current.hub)) backupHolders.set(current.hub, new Map());
-    backupHolders.get(current.hub).set(current.player.id, current.player.connectionVersion);
+    const confirmation = current && hostBackups.confirm(current, request);
+    if (confirmation) io.to(confirmation.socketId).emit("hub:backup-confirmed", confirmation.receipt);
   });
 
-  onEvent("hub:backup-round", (request) => {
+  onEvent("hub:backup-round", (request, acknowledge) => {
     const current = findPlayerHub(socket.id);
-    if (current && !current.hub.hostPause) saveRoundBackup(current, request);
+    const saved = current && !current.hub.hostPause && hostBackups.save(current, request);
+    if (typeof acknowledge === "function") acknowledge(!!saved);
   });
 
   onEvent("hub:checkpoint", (request, acknowledge) => {
@@ -1005,7 +995,7 @@ io.on("connection", (socket) => {
       return;
     }
     const hub = getHub(hubId);
-    if (hub) backupHolders.get(hub)?.delete(playerId);
+    if (hub) hostBackups.forget(hub, playerId);
     if (tracksMatches(hub) && hub.gameStarted) {
       await matchStore.recordDeparture(matchId(hub), playerId, "removed").catch((error) => socketError(socket, error));
     }
@@ -1051,7 +1041,7 @@ io.on("connection", (socket) => {
       return;
     }
     const hub = getHub(result.hub.id);
-    saveRoundBackup(findPlayerHub(socket.id), request?.backup);
+    hostBackups.save(findPlayerHub(socket.id), request?.backup);
     closing.add(hub.id);
     try {
       if (tracksMatches(hub)) await matchStore.register(hub);
@@ -1082,7 +1072,7 @@ io.on("connection", (socket) => {
     }
     const result = removePlayer(socket.id, true);
     if (result) {
-      if (current) backupHolders.get(current.hub)?.delete(current.player.id);
+      if (current) hostBackups.forget(current.hub, current.player.id);
       if (tracksMatches(current?.hub) && current.hub.gameStarted && !current.player.isHost) {
         await matchStore.recordDeparture(matchId(current.hub), current.player.id, "left").catch((error) => socketError(socket, error));
       }
@@ -1106,7 +1096,7 @@ io.on("connection", (socket) => {
       });
       return;
     }
-    if (current) backupHolders.get(current.hub)?.delete(current.player.id);
+    if (current) hostBackups.forget(current.hub, current.player.id);
     const result = disconnectPlayer(socket.id);
     if (!result && !hadRequest) return;
     broadcastHubs();
