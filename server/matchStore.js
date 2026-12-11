@@ -104,12 +104,18 @@ function cleanReport(raw, seats, status, partial) {
 }
 
 function createMatchStore(db, onRewards, onRankingChange) {
-  async function addSeat(source, id, seat, starting = false) {
+  async function addSeats(source, id, seats, starting = false) {
+    if (!seats.length) return;
+    const records = seats.map((seat) => ({
+      seat_id: seat.id, account_id: seat.accountId ?? null, name: seat.pseudo,
+      guest_token_hash: seat.accountId ? null : seatHash(seat.token), bot_alias: !!seat.canonicalName,
+    }));
     await source.query(`
-      INSERT INTO match_seats (match_id, seat_id, account_id, name, starting, guest_token_hash, bot_alias) VALUES ($1, $2, $3, $4, $5, $6, $7)
+      INSERT INTO match_seats (match_id, seat_id, account_id, name, starting, guest_token_hash, bot_alias)
+      SELECT $1, seat_id, account_id, name, $2, guest_token_hash, bot_alias
+      FROM jsonb_to_recordset($3::jsonb) AS seat(seat_id uuid, account_id uuid, name text, guest_token_hash text, bot_alias boolean)
       ON CONFLICT (match_id, seat_id) DO NOTHING
-    `, [id, seat.id, seat.accountId ?? null, seat.pseudo, starting, seat.accountId ? null : seatHash(seat.token),
-      !!seat.canonicalName]);
+    `, [id, starting, JSON.stringify(records)]);
   }
 
   async function register(hub, now = Date.now()) {
@@ -117,7 +123,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
     return db.transaction(async (tx) => {
       const checkpoint = hub.isUnranked ? { status: "interrupted", partial: true, rounds: 0, players: [], awards: {}, includesUnranked: true } : null;
       await tx.query("INSERT INTO matches (id, started_at, checkpoint_at, checkpoint) VALUES ($1, $2, $2, $3) ON CONFLICT DO NOTHING", [id, now, checkpoint]);
-      for (const seat of hub.players) await addSeat(tx, id, seat, true);
+      await addSeats(tx, id, hub.players, true);
     });
   }
 
@@ -164,23 +170,35 @@ function createMatchStore(db, onRewards, onRankingChange) {
     if (!people.length) return;
     const opponents = people.filter(({ rank }) => rank !== undefined);
     const finished = report.status === "finished" ? 1 : 0;
-    for (const entry of people) {
-      await tx.query(`
-        UPDATE player_stats SET matches = matches + 1,
-          finished = finished + $2, interrupted = interrupted + $3, victories = victories + $4,
-          rounds = rounds + $5, round_wins = round_wins + $6, score_sum = score_sum + $7,
-          best_score = LEAST(best_score, $8), dutch = dutch + $9, dutch_won = dutch_won + $10,
-          reactions = reactions + $11, penalties = penalties + $12, exchanges = exchanges + $13
-        WHERE account_id = $1
-      `, [entry.accountId, finished, 1 - finished, entry.rank === 1 ? 1 : 0,
-        entry.rounds, entry.wins, entry.scoreSum, entry.bestScore, entry.dutch, entry.dutchWon,
-        entry.reactions, entry.penalties, entry.exchanges]);
-      const encounters = entry.rank === undefined ? [] : opponents.filter((other) => other !== entry)
-        .map((other) => ({ id: other.accountId, outcome: Math.sign(other.rank - entry.rank) }));
-      await tx.query(`
-        INSERT INTO account_matches (account_id, match_id, ended_at, status, opponents) VALUES ($1, $2, $3, $4, $5)
-      `, [entry.accountId, id, now, report.status, JSON.stringify(encounters)]);
-    }
+    const stats = people.map((entry) => ({
+      account_id: entry.accountId, victory: Number(entry.rank === 1), rounds: entry.rounds,
+      wins: entry.wins, score_sum: entry.scoreSum, best_score: entry.bestScore, dutch: entry.dutch,
+      dutch_won: entry.dutchWon, reactions: entry.reactions, penalties: entry.penalties, exchanges: entry.exchanges,
+    }));
+    await tx.query(`
+      WITH locked AS MATERIALIZED (
+        SELECT d.* FROM jsonb_to_recordset($1::jsonb) AS d(account_id uuid, victory integer, rounds integer, wins integer,
+          score_sum bigint, best_score integer, dutch integer, dutch_won integer, reactions integer, penalties integer, exchanges integer)
+        JOIN player_stats p USING (account_id)
+        ORDER BY p.account_id FOR UPDATE OF p
+      )
+      UPDATE player_stats s SET matches = s.matches + 1, finished = s.finished + $2::int,
+        interrupted = s.interrupted + (1 - $2::int), victories = s.victories + d.victory,
+        rounds = s.rounds + d.rounds, round_wins = s.round_wins + d.wins, score_sum = s.score_sum + d.score_sum,
+        best_score = LEAST(s.best_score, d.best_score), dutch = s.dutch + d.dutch, dutch_won = s.dutch_won + d.dutch_won,
+        reactions = s.reactions + d.reactions, penalties = s.penalties + d.penalties, exchanges = s.exchanges + d.exchanges
+      FROM locked d WHERE s.account_id = d.account_id
+    `, [JSON.stringify(stats), finished]);
+    const histories = people.map((entry) => ({
+      account_id: entry.accountId,
+      opponents: entry.rank === undefined ? [] : opponents.filter((other) => other !== entry)
+        .map((other) => ({ id: other.accountId, outcome: Math.sign(other.rank - entry.rank) })),
+    }));
+    await tx.query(`
+      INSERT INTO account_matches (account_id, match_id, ended_at, status, opponents)
+      SELECT account_id, $1, $2, $3, opponents
+      FROM jsonb_to_recordset($4::jsonb) AS history(account_id uuid, opponents jsonb)
+    `, [id, now, report.status, JSON.stringify(histories)]);
     if (opponents.length < 2) return;
     await tx.query(`
       WITH people AS (SELECT * FROM unnest($1::uuid[], $2::int[]) AS people(id, rank))
@@ -471,12 +489,12 @@ function createMatchStore(db, onRewards, onRankingChange) {
   `, [reporter, target, now]);
   async function replaceBotSeat(id, seat, botId) {
     await db.transaction(async (tx) => {
-      await addSeat(tx, id, seat);
+      await addSeats(tx, id, [seat]);
       await tx.query("UPDATE match_seats SET departure = 'removed' WHERE match_id = $1 AND seat_id = $2", [id, botId]);
     });
   }
 
-  return { register, addSeat: (id, seat) => addSeat(db, id, seat), replaceBotSeat,
+  return { register, addSeat: (id, seat) => addSeats(db, id, [seat]), replaceBotSeat,
     hasSeat, nameReserved, checkpoint, finish, recordDeparture, getRating,
     recordRounds: (id, rounds, now, starts, names, unranked) => recordRatedRounds(db, id, rounds, now, starts, names, unranked), reportHistory,
     getMatch, getRatingMovements, getTableSummary, getProfile, listPlayers, listSortedPlayers, listMatches, listBots, staleMatches };

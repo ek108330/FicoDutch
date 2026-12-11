@@ -34,6 +34,7 @@ import type { HubManagementOptions } from "./HubManagement";
 
 type RoundScreenProps = {
   hubId: string;
+  gameNumber?: number;
   guideKey?: string;
   guideDefault?: boolean;
   hostId: string;
@@ -87,7 +88,7 @@ function readGuide(key: string | undefined, defaultValue: boolean) {
 }
 
 export default function RoundScreen({
-  hubId, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundOptions, onToggleRoundOption,
+  hubId, gameNumber = 1, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
   peers, updateHostRound, onStartNextRound, nextRoundLocked, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariants, resultsRound, seatingFriends,
   friendDirectory, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice,
@@ -116,7 +117,7 @@ export default function RoundScreen({
   const scoredRound = useRef(0);
   const paused = pause !== null;
   const manualPause = pause?.reason === "manual" ? pause : null;
-  const turn = useRoundTurn({ hubId, hostId, playerId, members, firstDeadline,
+  const turn = useRoundTurn({ hubId, gameNumber, hostId, playerId, members, firstDeadline,
     hostRound, extraBotDiscardDelay, peers, updateHostRound, onStartNextRound,
     now: manualPause?.startedAt ?? now, paused, resultsRound, seatingFriends, practice, clockVersion });
   const { scene, deadline, spectating, receive: receiveTurn } = turn;
@@ -257,8 +258,8 @@ export default function RoundScreen({
   }), [receiveEmoji, receiveTurn, subscribe]);
 
   useEffect(() => {
-    if (!paused && playerId !== hostId && hostConnected) send(hostId, { type: "round-sync" });
-  }, [hostConnected, hostId, paused, playerId, send]);
+    if (!paused && playerId !== hostId && hostConnected) send(hostId, { type: "round-sync", game: gameNumber });
+  }, [gameNumber, hostConnected, hostId, paused, playerId, send]);
 
   function toggle(position: number) {
     if (!canSelect || deadline === null || performance.now() >= deadline) return;

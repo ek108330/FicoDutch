@@ -179,6 +179,10 @@ test("les manches non classées n’écrivent ni RN ni récompense et laissent l
   assert.equal(await store.getRating(players[0].accountId), 50);
   const saved = await store.recordRounds(id, [round(2), round(4)], now, starts, undefined, practice);
   assert.deepEqual(saved.results.map(({ number }) => number), [2, 4]);
+  const [first, second] = saved.results;
+  for (const change of second.changes) {
+    assert.equal(change.before, first.changes.find(({ accountId }) => accountId === change.accountId).after);
+  }
   assert.equal((await store.recordRounds(id, [round(2), round(4)], now, starts, undefined, practice)).results.length, 0);
   const { rows } = await db.query("SELECT number FROM rated_rounds WHERE match_id = $1 ORDER BY number", [id]);
   assert.deepEqual(rows.map(({ number }) => number), [2, 4]);

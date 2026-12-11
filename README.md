@@ -134,6 +134,19 @@ npm.cmd --prefix client run build
 node client/scripts/measure-social.mjs apres
 ```
 
+### SQL des parties et vues de tour
+
+L’enregistrement d’une partie regroupe ses sièges dans une commande. La clôture applique les statistiques et l’historique des comptes par lots dans la transaction du bilan. Le calcul du RN verrouille les comptes dans l’ordre des identifiants, charge leurs valeurs une fois par lot et reporte le RN calculé d’une manche à la suivante. Les alias de bots d’une même manche sont enregistrés ensemble.
+
+L’hôte construit toujours la vue autorisée pour chaque destinataire. Pendant une phase de jeu, il peut envoyer les champs de tour modifiés avec le numéro de la vue de base et le numéro de la nouvelle vue. Les changements de phase, de manche, d’horloge et de connexion déclenchent une vue complète. Si le destinataire détecte un trou, il demande une vue complète et attend celle-ci avant de réactiver les actions. Les voies WebRTC et relais chiffré utilisent le même mécanisme.
+
+Le banc ouvre 100 connexions locales. Il mesure le démarrage et la clôture de 24 parties classées à quatre comptes, puis relève le trafic de deux manches jouées dans Edge, en direct et en relais forcé. Il conserve les captures de pioche et de scores. Pour comparer une révision antérieure, copier le script dans son dossier `client/scripts/`, compiler son client et utiliser le libellé `avant`. Le port est configurable par `NOK_ROUND_BENCH_PORT`.
+
+```powershell
+npm.cmd --prefix client run build
+node client/scripts/measure-round-sync.mjs apres
+```
+
 ### Sur Render
 
 Le fichier `render.yaml` crée un seul service Web Node.js, sur l’offre gratuite et dans la région de Francfort. Le service compile le client, sert le jeu et la signalisation Socket.IO sous la même adresse HTTPS, puis vérifie `/healthz`.

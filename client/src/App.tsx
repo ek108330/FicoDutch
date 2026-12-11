@@ -872,6 +872,7 @@ function App() {
         <RoundScreen
           key={`${currentHub.id}:${currentHub.gameNumber}`}
           hubId={currentHub.id}
+          gameNumber={currentHub.gameNumber}
           guideKey={`${currentHub.id}:${currentHub.gameNumber}:${account?.id ?? "guest"}`}
           guideDefault={!account || (account.helpUntil ?? 0) > serverNow()}
           hostId={currentHub.hostId}
