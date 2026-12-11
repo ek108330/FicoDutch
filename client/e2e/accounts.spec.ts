@@ -82,24 +82,28 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
       expect(topThree.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
       await expect(podium).toBeInViewport({ ratio: 1 });
       const steps = await podium.locator(".podium-step").evaluateAll((items) => items.map((item) => {
-        const { height, bottom, left, width } = item.getBoundingClientRect();
+        const { height, top, bottom, left, width } = item.getBoundingClientRect();
         const avatar = item.querySelector(".player-avatar")!.getBoundingClientRect();
         const name = item.querySelector(".podium-name")!.getBoundingClientRect();
         const rating = item.querySelector(".podium-rating")!.getBoundingClientRect();
-        return { height, bottom, left, width, avatarRight: avatar.right, nameLeft: name.left,
-          nameBottom: name.bottom, ratingTop: rating.top, ratingRight: rating.right };
+        return { height, top, bottom, left, width, avatarRight: avatar.right, nameLeft: name.left, nameTop: name.top,
+          nameBottom: name.bottom, ratingTop: rating.top, ratingRight: rating.right, ratingBottom: rating.bottom };
       }));
       const [first, second, third] = steps;
       expect(second.left).toBeLessThan(first.left);
       expect(first.left).toBeLessThan(third.left);
+      const previousHeight = height <= 450 ? 50 : Math.min(62, Math.max(51, (topThree.width - 8) * 0.13));
+      expect(first.height).toBeCloseTo(previousHeight * 0.7, 1);
       expect(second.height / first.height).toBeCloseTo(0.85, 2);
       expect(third.height / first.height).toBeCloseTo(0.65, 2);
       for (const step of steps) {
         expect(Math.abs(step.width - first.width)).toBeLessThan(0.1);
         expect(step.bottom).toBeCloseTo(first.bottom);
         expect(step.avatarRight).toBeLessThan(step.nameLeft);
+        expect(step.nameTop).toBeGreaterThanOrEqual(step.top);
         expect(step.ratingTop).toBeGreaterThanOrEqual(step.nameBottom);
         expect(step.ratingRight).toBeLessThanOrEqual(step.left + step.width);
+        expect(step.ratingBottom).toBeLessThanOrEqual(step.bottom);
       }
       await expect(podium.locator(".podium-laurels")).toHaveCount(1);
       await expect(podium.locator(".podium-rating[data-rn-band]")).toHaveCount(3);

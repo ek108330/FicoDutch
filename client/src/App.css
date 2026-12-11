@@ -4578,7 +4578,7 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 }
 
 .home-podium {
-  --podium-height: clamp(51px, 13cqi, 62px);
+  --podium-height: clamp(35.7px, 9.1cqi, 43.4px);
   min-width: 0;
   container-type: inline-size;
   padding: 3px;
@@ -4597,9 +4597,30 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   list-style: none;
 }
 .home-podium .podium-step { min-width: 0; }
-.home-podium li[data-place="1"] { grid-area: first; height: 100%; --step-top: #fff0ae; --step-base: #efc25a; }
-.home-podium li[data-place="2"] { grid-area: second; height: 85%; --step-top: #f3f5f6; --step-base: #b7c8ce; }
-.home-podium li[data-place="3"] { grid-area: third; height: 65%; --step-top: #f9d6bd; --step-base: #de9e6d; }
+.home-podium li[data-place="1"] {
+  grid-area: first;
+  height: 100%;
+  --step-top: #fff0ac;
+  --step-middle: #ffda76;
+  --step-base: #eab239;
+  --step-glow: #ffe493;
+}
+.home-podium li[data-place="2"] {
+  grid-area: second;
+  height: 85%;
+  --step-top: #eef4fa;
+  --step-middle: #d3dee6;
+  --step-base: #a9bac4;
+  --step-glow: #f3f8fa;
+}
+.home-podium li[data-place="3"] {
+  grid-area: third;
+  height: 65%;
+  --step-top: #ffdfc5;
+  --step-middle: #f8b994;
+  --step-base: #d5895f;
+  --step-glow: #ffd2ad;
+}
 .podium-step a {
   display: flex;
   align-items: center;
@@ -4608,10 +4629,12 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   padding-inline: clamp(2px, 1.15cqi, 7px);
   border: 1px solid rgb(255 255 255 / 54%);
   border-radius: 8px 8px 0 0;
-  background: linear-gradient(165deg, var(--step-top), var(--step-base));
+  background:
+    radial-gradient(ellipse at 6% 110%, var(--step-glow), transparent 58%),
+    linear-gradient(var(--step-top), var(--step-middle) 40%, var(--step-base) 94%);
   color: #211a11;
-  font-size: clamp(0.65rem, 2.8cqi, 0.91rem);
-  line-height: 1.1;
+  font-size: clamp(0.625rem, 2.8cqi, 0.81rem);
+  line-height: 1;
   text-decoration: none;
 }
 .podium-step a:focus-visible { outline: 2px solid #422707; outline-offset: -3px; }
@@ -4621,7 +4644,7 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   flex: none;
   place-items: center;
   width: 1em;
-  font-size: clamp(0.96rem, 4.65cqi, 1.45rem);
+  font-size: clamp(0.92rem, 4.65cqi, 1.28rem);
   font-weight: 850;
 }
 .podium-step[data-place="1"] .podium-rank { width: 1.62em; color: #543207; }
@@ -4633,14 +4656,14 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   color: #956014;
 }
 .podium-step .player-avatar {
-  width: clamp(16px, 4.9cqi, 27px);
+  width: clamp(16px, 4.9cqi, 23px);
   height: auto;
   aspect-ratio: 1;
 }
 .podium-player {
   display: grid;
   justify-items: start;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 .podium-name {
@@ -4650,7 +4673,7 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   white-space: nowrap;
   font-weight: 750;
 }
-.podium-rating { font-size: 0.83em; }
+.podium-player .podium-rating { padding-block: 0.5px; font-size: 0.77em; }
 .directory-ranking {
   width: 100%;
   border-collapse: collapse;
@@ -4757,7 +4780,8 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   .home-entry-layout:has(.home-podium) { gap: 5px; }
   .home-entry-layout:has(.home-podium) .home-panel { padding-block: 4px; }
   .home-entry-layout:has(.home-podium) .home-stats button { min-height: 34px; }
-  .home-podium { --podium-height: 50px; }
+  .home-podium { --podium-height: 35px; }
+  .podium-player { font-size: 0.65rem; }
 }
 
 @media (orientation: landscape) and (max-height: 400px) {
