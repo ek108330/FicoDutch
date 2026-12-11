@@ -53,12 +53,13 @@ function FriendName({ name }: { name: string }) {
   </span>;
 }
 
-function FriendIdentity({ player, navigate, selection, skipClick, truncateName = false }: {
+function FriendIdentity({ player, navigate, selection, skipClick, truncateName = false, presence }: {
   player: FriendPlayer; navigate: (path: string) => void; selection?: InviteSelection; skipClick?: () => boolean; truncateName?: boolean;
+  presence?: string;
 }) {
   const path = profilePath(player.id);
   return <a className="friend-identity" href={path} role={selection ? "button" : undefined}
-    aria-pressed={selection?.checked} aria-disabled={selection?.disabled}
+    aria-pressed={selection?.checked} aria-disabled={selection?.disabled} aria-description={presence}
     onKeyDown={selection && ((event) => {
       if (event.key !== " ") return;
       event.preventDefault();
@@ -179,7 +180,7 @@ export default function FriendsPanel({ navigate, connected, directory }: {
     {friends.length ? <ul className="home-friends-list" aria-label="Liste d’amis" tabIndex={friends.length > 4 ? 0 : undefined}>
       {friends.map((friend) => {
         const status = !friend.online ? "Hors ligne" : friend.playing ? "En partie" : "En ligne";
-        return <li key={friend.id} data-online={friend.online} data-playing={friend.online && friend.playing || undefined}
+        return <li key={friend.id} data-online={friend.online} title={status}
           data-selected={selected.includes(friend.id) || undefined}
           onPointerDown={(event) => holdFriend(event, friend)} onPointerUp={cancelPress} onPointerCancel={cancelPress}
           onPointerLeave={cancelPress} onPointerMove={(event) => {
@@ -187,8 +188,7 @@ export default function FriendsPanel({ navigate, connected, directory }: {
           }} onContextMenu={(event) => {
             if (selection || press.current || ignoreClick.current === friend.id) event.preventDefault();
           }}>
-          <span className="friend-presence" role="img" aria-label={status} title={status} />
-          <FriendIdentity player={friend} navigate={navigate} truncateName skipClick={() => {
+          <FriendIdentity player={friend} navigate={navigate} presence={status} truncateName skipClick={() => {
             if (ignoreClick.current !== friend.id) return false;
             ignoreClick.current = null;
             return true;

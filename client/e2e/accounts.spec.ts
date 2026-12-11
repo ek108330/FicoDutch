@@ -1061,13 +1061,13 @@ test("une sélection d’amis crée le Hub, une acceptation le rejoint et les jo
     await busy.getByRole("button", { name: "Ajouter un bot" }).click();
     await game(busy).click();
     const playingCard = list.getByRole("listitem").filter({ hasText: "InviteEnPartie" });
-    const playing = playingCard.getByRole("img", { name: "En partie" });
-    await expect(playing).toHaveCSS("background-color", "rgb(104, 186, 255)");
+    await expect(playingCard.getByRole("link")).toHaveAccessibleDescription("En partie");
+    await expect(playingCard).toHaveCSS("background-color", "rgb(38, 91, 65)");
     expect(await heardCues(inviter)).toEqual([]);
     await decline.evaluate(() => window.dispatchEvent(new Event("offline")));
     await decline.context().setOffline(true);
     await expect(list.getByRole("listitem").filter({ hasText: "InviteQuiRefuse" })
-      .getByRole("img", { name: "Hors ligne" })).toBeVisible();
+      .getByRole("link")).toHaveAccessibleDescription("Hors ligne");
 
     await inviter.setViewportSize({ width: 390, height: 760 });
     await list.getByRole("link", { name: /InviteEnAttente/ }).click({ delay: 600 });
@@ -1075,6 +1075,7 @@ test("une sélection d’amis crée le Hub, une acceptation le rejoint et les jo
     await list.getByRole("button", { name: /InviteQuiRefuse/ }).click();
     await expect(list.getByRole("button", { name: /InviteQuiRefuse/ })).toHaveAttribute("aria-pressed", "true");
     await expect(playingCard.getByRole("button")).toHaveAttribute("aria-disabled", "true");
+    await expect(list.getByRole("listitem").filter({ hasText: "InviteQuiRefuse" })).toHaveCSS("background-color", "rgb(203, 208, 213)");
     await inviter.screenshot({ path: testInfo.outputPath("selection-amis.png") });
     await inviter.getByRole("button", { name: "Inviter dans un Hub" }).click();
 
@@ -1097,11 +1098,11 @@ test("une sélection d’amis crée le Hub, une acceptation le rejoint et les jo
       .toHaveText(["HoteInvitation", "InviteEnAttente"]);
     await expect(decline.getByRole("button", { name: "Créer un Hub", exact: true })).toBeVisible();
     const declineList = decline.getByRole("list", { name: "Liste d’amis" });
-    await expect(declineList.getByRole("img", { name: "En ligne" })).toBeVisible();
+    await expect(declineList.getByRole("link", { name: /HoteInvitation/ })).toHaveAccessibleDescription("En ligne");
     await inviter.getByRole("button", { name: "Hub privé" }).click();
     await expect(guest.getByRole("button", { name: "Hub privé" })).toHaveAttribute("aria-pressed", "true");
     await game(inviter).click();
-    await expect(declineList.getByRole("img", { name: "En partie" })).toBeVisible();
+    await expect(declineList.getByRole("link", { name: /HoteInvitation/ })).toHaveAccessibleDescription("En partie");
 
     await expectLocalTurn(guest, 20_000);
     await drawDeck(guest).click();
@@ -1160,12 +1161,12 @@ test("les amis se valident sur demande, voient leur présence et peuvent se reti
     await dialog.getByRole("button", { name: "Accepter la demande de BobbyAmis" }).click();
     await expect(bob.getByRole("button", { name: "Retirer des amis" })).toBeVisible();
     await dialog.getByRole("button", { name: "Fermer les demandes d’amitié" }).click();
-    await expect(friend(alice, "BobbyAmis").getByRole("img", { name: "En ligne" })).toBeVisible();
+    await expect(friend(alice, "BobbyAmis").getByRole("link")).toHaveAccessibleDescription("En ligne");
     const secondBob = await bob.context().newPage();
     await secondBob.goto("/");
-    await expect(friend(secondBob, "AliceAmis").getByRole("img", { name: "En ligne" })).toBeVisible();
+    await expect(friend(secondBob, "AliceAmis").getByRole("link")).toHaveAccessibleDescription("En ligne");
     await secondBob.close();
-    await expect(friend(alice, "BobbyAmis").getByRole("img", { name: "En ligne" })).toBeVisible();
+    await expect(friend(alice, "BobbyAmis").getByRole("link")).toHaveAccessibleDescription("En ligne");
 
     await send(claire, "AliceAmis");
     const refusal = await requests(alice);
@@ -1177,9 +1178,12 @@ test("les amis se valident sur demande, voient leur présence et peuvent se reti
     const acceptance = await requests(alice);
     await acceptance.getByRole("button", { name: "Accepter la demande de ClaireAmis" }).click();
     await acceptance.getByRole("button", { name: "Fermer les demandes d’amitié" }).click();
-    await expect(friend(alice, "ClaireAmis").getByRole("img", { name: "En ligne" })).toBeVisible();
+    const claireCard = friend(alice, "ClaireAmis");
+    await expect(claireCard.getByRole("link")).toHaveAccessibleDescription("En ligne");
+    await expect(claireCard).toHaveCSS("background-color", "rgb(38, 91, 65)");
     await claire.close();
-    await expect(friend(alice, "ClaireAmis").getByRole("img", { name: "Hors ligne" })).toBeVisible();
+    await expect(claireCard.getByRole("link")).toHaveAccessibleDescription("Hors ligne");
+    await expect(claireCard).toHaveCSS("background-color", "rgb(203, 208, 213)");
 
     await send(david, "AliceAmis");
     const last = await requests(alice);
@@ -1188,6 +1192,7 @@ test("les amis se valident sur demande, voient leur présence et peuvent se reti
     const list = friends(alice).getByRole("list", { name: "Liste d’amis" });
     const cards = list.getByRole("listitem");
     await expect(cards).toHaveCount(3);
+    await expect(list.locator("li > span")).toHaveCount(0);
     await expect(list.locator(".rn-badge")).toHaveText(["H-24", "H-24", "H-24"]);
     const [first, second, third] = await Promise.all((await cards.all()).map((card) => card.boundingBox()));
     expect(first!.y).toBe(second!.y);

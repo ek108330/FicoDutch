@@ -4581,10 +4581,20 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   border-radius: 6px;
   background: var(--tile-background);
 }
-.home-friends-list li { position: relative; touch-action: pan-y; user-select: none; -webkit-touch-callout: none; }
+.home-friends-list li {
+  position: relative;
+  /* L’avatar conserve sa position après le retrait de la pastille. */
+  padding-inline-start: 15px;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.home-friends-list [data-online="true"] { background: #265b41; color: #f5fff7; }
+.home-friends-list [data-online="false"] { background: #cbd0d5; color: #303940; }
+.home-friends-list [data-online="false"] .friend-identity { filter: grayscale(1); }
 .home-friends-list a { -webkit-user-drag: none; }
 .home-friends-list .friend-identity::after { content: ""; position: absolute; inset: 0; }
-.home-friends-list [data-selected] { border-color: #f3de9a; background: var(--tile-hover-background); }
+.home-friends-list [data-selected] { border-color: #f3de9a; }
 .home-friends-list [role="button"] { text-decoration: none; cursor: pointer; }
 .home-friends-list [aria-disabled="true"] { opacity: 0.7; cursor: default; }
 .friend-identity {
@@ -4605,29 +4615,14 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 .friend-name-measure { position: absolute; inset-inline-start: 0; width: max-content; visibility: hidden; }
 .friend-identity .player-avatar { width: 17px; height: 17px; }
 .friend-identity .rn-badge { font-size: 0.68rem; text-decoration: none; }
-.friend-presence {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 100%;
-  background: #82dd99;
-}
-.home-friends-list [data-online="false"] {
-  background: var(--tile-hover-background);
-}
-.home-friends-list [data-online="false"] .friend-identity { color: var(--tile-muted); filter: grayscale(1); }
-.home-friends-list [data-online="false"] .friend-presence { background: #ff8581; }
-.home-friends-list [data-playing] .friend-presence { background: #68baff; }
-
 @media (max-width: 520px) {
   .home-content:has(.home-friends) { padding-inline: clamp(6px, 2vw, 10px); }
   .home-friends { padding-inline: 4px; }
   .home-friends-list { --friend-gap: 3px; }
-  .home-friends-list li { gap: 2px; padding-inline: 2px; }
+  .home-friends-list li { padding-inline: 9px 2px; }
   .home-friends-list .friend-identity { gap: 2px; }
   .home-friends-list .friend-name { text-align: start; }
   .home-friends-list .player-avatar { width: 15px; height: 15px; }
-  .home-friends-list .friend-presence { width: 5px; height: 5px; }
   .home-friends-list .rn-badge { padding-inline: 2px; }
 }
 
