@@ -60,6 +60,7 @@ test("deux joueurs gardent leur thème et voient le même nom de bot", async ({ 
 test("Noël enneige l’accueil et le Hub et décore les deux faces des cartes", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openLobby(page, "NoelSolo");
+  await page.getByRole("button", { name: "Noël", exact: true }).click();
   await expect((await openSettings(page)).getByRole("combobox", { name: "Thème" })).toHaveValue("noel");
   await closeSettings(page);
   const snow = page.locator(".home-snow");
@@ -99,6 +100,7 @@ test("l’hôte peut gérer cinq bots et jouer seul à une table complète", asy
   await page.setViewportSize({ width: 360, height: 640 });
   await fixDeckOrder(page);
   await openLobby(page, "SoloBots");
+  await page.getByRole("button", { name: "Noël", exact: true }).click();
   await page.getByRole("button", { name: "Créer un Hub", exact: true }).click();
   const add = page.getByRole("button", { name: "Ajouter un bot", exact: true });
   const launch = page.getByRole("button", { name: "Lancer la partie", exact: true });
@@ -138,6 +140,7 @@ test("un bot utilise le Valet et les deux joueurs humains voient l’échange", 
   await fixDeckOrder(host);
   const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
   try {
+    await host.addInitScript(() => localStorage.setItem("ficodutch-theme", "noel"));
     const start = await openTwoPlayerHub(host, guest, "AliceBots", "BobBots");
     await host.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
     await expect(guest.getByRole("list", { name: "Joueurs présents" }).getByText("Flocon", { exact: true })).toBeVisible();

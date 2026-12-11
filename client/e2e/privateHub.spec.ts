@@ -16,6 +16,7 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au com
   const outsider = await browser.newPage({ baseURL, viewport });
   try {
     await Promise.all([openLobby(host, "SalonPrive"), openLobby(guest, "InvitePrive"), openLobby(outsider, "AttentePrive")]);
+    await host.getByRole("button", { name: "Noël", exact: true }).click();
     await host.getByRole("button", { name: "Créer un Hub" }).click();
     const privateSetting = host.getByRole("button", { name: "Hub Privé" });
     const options = host.getByRole("group", { name: "Options du Hub" });
@@ -96,6 +97,7 @@ test("une longue file privée défile et se filtre sans déplacer le bouton de l
   }));
   const names: string[] = [];
   try {
+    await host.getByRole("button", { name: "Noël", exact: true }).click();
     await host.getByRole("button", { name: "Créer un Hub" }).click();
     const privateSetting = host.getByRole("button", { name: "Hub Privé" });
     await privateSetting.click();

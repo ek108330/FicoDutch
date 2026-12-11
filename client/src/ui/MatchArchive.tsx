@@ -486,7 +486,6 @@ export function PlayersDirectory(props: RouteProps) {
     ["week", "7j", "Évolution du RN sur les sept derniers jours"],
   ] as const;
   return <ArchiveFrame title="Classement" className="directory-screen" {...props}>
-    <RatingPodium navigate={props.navigate} />
     <input className="player-search" type="search" placeholder="Rechercher un joueur" aria-label="Rechercher un joueur"
       autoComplete="off" maxLength={15} value={query} onChange={(event) => {
         setQuery(event.target.value.normalize("NFC").replace(/[^\p{L}0-9]/gu, ""));
@@ -499,6 +498,7 @@ export function PlayersDirectory(props: RouteProps) {
       }} />
       Afficher les bots
     </label>
+    <RatingPodium navigate={props.navigate} />
     <Load key={String(includeBots)} loader={loader} reloadAt={nextRatingActivation}>{({ players, next, key }) => <section className="archive-card directory-card" aria-busy={key !== requestKey}>
       {players.length ? <table className="directory-ranking" aria-label="Classement des joueurs">
         <colgroup><col className="directory-rank" /><col /><col className="directory-rounds" /><col className="directory-win-rate" />

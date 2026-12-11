@@ -70,16 +70,17 @@ test("l’accueil ouvre la connexion et donne accès à l’inscription et au je
 
 test("un invité garde un pseudo unique et peut jouer contre un bot de test", async ({ page, browser, baseURL }, testInfo) => {
   test.setTimeout(45_000);
-  await page.addInitScript(() => localStorage.setItem("ficodutch-theme", "standard"));
   const guest = await browser.newPage({ baseURL });
   try {
     await openAsGuest(page);
     await expect(guestIdentity(page)).toBeVisible();
+    await expect(page.locator(".home-page")).toHaveAttribute("data-theme", "standard");
     const hubPanel = page.locator(".home-entry");
     const join = hubPanel.getByRole("region", { name: "Hubs disponibles" });
     await expect(join).toHaveCSS("border-top-width", "0px");
     await expect(page.getByRole("button", { name: "Créer un Hub", exact: true })).toHaveCSS("min-height", "38px");
     const statistics = page.getByRole("navigation", { name: "Statistiques" });
+    const themes = page.getByRole("group", { name: "Thèmes" });
     const podium = page.getByRole("region", { name: "Podium RN" });
     await expect(podium).toHaveCount(0);
     const tile = statistics.getByRole("button", { name: "Classement", exact: true });
@@ -94,7 +95,10 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
       await expect(statistics).toBeInViewport({ ratio: 1 });
       const panel = (await hubPanel.boundingBox())!;
       const buttons = (await statistics.boundingBox())!;
+      const themeRow = (await themes.boundingBox())!;
       expect(buttons.y).toBeGreaterThanOrEqual(panel.y + panel.height);
+      expect(themeRow.y - buttons.y - buttons.height).toBeCloseTo(5, 0);
+      expect(height - themeRow.y - themeRow.height).toBeLessThan(16);
       await page.screenshot({ path: testInfo.outputPath(`accueil-invite-${width}.png`) });
     }
     await page.setViewportSize({ width: 360, height: 640 });
@@ -121,10 +125,13 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     for (const [property, value] of Object.entries(tileBorder)) await expect(podium).toHaveCSS(property, value);
     await showBots.check();
     await expect(directory.getByRole("row")).toHaveCount(21);
+    expect(await podium.evaluate((element) => element.nextElementSibling?.classList.contains("directory-card"))).toBe(true);
     const podiumNames = await podium.locator(".podium-name").allTextContents();
     for (const [width, height] of [[320, 568], [360, 640], [740, 360], [1280, 800]]) {
       await page.setViewportSize({ width, height });
       const topThree = (await podium.boundingBox())!;
+      const filter = (await showBots.boundingBox())!;
+      expect(topThree.y).toBeGreaterThanOrEqual(filter.y + filter.height);
       expect(topThree.y + topThree.height).toBeLessThan((await directory.boundingBox())!.y);
       await expect(podium).toBeInViewport({ ratio: 1 });
       const steps = await podium.locator(".podium-step").evaluateAll((items) => items.map((item) => {
@@ -603,6 +610,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await mobileSettings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "One Piece" });
     await mobileSettings.getByRole("button", { name: "Fermer les paramètres" }).click();
     const soundSettings = await openSettings(guest);
+    await soundSettings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "Noël" });
     await soundSettings.getByRole("slider", { name: "Volume des effets sonores" }).press("Home");
     await soundSettings.getByRole("button", { name: "Fermer les paramètres" }).click();
     await expect(mobile.getByRole("navigation", { name: "Statistiques" }).getByRole("button"))
@@ -1486,7 +1494,7 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
       const header = tab.locator(".archive-header-inline");
       await expect(header.getByRole("link", { name: "Retour à l’accueil" })).toBeVisible();
       await expect(header.getByRole("heading", { name: "Statistiques de la partie" })).toBeVisible();
-      await expect(tab.locator(".archive-card").first()).toHaveCSS("background-color", "rgba(255, 255, 255, 0.55)");
+      await expect(tab.locator(".archive-card").first()).toHaveCSS("background-color", "rgba(35, 93, 67, 0.5)");
       const totals = tab.getByRole("group", { name: "Totaux" });
       await expect(totals.getByText("2 manches", { exact: true })).toBeVisible();
       await expect(totals.getByText("2 parties", { exact: true })).toBeVisible();

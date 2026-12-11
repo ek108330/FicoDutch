@@ -6,7 +6,7 @@ export const themeLabels = {
   ghibli: "Studio Ghibli", presidentielle: "Politico",
 } as const;
 export type PersonalTheme = keyof typeof themeLabels;
-const defaultPersonalTheme: PersonalTheme = "noel";
+const defaultPersonalTheme: PersonalTheme = "standard";
 export const PersonalThemeContext = createContext<PersonalTheme>(defaultPersonalTheme);
 export const usePersonalTheme = () => useContext(PersonalThemeContext);
 

@@ -1010,27 +1010,28 @@ function App() {
                   </div>
                 </section>
               </div>
-              {accountSession?.enabled && <>
-                <nav className="home-stats" aria-label="Statistiques">
-                  <button type="button" onClick={() => navigate("/mes-stats")}>Mes stats</button>
-                  <button type="button" className="home-rewards-tile" aria-label="Récompenses"
-                    aria-description={unseenRewards ? "Nouvelles récompenses à consulter" : undefined} onClick={() => navigate("/recompenses")}>
-                    Récompenses{unseenRewards && <RewardDot />}
-                  </button>
-                  <button type="button" onClick={() => navigate("/joueurs")}>Classement</button>
-                </nav>
-                {account && <FriendsPanel key={account.id} navigate={navigate} connected={networkReady} directory={friends} />}
-              </>}
+              {accountSession?.enabled && account &&
+                <FriendsPanel key={account.id} navigate={navigate} connected={networkReady} directory={friends} />}
             </div>
           )}
         </div>
-        {homeEntry && <footer className="home-themes" role="group" aria-label="Thèmes">
-          {homeThemes.map(([id, Icon]) => (
-            <button type="button" key={id} aria-label={themeLabels[id]} aria-pressed={theme === id} onClick={() => changeTheme(id)}>
-              <Icon size={16} aria-hidden="true" />
-              {id !== "presidentielle" && <span>{themeLabels[id]}</span>}
+        {homeEntry && <footer className="home-footer">
+          {accountSession?.enabled && <nav className="home-stats" aria-label="Statistiques">
+            <button type="button" onClick={() => navigate("/mes-stats")}>Mes stats</button>
+            <button type="button" className="home-rewards-tile" aria-label="Récompenses"
+              aria-description={unseenRewards ? "Nouvelles récompenses à consulter" : undefined} onClick={() => navigate("/recompenses")}>
+              Récompenses{unseenRewards && <RewardDot />}
             </button>
-          ))}
+            <button type="button" onClick={() => navigate("/joueurs")}>Classement</button>
+          </nav>}
+          <div className="home-themes" role="group" aria-label="Thèmes">
+            {homeThemes.map(([id, Icon]) => (
+              <button type="button" key={id} aria-pressed={theme === id} onClick={() => changeTheme(id)}>
+                <Icon size={11} aria-hidden="true" />
+                <span>{id === "ghibli" ? "Ghibli" : themeLabels[id]}</span>
+              </button>
+            ))}
+          </div>
         </footer>}
       </main>
     );

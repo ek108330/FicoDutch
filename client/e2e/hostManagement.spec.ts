@@ -57,7 +57,7 @@ test("le retrait conserve les cartes et l’interruption confirmée ferme la tab
     await expect(guest.getByRole("button", { name: "Gérer la table" })).toHaveCount(0);
 
     let dialog = await openManagement(host);
-    await expect(dialog).toHaveCSS("background-color", "rgba(255, 255, 255, 0.96)");
+    await expect(dialog).toHaveCSS("background-color", "rgba(35, 93, 67, 0.96)");
     await expect(dialog.getByRole("button", { name: "Interrompre la partie" })).toHaveCount(0);
     await host.screenshot({ path: testInfo.outputPath("00-gestion-parametres-hote.png") });
     await dialog.getByRole("button", { name: `Retirer ${guestName("ChloeGestion")}` }).click();
