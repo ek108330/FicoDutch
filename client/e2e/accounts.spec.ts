@@ -11,7 +11,8 @@ import { discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fix
 const password = "essai";
 const ready = (page: Page) => page.getByRole("heading", { name: "Statistiques de la partie" });
 const game = (page: Page) => page.getByRole("button", { name: "Lancer la partie", exact: true });
-const welcome = (page: Page) => page.getByRole("dialog", { name: "Bienvenue sur NokNokDutch" });
+const login = (page: Page) => page.getByRole("heading", { name: "Connexion", exact: true });
+const playAsGuest = (page: Page) => page.getByRole("button", { name: "Jouer en invité", exact: true });
 
 async function expectCreateAlongside(page: Page, identity: Locator) {
   const create = page.getByRole("button", { name: "Créer un Hub", exact: true });
@@ -22,38 +23,49 @@ async function expectCreateAlongside(page: Page, identity: Locator) {
 
 async function openAsGuest(page: Page) {
   await page.goto("/");
-  await welcome(page).getByRole("button", { name: "Jouer en tant qu’invité" }).click();
+  await playAsGuest(page).click();
 }
 
-test("l’accueil propose connexion, inscription ou jeu invité lors de l’ouverture", async ({ page, browser, baseURL }, testInfo) => {
-  const registration = await browser.newPage({ baseURL });
-  try {
-    await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto("/");
-    const prompt = welcome(page);
-    await expect(prompt).toBeInViewport({ ratio: 1 });
-    await expect(prompt).toContainText("conserver tes statistiques");
-    await page.screenshot({ path: testInfo.outputPath("accueil-invite-compte-mobile.png") });
-    await prompt.getByRole("button", { name: "Se connecter", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Connexion", exact: true })).toBeVisible();
-    await page.goBack();
-    await expect(guestIdentity(page)).toBeVisible();
-    await expect(prompt).not.toBeVisible();
+test("l’accueil ouvre la connexion et donne accès à l’inscription et au jeu invité", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  await expect(login(page)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Se connecter", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(playAsGuest(page)).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  for (const label of ["Identifiant", "Mot de passe"]) {
+    const field = page.getByLabel(label, { exact: true });
+    await expect(field).toHaveAttribute("placeholder", label);
+    await expect(field.and(page.locator(":placeholder-shown"))).toHaveCount(1);
+    await field.pressSequentially("a");
+    await expect(field.and(page.locator(":placeholder-shown"))).toHaveCount(0);
+    await field.clear();
+    await expect(field.and(page.locator(":placeholder-shown"))).toHaveCount(1);
+  }
+  await expect(page.getByRole("main").locator("label")).toHaveCount(0);
+  await login(page).click();
+  await page.screenshot({ path: testInfo.outputPath("connexion-mobile.png") });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(playAsGuest(page)).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("connexion-ordinateur.png") });
 
-    await registration.goto("/");
-    await welcome(registration).getByRole("button", { name: "Créer un compte", exact: true }).click();
-    await expect(registration.getByRole("heading", { name: "Créer un compte", exact: true })).toBeVisible();
-    await registration.reload();
-    await expect(registration.getByRole("button", { name: "Créer mon compte", exact: true })).toBeVisible();
-
-    const guest = await browser.newPage({ baseURL });
-    try {
-      await openAsGuest(guest);
-      await expect(guestIdentity(guest)).toBeVisible();
-      await guest.reload();
-      await expect(welcome(guest)).not.toBeVisible();
-    } finally { await guest.close(); }
-  } finally { await registration.close(); }
+  await page.getByRole("button", { name: "S’inscrire", exact: true }).click();
+  await expect(page).toHaveURL("/compte/inscription");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Créer mon compte", exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: testInfo.outputPath("connexion-vers-inscription.png") });
+  await page.goBack();
+  await expect(login(page)).toBeVisible();
+  await playAsGuest(page).click();
+  await expect(page).toHaveURL("/");
+  await expect(guestIdentity(page)).toHaveText(/^[A-Z][a-z]+[A-Z][a-z]+\d*$/);
+  await expect(page.locator(".home-identity .guest-avatar-initials")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("acces-direct-invite.png") });
+  const guestName = await guestIdentity(page).innerText();
+  await page.reload();
+  await expect(guestIdentity(page)).toHaveText(guestName);
 });
 
 test("un invité garde un pseudo unique et peut jouer contre un bot de test", async ({ page, browser, baseURL }, testInfo) => {
@@ -389,7 +401,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
 
 async function signIn(page: Page, handle: string, register = false) {
   await page.goto("/compte");
-  if (register) await page.getByRole("button", { name: "Créer un compte", exact: true }).click();
+  if (register) await page.getByRole("button", { name: "S’inscrire", exact: true }).click();
   await page.getByLabel(register ? "Pseudo" : "Identifiant", { exact: true }).fill(handle);
   await page.getByLabel("Mot de passe", { exact: true }).fill(password);
   await page.getByRole("button", { name: register ? "Créer mon compte" : "Se connecter", exact: true }).click();
@@ -409,17 +421,23 @@ test("le navigateur rouvre la session et mémorise l’identifiant après décon
   const reopened = await browser.newContext({ baseURL, storageState: browserProfile, viewport: { width: 390, height: 844 } });
   try {
     const tab = await reopened.newPage();
+    await tab.goto("/");
+    await expect(tab.locator(".home-identity")).toHaveText("JoueurFidele");
+    await expect(login(tab)).toHaveCount(0);
+    await tab.screenshot({ path: testInfo.outputPath("acces-session-valide.png") });
     await tab.goto("/compte");
     await expect(tab.getByRole("heading", { name: "Mon compte" })).toBeVisible();
     await expect(tab.getByText("JoueurFidele", { exact: true })).toBeVisible();
     await tab.screenshot({ path: testInfo.outputPath("compte-retrouve.png") });
     await tab.getByRole("button", { name: "Se déconnecter" }).click();
     await expect(tab).toHaveURL("/");
-    await tab.goto("/compte");
     await expect(tab.getByLabel("Identifiant", { exact: true })).toHaveValue("JoueurFidele");
     await expect(tab.getByLabel("Mot de passe", { exact: true })).toHaveValue("");
-    await expect(tab.getByRole("heading", { name: "Connexion", exact: true })).toBeVisible();
+    await expect(login(tab)).toBeVisible();
     await tab.screenshot({ path: testInfo.outputPath("identifiant-retrouve.png") });
+    await tab.getByLabel("Mot de passe", { exact: true }).fill(password);
+    await tab.getByRole("button", { name: "Se connecter", exact: true }).click();
+    await expect(tab.locator(".home-identity")).toHaveText("JoueurFidele");
   } finally {
     await reopened.close();
   }
@@ -919,7 +937,7 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
   } finally { await guest.close(); }
 });
 
-test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnecte depuis les paramètres", async ({ page }, testInfo) => {
+test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnecte depuis les paramètres", async ({ page, baseURL }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await signIn(page, "profilMobile", true);
   await expect(page.locator(".home-identity")).toHaveText("ProfilMobile");
@@ -937,7 +955,11 @@ test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnec
   await expect(change).toBeDisabled();
   await pseudo.fill("TropDeCaracteres123");
   await expect(change).toBeDisabled();
-  await pseudo.fill("bottin");
+  await page.route("**/api/account/name-availability?name=PseudoPris", (route) => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": baseURL!, "Access-Control-Allow-Credentials": "true" },
+    json: { available: false },
+  }));
+  await pseudo.fill("pseudoPris");
   await expect(page.getByText("Ce pseudo est déjà utilisé.")).toBeVisible();
   await expect(change).toBeDisabled();
   await pseudo.fill("nouveauMobile");
@@ -980,16 +1002,17 @@ test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnec
   await page.getByRole("link", { name: "Accueil" }).click();
   await page.getByRole("button", { name: "Classement", exact: true }).click();
   const directory = page.getByRole("table", { name: "Classement des joueurs" });
-  const lastRow = directory.locator("tbody tr").last();
+  const profileRow = directory.getByRole("row").filter({ has: page.getByRole("link", { name: "NouveauMobile", exact: true }) });
   for (const sort of ["Nom", "RN", "Manches", "Rang"]) {
     await directory.getByRole("button", { name: sort, exact: true }).click();
-    await expect(lastRow.getByRole("link", { name: "NouveauMobile" })).toBeVisible();
-    await expect(lastRow.locator(".directory-position")).toHaveText("-");
+    await expect(profileRow.locator(".directory-position")).toHaveText("-");
   }
   await page.screenshot({ path: testInfo.outputPath("classement-sans-rang.png"), fullPage: true });
   await page.getByRole("link", { name: "Accueil" }).click();
   await openSettings(page);
   await settingsSignOut.click();
+  await expect(login(page)).toBeVisible();
+  await playAsGuest(page).click();
   await expect(guestIdentity(page)).toBeVisible();
   await openSettings(page);
   await expect(settingsSignOut).toHaveCount(0);
@@ -1732,7 +1755,7 @@ test("la disparition du dernier humain ferme la table des bots avec un bilan par
 test("l’inscription affiche les règles et signale les erreurs sous chaque champ", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto("/compte");
-  await page.getByRole("button", { name: "Créer un compte", exact: true }).click();
+  await page.getByRole("button", { name: "S’inscrire", exact: true }).click();
   const pseudo = page.getByLabel("Pseudo", { exact: true });
   const secret = page.getByLabel("Mot de passe", { exact: true });
   const submit = page.getByRole("button", { name: "Créer mon compte", exact: true });
@@ -1776,7 +1799,7 @@ test("l’inscription affiche les règles et signale les erreurs sous chaque cha
   await page.getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page).toHaveURL("/");
   await page.goto("/compte");
-  await page.getByRole("button", { name: "Créer un compte", exact: true }).click();
+  await page.getByRole("button", { name: "S’inscrire", exact: true }).click();
   await pseudo.fill("Elo42");
   await secret.fill(password);
   await submit.click();

@@ -3,6 +3,7 @@ import { ArrowLeft, Check, Circle, UserRound } from "lucide-react";
 import type { Account } from "../../../shared/statistics";
 import accountRules from "../../../shared/accountRules.json";
 import { AccountRequestError, checkNameAvailability, profilePath, rememberedAccountHandle, rename, saveAvatar, saveAvatarPhoto, signIn, signOut, type AccountSession } from "../network/accountApi";
+import HomeLogo from "./HomeLogo";
 import PlayerAvatar from "./PlayerAvatar";
 import { generateAvatarStyle, prepareAvatarPhoto } from "./playerAvatarConfig";
 
@@ -13,6 +14,9 @@ type Props = {
   forStats?: boolean;
   forRewards?: boolean;
   startRegistration?: boolean;
+  entry?: boolean;
+  onGuest?: () => void;
+  registrationPath?: string;
 };
 
 const { handle: handleRules, password: passwordRules } = accountRules;
@@ -35,7 +39,8 @@ function RegistrationRule({ valid, children }: { valid: boolean; children: strin
   return <li data-valid={valid}><Mark size={12} aria-hidden="true" />{children}</li>;
 }
 
-export default function AccountScreen({ account, onChange, navigate, forStats, forRewards, startRegistration = false }: Props) {
+export default function AccountScreen({ account, onChange, navigate, forStats, forRewards, startRegistration = false,
+  entry, onGuest, registrationPath }: Props) {
   const [creating, setCreating] = useState(startRegistration);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -55,6 +60,7 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
   const candidate = account && normalizedName !== account.name &&
     validLength(name.length, handleRules) && namePattern.test(name) ? normalizedName : "";
   const canRename = !!candidate && availability?.name === candidate && availability.available;
+  const signingIn = !account && !creating;
 
   useEffect(() => {
     if (!candidate) return;
@@ -120,12 +126,25 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
       () => { if (!forStats && !forRewards && !/^\/(parties|bilans|mes-parties)(\/|$)/.test(location.pathname)) navigate("/"); });
   }
 
+  function switchAccountForm() {
+    if (registrationPath) {
+      navigate(creating ? "/compte" : registrationPath);
+      return;
+    }
+    setCreating(!creating);
+    setError("");
+    setRegistration(emptyRegistration);
+    setSubmitted(false);
+    setHandleError("");
+  }
+
   return (
-    <main className="archive-screen">
-      <section className="account-card">
-        <a className="archive-back" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}>
+    <main className={entry ? "archive-screen access-screen" : "archive-screen"}>
+      {entry && <HomeLogo />}
+      <section className={signingIn ? "account-card account-sign-in" : "account-card"}>
+        {!entry && <a className="archive-back" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}>
           <ArrowLeft size={17} aria-hidden="true" /> Accueil
-        </a>
+        </a>}
         <h1><UserRound aria-hidden="true" /> {account ? "Mon compte" : creating ? "Créer un compte" : "Connexion"}</h1>
         {forStats && <p>Connecte-toi pour retrouver tes statistiques personnelles.</p>}
         {forRewards && <p>Connecte-toi pour retrouver tes récompenses.</p>}
@@ -210,11 +229,11 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
                 setRegistrationAvatar((previous) => generateAvatarStyle("inscription", previous))}>Changer d’icône</button>
             </div>
           </> : <>
-            <label>Identifiant <input name="handle" required pattern={handleRules.pattern}
+            <input name="handle" aria-label="Identifiant" placeholder="Identifiant" required pattern={handleRules.pattern}
               minLength={handleRules.minLength} maxLength={handleRules.maxLength} autoComplete="username" autoCapitalize="off"
-              defaultValue={rememberedAccountHandle()} /></label>
-            <label>Mot de passe <input name="password" type="password" required minLength={passwordRules.minLength} maxLength={passwordRules.maxLength}
-              autoComplete="current-password" /></label>
+              defaultValue={rememberedAccountHandle()} />
+            <input name="password" aria-label="Mot de passe" placeholder="Mot de passe" type="password" required
+              minLength={passwordRules.minLength} maxLength={passwordRules.maxLength} autoComplete="current-password" />
           </>}
           {account && <p id="pseudo-format">
             {candidate && availability?.name === candidate && !availability.available
@@ -230,15 +249,12 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
           <a href={profilePath(account.id)} onClick={(event) => { event.preventDefault(); navigate(profilePath(account.id)); }}>Mon profil public</a>
           <button className="account-danger" type="button" disabled={busy}
             onClick={() => void run(signOut, () => navigate("/"))}>Se déconnecter</button>
-        </div> : <button type="button" disabled={busy} onClick={() => {
-          setCreating(!creating);
-          setError("");
-          setRegistration(emptyRegistration);
-          setSubmitted(false);
-          setHandleError("");
-        }}>
-          {creating ? "J’ai déjà un compte" : "Créer un compte"}
-        </button>}
+        </div> : <div className="account-access-actions">
+          <button type="button" disabled={busy} onClick={switchAccountForm}>
+            {creating ? "J’ai déjà un compte" : "S’inscrire"}
+          </button>
+          {signingIn && onGuest && <button type="button" disabled={busy} onClick={onGuest}>Jouer en invité</button>}
+        </div>}
       </section>
     </main>
   );

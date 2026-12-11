@@ -46,7 +46,7 @@ import { matchStatistics } from "./game/matchStatistics";
 type CurrentHub = Hub & { memorizationDeadline?: number; pauseDeadline?: number; manualResumeDeadline?: number;
   manualPauseClock?: number; restartDeadline?: number };
 const registrationPath = "/compte/inscription";
-const welcomeSeenKey = "ficodutch-welcome-seen";
+const guestModeKey = "ficodutch-guest-mode";
 const tutorialProgressKey = "ficodutch-tutorial-progress";
 const tutorialHiddenKey = "ficodutch-tutorial-hidden";
 const homeThemes = [
@@ -88,8 +88,8 @@ function routeId(path: string, prefix: string) {
 
 function App() {
   const [guest, setGuest] = useState<GuestIdentity>();
+  const [guestMode, setGuestMode] = useState(() => sessionStorage.getItem(guestModeKey) === "1");
   const settingsDialog = useRef<HTMLDialogElement>(null);
-  const welcomeDialog = useRef<HTMLDialogElement>(null);
   const [hubs, setHubs] = useState<HubListing[]>([]);
   const [pendingAdmission, setPendingAdmission] = useState<{ hubId: string; nextRound: boolean } | null>(null);
   const [previewHubId, setPreviewHubId] = useState<string | null>(null);
@@ -111,9 +111,7 @@ function App() {
   const [tutorialProgress, setTutorialProgress] = useState(readTutorialProgress);
   const [tutorialHidden, setTutorialHidden] = useState(() => localStorage.getItem(tutorialHiddenKey) === "1");
   const showTutorial = path === tutorialPath || path.startsWith(`${tutorialPath}/`);
-  const homeEntry = path === "/" && !currentHub;
   const pathRef = useRef(path);
-  const checkWelcome = useRef(path === "/" && !sessionStorage.getItem(welcomeSeenKey));
   const sealed = useRef<string>(null);
   const hubRef = useRef<CurrentHub | null>(null);
   const sessionRef = useRef(session);
@@ -123,6 +121,11 @@ function App() {
   const leaving = useRef(false);
   const playerId = session?.playerId;
   const account = accountSession?.account ?? null;
+  const guestAccess = guestMode || !!session || !!currentHub || accountSession?.enabled === false;
+  const needsGuest = !!accountSession && !account && guestAccess;
+  const waitingForAccount = !accountSession && !sessionNotice && !session && !currentHub;
+  const signInEntry = path === "/" && !account && !guestAccess && accountSession?.enabled === true;
+  const homeEntry = path === "/" && !currentHub && !signInEntry && !waitingForAccount;
   const homeIdentity = account ?? guest;
   const friends = useFriends(!!account);
   const rewards = useRewards(account?.id, !showTutorial && !currentHub?.gameStarted, visibleScoreRound, playSound);
@@ -232,13 +235,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!accountSession || !checkWelcome.current) return;
-    checkWelcome.current = false;
-    if (accountSession.enabled && !accountSession.account && !session && path === "/") welcomeDialog.current?.showModal();
-  }, [accountSession, path, session]);
-
-  useEffect(() => {
-    if (!accountSession || account) return;
+    if (!needsGuest) return;
     const controller = new AbortController();
     const load = () => void readGuest(controller.signal).then(setGuest, () => {
       if (!controller.signal.aborted) setSessionNotice("Impossible de préparer ta session invité. Réessaie.");
@@ -249,7 +246,7 @@ function App() {
       controller.abort();
       window.removeEventListener("online", load);
     };
-  }, [accountSession, account]);
+  }, [needsGuest]);
 
   useEffect(() => {
     if (!guest || account || currentHub) return;
@@ -270,9 +267,17 @@ function App() {
   function changeAccount(next: AccountSession) {
     setAccountSession(next);
     if (account?.id === next.account?.id) return;
+    sessionStorage.removeItem(guestModeKey);
+    setGuestMode(false);
     if (account && !next.account) clearTable();
     setNetworkReady(false);
     socket.disconnect().connect();
+  }
+
+  function enterAsGuest() {
+    sessionStorage.setItem(guestModeKey, "1");
+    setGuestMode(true);
+    navigate("/");
   }
 
   const storeHostRound = useCallback((round: HostRound | null) => {
@@ -774,9 +779,14 @@ function App() {
     if (path === "/bots") return <DemoBots {...archiveProps} />;
     if (path === "/mes-stats" && account) return <PublicProfile key={account.id} id={account.id} personal rewards={rewards} {...archiveProps} />;
     if (path === "/recompenses" && account) return <RewardsScreen key={account.id} id={account.id} rewards={rewards} {...archiveProps} />;
-    if (path === "/compte" || path === registrationPath || (accountSession?.enabled && !account &&
+    if (waitingForAccount && (path === "/" || path === "/compte")) {
+      return <main className="archive-screen account-loading"><p role="status">Vérification de la connexion…</p></main>;
+    }
+    if (signInEntry || path === "/compte" || path === registrationPath || (accountSession?.enabled && !account &&
         ((match && !guestMatchToken(match)) || ["/mes-parties", "/mes-stats", "/recompenses"].includes(path)))) {
       return <AccountScreen key={path} account={account} onChange={changeAccount} navigate={navigate}
+        entry={signInEntry} onGuest={signInEntry || path === "/compte" ? enterAsGuest : undefined}
+        registrationPath={signInEntry || path === "/compte" || path === registrationPath ? registrationPath : undefined}
         forStats={path === "/mes-stats"} forRewards={path === "/recompenses"} startRegistration={path === registrationPath} />;
     }
     if (match && accountSession) return <MatchArchive key={path} id={match} tableSummary={!!tableMatch} {...archiveProps} />;
@@ -966,22 +976,6 @@ function App() {
         playSound={playSound} completed={tutorialProgress} onChapterComplete={recordTutorialChapter} />}
       <FriendHubInvitations available={!!account && networkReady && !(currentHub?.gameStarted && !currentHub.gameFinished)}
         onJoin={() => navigate("/")} />
-      <dialog ref={welcomeDialog} className="hub-management welcome-dialog" aria-labelledby="welcome-title"
-        aria-describedby="welcome-description" onClose={(event) => {
-          sessionStorage.setItem(welcomeSeenKey, "1");
-          if (event.currentTarget.returnValue === "signin") navigate("/compte");
-          if (event.currentTarget.returnValue === "register") navigate(registrationPath);
-          if (event.currentTarget.returnValue === "tutorial") navigate(tutorialPath);
-        }}>
-        <h2 id="welcome-title">Bienvenue sur {GAME_CONFIG.name}</h2>
-        <p id="welcome-description">Connecte-toi ou crée un compte pour conserver tes statistiques.</p>
-        <form method="dialog">
-          <button type="submit" value="signin">Se connecter</button>
-          <button type="submit" value="register">Créer un compte</button>
-          <button type="submit" value="guest">Jouer en tant qu’invité</button>
-          <button type="submit" value="tutorial">Apprendre à jouer</button>
-        </form>
-      </dialog>
       <GameSettings dialog={settingsDialog} musicVolume={musicVolume} onMusicVolumeChange={changeMusicVolume}
         effectsVolume={effectsVolume} onEffectsVolumeChange={changeEffectsVolume}
         hapticsEnabled={hapticsEnabled} onHapticsChange={changeHapticsEnabled}

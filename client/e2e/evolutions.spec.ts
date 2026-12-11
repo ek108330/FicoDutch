@@ -8,7 +8,7 @@ const roster = (page: Page) => page.getByRole("list", { name: "Joueurs présents
 
 async function openGuest(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Jouer en tant qu’invité" }).click();
+  await page.getByRole("button", { name: "Jouer en invité", exact: true }).click();
   await expect(name(page)).toHaveText(/^[A-Z][a-z]+[A-Z][a-z]+\d*$/);
   return name(page).innerText();
 }
@@ -33,8 +33,7 @@ test("les invités gardent leurs initiales et leur aide après une reconnexion",
     const guestName = await openGuest(guest);
     expect(guestName).not.toBe(hostName);
     const otherTab = await context.newPage();
-    await otherTab.goto("/");
-    await expect(name(otherTab)).toHaveText(guestName);
+    expect(await openGuest(otherTab)).toBe(guestName);
     await expect(guest.locator(".home-identity .guest-avatar-initials")).toHaveText(guestName.match(/[A-Z]/g)!.join(""));
     await guest.screenshot({ path: testInfo.outputPath("identite-invite-mobile.png") });
     await otherTab.close();

@@ -139,7 +139,7 @@ input {
   overflow: auto;
 }
 
-#root:has(.screen-content:not([hidden]) > .home-page) {
+#root:has(.screen-content:not([hidden]) > :is(.home-page, .access-screen, .account-loading)) {
   width: 100%;
   border-inline: 0;
 }
@@ -1938,18 +1938,6 @@ input {
   border-color: #ffb49f;
   background: #713627;
   color: #fff;
-}
-
-.welcome-dialog form {
-  display: grid;
-  gap: 8px;
-}
-
-.welcome-dialog button:first-child {
-  background: #f3de9a;
-  border-color: #f3de9a;
-  color: #20382c;
-  font-weight: 750;
 }
 
 @media (max-width: 600px) {
@@ -4343,6 +4331,24 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 .account-card form label { display: grid; gap: 6px; }
 .account-card :is(form, .account-avatar-form) { display: grid; gap: 13px; }
 .account-card input { width: 100%; min-height: 40px; padding: 7px 10px; border-radius: 7px; border: 1px solid #aacbb5; }
+.access-screen { width: 100%; padding-block-start: clamp(24px, 8vh, 68px); }
+body[data-personal-theme="standard"] .access-screen { background: radial-gradient(ellipse at 50% 38%, #205440, transparent 72%), #102f29; }
+.access-screen .brand-lockup { width: min(100%, 258px); margin: 0 auto 12px; }
+.access-screen .account-card { margin-block-start: 0; }
+.account-loading { padding-block-start: clamp(24px, 8vh, 68px); text-align: center; }
+.account-sign-in { gap: 9px; padding: clamp(12px, 4vw, 18px); }
+.account-sign-in h1 { font-size: clamp(1.35rem, 5vw, 1.65rem); }
+.account-sign-in form { gap: 8px; }
+.account-sign-in form :is(input, button), .account-sign-in .account-access-actions button { min-height: 44px; }
+.account-sign-in input {
+  min-width: 0;
+  border-color: var(--tile-border, #aacbb5);
+  background: var(--tile-background);
+  color: var(--tile-ink);
+}
+.account-sign-in input::placeholder { color: var(--tile-muted); opacity: 1; }
+.account-access-actions { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; }
+.account-sign-in .account-access-actions button { font-size: 0.9rem; }
 .account-pseudo-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 6px; }
 .account-card .account-pseudo-row button:disabled {
   border-color: #88978f;
