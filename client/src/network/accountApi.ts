@@ -57,8 +57,10 @@ export const readFriendship = (id: string, signal?: AbortSignal) =>
 export const updateFriendship = (id: string, action: "request" | "accept" | "remove") =>
   request<{ relationship: Friendship }>(friendPath(id), action === "remove" ? { method: "DELETE" } :
     { method: "POST", body: JSON.stringify({ action }) });
-export const signIn = (handle: string, password: string, create: boolean) =>
-  request<AccountSession>(create ? "/accounts" : "/session", { method: "POST", body: JSON.stringify({ handle, password }) }).then(rememberAccount);
+export const signIn = (handle: string, password: string, create: boolean, avatarStyle?: number) =>
+  request<AccountSession>(create ? "/accounts" : "/session", {
+    method: "POST", body: JSON.stringify({ handle, password, ...(create && { avatarStyle }) }),
+  }).then(rememberAccount);
 export const signOut = () => request<AccountSession>("/session", { method: "DELETE" });
 export const rename = (name: string) => request<AccountSession>("/account", { method: "PATCH", body: JSON.stringify({ name }) });
 export const checkNameAvailability = (name: string, signal: AbortSignal) =>

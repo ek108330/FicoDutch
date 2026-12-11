@@ -4,6 +4,7 @@ export type FriendPlayer = {
   id: string;
   name: string;
   rating: number;
+  ratingAt?: number | null;
   avatarStyle: number | null;
   avatarPhotoId: string | null;
 };

@@ -10,17 +10,23 @@ const { mountFriends, acceptedFriends, profileRoom } = require("./friends");
 const { createMatchStore, mountMatchRoutes, matchId } = require("./matchStore");
 const { backfillRewards, createRewardStore, mountRewardRoutes } = require("./rewards");
 const { roundStartMs } = require("../shared/roundTiming.json");
+const { ratingProtectionMs } = require("../shared/accountTiming.json");
+const { createGuestSessions } = require("./guestSessions");
+const { validTheme, resolveBotNames } = require("./botNames");
 const {
   getAllHubs, createHub, joinHub, updateHubSettings, startHubGame, scheduleFirstRound, resolvePeerRelay, removePlayer,
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, finishHubGame, canRestartHubGame, restartHubGame,
   changeManualPause, finishManualResume,
   addHubBot, removeHubGuest, interruptHub, relayLobbyMessage, resolveEncryptedRelay, findPlayerHub, getHub, getActiveMatchIds,
   undoJoiningSeat, hasRoomForFriend,
-  guestNameInUse, withPlayerName, applyRoundRating, nextHumanHost, promoteHost, privateHubMembers, returningPlayer, publishRoundVariants,
+  guestNameInUse, expiredGuests, withPlayerName, applyRoundRating, nextHumanHost, promoteHost, privateHubMembers, returningPlayer, publishRoundVariants,
   findAccountHub, getPlayingAccounts, openRoundResults, readHubChat, relayLobbyTyping, toggleRoundOption,
 } = require("./hubManager");
 
 const app = express();
+const ratingRoundStarts = new WeakMap();
+const ratingRoundNames = new WeakMap();
+let guestSessions;
 const httpServer = http.createServer(app);
 const buildRevision = process.env.RENDER_GIT_COMMIT || process.env.FICODUTCH_BUILD_REVISION;
 const allowedOrigins = new Set((process.env.CLIENT_ORIGINS || process.env.RENDER_EXTERNAL_URL ||
@@ -233,11 +239,6 @@ function scheduleHostExpiry(hubId, pauseUntil) {
   }, Math.max(0, pauseUntil - Date.now()) + 1).unref();
 }
 
-function readPseudo(data) {
-  const pseudo = typeof data?.pseudo === "string" ? data.pseudo.trim() : "";
-  return /^[A-Za-z0-9]{2,20}$/.test(pseudo) ? pseudo : null;
-}
-
 function checkClientBuild(socket) {
   if (!buildRevision || socket.handshake.auth?.buildRevision === buildRevision) return true;
   socket.emit("hub:error", `Une version plus récente de NokNokDutch est en ligne (${buildRevision.slice(0, 7)}). Recharge la page sur les deux appareils.`);
@@ -248,7 +249,19 @@ function accountIdentity(socket) {
   const session = socket.data.session;
   return session && session.expiresAt > Date.now()
     ? { id: session.account.id, pseudo: session.account.name, avatarStyle: session.account.avatarStyle,
-      avatarPhotoId: session.account.avatarPhotoId } : null;
+      avatarPhotoId: session.account.avatarPhotoId, ratingAt: session.account.registeredAt == null
+        ? undefined : session.account.registeredAt + ratingProtectionMs } : null;
+}
+
+function startRatingRound(hub, number) {
+  const starts = ratingRoundStarts.get(hub);
+  if (starts && !starts.has(number)) starts.set(number, Date.now());
+}
+
+function startRatingGame(hub) {
+  ratingRoundStarts.set(hub, new Map());
+  ratingRoundNames.set(hub, new Map());
+  startRatingRound(hub, 1);
 }
 
 const reportConnections = new Set(["host", "direct", "relay", "unavailable"]);
@@ -307,7 +320,7 @@ async function seatFriend(socket, hub, identity, rating, friendHostId, approved 
   }
   try {
     const result = joinHub(hub.id, socket.id, identity.pseudo, identity.id, identity.avatarStyle, identity.avatarPhotoId,
-      rating, approved, undefined, friendHostId, true);
+      rating, approved, undefined, friendHostId, true, identity);
     if (!result) return false;
     const { replacedBot, botIndex, ...membership } = result;
     const player = findPlayerHub(socket.id).player;
@@ -463,12 +476,14 @@ async function decideFriendInvitation(socket, request) {
 async function admit(socket, data, action) {
   const identity = accountIdentity(socket);
   if (identity) return action(identity);
-  const pseudo = readPseudo(data);
-  if (!pseudo) return socket.emit("hub:error", "Pseudo invalide.");
-  await withPlayerName(pseudo, async () => {
-    if (guestNameInUse(pseudo) || await matchStore?.nameReserved(pseudo)) {
-      socket.emit("hub:error", "Ce pseudo est déjà utilisé. Choisis-en un autre ou connecte-toi.");
-    } else if (socket.connected) await action({ pseudo });
+  const returning = typeof data?.hubId === "string" && typeof data.returnToken === "string"
+    ? returningPlayer(getHub(data.hubId), {}, data.returnToken) : null;
+  const guest = await guestSessions.lookup(data?.guestToken);
+  if (!guest && !returning) return socket.emit("hub:error", "Ta session invité a expiré. Réessaie pour recevoir une nouvelle identité.");
+  const pseudo = returning?.pseudo ?? guest.name;
+  await withPlayerName(pseudo, () => {
+    if (socket.connected) return action({ pseudo, initials: returning?.initials ?? guest?.initials,
+      guestId: guest?.id, guestExpiresAt: returning?.guestExpiresAt ?? guest?.expiresAt });
   });
 }
 
@@ -517,7 +532,7 @@ async function persistEnd(socket, request, status, acknowledge) {
 
 async function persistRatings(hub, rounds) {
   const gameNumber = hub.gameNumber;
-  const saved = await matchStore.recordRounds(matchId(hub), rounds);
+  const saved = await matchStore.recordRounds(matchId(hub), rounds, Date.now(), ratingRoundStarts.get(hub), ratingRoundNames.get(hub));
   if (!saved) return null;
   notifyRewardBatch(saved.rewards);
   if (hub.gameNumber === gameNumber && saved.results.length &&
@@ -618,7 +633,8 @@ io.on("connection", (socket) => {
     void admit(socket, data, async (identity) => {
       const rating = identity.id ? await matchStore?.getRating(identity.id) : undefined;
       if (!socket.connected) return;
-      const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle, identity.avatarPhotoId, rating);
+      const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle, identity.avatarPhotoId,
+        rating, { ...identity, theme: data?.theme });
       if (!membership) return socket.emit("hub:error", "Tu appartiens déjà à un Hub.");
       privateRequests.delete(socket.id);
       friendSeatRequests.delete(socket.id);
@@ -684,7 +700,7 @@ io.on("connection", (socket) => {
         return;
       }
       const membership = joinHub(hubId, socket.id, identity.pseudo, identity.id, identity.avatarStyle, identity.avatarPhotoId,
-        rating, false, returnToken, friendHostId);
+        rating, false, returnToken, friendHostId, false, identity);
       if (!membership) {
         socket.emit("hub:error", "Impossible de rejoindre ce Hub. Vérifie qu’il est disponible et que ce compte n’y occupe pas déjà une place.");
         return;
@@ -709,12 +725,17 @@ io.on("connection", (socket) => {
   });
 
   socket.on("hub:round-variants", (request) => {
-    if (publishRoundVariants(socket.id, request)) broadcastHubs();
+    if (publishRoundVariants(socket.id, request)) {
+      startRatingRound(getHub(request.hubId), request.roundNumber);
+      broadcastHubs();
+    }
   });
 
   socket.on("hub:round-results", (request) => {
     if (!openRoundResults(socket.id, request)) return;
     const hub = getHub(request.hubId);
+    ratingRoundNames.get(hub)?.set(request.roundNumber,
+      Object.fromEntries(hub.players.map(({ id, pseudo }) => [id, pseudo])));
     if (![...friendSeatRequests.values()].some(({ hubId }) => hubId === hub.id)) broadcastHubs();
     else void seatWaitingFriends(hub, request.roundNumber).catch((error) => socketError(socket, error));
   });
@@ -757,7 +778,7 @@ io.on("connection", (socket) => {
       if (!stillPending()) return;
       privateRequests.delete(socketId);
       const membership = allowed && joinHub(entry.hubId, socketId, identity.pseudo, identity.id,
-        identity.avatarStyle, identity.avatarPhotoId, entry.rating, true, undefined, friendHostId);
+        identity.avatarStyle, identity.avatarPhotoId, entry.rating, true, undefined, friendHostId, false, identity);
       if (membership) applicant.emit("hub:joined", membership, Date.now());
       else applicant.emit("hub:admission", { hubId: entry.hubId, status: request.accept ? "closed" : "refused" });
       broadcastHubs();
@@ -881,6 +902,7 @@ io.on("connection", (socket) => {
     closing.add(hub.id);
     try {
       if (tracksMatches(hub)) await matchStore.register(hub);
+      startRatingGame(hub);
       if (typeof acknowledge === "function") acknowledge(true);
     } catch (error) {
       for (const key of Object.keys(hub)) if (!Object.hasOwn(previous, key)) delete hub[key];
@@ -905,6 +927,14 @@ io.on("connection", (socket) => {
       undoJoiningSeat(hub, bot.id);
       socketError(socket, error);
     }
+    broadcastHubs();
+  });
+
+  socket.on("hub:theme", (theme) => {
+    const current = findPlayerHub(socket.id);
+    if (!current?.player.isHost || !validTheme(theme) || theme === current.hub.theme) return;
+    current.hub.theme = theme;
+    resolveBotNames(current.hub);
     broadcastHubs();
   });
 
@@ -967,6 +997,7 @@ io.on("connection", (socket) => {
     try {
       if (tracksMatches(hub)) await matchStore.register(hub);
       scheduleFirstRound(hub);
+      startRatingGame(hub);
       broadcastHubs();
       if (typeof acknowledge === "function") acknowledge(true);
     } catch (error) {
@@ -1031,6 +1062,24 @@ const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
 async function start() {
   const db = await openDatabase();
+  guestSessions = await createGuestSessions(db);
+  setInterval(() => {
+    let updated = false;
+    for (const { hub, player } of expiredGuests()) {
+      if (getHub(hub.id) !== hub) continue;
+      removePlayer(player.socketId);
+      updated = true;
+    }
+    if (updated) broadcastHubs();
+  }, 30_000).unref();
+  app.post("/api/guest", async (request, response) => {
+    if (!request.headers.origin || !acceptsOrigin(request.headers.origin)) {
+      return response.status(403).json({ error: "Origine non autorisée." });
+    }
+    const identity = await guestSessions.open(request.body?.token);
+    if (!identity) return response.status(400).json({ error: "Session invité invalide." });
+    response.set("Cache-Control", "no-store").json(identity);
+  });
   if (db) {
     accountDatabase = db;
     matchStore = createMatchStore(db, notifyRewardBatch);
@@ -1039,7 +1088,7 @@ async function start() {
       ? await seedDemoPopulation(db, matchStore) : await seedGameBots(db);
     const profileIds = new Set(profiles.map(({ id }) => id));
     botProfiles = (await matchStore.listBots()).filter(({ id }) => profileIds.has(id));
-    const readAccount = mountAccounts(app, io, db, acceptsOrigin, broadcastHubs);
+    const readAccount = mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestSessions.reserved);
     await backfillRewards(db);
     // The previous server can still write old-format rounds while Render switches traffic.
     setTimeout(() => void backfillRewards(db).then((ids) => {

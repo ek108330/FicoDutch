@@ -79,7 +79,7 @@ function FriendIdentity({ player, navigate, selection, skipClick, truncateName =
   }}>
     <PlayerAvatar id={player.id} name={player.name} style={player.avatarStyle} photoId={player.avatarPhotoId} mini />
     {truncateName ? <FriendName name={player.name} /> : <span title={player.name}>{player.name}</span>}
-    <RatingBadge rating={player.rating} />
+    <RatingBadge rating={player.rating} ratingAt={player.ratingAt} />
   </a>;
 }
 

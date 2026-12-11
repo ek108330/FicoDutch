@@ -1,4 +1,5 @@
 const { uuidPattern } = require("./accounts");
+const { ratingProtectionMs } = require("../shared/accountTiming.json");
 
 const pair = "first_id = LEAST($1::uuid, $2::uuid) AND second_id = GREATEST($1::uuid, $2::uuid)";
 const otherAccount = "CASE WHEN first_id = $1 THEN second_id ELSE first_id END";
@@ -52,15 +53,16 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
     const { playerId } = response.locals;
     const { rows } = await db.query(`
       SELECT a.id, a.display_name AS name, a.avatar_style AS "avatarStyle", a.avatar_photo_id AS "avatarPhotoId",
-        s.rn AS rating, f.accepted
+        s.rn AS rating, a.registered_at, f.accepted
       FROM friendships f JOIN accounts a ON a.id = ${otherAccount}
       JOIN player_stats s ON s.account_id = a.id
       WHERE (f.first_id = $1 OR f.second_id = $1) AND (f.accepted OR f.requester_id <> $1)
       ORDER BY a.display_name, a.id
     `, [playerId]);
-    const friends = rows.filter(({ accepted }) => accepted).map(({ accepted: _accepted, ...player }) =>
-      ({ ...player, ...presence(player.id) }));
-    const incoming = rows.filter(({ accepted }) => !accepted).map(({ accepted: _accepted, ...player }) => player);
+    const shape = ({ accepted: _accepted, registered_at, ...player }) =>
+      ({ ...player, ...(registered_at != null && { ratingAt: Number(registered_at) + ratingProtectionMs }) });
+    const friends = rows.filter(({ accepted }) => accepted).map((player) => ({ ...shape(player), ...presence(player.id) }));
+    const incoming = rows.filter(({ accepted }) => !accepted).map(shape);
     response.json({ friends, incoming });
   });
 

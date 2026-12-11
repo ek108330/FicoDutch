@@ -10,6 +10,8 @@ import { socket, connectToServer, disconnectFromServer } from "./network/socket"
 import { useHubPeers } from "./network/useHubPeers";
 import { useHostTransfer } from "./network/useHostTransfer";
 import { readHubReturnToken, readHubSession, saveHubSession } from "./network/hubSession";
+import { readGuest, type GuestIdentity } from "./network/guestIdentity";
+import { serverNow, syncServerClock } from "./network/serverClock";
 import type { Hub, HubAdmission, HubEnd, HubListing, HubMembership, HubSession, LobbyChatMessage, RestartHubRequest, StartHubRequest } from "../../shared/hubTypes";
 import type { FriendHubInvitation, FriendPresence } from "../../shared/friends";
 import type { RewardRound } from "../../shared/rewardTypes";
@@ -85,7 +87,7 @@ function routeId(path: string, prefix: string) {
 }
 
 function App() {
-  const [pseudo, setPseudo] = useState(localStorage.getItem("ficodutch-pseudo") || "");
+  const [guest, setGuest] = useState<GuestIdentity>();
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const welcomeDialog = useRef<HTMLDialogElement>(null);
   const [hubs, setHubs] = useState<HubListing[]>([]);
@@ -121,6 +123,7 @@ function App() {
   const leaving = useRef(false);
   const playerId = session?.playerId;
   const account = accountSession?.account ?? null;
+  const homeIdentity = account ?? guest;
   const friends = useFriends(!!account);
   const rewards = useRewards(account?.id, !showTutorial && !currentHub?.gameStarted, visibleScoreRound, playSound);
   const showScoreRound = useCallback((number: number | null) => {
@@ -169,6 +172,7 @@ function App() {
   function changeTheme(value: PersonalTheme) {
     savePersonalTheme(value, account?.id);
     setThemePreference({ accountId: account?.id, theme: value });
+    if (hubRef.current?.hostId === sessionRef.current?.playerId) socket.emit("hub:theme", value);
   }
 
   const peers = useHubPeers(currentHub, playerId, networkReady);
@@ -232,6 +236,36 @@ function App() {
     checkWelcome.current = false;
     if (accountSession.enabled && !accountSession.account && !session && path === "/") welcomeDialog.current?.showModal();
   }, [accountSession, path, session]);
+
+  useEffect(() => {
+    if (!accountSession || account) return;
+    const controller = new AbortController();
+    const load = () => void readGuest(controller.signal).then(setGuest, () => {
+      if (!controller.signal.aborted) setSessionNotice("Impossible de préparer ta session invité. Réessaie.");
+    });
+    load();
+    window.addEventListener("online", load);
+    return () => {
+      controller.abort();
+      window.removeEventListener("online", load);
+    };
+  }, [accountSession, account]);
+
+  useEffect(() => {
+    if (!guest || account || currentHub) return;
+    const controller = new AbortController();
+    let timer: number;
+    function checkExpiration(expiresAt: number) {
+      const remaining = expiresAt - serverNow();
+      if (remaining > 0) timer = window.setTimeout(() => checkExpiration(expiresAt), Math.min(remaining, 86_400_000));
+      else void readGuest(controller.signal).then(setGuest, () => {});
+    }
+    checkExpiration(guest.expiresAt);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [guest, account, currentHub]);
 
   function changeAccount(next: AccountSession) {
     setAccountSession(next);
@@ -355,6 +389,15 @@ function App() {
 
         const presentIds = new Set(update.players.map(({ id }) => id));
         state = applyDepartures(state, presentIds, pausedAt.current ?? receivedAt);
+        if (state.phase !== "results") {
+          const names = new Map(update.players.filter(({ isBot }) => isBot).map(({ id, pseudo }) => [id, pseudo]));
+          if (state.players.some(({ id, pseudo }) => names.has(id) && names.get(id) !== pseudo)) {
+            state = { ...state, players: state.players.map((player) => {
+              const pseudo = names.get(player.id);
+              return pseudo && pseudo !== player.pseudo ? { ...player, pseudo } : player;
+            }) };
+          }
+        }
         if (state !== round.state) storeHostRound({ ...round, gameNumber: update.gameNumber, state, previousGames });
       }
       storeHub({ ...update, memorizationDeadline, pauseDeadline, manualResumeDeadline, restartDeadline,
@@ -412,6 +455,7 @@ function App() {
     }
 
     function onHubs(updatedHubs: HubListing[], serverTime: number) {
+      syncServerClock(serverTime);
       setHubs(updatedHubs);
       const current = hubRef.current;
       if (!current || !readyRef.current) return;
@@ -596,50 +640,27 @@ function App() {
     return () => window.clearInterval(interval);
   }, [trackedGame, checkpointActive]);
 
-  function savePseudo(value: string) {
-    setPseudo(value);
-    localStorage.setItem("ficodutch-pseudo", value);
+  async function guestToken() {
+    if (account) return undefined;
+    if (guest && guest.expiresAt > serverNow()) return guest.token;
+    const identity = await readGuest();
+    setGuest(identity);
+    return identity.token;
   }
 
-  function createHub() {
-    const cleanPseudo = (account?.name ?? pseudo).trim();
-
-    if (cleanPseudo.length < GAME_CONFIG.player.pseudoMinLength) {
-      alert("Ton pseudo doit contenir au moins 2 caractères.");
-      return;
-    }
-
-    if (!GAME_CONFIG.player.allowedPseudoPattern.test(cleanPseudo)) {
-      alert("Le pseudo doit uniquement contenir des lettres et des chiffres.");
-      return;
-    }
-
+  async function createHub() {
     if (!networkReady) {
       alert("Connexion au serveur en cours. Réessaie dans un instant.");
       return;
     }
-
-    socket.emit("hub:create", { pseudo: cleanPseudo });
+    try { socket.emit("hub:create", { guestToken: await guestToken(), theme }); }
+    catch { setSessionNotice("Impossible de préparer ta session invité. Réessaie."); }
   }
 
-  function joinHub(hubId: string) {
-    const cleanPseudo = (account?.name ?? pseudo).trim();
-
-    if (cleanPseudo.length < GAME_CONFIG.player.pseudoMinLength) {
-      alert("Ton pseudo doit contenir au moins 2 caractères.");
-      return;
-    }
-
-    if (!GAME_CONFIG.player.allowedPseudoPattern.test(cleanPseudo)) {
-      alert("Le pseudo doit uniquement contenir des lettres et des chiffres.");
-      return;
-    }
-
-    socket.emit("hub:join", {
-      hubId,
-      pseudo: cleanPseudo,
-      returnToken: readHubReturnToken(hubId) ?? undefined,
-    });
+  async function joinHub(hubId: string) {
+    try {
+      socket.emit("hub:join", { hubId, guestToken: await guestToken(), returnToken: readHubReturnToken(hubId) ?? undefined });
+    } catch { setSessionNotice("Impossible de préparer ta session invité. Réessaie."); }
   }
 
   async function startGame(hub: Hub) {
@@ -727,7 +748,7 @@ function App() {
     const hostAccount = "hostId" in hub && hub.players.find(({ isHost }) => isHost)?.accountId;
     const canReplaceBot = !hub.isPrivate && !!account && (hub.status === "full" || hub.status === "finished") &&
       hub.players.some(({ isBot }) => isBot) && friends.data?.friends.some(({ id }) => id === hostAccount);
-    return networkReady && !pendingAdmission && (!!account || !!pseudo.trim()) &&
+    return networkReady && !pendingAdmission && !!homeIdentity &&
       (!hub.isFriendsOnly || !!account || !!readHubReturnToken(hub.id)) &&
       (canReplaceBot || hub.status === "waiting" || (hub.status === "in-progress" && (!hub.isPrivate || !!readHubReturnToken(hub.id))));
   }
@@ -775,6 +796,8 @@ function App() {
         <RoundScreen
           key={`${currentHub.id}:${currentHub.gameNumber}`}
           hubId={currentHub.id}
+          guideKey={`${currentHub.id}:${currentHub.gameNumber}:${account?.id ?? "guest"}`}
+          guideDefault={!account || (account.helpUntil ?? 0) > serverNow()}
           hostId={currentHub.hostId}
           playerId={playerId ?? ""}
           deadline={memorizationDeadline}
@@ -864,17 +887,14 @@ function App() {
                   createHub();
                 }}>
                   {sessionNotice && <p className="home-notice" role="status">{sessionNotice}</p>}
-                  {accountSession && !account && <label className="guest-entry" htmlFor="pseudo">Jouer sans compte</label>}
                   <div className="home-create-row">
-                    {accountSession && !account ? <input id="pseudo" type="text" aria-label="Pseudo" placeholder="Pseudo"
-                      value={pseudo} maxLength={GAME_CONFIG.player.pseudoMaxLength}
-                      onChange={(event) => savePseudo(event.target.value)} />
-                      : !accountSession ? <button type="button" onClick={() => {
+                    {!accountSession ? <button type="button" onClick={() => {
                         void readAccount().then(setAccountSession, () => setSessionNotice("La connexion au compte est indisponible."));
-                      }}>Vérifier la connexion</button> : account && <strong className="home-identity" title={account.name}>
-                        <PlayerAvatar id={account.id} name={account.name} style={account.avatarStyle} photoId={account.avatarPhotoId} mini />
-                        <span>{account.name}</span>
-                      </strong>}
+                      }}>Vérifier la connexion</button> : homeIdentity ? <strong className="home-identity" title={homeIdentity.name}>
+                        <PlayerAvatar id={homeIdentity.id} name={homeIdentity.name} style={account?.avatarStyle}
+                          photoId={account?.avatarPhotoId} initials={account ? undefined : guest?.initials} mini />
+                        <span>{homeIdentity.name}</span>
+                      </strong> : <span role="status">Identité invité en préparation…</span>}
                     <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission}>
                       <Plus size={19} aria-hidden="true" /> Créer un Hub
                     </button>

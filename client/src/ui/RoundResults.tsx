@@ -12,6 +12,7 @@ import PlayingCard from "./PlayingCard";
 import PerimeterClock from "./PerimeterClock";
 import HubManagement, { InterruptConfirmation, type HubManagementOptions } from "./HubManagement";
 import RatingChange from "./RatingChange";
+import RatingBadge from "./RatingBadge";
 import EndThresholdSetting from "./EndThresholdSetting";
 import HubOptionTiles from "./HubOptionTiles";
 import { RoundRewards } from "./RewardsPanel";
@@ -25,6 +26,7 @@ type Props = {
   rewards?: RewardBadge[];
   roundNumber: number;
   ratingDeltas?: Record<string, number>;
+  showProtectedRatings?: boolean;
   remaining: number;
   waitingForNextRound?: boolean;
   isHost: boolean;
@@ -115,7 +117,7 @@ function RankingPosition({ rank, previousRank }: { rank: number; previousRank?: 
   </span>;
 }
 
-function Ranking({ result, ratingDeltas }: Pick<Props, "result" | "ratingDeltas">) {
+function Ranking({ result, ratingDeltas, members, showProtectedRatings }: Pick<Props, "result" | "ratingDeltas" | "members" | "showProtectedRatings">) {
   return (
     <table className="score-ranking" aria-label="Classement cumulé">
       <caption className="result-section-title">Classement général</caption>
@@ -128,22 +130,25 @@ function Ranking({ result, ratingDeltas }: Pick<Props, "result" | "ratingDeltas"
         </tr>
       </thead>
       <tbody>
-        {rankPlayers(result.players).map(({ rank, player: { id, pseudo, totalScore, roundScore, previousRank } }) => (
-          <tr key={id}>
+        {rankPlayers(result.players).map(({ rank, player: { id, pseudo, totalScore, roundScore, previousRank } }) => {
+          const member = members.get(id);
+          const protection = showProtectedRatings && member?.ratingAt != null && member.rating !== undefined
+            ? <RatingBadge rating={member.rating} ratingAt={member.ratingAt} /> : "—";
+          return <tr key={id}>
             <td><RankingPosition rank={rank} previousRank={previousRank} /></td>
             <th scope="row"><span className="ranking-player"><span title={pseudo}>{pseudo}</span><PlayerBadges id={id} result={result} ranking /></span></th>
-            <td className="ranking-rn">{ratingDeltas?.[id] === undefined ? "—" : <RatingChange delta={ratingDeltas[id]} />}</td>
+            <td className="ranking-rn">{ratingDeltas?.[id] === undefined ? protection : <RatingChange delta={ratingDeltas[id]} />}</td>
             <td className="ranking-round-score">{signedScore.format(roundScore)}</td>
             <td className="result-total">{totalScore}</td>
           </tr>
-        ))}
+        })}
       </tbody>
     </table>
   );
 }
 
 export default function RoundResults({
-  result, members, management, settings, chat, rewards, roundNumber, ratingDeltas, remaining, waitingForNextRound, isHost, canEditVariants,
+  result, members, management, settings, chat, rewards, roundNumber, ratingDeltas, showProtectedRatings, remaining, waitingForNextRound, isHost, canEditVariants,
   options, hostHasAccount, onToggleOption, canStartNext, showStartNext, waitingNotice, countdown,
   playerId, proposalPlayerName,
   proposeVariant, toggleVariant, startNext,
@@ -192,7 +197,7 @@ export default function RoundResults({
           {waitingNotice}
           <div className="result-details">
             {!waitingForNextRound && <ResultHands result={result} members={members} />}
-            <Ranking result={result} ratingDeltas={ratingDeltas} />
+            <Ranking result={result} ratingDeltas={ratingDeltas} members={members} showProtectedRatings={showProtectedRatings} />
           </div>
           {!!result.departed?.length && <section className="result-departed" aria-label="Joueurs sortis de la table">
             <h2 className="result-section-title">Joueurs sortis de la table</h2>

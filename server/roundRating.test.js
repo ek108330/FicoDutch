@@ -52,7 +52,7 @@ test("le serveur valide les manches et les forfaits, mémorise le RN et départa
   const store = createMatchStore(db);
   const players = ["Azure", "Betty", "Celine", "Denis"].map((pseudo) => ({ id: randomUUID(), accountId: randomUUID(), pseudo }));
   for (const { accountId, pseudo } of players) {
-    await db.query("INSERT INTO accounts (id, handle, display_name, password_hash) VALUES ($1, $2, $2, 'test')", [accountId, pseudo]);
+    await db.query("INSERT INTO accounts (id, handle, display_name, password_hash, registered_at) VALUES ($1, $2, $2, 'test', NULL)", [accountId, pseudo]);
     await db.query("INSERT INTO player_stats (account_id) VALUES ($1)", [accountId]);
   }
   const now = 1_000_000_000;
@@ -155,4 +155,35 @@ test("le serveur valide les manches et les forfaits, mémorise le RN et départa
   const penalizedEmpty = { ...zero, scores: [{ ...zero.scores[0], score: 10 }, zero.scores[1]] };
   assert.equal(await store.recordRounds(zeroMatch, [penalizedEmpty], start + 60_000), null);
   assert.equal((await store.recordRounds(zeroMatch, [zero], start + 60_000)).through, 1);
+});
+
+test("l’expiration du RN n’affecte que les manches suivantes, sans exclure les récompenses", async (t) => {
+  const db = await openDatabase({ local: "memory://" });
+  t.after(() => db.close());
+  const store = createMatchStore(db);
+  const now = Date.now();
+  const expires = now + 60_000;
+  const players = ["Etabli", "Rivale", "Protege"].map((pseudo) => ({ id: randomUUID(), accountId: randomUUID(), pseudo }));
+  for (const [index, player] of players.entries()) {
+    const registered = index === 2 ? expires - 86_400_000 : now - 2 * 86_400_000;
+    await db.query("INSERT INTO accounts (id, handle, display_name, password_hash, registered_at) VALUES ($1, $2, $2, 'test', $3)",
+      [player.accountId, player.pseudo, registered]);
+    await db.query("INSERT INTO player_stats (account_id) VALUES ($1)", [player.accountId]);
+  }
+  const hub = { id: randomUUID(), gameNumber: 1, players };
+  await store.register(hub, now);
+  const score = (number) => ({ number, scores: players.map(({ id }, index) => ({ id, base: 6 - index * 2, score: 6 - index * 2, left: false })),
+    announcer: null, emptyHand: null });
+  const starts = new Map([[1, now], [2, expires]]);
+  const { players: before } = await store.listSortedPlayers("", "position", "asc", 0, 30, now);
+  assert.deepEqual(before.map(({ name, position }) => [name, position]).at(-1), ["Protege", null]);
+  const first = await store.recordRounds(matchId(hub), [score(1)], expires + 10_000, starts);
+  assert.equal(first.results[0].changes.length, 2);
+  assert.equal(await store.getRating(players[2].accountId), 50);
+  assert.ok(first.rewards.updated.includes(players[2].accountId));
+  const second = await store.recordRounds(matchId(hub), [score(2)], expires + 30_000, starts);
+  assert.equal(second.results[0].changes.length, 3);
+  assert.ok(await store.getRating(players[2].accountId) > 50);
+  const { players: after } = await store.listSortedPlayers("", "position", "asc", 0, 30, expires + 30_000);
+  assert.ok(after.find(({ name }) => name === "Protege").position > 0);
 });

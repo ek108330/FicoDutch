@@ -1,5 +1,6 @@
 const DAY = 86_400_000;
 const { dealingMs, memorizationMs } = require("../shared/roundTiming.json");
+const { ratingProtectionMs } = require("../shared/accountTiming.json");
 const { recordRoundRewards, rewardCardCounts } = require("./rewards");
 const minimumRoundMs = dealingMs + memorizationMs;
 
@@ -76,12 +77,12 @@ function cleanRound(round, seats, previous) {
   return scores.map(({ id, score, left, remainingCards, blackKingsInHand }) => ({ id, score, left, remainingCards, blackKingsInHand }));
 }
 
-async function recordRatedRounds(db, matchId, rounds, referenceTime) {
+async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts, roundNames) {
   if (!Array.isArray(rounds) || !rounds.length || rounds.length > 20) return null;
   return db.transaction(async (tx) => {
     const { rows: [match] } = await tx.query("SELECT started_at, ended_at FROM matches WHERE id = $1 FOR UPDATE", [matchId]);
     if (!match) return null;
-    const { rows: registered } = await tx.query("SELECT seat_id, account_id, starting, departure FROM match_seats WHERE match_id = $1", [matchId]);
+    const { rows: registered } = await tx.query("SELECT seat_id, account_id, starting, departure, bot_alias FROM match_seats WHERE match_id = $1", [matchId]);
     const seats = new Map(registered.map((seat) => [seat.seat_id, seat]));
     const { rows: [last] } = await tx.query(
       "SELECT number, scores FROM rated_rounds WHERE match_id = $1 ORDER BY number DESC LIMIT 1", [matchId]);
@@ -111,14 +112,19 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime) {
         return accountId && !(score.left && departure === "removed")
           ? [{ ...score, accountId, forfeited: score.left }] : [];
       });
-      const ids = players.map(({ accountId }) => accountId);
       const { rows: stats } = await tx.query(`
         SELECT account_id, rn, rn_rounds, registered_at, is_demo_bot FROM player_stats JOIN accounts ON accounts.id = account_id
         WHERE account_id = ANY($1::uuid[])
       `, [round.scores.flatMap(({ id }) => seats.get(id).account_id ?? [])]);
       const at = referenceTime ?? Date.now();
+      const started = roundStarts?.get(round.number) ?? Number(match.started_at);
+      const protectedAccounts = new Set(roundStarts ? stats.filter(({ registered_at, is_demo_bot }) =>
+        !is_demo_bot && registered_at != null && Number(registered_at) + ratingProtectionMs > started)
+        .map(({ account_id }) => account_id) : []);
+      const rated = players.filter(({ accountId }) => !protectedAccounts.has(accountId));
+      const ids = rated.map(({ accountId }) => accountId);
       const encounters = new Map(ids.map((id) => [id, new Map()]));
-      const byAccount = new Map(players.map((player) => [player.accountId, player.forfeited ? 713 : player.score]));
+      const byAccount = new Map(rated.map((player) => [player.accountId, player.forfeited ? 713 : player.score]));
       const registeredAt = new Map(stats.map(({ account_id, registered_at }) => [account_id, registered_at]));
       const flags = [];
       if (ids.length >= 2) {
@@ -146,17 +152,25 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime) {
       }
       const snapshot = new Map(stats.map(({ account_id, rn, rn_rounds }) =>
         [account_id, { rating: rn, ratedRounds: rn_rounds }]));
-      const changes = calculateRatings(players.map((player) => ({ ...player, ...snapshot.get(player.accountId) })), encounters);
+      const changes = calculateRatings(rated.map((player) => ({ ...player, ...snapshot.get(player.accountId) })), encounters);
       const humans = new Set(stats.filter(({ is_demo_bot }) => !is_demo_bot).map(({ account_id }) => account_id));
       const actions = Object.fromEntries(round.scores.flatMap(({ id }) => {
         if (!humans.has(seats.get(id).account_id)) return [];
         const { discards, duo, magnet } = rewardCardCounts(round.activity?.cards?.[id]);
         return discards || magnet ? [[id, { discards, duoSeries: duo, magnet }]] : [];
       }));
+      const names = roundNames?.get(round.number);
       await tx.query(`
-        INSERT INTO rated_rounds (match_id, number, scores, rewards_counted, extended_rewards_counted, recorded_at, reward_actions)
-        VALUES ($1, $2, $3, true, true, $4, $5)
-      `, [matchId, round.number, JSON.stringify(round.scores), at, actions]);
+        INSERT INTO rated_rounds (match_id, number, scores, rewards_counted, extended_rewards_counted, recorded_at, reward_actions, display_names)
+        VALUES ($1, $2, $3, true, true, $4, $5, $6)
+      `, [matchId, round.number, JSON.stringify(round.scores), at, actions, names]);
+      if (names) {
+        for (const { id } of round.scores) {
+          if (seats.get(id).bot_alias && names[id]) {
+            await tx.query("UPDATE match_seats SET name = $3 WHERE match_id = $1 AND seat_id = $2", [matchId, id, names[id]]);
+          }
+        }
+      }
       const rewards = await recordRoundRewards(tx, matchId, round, seats, humans, at);
       for (const id of rewards.updated) updated.add(id);
       unlocked.push(...rewards.unlocked);

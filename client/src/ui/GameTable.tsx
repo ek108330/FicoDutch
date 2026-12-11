@@ -241,9 +241,9 @@ export default function GameTable({
         const disconnected = members !== undefined && !member?.connected;
         const profile = anonymousProfiles?.[player.id];
         const pseudo = profile?.pseudo ?? (!anonymous && member?.isBot ? hubPlayerName(theme, member) : player.pseudo);
-        const name = anonymous || (member?.isBot && theme !== "standard") ? pseudo : tablePlayerName(pseudo, member?.accountId);
+        const name = anonymous || member?.isBot ? pseudo : tablePlayerName(pseudo, member?.accountId);
         const rating = anonymous ? profile?.rating : member?.rating;
-        const showCredentials = anonymous || !disconnected && (member?.accountId || member?.isBot);
+        const showCredentials = anonymous || !disconnected && (member?.accountId || member?.isBot || member?.initials);
         const connectionNotice = disconnected && <span className="table-disconnected" role="img" aria-label="Déconnecté" title="Déconnecté">
           <WifiOff size={15} aria-hidden="true" />
         </span>;
@@ -259,10 +259,11 @@ export default function GameTable({
             <div className="player-name">
               <span className="player-identity">
                 {showCredentials ? <span className="player-credentials">
-                  <PlayerAvatar id={anonymous ? player.id : member?.accountId ?? player.id} name={anonymous ? pseudo : player.pseudo}
+                  <PlayerAvatar id={anonymous ? player.id : member?.accountId ?? player.id} name={anonymous ? pseudo : member?.canonicalName ?? player.pseudo}
                     style={anonymous ? profile?.avatarStyle : member?.avatarStyle} photoId={anonymous ? undefined : member?.avatarPhotoId}
+                    initials={anonymous ? undefined : member?.initials}
                     isBot={!anonymous && member?.isBot} mini />
-                  {rating !== undefined && <RatingBadge className="table-rn" rating={rating} />}
+                  {rating !== undefined && <RatingBadge className="table-rn" rating={rating} ratingAt={anonymous ? undefined : member?.ratingAt} />}
                   {connectionNotice}
                 </span> : connectionNotice}
                 <span className="player-name-label" title={pseudo !== name ? pseudo : undefined}>

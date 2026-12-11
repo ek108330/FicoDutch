@@ -41,6 +41,7 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [registration, setRegistration] = useState(emptyRegistration);
+  const [registrationAvatar, setRegistrationAvatar] = useState(() => generateAvatarStyle("inscription"));
   const [submitted, setSubmitted] = useState(false);
   const [handleError, setHandleError] = useState("");
   const registrationCheck = registrationErrors(registration.handle, registration.passwordLength);
@@ -115,7 +116,7 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
         return;
       }
     }
-    void run(() => signIn(handle, password, creating),
+    void run(() => signIn(handle, password, creating, registrationAvatar),
       () => { if (!forStats && !forRewards && !/^\/(parties|bilans|mes-parties)(\/|$)/.test(location.pathname)) navigate("/"); });
   }
 
@@ -202,6 +203,11 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
                 <RegistrationRule valid={validLength(registration.passwordLength, passwordRules)}>{lengthHint(passwordRules)}</RegistrationRule>
               </ul>
               {passwordError && <p id="registration-password-error" className="archive-error" role="alert">{passwordError}</p>}
+            </div>
+            <div className="archive-actions registration-avatar" aria-label="Icône du nouveau compte">
+              <PlayerAvatar id="inscription" name={registration.handle} style={registrationAvatar} mini />
+              <button type="button" disabled={busy} onClick={() =>
+                setRegistrationAvatar((previous) => generateAvatarStyle("inscription", previous))}>Changer d’icône</button>
             </div>
           </> : <>
             <label>Identifiant <input name="handle" required pattern={handleRules.pattern}

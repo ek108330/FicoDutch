@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { discardDrawn, activeTurn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openTwoPlayerHub,
+import { guestName, discardDrawn, activeTurn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openTwoPlayerHub,
   expectLocalTurn, expectCenteredTurnPanel } from "./tableFlow";
 
 const viewports = [
@@ -94,7 +94,7 @@ for (const count of [4, 5, 6]) {
         const start = await openTwoPlayerHub(host, guests[0], hostName, guestNames[0]);
         for (const [index, guest] of guests.slice(1).entries()) {
           await openLobby(guest, guestNames[index + 1]);
-          await guest.locator(".hub-item").filter({ hasText: `Hub de ${hostName}` })
+          await guest.locator(".hub-item").filter({ hasText: `Hub de ${guestName(hostName)}` })
             .getByRole("button", { name: "Rejoindre" }).click();
           await expect(guest.getByRole("list", { name: "Joueurs présents" })).toBeVisible();
         }
@@ -107,7 +107,7 @@ for (const count of [4, 5, 6]) {
           for (const [width, height] of [[360, 640], [740, 360]]) {
             await host.setViewportSize({ width, height });
             await expectScreenFits(host);
-            await expect(host.getByRole("list", { name: "Joueurs présents" }).getByText(guestNames.at(-1)!, { exact: true })).toBeInViewport({ ratio: 1 });
+            await expect(host.getByRole("list", { name: "Joueurs présents" }).getByText(guestName(guestNames.at(-1)!), { exact: true })).toBeInViewport({ ratio: 1 });
             await expect(host.getByRole("textbox", { name: "Message du Hub" })).toBeInViewport({ ratio: 1 });
             await expect(start).toBeInViewport({ ratio: 1 });
             await host.screenshot({ path: testInfo.outputPath(`hub-${width}.png`) });
@@ -123,7 +123,7 @@ for (const count of [4, 5, 6]) {
         } else await start.click();
         const last = guests.at(-1)!;
         await expectLocalTurn(last, 21_000);
-        const order = [hostName, ...guestNames];
+        const order = [hostName, ...guestNames].map(guestName);
         await Promise.all([host, ...guests].map((page, ownIndex) => expectClockwiseOrder(page, order, ownIndex)));
         for (const { name, width, height } of seatsViewports) {
           await last.setViewportSize({ width, height });
@@ -156,11 +156,11 @@ for (const count of [4, 5, 6]) {
         const noticePosition = await notice.boundingBox();
         await host.screenshot({ path: testInfo.outputPath("joker-consigne-centree-740.png") });
         await host.getByRole("button", { name: "Carte de la pioche à donner" }).press("Enter");
-        await expect(host.getByRole("button", { name: `Donner une carte à ${guestNames.at(-1)}`, exact: true })).toHaveCount(0);
-        await host.getByRole("button", { name: `Donner une carte à ${guestNames[0]}`, exact: true }).press("Enter");
+        await expect(host.getByRole("button", { name: `Donner une carte à ${guestName(guestNames.at(-1)!)}`, exact: true })).toHaveCount(0);
+        await host.getByRole("button", { name: `Donner une carte à ${guestName(guestNames[0])}`, exact: true }).press("Enter");
         const recipient = guests[0];
         await expectLocalTurn(recipient);
-        await expect(activeTurn(host)).toHaveText(`${guestNames[0]} joue`);
+        await expect(activeTurn(host)).toHaveText(`${guestName(guestNames[0])} joue`);
         expect(await notice.boundingBox()).toEqual(noticePosition);
         for (const { name, width, height } of seatsViewports) {
           await recipient.setViewportSize({ width, height });
@@ -192,7 +192,7 @@ for (const count of [4, 5, 6]) {
             return text.top < card.top || text.bottom > card.bottom || text.left < card.left || text.right > card.right;
           }).map((face) => face.textContent));
           expect(clippedFaces, `Valeurs de carte à ${width} × ${height}`).toEqual([]);
-          await expect(host.getByRole("region", { name: `Main de ${guestNames.at(-1)}` }).getByRole("img", { name: /Annonce Dutch/ })).toBeVisible();
+          await expect(host.getByRole("region", { name: `Main de ${guestName(guestNames.at(-1)!)}` }).getByRole("img", { name: /Annonce Dutch/ })).toBeVisible();
           const variants = host.getByRole("group", { name: "Variantes de la prochaine manche", exact: true }).getByRole("button");
           const rows = await variants.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
           expect(rows).toHaveLength(5);

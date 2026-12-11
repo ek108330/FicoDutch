@@ -26,12 +26,12 @@ const themeIcons = {
     Heart, Mountain, Gem, Compass, Cloud, Leaf, TreePine, Footprints, Ghost, Bird],
 };
 
-export default function PlayerAvatar({ id, name, style, photoId, mini = false, isBot = false }: {
-  id: string; name: string; style?: number | null; photoId?: string | null; mini?: boolean; isBot?: boolean;
+export default function PlayerAvatar({ id, name, style, photoId, initials: guestInitials, mini = false, isBot = false }: {
+  id: string; name: string; style?: number | null; photoId?: string | null; initials?: string; mini?: boolean; isBot?: boolean;
 }) {
   const [failedPhoto, setFailedPhoto] = useState<string>();
   const theme = usePersonalTheme();
-  const choice = getAvatarStyle(id, style);
+  const choice = getAvatarStyle(guestInitials ?? id, style);
   const mark = isBot ? "robot" : choice.symbol;
   const botIndex = isBot ? botThemeIndex(id, name) : undefined;
   const ThemeIcon = theme !== "standard" && theme !== "presidentielle" && botIndex !== undefined ? themeIcons[theme][botIndex] : undefined;
@@ -39,7 +39,8 @@ export default function PlayerAvatar({ id, name, style, photoId, mini = false, i
   return <span className={`player-avatar${mini ? " player-avatar-mini" : ""}`} aria-hidden="true"
     data-bot-theme={ThemeIcon ? theme : undefined}
     style={ThemeIcon ? undefined : { backgroundColor: choice.background, color: choice.ink }}>
-    {!isBot && photoId && photoId !== failedPhoto
+    {guestInitials ? <span className="guest-avatar-initials">{guestInitials}</span>
+      : !isBot && photoId && photoId !== failedPhoto
       ? <img src={avatarPhotoUrl(photoId)} alt="" width={128} height={128} onError={() => setFailedPhoto(photoId)} />
       : <>
         {ThemeIcon ? <ThemeIcon className="avatar-symbol" data-avatar-mark={theme} strokeWidth={2.25} />

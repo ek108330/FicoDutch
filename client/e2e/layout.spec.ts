@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { closeSettings, expectScreenFits, openLobby, openSettings } from "./tableFlow";
+import { guestName, guestIdentity, closeSettings, expectScreenFits, openLobby, openSettings } from "./tableFlow";
 
 test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défiler", async ({ page, browser, baseURL }, testInfo) => {
   const guest = await browser.newPage({ baseURL });
@@ -51,14 +51,13 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     }, faviconPath);
     expect(corner).toBe(0);
     expect(artwork).toBeGreaterThan(240);
-    const pseudo = page.getByRole("textbox", { name: "Pseudo" });
-    await expect(pseudo).toHaveAttribute("placeholder", "Pseudo");
-    await expect(pseudo).toHaveValue("");
+    const pseudo = guestIdentity(page);
+    await expect(pseudo).toHaveText(/^[A-Z][a-z]+[A-Z][a-z]+\d*$/);
     await expect(page.getByText("Choisis ton pseudo", { exact: true })).toHaveCount(0);
     const hubs = page.getByRole("region", { name: "Hubs disponibles" });
     await expect(hubs.getByText("Aucun Hub disponible.")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Rejoindre une partie" })).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath("accueil-pseudo-vide.png") });
+    await page.screenshot({ path: testInfo.outputPath("accueil-identite-invite.png") });
     await Promise.all([openLobby(page, "AliceLayout"), openLobby(guest, "BobLayout")]);
     for (const [width, height] of [[320, 568], [740, 360], [1280, 800]]) {
       await page.setViewportSize({ width, height });
@@ -125,7 +124,7 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     await page.setViewportSize({ width: 360, height: 640 });
     await page.getByRole("button", { name: "Créer un Hub" }).click();
     const start = page.getByRole("button", { name: "Lancer la partie" });
-    await guest.locator(".hub-item").filter({ hasText: "Hub de AliceLayout" })
+    await guest.locator(".hub-item").filter({ hasText: `Hub de ${guestName("AliceLayout")}` })
       .getByRole("button", { name: "Rejoindre", exact: true }).click();
     await expect(start).toBeEnabled();
     expect((await logo.boundingBox())!.width).toBeCloseTo(homeLogoWidths.get(360)!, 0);

@@ -1,6 +1,6 @@
 import { chromium, expect, test } from "@playwright/test";
 import { expectMusic, heardTone, musicMix, musicPosition, musicState, observeAudio } from "./audioFlow";
-import { closeSettings, openLobby, openSettings } from "./tableFlow";
+import { guestIdentity, closeSettings, openLobby, openSettings } from "./tableFlow";
 
 const menuTracks = /^menu-(harp|loading)\.mp3$/;
 
@@ -64,7 +64,7 @@ test.describe("lecture automatique autorisée", () => {
     await expect(page.locator("html")).not.toHaveAttribute("data-audio-input", "true");
     const menuTrack = (await musicState(page)).track!;
     await page.screenshot({ path: testInfo.outputPath("musique-accueil.png") });
-    await page.getByRole("textbox", { name: "Pseudo" }).fill("AudioContinu");
+    await expect(guestIdentity(page)).toBeVisible();
     const lobbyPosition = await musicPosition(page);
     await page.getByRole("button", { name: "Créer un Hub" }).click();
     await expect(page.getByRole("list", { name: "Joueurs présents" })).toBeVisible();

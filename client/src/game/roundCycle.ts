@@ -72,7 +72,8 @@ export function startNextRound(
 
   const previousRanks = new Map(rankPlayers(state.players).map(({ player, rank }) => [player.id, rank]));
   const players = state.players.filter(({ hasLeft }) => !hasLeft)
-    .map((player) => ({ ...player, previousRank: previousRanks.get(player.id) }));
+    .map((player) => ({ ...player, pseudo: members.find(({ id }) => id === player.id)?.pseudo ?? player.pseudo,
+      previousRank: previousRanks.get(player.id) }));
   const previousIds = new Set(players.map(({ id }) => id));
   const startingScore = Math.max(...state.players.map(({ totalScore }) => totalScore));
   const departedScores = { ...state.departedScores };

@@ -7,6 +7,7 @@ import { matchPath, profilePath, readDemoBots, readMatch, readPlayers, readPodiu
 import PlayerAvatar from "./PlayerAvatar";
 import FriendProfileActions from "./FriendProfileActions";
 import RatingBadge from "./RatingBadge";
+import { serverNow } from "../network/serverClock";
 import RatingChange from "./RatingChange";
 import { describeCardFace, suits } from "./cardLabels";
 import type { CardRank } from "../game/cards";
@@ -65,7 +66,7 @@ function ArchiveFrame({ title, children, navigate, backToTable, leaveTable, clas
   </main>;
 }
 
-function Load<T>({ loader, children }: { loader: Loader<T>; children: (result: T) => ReactNode }) {
+function Load<T>({ loader, children, reloadAt }: { loader: Loader<T>; children: (result: T) => ReactNode; reloadAt?: (result: T) => number }) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string>();
   const [attempt, retry] = useState(0);
@@ -80,6 +81,13 @@ function Load<T>({ loader, children }: { loader: Loader<T>; children: (result: T
     });
     return () => controller.abort();
   }, [attempt, loader]);
+  useEffect(() => {
+    if (!data || !reloadAt) return;
+    const deadline = reloadAt(data);
+    if (!Number.isFinite(deadline)) return;
+    const timer = window.setTimeout(() => retry((number) => number + 1), Math.max(0, deadline - serverNow()) + 20);
+    return () => window.clearTimeout(timer);
+  }, [data, reloadAt]);
   if (error) return <div className="archive-card">
     <p role="alert">{error}</p>
     <button type="button" onClick={() => { setError(undefined); retry(attempt + 1); }}>Réessayer</button>
@@ -110,7 +118,7 @@ function PlayerName({ player, navigate }: { player: MatchPlayer | undefined; nav
   const theme = usePersonalTheme();
   if (!player) return null;
   return player.accountId
-    ? <Link path={profilePath(player.accountId)} navigate={navigate}>{botThemeName(theme, player.accountId, player.name)}</Link>
+    ? <Link path={profilePath(player.accountId)} navigate={navigate}>{player.botAlias ? player.name : botThemeName(theme, player.accountId, player.name)}</Link>
     : player.name;
 }
 
@@ -364,7 +372,7 @@ function ProfileContent({ profile, navigate, viewerId, rewards }: {
         <h2>{profile.demoBot ? botThemeName(theme, profile.id, profile.name) : profile.name}</h2>
       </div>
       <dl className="archive-card profile-headline" aria-label="Indicateurs du profil">
-        <div><dt>Indice RN</dt><dd><RatingBadge rating={rating} /><small>{ratingLevel(rating)}</small></dd></div>
+        <div><dt>Indice RN</dt><dd><RatingBadge rating={rating} ratingAt={profile.ratingAt} /><small>{ratingLevel(rating)}</small></dd></div>
         <div><dt>Manches gagnées</dt><dd>{roundWinRate}</dd></div>
       </dl>
     </div>
@@ -406,7 +414,7 @@ function ProfileContent({ profile, navigate, viewerId, rewards }: {
       <h2>{title}</h2>
       {rivals.length ? <ul className="archive-list profile-rivals">{rivals.map((rival) => <li key={rival.id}>
         <Link path={profilePath(rival.id)} navigate={navigate}>{botThemeName(theme, rival.id, rival.name)}</Link>
-        <span className="profile-rival-rating"><RatingBadge className="table-rn" rating={rival.rating} /></span>
+        <span className="profile-rival-rating"><RatingBadge className="table-rn" rating={rival.rating} ratingAt={rival.ratingAt} /></span>
         <span>{plural(rival.played, "manche")}</span>
         <div className="rival-record">
           <RivalResults wins={rival.wins} losses={rival.losses} />
@@ -455,6 +463,11 @@ export function RecentMatches(props: RouteProps) {
   </ArchiveFrame>;
 }
 
+function nextRatingActivation({ players }: { players: { ratingAt?: number | null; position: number | null }[] }) {
+  return players.reduce((deadline, player) => player.position == null && player.ratingAt != null
+    ? Math.min(deadline, player.ratingAt) : deadline, Infinity);
+}
+
 export function PlayersDirectory(props: RouteProps) {
   const theme = usePersonalTheme();
   const [includeBots, setIncludeBots] = useState(false);
@@ -485,7 +498,7 @@ export function PlayersDirectory(props: RouteProps) {
       }} />
       Afficher les bots
     </label>
-    <Load key={String(includeBots)} loader={loader}>{({ players, next, key }) => <section className="archive-card directory-card" aria-busy={key !== requestKey}>
+    <Load key={String(includeBots)} loader={loader} reloadAt={nextRatingActivation}>{({ players, next, key }) => <section className="archive-card directory-card" aria-busy={key !== requestKey}>
       {players.length ? <table className="directory-ranking" aria-label="Classement des joueurs">
         <colgroup><col className="directory-rank" /><col /><col className="directory-rounds" /><col className="directory-win-rate" />
           <col className="directory-rating" /><col className="directory-rating-week" /></colgroup>
@@ -513,7 +526,7 @@ export function PlayersDirectory(props: RouteProps) {
               <Link path={profilePath(player.id)} navigate={props.navigate}>{player.name}</Link>
             </span></th>
             <td>{number.format(player.rounds)}</td><td>{percent.format(player.roundWinRate)}</td>
-            <td><RatingBadge rating={player.rating} /></td>
+            <td><RatingBadge rating={player.rating} ratingAt={player.ratingAt} /></td>
             <td data-change={change != null && Math.abs(change) >= 0.5 ? Math.sign(change) : undefined}
               title={weekStart == null ? "Aucune manche classée ces sept derniers jours" :
                 `RN au début de la période · ${Math.round(weekStart)}`}>

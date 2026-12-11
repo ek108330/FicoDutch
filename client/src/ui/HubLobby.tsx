@@ -126,9 +126,9 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
                   <span className="lobby-player-avatar" role="img"
                     aria-label={status} title={status}>
                     {!player.connected ? <WifiOff className="lobby-disconnected" size={22} aria-hidden="true" />
-                      : player.accountId || player.isBot
-                      ? <PlayerAvatar id={player.accountId ?? player.id} name={player.pseudo}
-                        style={player.avatarStyle} photoId={player.avatarPhotoId} isBot={player.isBot} mini />
+                      : player.accountId || player.isBot || player.initials
+                      ? <PlayerAvatar id={player.accountId ?? player.id} name={player.canonicalName ?? player.pseudo}
+                        style={player.avatarStyle} photoId={player.avatarPhotoId} initials={player.initials} isBot={player.isBot} mini />
                       : <UserRound className="lobby-guest-icon" size={22} aria-hidden="true" />}
                   </span>
                   {isHost && !player.isHost
@@ -137,7 +137,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
                       onClick={() => setSelectedPlayerId(player.id)}>{name}</button>
                     : <strong title={name}>{name}</strong>}
                   {player.isHost && <Crown className="player-host" size={14} role="img" aria-label="Hôte"><title>Hôte</title></Crown>}
-                  {player.connected && player.rating !== undefined && <RatingBadge className="lobby-rn" rating={player.rating} />}
+                  {player.connected && player.rating !== undefined && <RatingBadge className="lobby-rn" rating={player.rating} ratingAt={player.ratingAt} />}
                 </li>
               );
             })}

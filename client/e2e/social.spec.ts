@@ -1,3 +1,4 @@
+import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { drawDeck, expectScreenFits, fixDeckOrder, openLobby, openTwoPlayerHub, expectLocalTurn } from "./tableFlow";
 
@@ -34,7 +35,7 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
     await input.fill(content);
     await input.press("Enter");
     await expect(messages(host)).toContainText(content);
-    await expect(messages(host)).toContainText("BobChat");
+    await expect(messages(host)).toContainText(`${guestName("BobChat")}`);
     await expect(messages(host).locator("b")).toHaveCount(0);
     await expect(input).toHaveValue("");
     await input.fill("Message trop rapide");
@@ -50,7 +51,7 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
     await emoji(host, "Cadeau").click();
     await expect(emojiOptions).not.toBeVisible();
     await expect(messages(guest).getByRole("img", { name: "Cadeau" })).toBeVisible();
-    await expect(messages(guest)).toContainText("AliceChat");
+    await expect(messages(guest)).toContainText(`${guestName("AliceChat")}`);
     await expect(messages(host)).not.toContainText("Message trop rapide");
     await expect(chat(guest).getByRole("status")).toContainText("Attends un instant");
     await expect(input).toHaveValue("Message trop rapide");
@@ -59,7 +60,7 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
     await chat(guest).screenshot({ path: testInfo.outputPath("01-chat-lobby-portrait.png") });
 
     await newcomer.getByRole("button", { name: "Annuler", exact: true }).click();
-    await newcomer.locator(".hub-item").filter({ hasText: "Hub de AliceChat" })
+    await newcomer.locator(".hub-item").filter({ hasText: `Hub de ${guestName("AliceChat")}` })
       .getByRole("button", { name: "Rejoindre", exact: true }).click();
     await expect(messages(newcomer)).toContainText(content);
     await expect(messages(host)).toContainText(content);
@@ -83,6 +84,8 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
 
     const help = guest.getByRole("button", { name: "Aide des cartes action" });
     const guide = guest.getByRole("complementary", { name: "Aide des cartes action" });
+    await expect(guide).toBeVisible();
+    await help.tap();
     await expect(guide).toHaveCount(0);
     await help.tap();
     await expect(help).toHaveAttribute("aria-pressed", "true");
@@ -110,23 +113,23 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
     await expect(choices.first()).toHaveAccessibleName("Envoyer l’émoji Demande de pause");
     for (const choice of await choices.all()) await expect(choice).toBeInViewport({ ratio: 1 });
     await expect(choices.first()).toHaveCSS("filter", "grayscale(1)");
-    await expect(bubble(host, "BobChat · Salut")).toHaveCount(0);
+    await expect(bubble(host, `${guestName("BobChat")} · Salut`)).toHaveCount(0);
     await guest.screenshot({ path: testInfo.outputPath("10-emojis-portrait.png") });
     await tableEmojis(guest).tap();
     await expect(tableChoices(guest)).toHaveCount(0);
     await tableEmojis(guest).tap();
     await emoji(guest, "Chut").tap();
     await expect(tableChoices(guest)).toHaveCount(0);
-    await expect(bubble(host, "BobChat · Chut")).toBeVisible();
-    await expect(bubble(newcomer, "BobChat · Chut")).toBeVisible();
+    await expect(bubble(host, `${guestName("BobChat")} · Chut`)).toBeVisible();
+    await expect(bubble(newcomer, `${guestName("BobChat")} · Chut`)).toBeVisible();
     await expectToolbarBelowTable(guest);
 
     await tableEmojis(host).press("Enter");
     await emoji(host, "Bravo").click();
-    const reaction = bubble(guest, "AliceChat · Bravo");
+    const reaction = bubble(guest, `${guestName("AliceChat")} · Bravo`);
     await expect(reaction).toBeVisible();
     const visibleSince = Date.now();
-    await expect(bubble(newcomer, "AliceChat · Bravo")).toBeVisible();
+    await expect(bubble(newcomer, `${guestName("AliceChat")} · Bravo`)).toBeVisible();
     await expect(reaction).toHaveCSS("animation-name", "table-emoji-zoom");
     await expect(reaction).toHaveCSS("opacity", "1");
     await reaction.evaluate(async (element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
@@ -153,7 +156,7 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
     await expect(tableChoices(guest)).toHaveCount(0);
     await tableEmojis(guest).tap();
     await emoji(guest, "Demande de pause").tap();
-    await expect(bubble(host, "BobChat · Demande de pause")).toBeVisible();
+    await expect(bubble(host, `${guestName("BobChat")} · Demande de pause`)).toBeVisible();
     await expect(drawDeck(newcomer)).toBeEnabled();
   } finally {
     await Promise.all([guest.close(), newcomer.close()]);

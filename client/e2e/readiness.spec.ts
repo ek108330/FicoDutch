@@ -1,3 +1,4 @@
+import { guestName } from "./tableFlow";
 import { expect, test } from "@playwright/test";
 import { io } from "socket.io-client";
 import { discardDrawn, closeSettings, drawDeck, fixDeckOrder, openLobby, openSettings, expectLocalTurn } from "./tableFlow";
@@ -25,7 +26,7 @@ test("la version affiche le commit et le serveur signale un onglet ancien", asyn
     await expect(warning).resolves.toContain("Une version plus récente de NokNokDutch est en ligne (abcdef0)");
     await expect(page.getByText("Hub de AncienClient", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Créer un Hub" }).click();
-    await expect(page.getByRole("heading", { name: "Hub de HoteVersion" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `Hub de ${guestName("HoteVersion")}` })).toBeVisible();
     await expect(page.getByText("Version 0.1.0+abcdef0", { exact: true })).toBeVisible();
   } finally {
     oldClient.disconnect();
@@ -60,8 +61,8 @@ test("l’aperçu du Hub et les sons de jeu avec commande de coupure", async ({
     const music = guest.getByRole("slider", { name: "Volume des musiques" });
     await host.getByRole("button", { name: "Créer un Hub" }).click();
     await host.getByRole("button", { name: "6 cartes", exact: true }).click();
-    await guest.getByRole("button", { name: "Aperçu du Hub de AliceApercu" }).tap();
-    const preview = guest.getByRole("dialog", { name: "Hub de AliceApercu" });
+    await guest.getByRole("button", { name: `Aperçu du Hub de ${guestName("AliceApercu")}` }).tap();
+    const preview = guest.getByRole("dialog", { name: `Hub de ${guestName("AliceApercu")}` });
     await expect(preview).toContainText("1/6 joueurs");
     await expect(preview).toContainText("6 cartes");
     await guest.screenshot({ path: testInfo.outputPath("apercu-hub.png") });

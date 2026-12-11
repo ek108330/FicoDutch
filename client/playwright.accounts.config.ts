@@ -9,7 +9,7 @@ const clientUrl = "http://127.0.0.1:15174";
 export default defineConfig({
   ...config,
   testIgnore: [],
-  testMatch: "**/accounts.spec.ts",
+  testMatch: ["**/accounts.spec.ts", "**/evolutions.spec.ts"],
   workers: 1,
   use: { ...config.use, baseURL: clientUrl },
   outputDir: "test-results/comptes-et-bilans",

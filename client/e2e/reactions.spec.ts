@@ -1,3 +1,4 @@
+import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { discardDrawn, activeTurn, discard, drawDeck, drawnCard, expectTableFits, fixDeckOrder, openTwoPlayerHub, expectLocalTurn } from "./tableFlow";
 
@@ -60,7 +61,7 @@ test("réaction adjacente, pénalité et fin de manche", async ({ page: host, br
     await expect(guest.locator('[data-card-animation="penalty"]')).toHaveCount(1);
     await expect(host.locator('[data-card-animation="penalty"] .card-face')).toHaveCount(0);
     await host.screenshot({ path: testInfo.outputPath("06-reaction-triple-appui.png") });
-    await expect(host.getByText("AliceReflexe reçoit une carte de pénalité.")).toBeVisible();
+    await expect(host.getByText(`${guestName("AliceReflexe")} reçoit une carte de pénalité.`)).toBeVisible();
     await expect(ownCards(host)).toHaveCount(5);
     await expect(ownCards(host).nth(4)).toHaveAttribute("data-hand-slot", "4");
     await expect(ownCards(host).nth(4)).toHaveAttribute("aria-label", "Carte 5 face cachée");
@@ -110,7 +111,7 @@ test("réaction adjacente, pénalité et fin de manche", async ({ page: host, br
     await react(guest, 3);
     await expect(discard(host)).toHaveAccessibleName("Défausse, 8 de pique");
     await expectLocalTurn(host);
-    await expect(activeTurn(guest)).toHaveText("AliceReflexe joue");
+    await expect(activeTurn(guest)).toHaveText(`${guestName("AliceReflexe")} joue`);
     await guest.setViewportSize({ width: 844, height: 390 });
     await expectTableFits(guest);
     await guest.screenshot({ path: testInfo.outputPath("03-chaine-paysage.png") });
@@ -127,9 +128,9 @@ test("réaction adjacente, pénalité et fin de manche", async ({ page: host, br
 
     for (const page of [host, guest]) {
       await expect(page.getByRole("heading", { name: "Manche 1", exact: true })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Main de BobReflexe" }).getByRole("img", { name: "Manche remportée" })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Main de AliceReflexe" }).locator(".result-points")).toHaveText("4");
-      await expect(page.getByRole("region", { name: "Main de BobReflexe" }).locator(".result-points")).toHaveText("0");
+      await expect(page.getByRole("region", { name: `Main de ${guestName("BobReflexe")}` }).getByRole("img", { name: "Manche remportée" })).toBeVisible();
+      await expect(page.getByRole("region", { name: `Main de ${guestName("AliceReflexe")}` }).locator(".result-points")).toHaveText("4");
+      await expect(page.getByRole("region", { name: `Main de ${guestName("BobReflexe")}` }).locator(".result-points")).toHaveText("0");
       await expect(page.locator(".result-cards .face-up")).toHaveCount(2);
     }
     await host.screenshot({ path: testInfo.outputPath("04-fin-de-manche.png") });
@@ -158,7 +159,7 @@ test("pose infinie autorise deux réactions de suite", async ({ page: host, brow
     await react(guest, 5);
     await expect(discard(host)).toHaveAccessibleName("Défausse, 3 de pique");
     await expect(ownCards(guest)).toHaveCount(4);
-    await expect(guest.getByText("BobInfini a réagi.")).toBeVisible();
+    await expect(guest.getByText(`${guestName("BobInfini")} a réagi.`)).toBeVisible();
     await expect(reactiveCards(guest)).toHaveCount(4);
     await expectTableFits(guest);
     await guest.screenshot({ path: testInfo.outputPath("01-pose-infinie.png") });
@@ -184,7 +185,7 @@ test("une erreur donne une pénalité même lorsqu’une pose en réaction a dé
     await expectTableFits(host);
     await react(host, 1);
     await expect(ownCards(host)).toHaveCount(5);
-    await expect(host.getByText("AlicePose reçoit une carte de pénalité.")).toHaveCount(1);
+    await expect(host.getByText(`${guestName("AlicePose")} reçoit une carte de pénalité.`)).toHaveCount(1);
     await expect(discard(host)).toHaveAccessibleName("Défausse, 6 de pique");
     await expect(discard(host).getByText("Pose déjà jouée")).toBeVisible();
     await expect(host.locator(".flying-card")).toHaveCount(0);

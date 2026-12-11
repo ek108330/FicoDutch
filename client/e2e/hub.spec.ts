@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { discardDrawn, activeTurn, discard, drawDeck, drawnCard, expectTableFits, fixDeckOrder, openTwoPlayerHub,
+import { guestName, discardDrawn, activeTurn, discard, drawDeck, drawnCard, expectTableFits, fixDeckOrder, openTwoPlayerHub,
   expectLocalTurn, expectClockFromTop } from "./tableFlow";
 
 for (const cardsPerPlayer of [4, 6]) {
@@ -27,11 +27,11 @@ for (const cardsPerPlayer of [4, 6]) {
       }
 
       await start.click();
-      for (const [page, pseudo] of [[host, hostPseudo], [guest, guestPseudo]] as const) {
+      for (const [page, pseudo] of [[host, guestName(hostPseudo)], [guest, guestName(guestPseudo)]] as const) {
         const table = page.locator(".game-table");
         await expect(table).toBeVisible();
         await expect(page.getByRole("list", { name: "Joueurs présents" })).toHaveCount(0);
-        await expect(table.locator(".position-bottom .player-name")).toHaveText(pseudo);
+        await expect(table.locator(".position-bottom .player-name-text")).toHaveText(pseudo);
         for (const position of ["top", "bottom"]) {
           await expect(table.locator(`.position-${position} .playing-card.face-down`))
             .toHaveCount(cardsPerPlayer);
@@ -92,7 +92,7 @@ for (const cardsPerPlayer of [4, 6]) {
       }));
       if (cardsPerPlayer === 6) {
         await host.screenshot({ path: testInfo.outputPath("04-cartes-masquees.png") });
-        const first = (await activeTurn(host).textContent()) === `${hostPseudo} joue` ? host : guest;
+        const first = (await activeTurn(host).textContent()) === `${guestName(hostPseudo)} joue` ? host : guest;
         const second = first === host ? guest : host;
 
         await first.setViewportSize({ width: 1280, height: 720 });

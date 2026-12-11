@@ -34,6 +34,8 @@ import type { HubManagementOptions } from "./HubManagement";
 
 type RoundScreenProps = {
   hubId: string;
+  guideKey?: string;
+  guideDefault?: boolean;
   hostId: string;
   playerId: string;
   deadline: number;
@@ -71,9 +73,19 @@ type RoundScreenProps = {
 
 type Memorization = { roundNumber: number; chosen: number[]; visible: number[] };
 const emptySelection: Memorization = { roundNumber: 0, chosen: [], visible: [] };
+const guidePreference = "ficodutch-current-game-help";
+
+function readGuide(key: string | undefined, defaultValue: boolean) {
+  if (!key) return defaultValue;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(guidePreference) ?? "null");
+    if (saved?.key === key && typeof saved.shown === "boolean") return saved.shown;
+  } catch {}
+  return defaultValue;
+}
 
 export default function RoundScreen({
-  hubId, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundOptions, onToggleRoundOption,
+  hubId, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
   peers, updateHostRound, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariants, resultsRound, seatingFriends,
   canInviteFriends, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice,
@@ -83,7 +95,17 @@ export default function RoundScreen({
   const membersById = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
   const [now, setNow] = useState(() => performance.now());
   const [memory, setMemory] = useState<Memorization>(emptySelection);
-  const [showCardGuide, setShowCardGuide] = useState(false);
+  const [guide, setGuide] = useState(() => ({ key: guideKey, shown: readGuide(guideKey, guideDefault) }));
+  if (guide.key !== guideKey) setGuide({ key: guideKey, shown: readGuide(guideKey, guideDefault) });
+  const showCardGuide = guide.shown;
+  useEffect(() => {
+    if (guide.key) {
+      try { sessionStorage.setItem(guidePreference, JSON.stringify(guide)); } catch {}
+    }
+  }, [guide]);
+  function toggleCardGuide() {
+    setGuide({ key: guideKey, shown: !showCardGuide });
+  }
   const cardGuideId = useId();
   const startTitleId = useId();
   const visibleMemory = useRef(0);
@@ -144,7 +166,7 @@ export default function RoundScreen({
   function displayName(id: string, pseudo: string) {
     const member = membersById.get(id);
     if (anonymousProfiles) return anonymousProfiles[id]?.pseudo ?? pseudo;
-    return member?.isBot && theme !== "standard" ? hubPlayerName(theme, member) : tablePlayerName(pseudo, member?.accountId);
+    return member?.isBot ? hubPlayerName(theme, member) : tablePlayerName(pseudo, member?.accountId);
   }
 
   const waitingMembers = scene ? members.filter(({ id, connected }) => id !== playerId && connected && !scene.playerIds.includes(id)) : [];
@@ -273,7 +295,7 @@ export default function RoundScreen({
     <div className="table-toolbar-actions">
       {phase === "playing" && <button type="button" className="table-guide-trigger"
         aria-label="Aide des cartes action" title="Aide des cartes action" aria-pressed={guideVisible}
-        aria-controls={guideVisible ? cardGuideId : undefined} disabled={paused} onClick={() => setShowCardGuide((show) => !show)}>
+        aria-controls={guideVisible ? cardGuideId : undefined} disabled={paused} onClick={toggleCardGuide}>
         <CircleHelp aria-hidden="true" />
       </button>}
       {onTogglePause && (manualPause || (phase && phase !== "results")) &&
@@ -377,12 +399,7 @@ export default function RoundScreen({
     return (
       <RoundResults
         key={roundNumber}
-        result={theme === "standard" || anonymousProfiles ? scene.result : {
-          ...scene.result, players: scene.result.players.map((player) => {
-            const member = membersById.get(player.id);
-            return member?.isBot ? { ...player, pseudo: hubPlayerName(theme, member) } : player;
-          }),
-        }}
+        result={scene.result}
         chat={chat}
         rewards={rewards?.filter((badge) => badge.round?.number === roundNumber)}
         settings={<>
@@ -396,6 +413,7 @@ export default function RoundScreen({
         management={!paused && !restarting && countdown === undefined ? management : undefined}
         roundNumber={roundNumber}
         ratingDeltas={roundRating?.number === roundNumber ? roundRating.deltas : undefined}
+        showProtectedRatings={!anonymousProfiles}
         remaining={turn.remaining}
         waitingForNextRound={spectating}
         isHost={playerId === hostId}

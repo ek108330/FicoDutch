@@ -6,7 +6,7 @@ import anonymousNames from "../../shared/anonymousNames.json" with { type: "json
 import rewardDefinitions from "../../shared/rewards.json" with { type: "json" };
 import { anonymousThemeName } from "../src/game/anonymousProfiles";
 import { heardCues, heardTone, observeAudio } from "./audioFlow";
-import { discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, openManagement, openSettings } from "./tableFlow";
+import { discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, guestIdentity, openManagement, openSettings } from "./tableFlow";
 
 const password = "essai";
 const ready = (page: Page) => page.getByRole("heading", { name: "Statistiques de la partie" });
@@ -37,7 +37,7 @@ test("l’accueil propose connexion, inscription ou jeu invité lors de l’ouve
     await prompt.getByRole("button", { name: "Se connecter", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Connexion", exact: true })).toBeVisible();
     await page.goBack();
-    await expect(page.getByRole("textbox", { name: "Pseudo" })).toBeVisible();
+    await expect(guestIdentity(page)).toBeVisible();
     await expect(prompt).not.toBeVisible();
 
     await registration.goto("/");
@@ -49,7 +49,7 @@ test("l’accueil propose connexion, inscription ou jeu invité lors de l’ouve
     const guest = await browser.newPage({ baseURL });
     try {
       await openAsGuest(guest);
-      await expect(guest.getByRole("textbox", { name: "Pseudo" })).toBeVisible();
+      await expect(guestIdentity(guest)).toBeVisible();
       await guest.reload();
       await expect(welcome(guest)).not.toBeVisible();
     } finally { await guest.close(); }
@@ -62,7 +62,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
   const guest = await browser.newPage({ baseURL });
   try {
     await openAsGuest(page);
-    await expect(page.getByText("Jouer sans compte")).toBeVisible();
+    await expect(guestIdentity(page)).toBeVisible();
     const hubPanel = page.locator(".home-entry");
     const join = hubPanel.getByRole("region", { name: "Hubs disponibles" });
     await expect(join).toHaveCSS("border-top-width", "0px");
@@ -78,7 +78,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     const podiumNames = await podium.locator(".podium-name").allTextContents();
     for (const [width, height] of [[320, 568], [360, 640], [740, 360], [1280, 800]]) {
       await page.setViewportSize({ width, height });
-      await expectCreateAlongside(page, page.getByRole("textbox", { name: "Pseudo" }));
+      await expectCreateAlongside(page, guestIdentity(page));
       await expect(statistics).toBeInViewport({ ratio: 1 });
       const panel = (await hubPanel.boundingBox())!;
       const buttons = (await statistics.boundingBox())!;
@@ -121,16 +121,16 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await page.getByRole("button", { name: "Mes stats" }).click();
     await expect(page.getByText("Connecte-toi pour retrouver tes statistiques personnelles.")).toBeVisible();
     await page.goBack();
-    await expect(page.getByRole("textbox", { name: "Pseudo", exact: true })).toBeVisible();
+    await expect(guestIdentity(page)).toBeVisible();
     const settings = await openSettings(page);
     await settings.getByRole("button", { name: "Mon compte", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Connexion", exact: true })).toBeVisible();
     const nativeBack = () => page.evaluate(() => window.dispatchEvent(new Event("ficodutch:back", { cancelable: true })));
     expect(await nativeBack()).toBe(false);
-    await expect(page.getByRole("textbox", { name: "Pseudo", exact: true })).toBeVisible();
+    await expect(guestIdentity(page)).toBeVisible();
     expect(await nativeBack()).toBe(false);
     expect(await nativeBack()).toBe(false);
-    await expect(page.getByRole("textbox", { name: "Pseudo", exact: true })).toBeVisible();
+    await expect(guestIdentity(page)).toBeVisible();
     await page.getByRole("button", { name: "Classement", exact: true }).click();
     const directory = page.getByRole("table", { name: "Classement des joueurs" });
     const showBots = page.getByRole("checkbox", { name: "Afficher les bots" });
@@ -284,20 +284,13 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await page.screenshot({ path: testInfo.outputPath("profil-rivalites-portrait.png"), fullPage: true });
     await page.unroute("**/api/players/*");
     await page.goto("/");
-    const pseudo = (tab: Page) => tab.getByRole("textbox", { name: "Pseudo", exact: true });
     const create = (tab: Page) => tab.getByRole("button", { name: "Créer un Hub", exact: true });
-    const rejected = (tab: Page) => tab.waitForEvent("dialog").then(async (dialog) => {
-      expect(dialog.message()).toContain("Ce pseudo est déjà utilisé");
-      await dialog.dismiss();
-    });
-    await pseudo(page).fill("chabotte");
-    await Promise.all([rejected(page), create(page).click()]);
-    await pseudo(page).fill("InviteLibre");
+    await expect(guestIdentity(page)).toBeVisible();
+    const firstIdentity = await guestIdentity(page).innerText();
     await create(page).click();
     await expect(game(page)).toBeVisible();
     await openAsGuest(guest);
-    await pseudo(guest).fill("invitelibre");
-    await Promise.all([rejected(guest), create(guest).click()]);
+    await expect(guestIdentity(guest)).not.toHaveText(firstIdentity);
     for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Ajouter un bot" }).click();
     await expect(game(page)).toBeEnabled();
     const hubRoster = page.getByRole("list", { name: "Joueurs présents" });
@@ -330,7 +323,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await page.setViewportSize({ width: 360, height: 640 });
     await game(page).click();
     await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 12_000 });
-    await expect(page.locator(".position-bottom .player-avatar")).toHaveCount(0);
+    await expect(page.locator(".position-bottom .guest-avatar-initials")).toHaveCount(1);
     await expect(page.locator(".position-top .player-avatar-mini")).toHaveCount(1);
     await expect(page.locator(".position-top [data-avatar-mark='robot']")).toBeVisible();
     await expect(page.locator(".player-credentials .table-rn")).toHaveCount(5);
@@ -390,7 +383,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await expect(interactions).not.toContainText("entre leurs mains");
     await page.screenshot({ path: testInfo.outputPath("bilan-invite.png"), fullPage: true });
     await page.getByRole("button", { name: "Revenir à l’accueil", exact: true }).click();
-    await expect(pseudo(page)).toBeVisible();
+    await expect(guestIdentity(page)).toBeVisible();
   } finally { await guest.close(); }
 });
 
@@ -997,7 +990,7 @@ test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnec
   await page.getByRole("link", { name: "Accueil" }).click();
   await openSettings(page);
   await settingsSignOut.click();
-  await expect(page.getByText("Jouer sans compte")).toBeVisible();
+  await expect(guestIdentity(page)).toBeVisible();
   await openSettings(page);
   await expect(settingsSignOut).toHaveCount(0);
 });
@@ -1166,10 +1159,10 @@ test("les amis se valident sur demande, voient leur présence et peuvent se reti
     const list = friends(alice).getByRole("list", { name: "Liste d’amis" });
     const cards = list.getByRole("listitem");
     await expect(cards).toHaveCount(3);
-    await expect(list.locator(".rn-badge")).toHaveText(["50", "50", "50"]);
+    await expect(list.locator(".rn-badge")).toHaveText(["H-24", "H-24", "H-24"]);
     const [first, second, third] = await Promise.all((await cards.all()).map((card) => card.boundingBox()));
     expect(first!.y).toBe(second!.y);
-    expect(third!.y).toBeGreaterThan(first!.y);
+    expect(third!.y).toBe(first!.y);
     await alice.screenshot({ path: testInfo.outputPath("amis-en-ligne-et-hors-ligne.png") });
     await david.goto("/");
     await david.getByRole("button", { name: "Créer un Hub", exact: true }).click();
@@ -1197,7 +1190,7 @@ test("les amis se valident sur demande, voient leur présence et peuvent se reti
 test("l’accueil montre deux rangées et demie d’amis et tronque les longs pseudos d’un point", async ({ page, baseURL }, testInfo) => {
   const longName = "WilliamWallaceW";
   const data: FriendsList = {
-    friends: [longName, "Camille", "AugusteDeParis", "Noemie", "Bernard", "Sophie", "Laurent"].map((name, index) => ({
+    friends: [longName, "Camille", "AugusteDeParis", "Noemie", "Bernard", "Sophie", "Laurent", "Pauline", "Charles", "Gustave"].map((name, index) => ({
       id: `ami-test-${index}`, name, rating: 50 + index, avatarStyle: index, avatarPhotoId: null, online: index < 5, playing: false,
     })),
     incoming: [],
@@ -1214,7 +1207,7 @@ test("l’accueil montre deux rangées et demie d’amis et tronque les longs ps
   const panel = page.getByRole("region", { name: "Amis", exact: true });
   const list = panel.getByRole("list", { name: "Liste d’amis" });
   const cards = list.getByRole("listitem");
-  await expect(cards).toHaveCount(7);
+  await expect(cards).toHaveCount(10);
   const longLabel = list.getByRole("link", { name: new RegExp(`^${longName}`) }).locator(".friend-name-label");
   await expect(longLabel).toHaveText(/^[A-Za-z]+\.$/);
   await expect(longLabel).not.toHaveText(`${longName}.`);
@@ -1232,9 +1225,10 @@ test("l’accueil montre deux rangées et demie d’amis et tronque les longs ps
         scrollHeight: element.scrollHeight, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
     });
     expect(tiles[0].top).toBeCloseTo(frame.top);
-    expect(tiles[2].bottom).toBeLessThan(frame.bottom);
-    expect(tiles[4].top + tiles[4].height / 2).toBeCloseTo(frame.bottom);
-    expect(tiles[6].top).toBeGreaterThan(frame.bottom);
+    const columns = width === 320 ? 2 : 3;
+    expect(tiles[columns].bottom).toBeLessThan(frame.bottom);
+    expect(tiles[columns * 2].top + tiles[columns * 2].height / 2).toBeCloseTo(frame.bottom);
+    expect(tiles[columns * 3].top).toBeGreaterThan(frame.bottom);
     for (const tile of tiles) expect(tile.width).toBeCloseTo(tiles[0].width, 1);
     expect(scrollHeight).toBeGreaterThan(frame.height);
     expect(scrollWidth).toBe(clientWidth);
@@ -1244,7 +1238,7 @@ test("l’accueil montre deux rangées et demie d’amis et tronque les longs ps
   await page.setViewportSize({ width: 320, height: 568 });
   await expect(longLabel).toHaveText(/^[A-Za-z]+\.$/);
   await list.hover();
-  await page.mouse.wheel(0, 120);
+  await page.mouse.wheel(0, 300);
   await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect(cards.last()).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: testInfo.outputPath("accueil-amis-defilement-320.png") });
@@ -1276,7 +1270,7 @@ test("le Hub Amis exige une amitié acceptée, avec ou sans validation de l’h�
     await friend.getByRole("button", { name: "Ajouter en ami" }).click();
     await expect(friend.getByText("Demande envoyée", { exact: true })).toBeVisible();
     await openAsGuest(guest);
-    await guest.getByRole("textbox", { name: "Pseudo" }).fill("InviteAmis");
+    await expect(guestIdentity(guest)).toBeVisible();
     await create(guest);
     await expect(guest.getByRole("button", { name: "Hub Amis" })).toBeDisabled();
     await leave(guest);
@@ -1409,10 +1403,10 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     const badge = (await guest.locator(".position-top .player-credentials").boundingBox())!;
     const name = (await guest.locator(".position-top .player-name-label").boundingBox())!;
     expect(badge.y + badge.height).toBeLessThanOrEqual(name.y);
-    await expect(guest.locator(".position-top .table-rn")).toHaveText("50");
+    await expect(guest.locator(".position-top .table-rn")).toHaveText("H-24");
     await expectLocalTurn(guest, 20_000);
     const opponent = host.locator(".position-top");
-    await expect(opponent.locator(".player-credentials .table-rn")).toHaveText("50");
+    await expect(opponent.locator(".player-credentials .table-rn")).toHaveText("H-24");
     await guest.evaluate(() => window.dispatchEvent(new Event("offline")));
     await guest.context().setOffline(true);
     await expect(opponent.getByRole("img", { name: "Déconnecté" })).toBeVisible();
@@ -1422,7 +1416,7 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await guest.context().setOffline(false);
     await guest.evaluate(() => window.dispatchEvent(new Event("online")));
     await expect(opponent.getByRole("img", { name: "Déconnecté" })).toHaveCount(0);
-    await expect(opponent.locator(".player-credentials .table-rn")).toHaveText("50");
+    await expect(opponent.locator(".player-credentials .table-rn")).toHaveText("H-24");
     await expectLocalTurn(guest, 20_000);
     await guest.screenshot({ path: testInfo.outputPath("icones-en-jeu.png") });
     await drawDeck(guest).click();
@@ -1435,8 +1429,8 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
       await expect(tab.getByRole("heading", { name: "Fin de la partie" })).toBeVisible({ timeout: 15_000 });
       const ranking = tab.getByRole("table", { name: "Classement cumulé" });
       await expect(ranking).not.toContainText("→");
-      await expect(ranking.getByRole("row", { name: /AliceCompte/ }).locator(".ranking-rn")).toHaveText("+2,00");
-      await expect(ranking.getByRole("row", { name: /BobbyCompte/ }).locator(".ranking-rn")).toHaveText("-2,00");
+      await expect(ranking.getByRole("row", { name: /AliceCompte/ }).locator(".ranking-rn")).toHaveText("H-24");
+      await expect(ranking.getByRole("row", { name: /BobbyCompte/ }).locator(".ranking-rn")).toHaveText("H-24");
       await expect(ready(tab)).toHaveCount(0);
     }
     await expect(guest.getByRole("button", { name: "Fin de partie", exact: true })).toHaveCount(0);
@@ -1461,7 +1455,7 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
       const rating = tab.getByRole("table", { name: "Classement officiel" });
       await expect(rating.getByRole("columnheader")).toHaveText(["Rang", "Joueur", "RN", "Total"]);
       await expect(rating.getByRole("link")).toHaveText(["AliceCompte", "BobbyCompte"]);
-      await expect(rating.locator(".rn-change")).toHaveText(["+2,00", "-2,00"]);
+      await expect(rating.locator(".rn-change")).toHaveCount(0);
       await expect(tab.getByRole("region", { name: "Interactions et rivalités" })).toContainText("a fait échouer 1 Dutch.");
     }
     expect(await host.locator(".archive-screen").innerText()).toEqual(await guest.locator(".archive-screen").innerText());
@@ -1478,12 +1472,12 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await expect(otherDevice.getByRole("region", { name: "Parties", exact: true }).getByRole("heading")).toHaveText("Parties 2");
     await expect(otherDevice.getByRole("region", { name: "Manches", exact: true }).getByRole("heading")).toHaveText("Manches 1");
     await expect(otherDevice.getByRole("region", { name: "Dutch", exact: true })).toContainText("Réussite");
-    await expect(otherDevice.locator(".profile-headline")).toContainText("Indice RN48");
+    await expect(otherDevice.locator(".profile-headline")).toContainText("Indice RNH-24");
     await expect(otherDevice.locator(".profile-headline")).toContainText("0 %");
     await expect(otherDevice.getByText("Interrompues", { exact: true })).toHaveCount(0);
     await expect(otherDevice.getByText("Terminées", { exact: true })).toHaveCount(0);
     await expect(otherDevice.getByRole("img", { name: "Évolution du RN sur 7 jours" })
-      .locator("circle")).toHaveCount(1);
+      .locator("circle")).toHaveCount(0);
     await otherDevice.screenshot({ path: testInfo.outputPath("03-profil-apres-renommage.png"), fullPage: true });
     await host.goto(profileUrl);
     await expect(host.getByRole("heading", { name: "BobbyMobile" })).toBeVisible();
@@ -1491,8 +1485,8 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await otherDevice.goto("/");
     await otherDevice.getByRole("button", { name: "Classement", exact: true }).click();
     const bobbyRow = otherDevice.getByRole("row").filter({ has: otherDevice.getByRole("link", { name: "BobbyMobile" }) });
-    await expect(bobbyRow.getByRole("cell").nth(0)).toHaveText(/^\d+$/);
-    await expect(bobbyRow.locator("td:not(:first-child)")).toHaveText(["1", "0 %", "48", "-2"]);
+    await expect(bobbyRow.getByRole("cell").nth(0)).toHaveText("-");
+    await expect(bobbyRow.locator("td:not(:first-child)")).toHaveText(["1", "0 %", "H-24", "—"]);
     await otherDevice.screenshot({ path: testInfo.outputPath("classement-rn-sept-jours.png") });
     await otherDevice.getByRole("link", { name: "Accueil", exact: true }).click();
     await otherDevice.getByRole("button", { name: "Mes stats" }).click();
@@ -1508,7 +1502,7 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await otherDevice.getByRole("listitem").filter({ hasText: "Terminée" }).getByRole("link").click();
     await expect(ready(otherDevice)).toBeVisible();
     await expect(otherDevice.getByRole("heading", { name: "Classement officiel" })).toBeVisible();
-    await expect(otherDevice.getByRole("table", { name: "Classement officiel" }).locator(".rn-change").first()).toHaveText("+2,00");
+    await expect(otherDevice.getByRole("table", { name: "Classement officiel" }).locator(".rn-change")).toHaveCount(0);
     const url = otherDevice.url();
 
     const anonymous = await browser.newPage({ baseURL });

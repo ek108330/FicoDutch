@@ -6,6 +6,7 @@ export type ReactionTiming = { durationMs: number; date: number };
 export type MatchPlayer = {
   id: string;
   name: string;
+  botAlias?: true;
   rounds: number;
   wins: number;
   scoreSum: number;
@@ -42,9 +43,9 @@ export type RatingMovement = { accountId: string; name: string; delta: number };
 export type SavedMatch = MatchStats & { id: string; startedAt: number; endedAt: number;
   games?: number; totalRounds?: number; playerCount?: number; scopeIncomplete?: boolean; ratingMovements?: RatingMovement[] };
 export type DirectoryPlayer = { id: string; name: string; demoBot: boolean; matches: number; rating: number;
-  rounds: number; ratingWeekStart: number | null; roundWinRate: number; avatarStyle: number | null; avatarPhotoId?: string | null };
+  rounds: number; ratingWeekStart: number | null; roundWinRate: number; avatarStyle: number | null; avatarPhotoId?: string | null; ratingAt?: number | null };
 
-export type Account = { id: string; handle: string; name: string; avatarStyle?: number; avatarPhotoId?: string };
+export type Account = { id: string; handle: string; name: string; avatarStyle?: number; avatarPhotoId?: string; registeredAt?: number; helpUntil?: number };
 
 export type Profile = {
   demoBot?: boolean;
@@ -53,6 +54,7 @@ export type Profile = {
   avatarStyle?: number;
   avatarPhotoId?: string;
   rating: number;
+  ratingAt?: number;
   matches: number;
   finished: number;
   interrupted: number;
@@ -68,6 +70,6 @@ export type Profile = {
   exchanges: number;
   ratings: { rating: number; date: number }[];
   fastestReaction?: ReactionTiming & { topPercent: number | null; dateIsMatchEnd: boolean };
-  rivals: { id: string; name: string; played: number; wins: number; losses: number; rating: number }[];
+  rivals: { id: string; name: string; played: number; wins: number; losses: number; rating: number; ratingAt?: number | null }[];
   encounters: { date: number; opponents: { id: string; name: string; outcome: number }[] }[];
 };

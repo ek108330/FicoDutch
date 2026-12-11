@@ -37,6 +37,6 @@ export function botThemeName(theme: PersonalTheme, id: string, name: string, gen
   return theme !== "standard" && index !== undefined ? themes[theme][index] ?? name : name;
 }
 
-export function hubPlayerName(theme: PersonalTheme, player: { id: string; accountId?: string; pseudo: string; isBot?: boolean }) {
-  return player.isBot ? botThemeName(theme, player.accountId ?? player.id, player.pseudo, !player.accountId) : player.pseudo;
+export function hubPlayerName(theme: PersonalTheme, player: { id: string; accountId?: string; pseudo: string; isBot?: boolean; namedInHub?: boolean }) {
+  return player.isBot && !player.namedInHub ? botThemeName(theme, player.accountId ?? player.id, player.pseudo, !player.accountId) : player.pseudo;
 }

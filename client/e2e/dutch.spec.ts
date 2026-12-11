@@ -1,3 +1,4 @@
+import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { activeTurn, discard, discardDrawn, drawDeck, drawnCard, expectTableFits, fixDeckOrder, openTwoPlayerHub,
   expectLocalTurn, expectClockFromTop } from "./tableFlow";
@@ -12,15 +13,15 @@ test("annonce Dutch, protection du Valet et scores", async ({ page: host, browse
   try {
     const start = await openTwoPlayerHub(host, guest, "AliceDutch", "BobDutch");
     await start.click();
-    await expectLocalTurn(guest, 20_000);
+    await expectLocalTurn(guest, 24_000);
     await drawDeck(guest).click();
     await expect(drawnCard(guest)).toHaveAccessibleName("Carte tirée, 5 de pique");
-    const opponentDraw = host.locator(".position-top").getByRole("img", { name: "Carte tirée par BobDutch, face cachée" });
+    const opponentDraw = host.locator(".position-top").getByRole("img", { name: `Carte tirée par ${guestName("BobDutch")}, face cachée` });
     await expect(opponentDraw).toBeVisible();
     await expect(opponentDraw.locator(".card-face")).toHaveCount(0);
     await announce(guest).click();
     await expect(announce(guest)).toHaveAttribute("aria-pressed", "true");
-    await expect(host.getByRole("img", { name: "BobDutch a annoncé Dutch" })).toHaveCount(0);
+    await expect(host.getByRole("img", { name: `${guestName("BobDutch")} a annoncé Dutch` })).toHaveCount(0);
     for (const page of [host, guest]) await expect(page.locator("[data-dutch-protected]")).toHaveCount(0);
     await expect(guest.getByText("Dernier tour", { exact: true })).toHaveCount(0);
     await expectTableFits(guest);
@@ -35,8 +36,8 @@ test("annonce Dutch, protection du Valet et scores", async ({ page: host, browse
     expect(notice!.y + notice!.height).toBeLessThan(pile!.y);
     await host.screenshot({ path: testInfo.outputPath("annonce-dutch-defausse-visible.png"), animations: "disabled" });
     for (const [page, fontSize] of [[host, "17.28px"], [guest, "19.44px"]] as const) {
-      await expect(page.getByRole("alert").filter({ hasText: "Dutch !" })).toHaveText("Dutch !BobDutch");
-      await expect(page.locator(".player-name").getByRole("img", { name: "BobDutch a annoncé Dutch" })).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: "Dutch !" })).toHaveText(`Dutch !${guestName("BobDutch")}`);
+      await expect(page.locator(".player-name").getByRole("img", { name: `${guestName("BobDutch")} a annoncé Dutch` })).toBeVisible();
       const lastTurn = page.getByRole("region", { name: "Tour de jeu" }).getByText("Dernier tour", { exact: true });
       await expect(lastTurn).toBeInViewport({ ratio: 1 });
       await expect(lastTurn).toHaveCSS("font-size", fontSize);
@@ -63,13 +64,13 @@ test("annonce Dutch, protection du Valet et scores", async ({ page: host, browse
     await expect(discard(host)).toHaveAccessibleName("Défausse, Valet de pique");
     const warning = (page: Page) => page.getByText("La protection Dutch empêche l’échange.", { exact: true });
     await expect(warning(host)).toHaveCount(0);
-    await host.getByRole("button", { name: "Choisir la carte 1 de BobDutch" }).click();
+    await host.getByRole("button", { name: `Choisir la carte 1 de ${guestName("BobDutch")}` }).click();
     await expect(host.getByText("Choisis la deuxième carte.", { exact: true })).toBeVisible();
     await expect(warning(host)).toBeVisible();
     await expect(warning(guest)).toHaveCount(0);
     await expect(host.getByRole("button", { name: "Échanger les cartes" })).toHaveCount(0);
     await host.screenshot({ path: testInfo.outputPath("avertissement-valet-premiere-carte.png") });
-    await host.getByRole("button", { name: "Choisir la carte 1 de AliceDutch" }).click();
+    await host.getByRole("button", { name: `Choisir la carte 1 de ${guestName("AliceDutch")}` }).click();
     await expect(host.locator(".position-top .face-up")).toHaveAttribute("aria-label", "Carte 1 Dame de pique");
     await expect(host.getByRole("button", { name: "Échanger les cartes" })).toBeDisabled();
     await expect(host.getByRole("button", { name: "Échanger les cartes" })).toHaveCSS("color", "rgb(84, 69, 43)");
@@ -85,10 +86,10 @@ test("annonce Dutch, protection du Valet et scores", async ({ page: host, browse
     for (const page of [host, guest]) {
       await expect(page.getByRole("heading", { name: "Manche 1", exact: true })).toBeVisible();
       await expect(page.locator("[data-dutch-protected]")).toHaveCount(0);
-      await expect(page.getByRole("region", { name: "Main de AliceDutch" }).getByRole("img", { name: "Manche remportée" })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Main de BobDutch" }).getByRole("img", { name: "Annonce Dutch, pénalité de 10 points" })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Main de AliceDutch" }).locator(".result-points")).toHaveText("20");
-      await expect(page.getByRole("region", { name: "Main de BobDutch" }).getByText("36 +10", { exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: `Main de ${guestName("AliceDutch")}` }).getByRole("img", { name: "Manche remportée" })).toBeVisible();
+      await expect(page.getByRole("region", { name: `Main de ${guestName("BobDutch")}` }).getByRole("img", { name: "Annonce Dutch, pénalité de 10 points" })).toBeVisible();
+      await expect(page.getByRole("region", { name: `Main de ${guestName("AliceDutch")}` }).locator(".result-points")).toHaveText("20");
+      await expect(page.getByRole("region", { name: `Main de ${guestName("BobDutch")}` }).getByText("36 +10", { exact: true })).toBeVisible();
     }
     await guest.setViewportSize({ width: 844, height: 390 });
     await guest.screenshot({ path: testInfo.outputPath("04-resultats-dutch-paysage.png"), fullPage: true });
@@ -116,7 +117,7 @@ test("glisser la carte, annoncer Dutch et réagir après le dernier tour", async
     await host.getByRole("button", { name: "+1 / -1", exact: true }).click();
     await expect(guest.getByRole("button", { name: "+1 / -1", exact: true })).toHaveAttribute("aria-pressed", "true");
     await start.click();
-    await expectLocalTurn(guest, 20_000);
+    await expectLocalTurn(guest, 24_000);
     await drawDeck(guest).click();
     const cdp = await guest.context().newCDPSession(guest);
     try {
@@ -148,12 +149,12 @@ test("glisser la carte, annoncer Dutch et réagir après le dernier tour", async
     } finally {
       await cdp.detach();
     }
-    const announced = host.getByRole("img", { name: "BobGeste a annoncé Dutch" });
+    const announced = host.getByRole("img", { name: `${guestName("BobGeste")} a annoncé Dutch` });
     await expect(announced).toBeVisible();
     await expect(announced).toHaveCSS("animation-name", "dutch-announcement");
     await expect(host.locator("html")).toHaveAttribute("data-dutch-notes", "3");
     const banner = host.getByRole("alert").filter({ hasText: "Dutch !" });
-    await expect(banner).toHaveText("Dutch !BobGeste");
+    await expect(banner).toHaveText(`Dutch !${guestName("BobGeste")}`);
     await expect(banner.locator("svg")).toHaveCSS("animation-name", "dutch-megaphone");
     await banner.evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
@@ -182,7 +183,7 @@ test("glisser la carte, annoncer Dutch et réagir après le dernier tour", async
     await expect(discard(host)).toHaveAccessibleName("Défausse, 6 de pique");
     await expect(guest.locator(".position-bottom .playing-card")).toHaveCount(3);
     await guest.screenshot({ path: testInfo.outputPath("03-derniere-reaction.png") });
-    await expect(guest.getByRole("region", { name: "Main de BobGeste" })).toContainText("30 +10");
+    await expect(guest.getByRole("region", { name: `Main de ${guestName("BobGeste")}` })).toContainText("30 +10");
   } finally {
     await guest.close();
   }

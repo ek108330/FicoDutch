@@ -26,12 +26,24 @@ export async function expectScreenFits(page: Page) {
   expect(overflow.vertical, "débordement vertical").toBeLessThanOrEqual(1);
 }
 
-export async function openLobby(page: Page, pseudo: string) {
+const guestNames = new Map<string, string>();
+
+export function guestName(label: string) {
+  const name = guestNames.get(label);
+  if (!name) throw new Error(`Session invité manquante pour ${label}.`);
+  return name;
+}
+
+export const guestIdentity = (page: Page) => page.locator(".home-identity > span:last-child");
+
+export async function openLobby(page: Page, label: string) {
   await Promise.all([
     page.waitForEvent("console", (message) => message.text().startsWith("FicoDutch connecté au serveur")),
     page.goto("/"),
   ]);
-  await page.getByRole("textbox", { name: "Pseudo" }).fill(pseudo);
+  const identity = guestIdentity(page);
+  await expect(identity).toHaveText(/^[A-Z][a-z]+[A-Z][a-z]+\d*$/);
+  guestNames.set(label, await identity.innerText());
 }
 
 export async function openTwoPlayerHub(host: Page, guest: Page, hostPseudo: string, guestPseudo: string) {
@@ -40,7 +52,7 @@ export async function openTwoPlayerHub(host: Page, guest: Page, hostPseudo: stri
   const start = host.getByRole("button", { name: "Lancer la partie" });
   await expect(start).toBeDisabled();
 
-  await guest.locator(".hub-item").filter({ hasText: `Hub de ${hostPseudo}` })
+  await guest.locator(".hub-item").filter({ hasText: `Hub de ${guestName(hostPseudo)}` })
     .getByRole("button", { name: "Rejoindre", exact: true }).click();
   await expect(guest.getByRole("list", { name: "Joueurs présents" })).toBeVisible();
   await expect(guest.getByRole("button", { name: "Lancer la partie" })).toHaveCount(0);

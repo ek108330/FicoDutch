@@ -3,12 +3,12 @@ const { promisify } = require("node:util");
 const { findPlayerHub, guestNameInUse, withPlayerName } = require("./hubManager");
 const { colors, legacyStyleCount } = require("../shared/avatarPalette.json");
 const { handle: handleRules, password: passwordRules } = require("../shared/accountRules.json");
+const { sessionLengthMs: sessionLength, helpForNewAccountMs } = require("../shared/accountTiming.json");
 const avatarStyleCount = legacyStyleCount + 4 * colors.length * (colors.length - 1);
 
 const derive = promisify(scrypt);
 const cookie = "ficodutch_account";
 const dayMs = 24 * 60 * 60 * 1_000;
-const sessionLength = 30 * dayMs;
 const namePattern = new RegExp(`^${handleRules.pattern}$`);
 const validLength = (value, { minLength, maxLength }) =>
   typeof value === "string" && value.length >= minLength && value.length <= maxLength;
@@ -21,6 +21,7 @@ const pngSignature = Buffer.from("89504e470d0a1a0a", "hex");
 
 function publicAccount(row) {
   return row && { id: row.id, handle: row.handle, name: row.display_name,
+    ...(row.registered_at != null && { registeredAt: Number(row.registered_at), helpUntil: Number(row.registered_at) + helpForNewAccountMs }),
     ...(row.avatar_style != null && { avatarStyle: row.avatar_style }),
     ...(row.avatar_photo_id && { avatarPhotoId: row.avatar_photo_id }) };
 }
@@ -50,7 +51,7 @@ function sessionCookie(headers) {
 
 const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 
-function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
+function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved = () => false) {
   const secure = Boolean(process.env.RENDER_EXTERNAL_URL || process.env.NODE_ENV === "production");
   const cookieOptions = { httpOnly: true, secure, sameSite: "strict", path: "/" };
   const attempts = new Map();
@@ -68,7 +69,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
     const token = hashToken(rawToken);
     const now = Date.now();
     const { rows } = await db.query(`
-      SELECT a.id, a.handle, a.display_name, a.avatar_style, a.avatar_photo_id, s.expires_at FROM account_sessions s
+      SELECT a.id, a.handle, a.display_name, a.avatar_style, a.avatar_photo_id, a.registered_at, s.expires_at FROM account_sessions s
       JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = $1 AND s.expires_at > $2
     `, [token, now]);
     const row = rows[0];
@@ -130,18 +131,20 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
     let row;
     try {
       const { rows } = await db.query(
-        "SELECT id, handle, display_name, password_hash, avatar_style, avatar_photo_id FROM accounts WHERE lower(handle) = lower($1)", [handle]);
+        "SELECT id, handle, display_name, password_hash, avatar_style, avatar_photo_id, registered_at FROM accounts WHERE NOT is_demo_bot AND lower(handle) = lower($1)", [handle]);
       if (register) {
         if (rows.length) return response.status(409).json({ error: "Ce nom est déjà utilisé." });
         const salt = randomBytes(16);
         const key = await derive(password, salt, 32, hashOptions);
         const id = randomUUID();
         row = await withPlayerName(handle, () => db.transaction(async (tx) => {
-          if (guestNameInUse(handle)) return null;
+          if (guestNameInUse(handle) || guestReserved(handle)) return null;
           const { rows: created } = await tx.query(`
-            INSERT INTO accounts (id, handle, display_name, password_hash) VALUES ($1, $2, $2, $3)
-            RETURNING id, handle, display_name
-          `, [id, handle, salt.toString("hex") + ":" + key.toString("hex")]);
+            INSERT INTO accounts (id, handle, display_name, password_hash, avatar_style) VALUES ($1, $2, $2, $3, $4)
+            RETURNING id, handle, display_name, registered_at, avatar_style
+          `, [id, handle, salt.toString("hex") + ":" + key.toString("hex"),
+            Number.isInteger(request.body?.avatarStyle) && request.body.avatarStyle >= 0 && request.body.avatarStyle < avatarStyleCount
+              ? request.body.avatarStyle : null]);
           await tx.query("INSERT INTO player_stats (account_id) VALUES ($1)", [id]);
           return created[0];
         }));
@@ -185,11 +188,11 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
     const session = await readAccount(request.headers);
     if (!session) return response.status(401).json({ error: "Connecte-toi pour modifier ton pseudo." });
     const { name } = request.query;
-    if (!validName(name) || guestNameInUse(name)) {
+    if (!validName(name) || guestNameInUse(name) || guestReserved(name)) {
       return response.json({ available: false });
     }
     const { rows } = await db.query(`
-      SELECT 1 FROM accounts WHERE id <> $2 AND (lower(handle) = lower($1) OR lower(display_name) = lower($1))
+      SELECT 1 FROM accounts WHERE NOT is_demo_bot AND id <> $2 AND (lower(handle) = lower($1) OR lower(display_name) = lower($1))
       LIMIT 1
     `, [name, session.account.id]);
     response.json({ available: rows.length === 0 });
@@ -204,10 +207,10 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
     }
     const name = capitalizeName(input);
     try {
-      const { rows } = await withPlayerName(name, () => guestNameInUse(name) ? { rows: [] } : db.query(`
+      const { rows } = await withPlayerName(name, () => guestNameInUse(name) || guestReserved(name) ? { rows: [] } : db.query(`
         UPDATE accounts SET display_name = $1 WHERE id = $2
-        AND NOT EXISTS (SELECT 1 FROM accounts WHERE lower(handle) = lower($1) AND id <> $2)
-        RETURNING id, handle, display_name, avatar_style, avatar_photo_id
+        AND NOT EXISTS (SELECT 1 FROM accounts WHERE NOT is_demo_bot AND lower(handle) = lower($1) AND id <> $2)
+        RETURNING id, handle, display_name, avatar_style, avatar_photo_id, registered_at
       `, [name, session.account.id]));
       if (rows.length) return response.json({ enabled: true, account: publicAccount(rows[0]) });
     } catch (error) {
@@ -241,7 +244,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
     }
     const { rows } = await db.query(`
       UPDATE accounts SET avatar_style = $1, avatar_photo = NULL, avatar_photo_id = NULL WHERE id = $2
-      RETURNING id, handle, display_name, avatar_style, avatar_photo_id
+      RETURNING id, handle, display_name, avatar_style, avatar_photo_id, registered_at
     `, [style, session.account.id]);
     await publishAvatar(response, publicAccount(rows[0]));
   });
@@ -254,7 +257,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs) {
     if (image !== null && !photo) return response.status(400).json({ error: "Envoie une image de profil valide." });
     const { rows } = await db.query(`
       UPDATE accounts SET avatar_photo = $1, avatar_photo_id = $2 WHERE id = $3
-      RETURNING id, handle, display_name, avatar_style, avatar_photo_id
+      RETURNING id, handle, display_name, avatar_style, avatar_photo_id, registered_at
     `, [photo, photo ? randomUUID() : null, session.account.id]);
     await publishAvatar(response, publicAccount(rows[0]));
   });

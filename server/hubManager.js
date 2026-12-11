@@ -2,6 +2,7 @@ const { randomBytes, randomUUID } = require("crypto");
 const { emojis, maxMessageLength } = require("../shared/hubSocial.json");
 const endThresholds = require("../shared/endThresholds.json");
 const optionLabels = require("../shared/hubOptions.json");
+const { validTheme, resolveBotNames } = require("./botNames");
 
 const hubs = new Map();
 const departedPlayers = new WeakMap();
@@ -11,7 +12,7 @@ const botParticipants = new WeakMap();
 
 function rememberBots(hub) {
   const games = botParticipants.get(hub) ?? new Map();
-  games.set(hub.gameNumber, new Set(hub.players.filter(({ isBot }) => isBot).map(({ pseudo }) => pseudo)));
+  games.set(hub.gameNumber, new Set(hub.players.filter(({ isBot }) => isBot).map(({ canonicalName, pseudo }) => canonicalName ?? pseudo)));
   botParticipants.set(hub, games);
 }
 
@@ -62,16 +63,15 @@ function publishRoundVariants(socketId, request) {
   const hub = current?.hub;
   if (!current?.player.isHost || hub.id !== request?.hubId || !hub.gameStarted || hub.gameFinished ||
       request.gameNumber !== hub.gameNumber || !Number.isSafeInteger(request.roundNumber) ||
-      request.roundNumber <= (publishedVariantRounds.get(hub) ?? 1)) return false;
+      request.roundNumber !== (publishedVariantRounds.get(hub) ?? 1) + 1) return false;
   const keys = Object.keys(hub.variants);
   if (!keys.every((key) => typeof request.variants?.[key] === "boolean")) return false;
   publishedVariantRounds.set(hub, request.roundNumber);
-  const resultsWereOpen = hub.resultsRound !== undefined;
   delete hub.resultsRound;
-  const optionsChanged = applyNextOptions(hub);
+  applyNextOptions(hub);
   const changed = keys.some((key) => hub.variants[key] !== request.variants[key]);
   if (changed) hub.variants = Object.fromEntries(keys.map((key) => [key, request.variants[key]]));
-  return changed || optionsChanged || resultsWereOpen;
+  return true;
 }
 
 function reserveReturn(hub, player) {
@@ -85,7 +85,7 @@ function returningPlayer(hub, { id, pseudo }, token) {
   if (!reservations) return undefined;
   if (id) return [...reservations.values()].find(({ accountId }) => accountId === id);
   const player = reservations.get(token);
-  return player && !player.accountId && player.pseudo.toLowerCase() === pseudo.toLowerCase() ? player : undefined;
+  return player && !player.accountId && (pseudo === undefined || player.pseudo.toLowerCase() === pseudo.toLowerCase()) ? player : undefined;
 }
 function applyRoundRating(hub, number, changes) {
   hub.roundRating = { number, deltas: Object.fromEntries(changes.map(({ id, before, after }) => [id, after - before])) };
@@ -97,8 +97,17 @@ function applyRoundRating(hub, number, changes) {
   }
 }
 const nameOperations = new Map();
-const guestNameInUse = (name) => [...hubs.values()].some(({ players }) =>
-  players.some(({ pseudo, accountId, isBot }) => !accountId && !isBot && pseudo.toLowerCase() === name.toLowerCase()));
+const guestNameInUse = (name) => [...hubs.values()].some((hub) => {
+  const reserved = hub.gameStarted && !hub.gameFinished ? departedPlayers.get(hub)?.values() ?? [] : [];
+  return [...hub.players, ...reserved].some(({ pseudo, accountId, isBot }) =>
+    !accountId && !isBot && pseudo.toLowerCase() === name.toLowerCase());
+});
+
+function expiredGuests(now = Date.now()) {
+  return [...hubs.values()].flatMap((hub) => hub.gameStarted && !hub.gameFinished ? [] :
+    hub.players.filter((player) => player.guestExpiresAt !== undefined && player.guestExpiresAt <= now)
+      .map((player) => ({ hub, player })));
+}
 
 async function withPlayerName(name, action) {
   const key = name.toLowerCase();
@@ -159,8 +168,9 @@ function getHubStatus(hub) {
 function getPublicHub(hub) {
   return {
     ...hub,
-    players: hub.players.map(({ id, pseudo, accountId, avatarStyle, avatarPhotoId, rating, isHost, isBot, connected, connectionVersion }) => ({
-      id, pseudo, isHost, connected, connectionVersion, ...(isBot && { isBot }), ...(accountId && { accountId, avatarStyle, avatarPhotoId, rating }),
+    players: hub.players.map(({ id, pseudo, accountId, avatarStyle, avatarPhotoId, rating, ratingAt, initials, isHost, isBot, canonicalName, connected, connectionVersion }) => ({
+      id, pseudo, isHost, connected, connectionVersion, ...(isBot && { isBot, namedInHub: true, canonicalName }), ...(accountId && { accountId, avatarStyle, avatarPhotoId, rating, ratingAt }),
+      ...(initials && { initials }),
     })),
     status: getHubStatus(hub),
   };
@@ -245,17 +255,20 @@ function relayLobbyMessage(socketId, request, now = Date.now()) {
   };
 }
 
-function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, avatarPhotoId, rating) {
-  if (findPlayerHub(socketId)) return null;
+function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, avatarPhotoId, rating, identity = {}) {
+  if (findPlayerHub(socketId) || !accountId && guestNameInUse(pseudo)) return null;
   const host = newPlayer(socketId, pseudo, true, accountId, avatarStyle, avatarPhotoId);
   host.rating = rating;
+  Object.assign(host, { ratingAt: identity.ratingAt, initials: identity.initials, guestExpiresAt: identity.guestExpiresAt });
   const hub = {
     id: randomUUID(),
     ...(tracked && { tracked: true }),
     name: `Hub de ${pseudo}`,
-    ...(accountId && { creatorAvatar: { id: accountId, style: avatarStyle, photoId: avatarPhotoId } }),
+    ...((accountId || identity.initials) && { creatorAvatar: { id: accountId ?? identity.guestId, style: avatarStyle,
+      photoId: avatarPhotoId, initials: identity.initials } }),
     hostId: host.id,
     hostPseudo: pseudo,
+    theme: validTheme(identity.theme) ? identity.theme : "standard",
     players: [host],
     maxPlayers: 6,
     gameStarted: false,
@@ -272,7 +285,7 @@ function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, av
 }
 
 function joinHub(hubId, socketId, pseudo, accountId, avatarStyle, avatarPhotoId, rating,
-  approved = false, token, friendHostId, replaceBot = false) {
+  approved = false, token, friendHostId, replaceBot = false, identity = {}) {
   const existing = findPlayerHub(socketId);
   if (existing) return existing.hub.id === hubId ? membership(existing.hub, existing.player) : null;
 
@@ -286,14 +299,18 @@ function joinHub(hubId, socketId, pseudo, accountId, avatarStyle, avatarPhotoId,
   if (!hub || (hub.gameFinished && !invitedDuringResults && botIndex < 0) || (hub.players.length >= hub.maxPlayers && botIndex < 0) ||
       (hub.isPrivate && !returning && !invitedDuringResults && (!approved || hub.gameStarted)) ||
       (hub.isFriendsOnly && !returning && (!accountId || friendHostId !== hub.hostId)) ||
-      (accountId && hub.players.some((player) => player.accountId === accountId))) return null;
+      (accountId && hub.players.some((player) => player.accountId === accountId)) ||
+      (!accountId && !returning && guestNameInUse(pseudo))) return null;
   const player = returning
     ? { ...returning, socketId, pseudo, connected: true, isHost: false,
       connectionVersion: returning.connectionVersion + 1, avatarStyle, avatarPhotoId }
     : newPlayer(socketId, pseudo, false, accountId, avatarStyle, avatarPhotoId);
   player.rating = rating;
+  Object.assign(player, { ratingAt: identity.ratingAt, initials: identity.initials ?? player.initials,
+    guestExpiresAt: identity.guestExpiresAt ?? player.guestExpiresAt });
   const replacedBot = botIndex < 0 ? undefined : hub.players.splice(botIndex, 1)[0];
   hub.players.push(player);
+  resolveBotNames(hub);
   if (returning) departedPlayers.get(hub).delete(returning.token);
   return { ...membership(hub, player), ...(replacedBot && { replacedBot, botIndex }) };
 }
@@ -330,18 +347,19 @@ function addHubBot(socketId, hubId, profiles = []) {
   const { hub } = current;
   if (hub.players.length >= hub.maxPlayers) return false;
   const namesUsedInGame = botParticipants.get(hub)?.get(hub.gameNumber);
-  const used = new Set([...namesUsedInGame ?? [], ...hub.players.map(({ pseudo }) => pseudo)]);
+  const used = new Set([...namesUsedInGame ?? [], ...hub.players.filter(({ isBot }) => isBot).map(({ canonicalName }) => canonicalName)]);
   let number = 1;
   while (used.has(`Bot ${number}`)) number++;
   const candidates = profiles.filter(({ name }) => !used.has(name));
   const profile = candidates[Math.floor(Math.random() * candidates.length)];
   const bot = {
-    id: randomUUID(), pseudo: profile?.name ?? `Bot ${number}`,
+    id: randomUUID(), pseudo: profile?.name ?? `Bot ${number}`, canonicalName: profile?.name ?? `Bot ${number}`,
     ...(profile && { accountId: profile.id, rating: profile.rating, avatarStyle: profile.avatarStyle }),
     isHost: false, isBot: true, connected: true, connectionVersion: 0,
   };
   hub.players.push(bot);
-  namesUsedInGame?.add(bot.pseudo);
+  resolveBotNames(hub);
+  namesUsedInGame?.add(bot.canonicalName);
   return true;
 }
 
@@ -422,7 +440,7 @@ function resumeHub(socketId, request, now = Date.now(), accountId) {
   if (typeof hubId !== "string" || typeof token !== "string" || token.length !== 43) return null;
   const hub = hubs.get(hubId);
   const player = hub?.players.find((entry) => entry.token === token);
-  if (!player || player.accountId !== accountId || (hub.hostPause && now >= hub.hostPause.until) ||
+  if (!player || (player.accountId && player.accountId !== accountId) || (hub.hostPause && now >= hub.hostPause.until) ||
       (player.isHost && hub.gameStarted && hasHostState !== true && !hub.hostPause?.transfer)) return null;
 
   const current = findPlayerHub(socketId);
@@ -580,7 +598,7 @@ function resolveEncryptedRelay(socketId, request) {
 }
 
 module.exports = {
-  guestNameInUse, withPlayerName, returningPlayer, publishRoundVariants, openRoundResults, toggleRoundOption,
+  guestNameInUse, expiredGuests, withPlayerName, returningPlayer, publishRoundVariants, openRoundResults, toggleRoundOption,
   findPlayerHub, findAccountHub, getPlayingAccounts, getHub: (id) => hubs.get(id),
   getActiveMatchIds: () => [...hubs.values()].filter((hub) => hub.gameStarted).map((hub) => `${hub.id}:${hub.gameNumber}`),
   getAllHubs, privateHubMembers, createHub, joinHub, undoJoiningSeat, hasRoomForFriend, updateHubSettings,

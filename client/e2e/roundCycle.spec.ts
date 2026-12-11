@@ -1,3 +1,4 @@
+import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { cueLevels, expectMusic, heardCues, heardTone, musicMix, observeAudio, observeVibration } from "./audioFlow";
 import { closeSettings, discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openSettings,
@@ -168,7 +169,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect.poll(() => heardCues(guest)).toContain("dutch-loss.mp3");
     expect(await heardCues(host)).not.toContain("dutch-loss.mp3");
     expect(await heardCues(guest)).not.toContain("round-win.mp3");
-    const winner = hand(guest, "AliceManches");
+    const winner = hand(guest, `${guestName("AliceManches")}`);
     await expect(winner).toHaveCSS("animation-name", "celebrate-round-winner");
     await winner.evaluate((element) => {
       const animation = element.getAnimations()[0];
@@ -184,19 +185,19 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(eligibilityClock).toBeVisible();
       await expectClockFromTop(eligibilityClock);
       await expect(page.getByRole("timer")).toHaveCount(0);
-      await expect(hand(page, "AliceManches").locator(".result-points")).toHaveText("27");
-      const alice = ranking(page).getByRole("row", { name: /AliceManches/ });
+      await expect(hand(page, `${guestName("AliceManches")}`).locator(".result-points")).toHaveText("27");
+      const alice = ranking(page).getByRole("row", { name: new RegExp(`${guestName("AliceManches")}`) });
       await expect(alice.locator(".result-total")).toHaveText("27");
       await expect(alice.locator(".ranking-round-score")).toHaveText("+27");
       await expect(page.getByRole("group", { name: "Variantes de la prochaine manche" }).getByRole("button")).toHaveCount(5);
       await expect(optionsToggle(page)).toHaveAttribute("aria-expanded", "false");
       await expect(roundOptions(page)).toBeHidden();
       await expect(restartThreshold(page)).toHaveCount(0);
-      await expect(hand(page, "AliceManches").locator(".result-cards .face-up")).toHaveCount(4);
-      await expect(hand(page, "AliceManches")).toHaveCSS("background-color", "rgb(243, 222, 154)");
-      await expect(page.getByRole("heading", { name: "AliceManches" })).toHaveCSS("color", "rgb(39, 50, 36)");
-      await expect(hand(page, "BobManches")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(hand(page, "BobManches").locator(".result-points")).toHaveText("36 +10");
+      await expect(hand(page, `${guestName("AliceManches")}`).locator(".result-cards .face-up")).toHaveCount(4);
+      await expect(hand(page, `${guestName("AliceManches")}`)).toHaveCSS("background-color", "rgb(243, 222, 154)");
+      await expect(page.getByRole("heading", { name: `${guestName("AliceManches")}` })).toHaveCSS("color", "rgb(39, 50, 36)");
+      await expect(hand(page, `${guestName("BobManches")}`)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(hand(page, `${guestName("BobManches")}`).locator(".result-points")).toHaveText("36 +10");
       await expect(ranking(page).locator(".rank-movement")).toHaveCount(0);
     }
     await sendMessage(host, "À la prochaine manche");
@@ -277,7 +278,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     for (const page of [host, guest]) {
       await expect(page.getByRole("region", { name: "Mémorisation" })).toHaveText("Mémorisation");
       await expect(crowns(page)).toHaveCount(1);
-      await expect(page.locator(".table-player").filter({ has: page.getByText(/^AliceManches/) }).locator(".leader-crown")).toHaveCount(1);
+      await expect(page.locator(".table-player").filter({ has: page.getByText(new RegExp(`^${guestName("AliceManches")}`)) }).locator(".leader-crown")).toHaveCount(1);
       await expect(page.locator(".position-bottom .playing-card.face-down")).toHaveCount(6);
       await expect(page.locator(".position-top .playing-card.face-down")).toHaveCount(6);
     }
@@ -316,22 +317,22 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
 
     for (const page of [host, guest]) {
       await expect(page.getByRole("heading", { name: "Fin de la partie" })).toBeVisible();
-      await expect(page.getByText("BobManches remporte la partie.")).toHaveCount(0);
+      await expect(page.getByText(`${guestName("BobManches")} remporte la partie.`)).toHaveCount(0);
       await expect(page.getByText("Seuil de 50 points atteint.")).toHaveCount(0);
       await expect(page.getByRole("group", { name: "Variantes de la prochaine partie" }).getByRole("button")).toHaveCount(5);
       await expect(sixCards(page)).toHaveAttribute("data-active", "true");
       expect(await ranking(page).getByRole("columnheader").allTextContents()).toEqual(["Rang", "Joueur", "RN", "Dernière manche", "Total"]);
       await expect(ranking(page).locator("tbody .ranking-rn")).toHaveText(["—", "—"]);
-      const alice = ranking(page).getByRole("row", { name: /AliceManches/ });
-      const bob = ranking(page).getByRole("row", { name: /BobManches/ });
+      const alice = ranking(page).getByRole("row", { name: new RegExp(`${guestName("AliceManches")}`) });
+      const bob = ranking(page).getByRole("row", { name: new RegExp(`${guestName("BobManches")}`) });
       await expect(alice.locator(".result-total")).toHaveText("79");
       await expect(alice.locator(".ranking-round-score")).toHaveText("+52");
       await expect(alice.getByRole("img", { name: "Perd 1 place" })).toHaveAttribute("data-direction", "down");
       await expect(bob.locator(".result-total")).toHaveText("71");
       await expect(bob.locator(".ranking-round-score")).toHaveText("+25");
       await expect(bob.getByRole("img", { name: "Gagne 1 place" })).toHaveAttribute("data-direction", "up");
-      await expect(hand(page, "BobManches").locator(".result-cards .face-up")).toHaveCount(6);
-      await expect(ranking(page).locator("tbody tr").first()).toContainText("BobManches");
+      await expect(hand(page, `${guestName("BobManches")}`).locator(".result-cards .face-up")).toHaveCount(6);
+      await expect(ranking(page).locator("tbody tr").first()).toContainText(`${guestName("BobManches")}`);
       await expect(next(page)).toHaveCount(0);
     }
     await expect(chat(guest).getByRole("log")).toContainText("À la prochaine manche");
@@ -447,19 +448,19 @@ test("la table couronne les deux joueurs à égalité au début de la manche sui
     });
     const start = await openTwoPlayerHub(host, guest, "AliceCouronne", "BobCouronne");
     await openLobby(last, "ChloeCouronne");
-    await last.locator(".hub-item").filter({ hasText: "Hub de AliceCouronne" })
+    await last.locator(".hub-item").filter({ hasText: `Hub de ${guestName("AliceCouronne")}` })
       .getByRole("button", { name: "Rejoindre", exact: true }).click();
     await expect(host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(3);
     const draft = (page: Page) => chat(page).getByRole("textbox", { name: "Message du Hub" });
     await Promise.all([draft(guest).fill("Je prépare un message."), draft(last).fill("Moi aussi.")]);
     const typing = host.locator(".chat-typing");
-    await expect(typing).toContainText("BobCouronne");
-    await expect(typing).toContainText("ChloeCouronne");
+    await expect(typing).toContainText(`${guestName("BobCouronne")}`);
+    await expect(typing).toContainText(`${guestName("ChloeCouronne")}`);
     await host.screenshot({ path: testInfo.outputPath("chat-saisie-simultanee.png") });
     await draft(last).press("Enter");
     const message = chat(host).getByRole("listitem").filter({ hasText: "Moi aussi." });
     await expect(message.locator("time")).toHaveText(/^\d{2}:\d{2}$/);
-    await expect(typing.getByText("ChloeCouronne", { exact: false })).toHaveCount(0);
+    await expect(typing.getByText(`${guestName("ChloeCouronne")}`, { exact: false })).toHaveCount(0);
     await expect(typing).toHaveCount(0, { timeout: 5000 });
     await start.click();
     await expect(last.locator(".table-latency")).toHaveText(/^\d+$/, { timeout: 12_000 });
@@ -471,7 +472,7 @@ test("la table couronne les deux joueurs à égalité au début de la manche sui
     await expect(ranking(last).getByRole("cell", { name: "22", exact: true })).toHaveCount(2);
     await guest.evaluate(() => window.dispatchEvent(new Event("offline")));
     await guest.context().setOffline(true);
-    const disconnected = hand(host, "BobCouronne");
+    const disconnected = hand(host, `${guestName("BobCouronne")}`);
     await expect(disconnected.getByRole("img", { name: "Déconnecté" })).toBeVisible();
     await expect(disconnected).toHaveCSS("background-color", "rgb(220, 224, 221)");
     await host.screenshot({ path: testInfo.outputPath("resultats-joueur-deconnecte.png") });
@@ -511,7 +512,7 @@ test("la table couronne les deux joueurs à égalité au début de la manche sui
     for (const page of [host, guest, last]) {
       await expect(crowns(page)).toHaveCount(2);
       await expect(page.locator(".player-name-text").getByRole("img", { name: "En tête du classement" })).toHaveCount(2);
-      await expect(page.locator(".table-player").filter({ hasText: "ChloeCouronne" }).locator(".leader-crown")).toHaveCount(0);
+      await expect(page.locator(".table-player").filter({ hasText: `${guestName("ChloeCouronne")}` }).locator(".leader-crown")).toHaveCount(0);
     }
     await expect(last.getByRole("region", { name: "Mémorisation" })).toBeVisible();
     await last.screenshot({ path: testInfo.outputPath("couronnes-egalite-portrait.png") });

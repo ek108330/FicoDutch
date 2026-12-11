@@ -4,9 +4,19 @@ CREATE TABLE IF NOT EXISTS accounts (
   display_name text NOT NULL,
   password_hash text NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS accounts_handle ON accounts (lower(handle));
-CREATE UNIQUE INDEX IF NOT EXISTS accounts_display_name ON accounts (lower(display_name));
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS is_demo_bot boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_human_handle ON accounts (lower(handle)) WHERE NOT is_demo_bot;
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_human_display_name ON accounts (lower(display_name)) WHERE NOT is_demo_bot;
+DROP INDEX IF EXISTS accounts_handle;
+DROP INDEX IF EXISTS accounts_display_name;
+CREATE TABLE IF NOT EXISTS guest_sessions (
+  token_hash text PRIMARY KEY,
+  id uuid NOT NULL,
+  name text NOT NULL,
+  initials text NOT NULL,
+  expires_at bigint NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS guest_sessions_name ON guest_sessions (lower(name));
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar_style smallint;
 DO $$
 BEGIN
@@ -122,6 +132,8 @@ ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS rewards_counted boolean NOT NU
 ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS extended_rewards_counted boolean NOT NULL DEFAULT false;
 ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS recorded_at bigint;
 ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS reward_actions jsonb;
+ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS display_names jsonb;
+ALTER TABLE match_seats ADD COLUMN IF NOT EXISTS bot_alias boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS rated_rounds_rewards_pending ON rated_rounds (match_id, number) WHERE NOT rewards_counted;
 CREATE INDEX IF NOT EXISTS rated_rounds_extended_rewards_pending ON rated_rounds (match_id, number) WHERE NOT extended_rewards_counted;
 CREATE TABLE IF NOT EXISTS round_rating_entries (

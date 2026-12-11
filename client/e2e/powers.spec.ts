@@ -1,3 +1,4 @@
+import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { discard, discardDrawn, drawDeck, drawnCard, expectTableFits, fixDeckOrder, openLobby, openTwoPlayerHub, turnClock, expectLocalTurn,
   expectCenteredTurnPanel, expectClockFromTop } from "./tableFlow";
@@ -34,8 +35,8 @@ test("l’animation du 10 précède le Dutch sur les deux écrans", async ({ pag
     const dutch = guest.getByRole("button", { name: "Annoncer Dutch en fin de tour" });
     await dutch.click();
     await expect(dutch).toHaveAttribute("aria-pressed", "true");
-    await targetCard(guest, 1, "BobEchange").click();
-    await targetCard(guest, 1, "AliceEchange").click();
+    await targetCard(guest, 1, `${guestName("BobEchange")}`).click();
+    await targetCard(guest, 1, `${guestName("AliceEchange")}`).click();
     const flights = (page: Page) => page.locator('[data-card-animation="swap"]');
     const banner = (page: Page) => page.getByRole("alert").filter({ hasText: "Dutch !" });
     await Promise.all([host, guest].map(async (page) => {
@@ -80,7 +81,7 @@ test("vision et échange des cartes spéciales", async ({ page: host, browser, b
     await expectCenteredTurnPanel(guest);
     await guest.screenshot({ path: testInfo.outputPath("09-consigne-centree-paysage.png") });
     await expect(turnClock(guest)).toHaveAttribute("aria-valuenow", /^(59|60)$/);
-    await targetCard(guest, 1, bob).click();
+    await targetCard(guest, 1, guestName(bob)).click();
     await expect(guest.locator(".position-bottom .playing-card[data-selected=true]")).toHaveCount(1);
     await expect(host.locator(".position-top .playing-card[data-exchange-selected=true]")).toHaveCount(1);
     await expect(host.locator(".position-top .playing-card[data-exchange-selected=true]")).toHaveCSS("background-color", "rgb(242, 206, 103)");
@@ -91,7 +92,7 @@ test("vision et échange des cartes spéciales", async ({ page: host, browser, b
     await expectTableFits(guest);
     await guest.screenshot({ path: testInfo.outputPath("01-dix-echange-aveugle.png") });
     await host.setViewportSize({ width: 390, height: 844 });
-    await targetCard(guest, 1, alice).click();
+    await targetCard(guest, 1, guestName(alice)).click();
     const bothSelected = host.locator(".playing-card.face-down[data-exchange-selected=true]");
     await expect(bothSelected).toHaveCount(2);
     await expect(host.locator('[data-card-animation="swap"]')).toHaveCount(0);
@@ -102,9 +103,9 @@ test("vision et échange des cartes spéciales", async ({ page: host, browser, b
     await expectLocalTurn(host);
 
     await playSpecialCard(host, 2, "Valet");
-    await targetCard(host, 1, alice).click();
+    await targetCard(host, 1, guestName(alice)).click();
     await expect(faceUpHands(host)).toHaveCount(0);
-    await targetCard(host, 1, bob).click();
+    await targetCard(host, 1, guestName(bob)).click();
     await expect(faceUpHands(host)).toHaveCount(2);
     await expect(host.locator(".power-card-turn")).toHaveCount(2);
     await expect(host.locator(".position-bottom .face-up")).toHaveAttribute("aria-label", "Carte 1 Dame de pique");
@@ -137,9 +138,9 @@ test("vision et échange des cartes spéciales", async ({ page: host, browser, b
     await expect(faceUpHands(host)).toHaveCount(0);
 
     await playSpecialCard(guest, 3, "8");
-    await expect(targetCard(guest, 1, alice)).toHaveCount(0);
-    await targetCard(guest, 1, bob).click();
-    const hideOwn = guest.getByRole("button", { name: "Retourner la carte 1 de BobPouvoir, Dame de pique" });
+    await expect(targetCard(guest, 1, guestName(alice))).toHaveCount(0);
+    await targetCard(guest, 1, guestName(bob)).click();
+    const hideOwn = guest.getByRole("button", { name: `Retourner la carte 1 de ${guestName("BobPouvoir")}, Dame de pique` });
     await expect(hideOwn).toBeVisible();
     await expect(faceUpHands(host)).toHaveCount(0);
     const lookClock = (page: Page) => page.getByRole("progressbar", { name: "Temps de consultation de la carte" });
@@ -160,9 +161,9 @@ test("vision et échange des cartes spéciales", async ({ page: host, browser, b
     await expect(lookClock(host)).toHaveCount(0);
 
     await playSpecialCard(host, 3, "9");
-    await expect(targetCard(host, 1, alice)).toHaveCount(0);
-    await targetCard(host, 1, bob).click();
-    await expect(host.getByRole("button", { name: "Retourner la carte 1 de BobPouvoir, Dame de pique" })).toBeVisible();
+    await expect(targetCard(host, 1, guestName(alice))).toHaveCount(0);
+    await targetCard(host, 1, guestName(bob)).click();
+    await expect(host.getByRole("button", { name: `Retourner la carte 1 de ${guestName("BobPouvoir")}, Dame de pique` })).toBeVisible();
     await expect(faceUpHands(guest)).toHaveCount(0);
     await expect(lookClock(guest)).toBeVisible();
     await expect(guest.locator(".playing-card.face-down[data-look-card]")).toHaveCSS("background-color", "rgb(242, 206, 103)");
@@ -215,7 +216,7 @@ test("joker ajoute une septième carte cachée", async ({ page: host, browser, b
     await guest.screenshot({ path: testInfo.outputPath("04-pouvoir-joker-deux-lignes.png") });
 
     const recipient = guest.locator(".position-top");
-    await expect(recipient.locator(".player-name")).toHaveText(alice);
+    await expect(recipient.locator(".player-name-text")).toHaveText(guestName(alice));
     await expect(host.getByRole("button", { name: /^Donner une carte à / })).toHaveCount(0);
     await expect(guest.getByRole("button", { name: "Carte de la pioche à donner" })).toBeVisible();
     await expect(host.locator(".deck-slot")).toHaveCSS("animation-name", "gift-pulse");
@@ -274,9 +275,9 @@ test("le Joker+ ne propose pas le joueur qui a annoncé Dutch", async ({ page: h
   try {
     const start = await openTwoPlayerHub(host, guest, "AliceJokerDutch", "BobJokerDutch");
     await openLobby(announcer, "ChloeJokerDutch");
-    await announcer.locator(".hub-item").filter({ hasText: "Hub de AliceJokerDutch" })
+    await announcer.locator(".hub-item").filter({ hasText: `Hub de ${guestName("AliceJokerDutch")}` })
       .getByRole("button", { name: "Rejoindre", exact: true }).click();
-    await expect(host.getByRole("list", { name: "Joueurs présents" })).toContainText("ChloeJokerDutch");
+    await expect(host.getByRole("list", { name: "Joueurs présents" })).toContainText(`${guestName("ChloeJokerDutch")}`);
     await host.getByRole("button", { name: "Joker +", exact: true }).click();
     await expect(announcer.getByRole("button", { name: "Joker +", exact: true })).toHaveAttribute("aria-pressed", "true");
     await start.click();
@@ -286,9 +287,9 @@ test("le Joker+ ne propose pas le joueur qui a annoncé Dutch", async ({ page: h
     await discardDrawn(announcer);
     await playSpecialCard(host, 1, "Joker+");
 
-    await expect(host.getByRole("img", { name: "ChloeJokerDutch a annoncé Dutch" })).toBeVisible();
-    await expect(host.getByRole("button", { name: "Donner une carte à ChloeJokerDutch" })).toHaveCount(0);
-    const recipient = host.getByRole("button", { name: "Donner une carte à BobJokerDutch" });
+    await expect(host.getByRole("img", { name: `${guestName("ChloeJokerDutch")} a annoncé Dutch` })).toBeVisible();
+    await expect(host.getByRole("button", { name: `Donner une carte à ${guestName("ChloeJokerDutch")}` })).toHaveCount(0);
+    const recipient = host.getByRole("button", { name: `Donner une carte à ${guestName("BobJokerDutch")}` });
     await expect(recipient).toBeVisible();
     await host.screenshot({ path: testInfo.outputPath("protection-dutch-joker.png") });
     await recipient.press("Enter");
@@ -310,14 +311,14 @@ test("le chrono de consultation commence en haut sur les cartes latérales en pa
   try {
     const start = await openTwoPlayerHub(host, guest, "AliceCadran", "BobCadran");
     await openLobby(last, "ChloeCadran");
-    await last.locator(".hub-item").filter({ hasText: "Hub de AliceCadran" })
+    await last.locator(".hub-item").filter({ hasText: `Hub de ${guestName("AliceCadran")}` })
       .getByRole("button", { name: "Rejoindre", exact: true }).click();
     await expect(host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(3);
     await expect(start).toBeEnabled();
     await start.click();
     await expectLocalTurn(last, 18_000);
     await playSpecialCard(last, 2, "8");
-    await targetCard(last, 1, "ChloeCadran").click();
+    await targetCard(last, 1, `${guestName("ChloeCadran")}`).click();
 
     for (const [page, side] of [[host, "right"], [guest, "left"]] as const) {
       const card = page.locator(`.position-${side} [data-look-card]`);

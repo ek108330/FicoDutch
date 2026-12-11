@@ -11,9 +11,13 @@ export type HubPlayer = {
   avatarStyle?: number;
   avatarPhotoId?: string;
   rating?: number;
+  ratingAt?: number;
+  initials?: string;
   pseudo: string;
   isHost: boolean;
   isBot?: true;
+  namedInHub?: true;
+  canonicalName?: string;
   connected: boolean;
   connectionVersion: number;
 };
@@ -23,7 +27,7 @@ export type Hub = {
   id: string;
   tracked?: true;
   name: string;
-  creatorAvatar?: { id: string; style?: number; photoId?: string };
+  creatorAvatar?: { id: string; style?: number; photoId?: string; initials?: string };
   isPrivate?: true;
   isFriendsOnly?: true;
   isAnonymous?: true;
@@ -59,9 +63,7 @@ export type Hub = {
 };
 
 
-export type CreateHubRequest = {
-  pseudo: string;
-};
+export type CreateHubRequest = { guestToken?: string; theme?: string };
 
 export type HubListing = Hub | (Pick<Hub, "id" | "name" | "creatorAvatar" | "status" |
   "gameStarted" | "gameFinished" | "isFriendsOnly"> & { isPrivate: true; players: [] });
@@ -78,7 +80,7 @@ export type LobbyChatStatus = "ok" | "unavailable" | "invalid" | "slow";
 
 export type JoinHubRequest = {
   hubId: string;
-  pseudo: string;
+  guestToken?: string;
   returnToken?: string;
 };
 

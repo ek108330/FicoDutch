@@ -1,7 +1,8 @@
+import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { openSettings, discardDrawn, drawDeck, fixDeckOrder, openLobby, openTwoPlayerHub, expectLocalTurn, expectScreenFits } from "./tableFlow";
 
-const hub = (page: Page) => page.locator(".hub-item").filter({ hasText: "Hub de AliceEntree" });
+const hub = (page: Page) => page.locator(".hub-item").filter({ hasText: `Hub de ${guestName("AliceEntree")}` });
 const join = (page: Page) => hub(page).getByRole("button", { name: "Rejoindre", exact: true });
 const waiting = (page: Page) => page.getByRole("heading", { name: "En attente de la prochaine manche" });
 const ranking = (page: Page) => page.getByRole("table", { name: "Classement cumulé" });
@@ -40,8 +41,8 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
     await expectLocalTurn(guest, 18_000);
 
     await expect(hub(newcomer).getByText(/En cours$/)).toBeVisible();
-    await hub(newcomer).getByRole("button", { name: "Aperçu du Hub de AliceEntree" }).click();
-    const preview = newcomer.getByRole("dialog", { name: "Hub de AliceEntree" });
+    await hub(newcomer).getByRole("button", { name: `Aperçu du Hub de ${guestName("AliceEntree")}` }).click();
+    const preview = newcomer.getByRole("dialog", { name: `Hub de ${guestName("AliceEntree")}` });
     await expect(preview.getByRole("group", { name: "Variantes" }).locator("[data-active]")).toHaveCount(4);
     await newcomer.screenshot({ path: testInfo.outputPath("apercu-variantes-en-cours.png") });
     await preview.getByRole("button", { name: "Rejoindre" }).click();
@@ -61,8 +62,8 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
     await newcomer.getByRole("button", { name: "Émojis de la table" }).click();
     await newcomer.getByRole("button", { name: "Pouce en l’air" }).click();
     for (const page of [host, guest]) {
-      await expect(page.locator(".game-table").getByRole("complementary", { name: "Joueurs en attente" })).toContainText("ChloeEntree");
-      await expect(page.getByRole("status", { name: "ChloeEntree · Pouce en l’air" })).toBeVisible();
+      await expect(page.locator(".game-table").getByRole("complementary", { name: "Joueurs en attente" })).toContainText(`${guestName("ChloeEntree")}`);
+      await expect(page.getByRole("status", { name: `${guestName("ChloeEntree")} · Pouce en l’air` })).toBeVisible();
     }
     await Promise.all([
       newcomer.screenshot({ path: testInfo.outputPath("01-attente-nouvel-invite-portrait.png") }),
@@ -71,11 +72,11 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
 
     await playTurn(guest, true, newcomer);
     await playTurn(host);
-    await expect(host.getByRole("region", { name: "Main de BobEntree" })).toContainText("36 +10");
-    await expect(host.getByText("En attente de la prochaine manche · ChloeEntree")).toBeVisible();
+    await expect(host.getByRole("region", { name: `Main de ${guestName("BobEntree")}` })).toContainText("36 +10");
+    await expect(host.getByText(`En attente de la prochaine manche · ${guestName("ChloeEntree")}`)).toBeVisible();
     await expect(ranking(newcomer)).toBeVisible();
-    await expect(newcomer.getByRole("region", { name: "Main de BobEntree" })).toHaveCount(0);
-    await expect(host.getByRole("region", { name: "Main de ChloeEntree" })).toHaveCount(0);
+    await expect(newcomer.getByRole("region", { name: `Main de ${guestName("BobEntree")}` })).toHaveCount(0);
+    await expect(host.getByRole("region", { name: `Main de ${guestName("ChloeEntree")}` })).toHaveCount(0);
     await variant(guest, "Pose infinie").click();
     await variant(guest, "6 cartes").click();
     await expect(variant(guest, "Pose infinie")).toHaveAttribute("aria-pressed", "true");
@@ -85,7 +86,7 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
     }
     await variant(newcomer, "Pose infinie").click();
     await expect(badge(host, "Pose infinie")).toHaveText("2");
-    await expect(variant(host, "Pose infinie")).toHaveAccessibleDescription(/BobEntree et ChloeEntree/);
+    await expect(variant(host, "Pose infinie")).toHaveAccessibleDescription(new RegExp(`${guestName("BobEntree")} et ${guestName("ChloeEntree")}`));
     await variant(guest, "Pose infinie").click();
     await expect(variant(guest, "Pose infinie")).toHaveAttribute("aria-pressed", "false");
     await expect(badge(host, "Pose infinie")).toHaveText("1");
@@ -104,7 +105,7 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
     }
     await newcomer.screenshot({ path: testInfo.outputPath("02-classement-nouvel-invite-portrait.png") });
     await (await openSettings(late)).getByRole("button", { name: "Quitter la table" }).click();
-    await expect(host.getByText("En attente de la prochaine manche · ChloeEntree", { exact: true })).toBeVisible();
+    await expect(host.getByText(`En attente de la prochaine manche · ${guestName("ChloeEntree")}`, { exact: true })).toBeVisible();
 
     await variant(host, "Pose infinie").click();
     await expect(variant(guest, "Pose infinie")).toHaveAttribute("data-active", "true");
@@ -115,8 +116,8 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
       expect(page.locator(".game-table").getByRole("progressbar", { name: "Manche suivante dans" })).toHaveAttribute("aria-valuenow", "3")));
     await expect(newcomer.getByRole("region", { name: "Distribution des cartes" })).toBeVisible({ timeout: 8000 });
     await expect(waiting(newcomer)).toHaveCount(0);
-    await hub(late).getByRole("button", { name: "Aperçu du Hub de AliceEntree" }).click();
-    const latePreview = late.getByRole("dialog", { name: "Hub de AliceEntree" });
+    await hub(late).getByRole("button", { name: `Aperçu du Hub de ${guestName("AliceEntree")}` }).click();
+    const latePreview = late.getByRole("dialog", { name: `Hub de ${guestName("AliceEntree")}` });
     await expect(latePreview.getByRole("group", { name: "Variantes" }).locator("[data-active=true]"))
       .toHaveText("Pose infinie, activée");
     await latePreview.getByRole("button", { name: "Rejoindre" }).click();
@@ -170,10 +171,10 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
     await playTurn(guest);
     await playTurn(newcomer);
     await expect(newcomer.getByRole("heading", { name: "Fin de la partie" })).toBeVisible();
-    const newScore = newcomer.getByRole("table", { name: "Classement cumulé" }).getByRole("row", { name: /ChloeEntree/ });
+    const newScore = newcomer.getByRole("table", { name: "Classement cumulé" }).getByRole("row", { name: new RegExp(`${guestName("ChloeEntree")}`) });
     await expect(newScore.locator(".result-total")).toHaveText("72");
     await expect(newScore.locator(".ranking-round-score")).toHaveText("+26");
-    await expect(newcomer.getByRole("region", { name: "Main de DanaEntree" })).toHaveCount(0);
+    await expect(newcomer.getByRole("region", { name: `Main de ${guestName("DanaEntree")}` })).toHaveCount(0);
     await newcomer.screenshot({ path: testInfo.outputPath("05-score-herite-portrait.png") });
     await expect(late.getByRole("heading", { name: "Fin de la partie" })).toBeVisible();
     await expect(late.locator(".variant-proposal-count")).toHaveCount(0);

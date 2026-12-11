@@ -1,0 +1,5 @@
+{
+  "ratingProtectionMs": 86400000,
+  "helpForNewAccountMs": 604800000,
+  "sessionLengthMs": 2592000000
+}

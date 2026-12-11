@@ -3,6 +3,7 @@ const { createHash } = require("node:crypto");
 const { recordRatedRounds } = require("./roundRating");
 const { reconcileArchivedActions, rewardCardCounts } = require("./rewards");
 const { accountPrefix, themes } = require("../shared/botThemes.json");
+const { ratingProtectionMs } = require("../shared/accountTiming.json");
 const botAliases = Object.fromEntries(Object.entries(themes).map(([theme, names]) => [
   theme, JSON.stringify(Object.fromEntries(names.map((name, index) => [accountPrefix + String(index + 1).padStart(12, "0"), name]))),
 ]));
@@ -10,6 +11,7 @@ const DAY_MS = 24 * 60 * 60 * 1_000;
 const WEEK_MS = 7 * DAY_MS;
 const playerRanking = `
   SELECT a.id, a.display_name AS name, a.is_demo_bot AS "demoBot", s.matches, s.rounds, s.rn AS rating,
+    CASE WHEN NOT a.is_demo_bot THEN a.registered_at + ${ratingProtectionMs} END AS "ratingAt",
     CASE WHEN s.rounds = 0 THEN 0 ELSE s.round_wins::double precision / s.rounds END AS "roundWinRate",
     a.avatar_style AS "avatarStyle", a.avatar_photo_id AS "avatarPhotoId"
   FROM accounts a JOIN player_stats s ON a.id = s.account_id
@@ -53,7 +55,7 @@ function cleanReport(raw, seats, status, partial) {
         integer(timing?.durationMs) && Number.isSafeInteger(timing.date) && timing.date > 0
           ? [{ durationMs: timing.durationMs, date: timing.date }] : []) : [];
     players.push({
-      id: seat.seat_id, name: seat.name, ...(seat.account_id && { accountId: seat.account_id }),
+      id: seat.seat_id, name: seat.name, ...(seat.account_id && { accountId: seat.account_id }), ...(seat.bot_alias && { botAlias: true }),
       rounds: Math.min(count(entry.rounds), raw.rounds), wins: Math.min(count(entry.wins), raw.rounds),
       scoreSum: count(entry.scoreSum), bestScore: integer(entry.bestScore) ? entry.bestScore : null,
       dutch: Math.min(count(entry.dutch), raw.rounds + (status === "interrupted" ? 1 : 0)),
@@ -101,9 +103,10 @@ function cleanReport(raw, seats, status, partial) {
 function createMatchStore(db, onRewards) {
   async function addSeat(source, id, seat, starting = false) {
     await source.query(`
-      INSERT INTO match_seats (match_id, seat_id, account_id, name, starting, guest_token_hash) VALUES ($1, $2, $3, $4, $5, $6)
+      INSERT INTO match_seats (match_id, seat_id, account_id, name, starting, guest_token_hash, bot_alias) VALUES ($1, $2, $3, $4, $5, $6, $7)
       ON CONFLICT (match_id, seat_id) DO NOTHING
-    `, [id, seat.id, seat.accountId ?? null, seat.pseudo, starting, seat.accountId ? null : seatHash(seat.token)]);
+    `, [id, seat.id, seat.accountId ?? null, seat.pseudo, starting, seat.accountId ? null : seatHash(seat.token),
+      !!seat.canonicalName]);
   }
 
   async function register(hub, now = Date.now()) {
@@ -125,14 +128,14 @@ function createMatchStore(db, onRewards) {
   }
 
   async function getSeats(source, id) {
-    const { rows } = await source.query("SELECT seat_id, account_id, name, starting FROM match_seats WHERE match_id = $1", [id]);
+    const { rows } = await source.query("SELECT seat_id, account_id, name, starting, bot_alias FROM match_seats WHERE match_id = $1", [id]);
     return rows;
   }
 
   async function cleanTable(source, id, raw, partial) {
     if (!raw) return null;
     const { rows } = await source.query(`
-      SELECT DISTINCT ON (s.seat_id) s.seat_id, s.account_id, s.name
+      SELECT DISTINCT ON (s.seat_id) s.seat_id, s.account_id, s.name, s.bot_alias
       FROM match_seats s JOIN matches m ON m.id = s.match_id
       WHERE m.id LIKE $1 ORDER BY s.seat_id, m.started_at DESC, m.id DESC
     `, [id.split(":")[0] + ":%"]);
@@ -296,12 +299,13 @@ function createMatchStore(db, onRewards) {
       scopeIncomplete: rows.length > 1 && !table };
   }
 
-  async function listPlayers(query, after = null, limit = 30, weekAt = Date.now(), includeBots = true) {
+  async function listPlayers(query, after = null, limit = 30, weekAt = Date.now(), includeBots = true, activeAt = null) {
     const { rows } = await db.query(`
       WITH ranking AS (${playerRanking}), page AS (
         SELECT ranking.* FROM ranking
         CROSS JOIN (SELECT COALESCE((SELECT rounds > 0 FROM player_stats WHERE account_id = $5::uuid), true) AS ranked) cursor
-        WHERE ($9::boolean OR NOT "demoBot") AND replace(lower(name), ' ', '') LIKE $1 AND
+        WHERE ($9::boolean OR NOT "demoBot") AND ($10::bigint IS NULL OR (rounds > 0 AND COALESCE("ratingAt", 0) <= $10)) AND
+          replace(lower(name), ' ', '') LIKE $1 AND
           ($2::float8 IS NULL OR (rounds > 0, rating, matches, "roundWinRate") < (cursor.ranked, $2, $3, $4)
             OR ((rounds > 0, rating, matches, "roundWinRate") = (cursor.ranked, $2, $3, $4) AND id > $5))
         ORDER BY ${rankedFirst}, ${playerOrder} LIMIT $6
@@ -309,18 +313,21 @@ function createMatchStore(db, onRewards) {
       SELECT page.*, ${weekStart("page", "$7", "$8")} AS "ratingWeekStart"
       FROM page ORDER BY ${rankedFirst}, ${playerOrder}
     `, [query + "%", after?.rating ?? null, after?.matches ?? null, after?.roundWinRate ?? null, after?.id ?? null,
-      limit + 1, weekAt === null ? null : weekAt - WEEK_MS, weekAt, includeBots]);
+      limit + 1, weekAt === null ? null : weekAt - WEEK_MS, weekAt, includeBots, activeAt]);
     const players = rows.slice(0, limit);
     const last = players.at(-1);
     return { players, next: rows.length > players.length ? `${last.rating}/${last.matches}/${last.roundWinRate}/${last.id}` : null };
   }
 
   async function listSortedPlayers(query, sort, direction, offset, limit = 30, now = Date.now(), { includeBots = true, theme } = {}) {
-    const order = `${rankedFirst}, ${sortColumns[sort]} ${direction === "asc" ? "ASC" : "DESC"} NULLS LAST, ${playerOrder}`;
+    const order = `protected, (rounds = 0 AND "ratingAt" IS NULL), ${sortColumns[sort]} ${direction === "asc" ? "ASC" : "DESC"} NULLS LAST, ${playerOrder}`;
     const weekly = sort === "week";
     const { rows } = await db.query(`
       WITH ranking AS (
-        SELECT players.*, CASE WHEN rounds > 0 THEN row_number() OVER (ORDER BY ${rankedFirst}, ${playerOrder})::int END AS position,
+        SELECT players.*, COALESCE("ratingAt" > $8, false) AS protected,
+          CASE WHEN NOT COALESCE("ratingAt" > $8, false) AND (rounds > 0 OR "ratingAt" IS NOT NULL)
+            THEN row_number() OVER (ORDER BY COALESCE("ratingAt" > $8, false),
+              (rounds = 0 AND "ratingAt" IS NULL), ${playerOrder})::int END AS position,
           COALESCE(CASE WHEN "demoBot" THEN $7::jsonb ->> id::text END, name) AS "displayName"
         FROM (${playerRanking}) players
         WHERE $6::boolean OR NOT "demoBot"
@@ -334,8 +341,9 @@ function createMatchStore(db, onRewards) {
       )
       SELECT page.* ${weekly ? "" : `, ${weekStart("page", "$4", "$5")} AS "ratingWeekStart"`}
       FROM page ORDER BY ${order}
-    `, [query + "%", limit + 1, offset, now - WEEK_MS, now, includeBots, Object.hasOwn(botAliases, theme) ? botAliases[theme] : null]);
-    return { players: rows.slice(0, limit).map(({ displayName, ...player }) => ({ ...player, name: displayName })),
+    `, [query + "%", limit + 1, offset, now - WEEK_MS, now, includeBots, Object.hasOwn(botAliases, theme) ? botAliases[theme] : null, now]);
+    return { players: rows.slice(0, limit).map(({ displayName, ratingAt, protected: _protected, ...player }) =>
+      ({ ...player, name: displayName, ratingAt: ratingAt == null ? null : Number(ratingAt) })),
       next: rows.length > limit ? String(offset + limit) : null };
   }
 
@@ -357,7 +365,7 @@ function createMatchStore(db, onRewards) {
 
   async function getProfile(id, now = Date.now()) {
     const { rows } = await db.query(`
-      SELECT a.display_name, a.is_demo_bot, a.avatar_style, a.avatar_photo_id, s.*
+      SELECT a.display_name, a.is_demo_bot, a.avatar_style, a.avatar_photo_id, a.registered_at, s.*
       FROM player_stats s JOIN accounts a ON a.id = s.account_id WHERE a.id = $1
     `, [id]);
     const row = rows[0];
@@ -393,18 +401,21 @@ function createMatchStore(db, onRewards) {
           (SELECT * FROM rounds_by_rival ORDER BY played DESC, rival_id LIMIT 12)
           UNION (SELECT * FROM rounds_by_rival WHERE wins > losses ORDER BY played DESC, rival_id LIMIT 8)
           UNION (SELECT * FROM rounds_by_rival WHERE losses > wins ORDER BY played DESC, rival_id LIMIT 8)
-        ) SELECT a.id, a.display_name AS name, played, wins, losses, s.rn AS rating FROM top
+        ) SELECT a.id, a.display_name AS name, played, wins, losses, s.rn AS rating,
+          CASE WHEN NOT a.is_demo_bot THEN a.registered_at + ${ratingProtectionMs} END AS "ratingAt" FROM top
           JOIN accounts a ON a.id = top.rival_id JOIN player_stats s ON s.account_id = a.id ORDER BY played DESC, name
       `, [id]),
       getFastestReaction(id),
     ]);
     return {
       id, name: row.display_name, demoBot: row.is_demo_bot, rating: row.rn, matches: row.matches, finished: row.finished, interrupted: row.interrupted,
+      ...(!row.is_demo_bot && row.registered_at != null && { ratingAt: Number(row.registered_at) + ratingProtectionMs }),
       ...(row.avatar_style != null && { avatarStyle: row.avatar_style }),
       ...(row.avatar_photo_id && { avatarPhotoId: row.avatar_photo_id }),
       victories: row.victories, rounds: row.rounds, roundWins: row.round_wins, scoreSum: Number(row.score_sum),
       bestScore: row.best_score, dutch: row.dutch, dutchWon: row.dutch_won, reactions: row.reactions, penalties: row.penalties,
-      exchanges: row.exchanges, rivals: rivalry.rows,
+      exchanges: row.exchanges, rivals: rivalry.rows.map(({ ratingAt, ...rival }) =>
+        ({ ...rival, ratingAt: ratingAt == null ? null : Number(ratingAt) })),
       ratings: history.rows.map(({ rating, at }) => ({ rating, date: Number(at) })),
       ...(fastestReaction && { fastestReaction }),
       encounters: encounters.rows.map(({ opponents, ended_at }) => ({ opponents, date: Number(ended_at) })),
@@ -457,7 +468,7 @@ function createMatchStore(db, onRewards) {
 
   return { register, addSeat: (id, seat) => addSeat(db, id, seat), replaceBotSeat,
     hasSeat, nameReserved, checkpoint, finish, recordDeparture, getRating,
-    recordRounds: (id, rounds, now) => recordRatedRounds(db, id, rounds, now), reportHistory,
+    recordRounds: (id, rounds, now, starts, names) => recordRatedRounds(db, id, rounds, now, starts, names), reportHistory,
     getMatch, getRatingMovements, getTableSummary, getProfile, listPlayers, listSortedPlayers, listMatches, listBots, staleMatches };
 }
 
@@ -490,8 +501,8 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin) {
     response.set("Cache-Control", "public, max-age=30").json(await store.listBots());
   });
   app.get("/api/podium", async (_request, response) => {
-    const { players } = await store.listPlayers("", null, 3, null);
-    response.set("Cache-Control", "public, max-age=15").json(players.filter(({ rounds }) => rounds > 0));
+    const { players } = await store.listPlayers("", null, 3, null, true, Date.now());
+    response.set("Cache-Control", "public, max-age=15").json(players);
   });
   app.post("/api/players/:id/report", async (request, response) => {
     if (!request.headers.origin || !acceptsOrigin(request.headers.origin))
