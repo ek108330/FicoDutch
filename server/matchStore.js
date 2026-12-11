@@ -539,7 +539,7 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin) {
     response.set("Cache-Control", "public, max-age=30").json(await store.listBots());
   });
   app.get("/api/podium", async (_request, response) => {
-    const { players } = await podium.get("top", () => store.listPlayers("", null, 3, null, true, Date.now()));
+    const { players } = await podium.get("top", () => store.listPlayers("", null, 3, null, false, Date.now()));
     response.set("Cache-Control", "public, max-age=15").json(players);
   });
   app.post("/api/players/:id/report", async (request, response) => {

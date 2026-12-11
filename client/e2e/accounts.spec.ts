@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { SavedMatch } from "../../shared/statistics";
+import type { DirectoryPlayer, SavedMatch } from "../../shared/statistics";
 import type { Rewards } from "../../shared/rewardTypes";
 import type { FriendsList } from "../../shared/friends";
+import botThemes from "../../shared/botThemes.json" with { type: "json" };
 import anonymousNames from "../../shared/anonymousNames.json" with { type: "json" };
 import rewardDefinitions from "../../shared/rewards.json" with { type: "json" };
 import { anonymousThemeName } from "../src/game/anonymousProfiles";
@@ -84,11 +85,6 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     const podium = page.getByRole("region", { name: "Podium RN" });
     await expect(podium).toHaveCount(0);
     const tile = statistics.getByRole("button", { name: "Classement", exact: true });
-    const tileBorder = await tile.evaluate((button) => {
-      const style = getComputedStyle(button);
-      return Object.fromEntries(["border-top-color", "border-top-width", "border-top-left-radius", "border-bottom-right-radius"]
-        .map((property) => [property, style.getPropertyValue(property)]));
-    });
     for (const [width, height] of [[320, 568], [360, 640], [740, 360], [1280, 800]]) {
       await page.setViewportSize({ width, height });
       await expectCreateAlongside(page, guestIdentity(page));
@@ -115,111 +111,17 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     expect(await nativeBack()).toBe(false);
     expect(await nativeBack()).toBe(false);
     await expect(guestIdentity(page)).toBeVisible();
+    const podiumResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/podium");
     await tile.click();
-    const directory = page.getByRole("table", { name: "Classement des joueurs" });
-    const showBots = page.getByRole("checkbox", { name: "Afficher les bots" });
-    await expect(showBots).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Afficher les bots" })).toHaveCount(0);
     await expect(page.getByText("Aucun joueur trouvé.")).toBeVisible();
-    await expect(podium.getByRole("link")).toHaveCount(3);
-    await expect(podium.getByRole("heading")).toHaveCount(0);
-    for (const [property, value] of Object.entries(tileBorder)) await expect(podium).toHaveCSS(property, value);
-    await showBots.check();
-    await expect(directory.getByRole("row")).toHaveCount(21);
-    expect(await podium.evaluate((element) => element.nextElementSibling?.classList.contains("directory-card"))).toBe(true);
-    const podiumNames = await podium.locator(".podium-name").allTextContents();
-    for (const [width, height] of [[320, 568], [360, 640], [740, 360], [1280, 800]]) {
-      await page.setViewportSize({ width, height });
-      const topThree = (await podium.boundingBox())!;
-      const filter = (await showBots.boundingBox())!;
-      expect(topThree.y).toBeGreaterThanOrEqual(filter.y + filter.height);
-      expect(topThree.y + topThree.height).toBeLessThan((await directory.boundingBox())!.y);
-      await expect(podium).toBeInViewport({ ratio: 1 });
-      const steps = await podium.locator(".podium-step").evaluateAll((items) => items.map((item) => {
-        const { height, top, bottom, left, width } = item.getBoundingClientRect();
-        const avatar = item.querySelector(".player-avatar")!.getBoundingClientRect();
-        const name = item.querySelector(".podium-name")!.getBoundingClientRect();
-        const rating = item.querySelector(".podium-rating")!.getBoundingClientRect();
-        return { height, top, bottom, left, width, avatarRight: avatar.right, nameLeft: name.left, nameTop: name.top,
-          nameBottom: name.bottom, ratingTop: rating.top, ratingRight: rating.right, ratingBottom: rating.bottom };
-      }));
-      const [first, second, third] = steps;
-      expect(second.left).toBeLessThan(first.left);
-      expect(first.left).toBeLessThan(third.left);
-      const oldStepHeight = height <= 450 ? 35 : Math.min(43.4, Math.max(35.7, (topThree.width - 12) * 0.091));
-      expect(topThree.height).toBeCloseTo((oldStepHeight + 8) * 1.5, 1);
-      expect(first.height).toBeCloseTo(oldStepHeight * 1.5, 1);
-      expect(second.height / first.height).toBeCloseTo(0.85, 2);
-      expect(third.height / first.height).toBeCloseTo(0.65, 2);
-      for (const step of steps) {
-        expect(Math.abs(step.width - first.width)).toBeLessThan(0.1);
-        expect(step.bottom).toBeCloseTo(first.bottom);
-        expect(step.avatarRight).toBeLessThan(step.nameLeft);
-        expect(step.nameTop).toBeGreaterThanOrEqual(step.top);
-        expect(step.ratingTop).toBeGreaterThanOrEqual(step.nameBottom);
-        expect(step.ratingRight).toBeLessThanOrEqual(step.left + step.width);
-        expect(step.ratingBottom).toBeLessThanOrEqual(step.bottom);
-      }
-      await expect(podium.locator(".podium-laurels")).toHaveCount(1);
-      await expect(podium.locator(".podium-rating[data-rn-band]")).toHaveCount(3);
-      await page.screenshot({ path: testInfo.outputPath(`classement-podium-${width}.png`) });
-    }
-    await page.setViewportSize({ width: 360, height: 640 });
-    await expect(directory.getByRole("columnheader")).toHaveText(["Rang", "Nom", "Manches", "Victoires", "RN", "7j"]);
-    await expect(directory.locator(".directory-position")).toHaveText([
-      ...Array.from({ length: 15 }, (_, i) => String(i + 1)), "-", "-", "-", "-", "-",
-    ]);
-    await expect(directory.locator("tbody tr[data-place] .directory-position")).toHaveText(["1", "2", "3"]);
-    expect(await directory.locator("tbody a").evaluateAll((links) => links.every((link) => {
-      const range = document.createRange();
-      range.selectNodeContents(link);
-      return range.getClientRects().length === 1;
-    }))).toBe(true);
-    const ratings = (await directory.locator("tbody td:nth-last-child(2)").allTextContents()).slice(0, 15).map(Number);
-    const names = await directory.locator("tbody a").allTextContents();
-    expect(names.slice(0, 3)).toEqual(podiumNames);
-    expect(ratings).toEqual([...ratings].sort((a, b) => b - a));
-    const sortBy = (name: string) => directory.getByRole("button", { name, exact: true }).click();
-    await sortBy("Nom");
-    await expect(directory.locator("tbody a").first()).toHaveText("Bipbipbot");
-    await sortBy("Nom");
-    await expect(directory.locator("tbody a").first()).toHaveText("ValteriBotAs");
-    await sortBy("Rang");
-    await expect(directory.locator(".directory-position").first()).toHaveText("1");
-    await sortBy("Rang");
-    await expect(directory.locator(".directory-position").first()).toHaveText("15");
-    for (const [column, index] of [["Manches", 2], ["Victoires", 3]] as const) {
-      const sortedValues = async () => (await directory.locator(`tbody td:nth-of-type(${index})`).allTextContents())
-        .slice(0, 15).map((value) => parseFloat(value));
-      await sortBy(column);
-      await expect.poll(async () => {
-        const values = await sortedValues();
-        return values.every((value, position) => position === 0 || values[position - 1] >= value);
-      }).toBe(true);
-      await sortBy(column);
-      await expect.poll(async () => {
-        const values = await sortedValues();
-        return values.every((value, position) => position === 0 || values[position - 1] <= value);
-      }).toBe(true);
-    }
-    await sortBy("7j");
-    await expect(directory.getByRole("columnheader").last()).toHaveAttribute("aria-sort", "descending");
-    await sortBy("RN");
-    await page.screenshot({ path: testInfo.outputPath("classement-bots.png"), fullPage: true });
+    expect(await (await podiumResponse).json()).toEqual([]);
+    await expect(podium).toHaveCount(0);
     const search = page.getByRole("searchbox", { name: "Rechercher un joueur" });
-    await expect(page.getByRole("button", { name: "Rechercher", exact: true })).toHaveCount(0);
-    await Promise.all([
-      page.waitForRequest((request) => /\/api\/players\?q=C&/.test(request.url())),
-      search.pressSequentially("C"),
-    ]);
-    await search.pressSequentially("haBotté");
-    await expect(directory.getByRole("row")).toHaveCount(2);
-    await expect(directory.locator(".directory-position")).toHaveText(String(names.indexOf("ChaBotté") + 1));
-    await expect(podium.locator(".podium-name")).toHaveText(podiumNames);
-    await page.screenshot({ path: testInfo.outputPath("autres-joueurs.png") });
-    await showBots.uncheck();
-    await expect(page.getByText("Aucun joueur trouvé.")).toBeVisible();
-    await showBots.check();
-    await page.getByRole("link", { name: "ChaBotté", exact: true }).click();
+    const result = page.waitForResponse((response) => new URL(response.url()).searchParams.get("q") === "ChaBotté");
+    await search.fill("ChaBotté");
+    expect(await (await result).json()).toEqual({ players: [], next: null });
+    await page.goto("/joueurs/" + botThemes.accountPrefix + "000000000001");
     const profileHeader = page.locator(".archive-header-inline");
     await expect(profileHeader.getByRole("link", { name: "Retour à l’accueil" })).toBeVisible();
     await expect(profileHeader.getByRole("heading", { name: "Profil public" })).toBeVisible();
@@ -426,6 +328,83 @@ async function signIn(page: Page, handle: string, register = false) {
 async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
 }
+
+test("le classement défile dans sa tuile sous le titre et le podium", async ({ page }, testInfo) => {
+  const players: (DirectoryPlayer & { position: number })[] = Array.from({ length: 32 }, (_, index) => ({
+    id: `joueur-${index + 1}`, position: index + 1,
+    name: ["Camille", "Sacha", "Léonie"][index] ?? `Joueur${String(index + 1).padStart(2, "0")}`,
+    demoBot: false, matches: 50 - index, rating: 85 - index,
+    rounds: 130 - 2 * index, ratingWeekStart: 82 - index, roundWinRate: 0.62 - index / 100, avatarStyle: index,
+  }));
+  await page.route("**/api/podium", (route) => route.fulfill({ json: players.slice(0, 3) }));
+  await page.route("**/api/players?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.has("bots")).toBe(false);
+    const offset = Number(params.get("after"));
+    return route.fulfill({ json: { players: players.slice(offset, offset + 30), next: offset ? null : "30" } });
+  });
+  await openAsGuest(page);
+  const shortcut = page.getByRole("button", { name: "Classement", exact: true });
+  const tileBorder = await shortcut.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return Object.fromEntries(["border-top-color", "border-top-width", "border-top-left-radius", "border-bottom-right-radius"]
+      .map((property) => [property, style.getPropertyValue(property)]));
+  });
+  await shortcut.click();
+
+  const card = page.getByRole("region", { name: "Liste des joueurs" });
+  const podium = page.getByRole("region", { name: "Podium RN" });
+  const search = page.getByRole("searchbox", { name: "Rechercher un joueur" });
+  const table = card.getByRole("table", { name: "Classement des joueurs" });
+  const heading = page.getByRole("heading", { name: "Classement" });
+  const back = page.getByRole("link", { name: "Retour à l’accueil" });
+  await expect(back.locator("svg")).toBeVisible();
+  await expect(back.locator(".sr-only")).toHaveText("Retour à l’accueil");
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(table.getByRole("columnheader")).toHaveText(["Rang", "Nom", "Manches", "Victoires", "RN", "7j"]);
+  await expect(table.locator("tbody tr")).toHaveCount(30);
+  await expect(podium.locator(".podium-name")).toHaveText(players.slice(0, 3).map(({ name }) => name));
+  await expect(podium.locator(".podium-laurels")).toHaveCount(1);
+  for (const [property, value] of Object.entries(tileBorder)) await expect(podium).toHaveCSS(property, value);
+  expect(await podium.evaluate((element) => element.nextElementSibling?.classList.contains("directory-card"))).toBe(true);
+
+  for (const [width, height] of [[320, 568], [390, 844], [740, 360], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await card.evaluate((element) => { element.scrollTop = 0; });
+    await expectScreenFits(page);
+    const [titleBox, backBox, podiumBox, cardBox] = await Promise.all([heading, back, podium, card].map((item) => item.boundingBox()));
+    expect(titleBox!.y).toBeLessThan(20);
+    expect(titleBox!.x + titleBox!.width / 2).toBeCloseTo(width / 2, 0);
+    expect(titleBox!.y + titleBox!.height / 2).toBeCloseTo(backBox!.y + backBox!.height / 2, 0);
+    expect(podiumBox!.y).toBeGreaterThan((await search.boundingBox())!.y);
+    expect(cardBox!.y).toBeGreaterThanOrEqual(podiumBox!.y + podiumBox!.height);
+    expect(cardBox!.y + cardBox!.height).toBeCloseTo(height - 8, 0);
+    const [first, second, third] = await podium.locator(".podium-step").evaluateAll((items) =>
+      items.map((item) => item.getBoundingClientRect().toJSON()));
+    expect(second.left).toBeLessThan(first.left);
+    expect(first.left).toBeLessThan(third.left);
+    expect(second.height / first.height).toBeCloseTo(0.85, 2);
+    expect(third.height / first.height).toBeCloseTo(0.65, 2);
+    await page.screenshot({ path: testInfo.outputPath(`classement-${width}.png`) });
+
+    await card.hover();
+    await page.mouse.wheel(0, 280);
+    await expect.poll(() => card.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect((await podium.boundingBox())!.y).toBe(podiumBox!.y);
+    expect((await table.getByRole("columnheader").first().boundingBox())!.y).toBeCloseTo(cardBox!.y + 1, 0);
+    await expect(back).toBeInViewport({ ratio: 1 });
+    if (width === 390) await page.screenshot({ path: testInfo.outputPath("classement-390-defile.png") });
+  }
+
+  await card.getByRole("button", { name: "Suivant", exact: true }).click();
+  await expect(table.locator("tbody a")).toHaveText(["Joueur31", "Joueur32"]);
+  expect(await card.evaluate((element) => element.scrollTop)).toBe(0);
+  await card.getByRole("button", { name: "Précédent", exact: true }).click();
+  await expect(table.locator("tbody tr")).toHaveCount(30);
+  await back.click();
+  await expect(shortcut).toBeVisible();
+});
 
 test("le navigateur rouvre la session et mémorise l’identifiant après déconnexion", async ({ page, browser, baseURL }, testInfo) => {
   await signIn(page, "JoueurFidele", true);
@@ -1030,7 +1009,7 @@ test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnec
     await expect(profileRow.locator(".directory-position")).toHaveText("-");
   }
   await page.screenshot({ path: testInfo.outputPath("classement-sans-rang.png"), fullPage: true });
-  await page.getByRole("link", { name: "Accueil" }).click();
+  await page.getByRole("link", { name: "Retour à l’accueil" }).click();
   await openSettings(page);
   await settingsSignOut.click();
   await expect(login(page)).toBeVisible();
@@ -1536,7 +1515,7 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await expect(bobbyRow.getByRole("cell").nth(0)).toHaveText("-");
     await expect(bobbyRow.locator("td:not(:first-child)")).toHaveText(["1", "0 %", "H-24", "—"]);
     await otherDevice.screenshot({ path: testInfo.outputPath("classement-rn-sept-jours.png") });
-    await otherDevice.getByRole("link", { name: "Accueil", exact: true }).click();
+    await otherDevice.getByRole("link", { name: "Retour à l’accueil" }).click();
     await otherDevice.getByRole("button", { name: "Mes stats" }).click();
     const statsHeading = otherDevice.getByRole("heading", { name: "Mes stats" });
     const statsBack = otherDevice.getByRole("link", { name: "Retour à l’accueil" });

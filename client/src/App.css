@@ -4263,11 +4263,32 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 .archive-ranking :is(th, td):is(:last-child, .archive-ranking-rn) { text-align: right; }
 .archive-ranking-rn { white-space: nowrap; font-weight: 750; }
 .archive-ranking th[scope="row"] { overflow-wrap: anywhere; }
-.directory-screen h1 { text-align: center; }
+.directory-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  gap: 8px;
+  padding-block:
+    max(8px, var(--native-safe-top, env(safe-area-inset-top, 0px)))
+    max(8px, var(--native-safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+.directory-screen > :not(.directory-card) { flex-shrink: 0; }
+.directory-screen .archive-header {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  margin-bottom: 0;
+}
+.directory-screen .archive-header a { justify-content: center; width: 40px; padding: 0; }
 .player-search { min-height: 37px; padding: 6px 9px; border: 1px solid #aacbb5; border-radius: 7px; font: inherit; width: 100%; }
-.directory-bots { display: flex; align-items: center; gap: 7px; width: fit-content; min-height: 30px; margin-top: 5px; cursor: pointer; }
-.directory-bots input { width: 16px; height: 16px; margin: 0; accent-color: #f3de9a; }
-.directory-card { padding-inline: clamp(5px, 2vw, 12px); }
+.directory-screen > .directory-card {
+  flex: 1;
+  min-height: 0;
+  margin-top: 0;
+  padding: 0 clamp(5px, 2vw, 12px) 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #9ac5a6 #15372a;
+}
+.directory-card > :is(p, .archive-actions) { margin-top: 8px; }
 .archive-list + .archive-actions { margin-top: 10px; }
 .archive-interactions { display: grid; gap: 8px; }
 .archive-interactions dt, .profile-numbers dt { font-weight: 700; }
@@ -4682,7 +4703,6 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   --podium-height: clamp(53.55px, 13.65cqi, 65.1px);
   min-width: 0;
   container-type: inline-size;
-  margin-top: 4px;
   padding: 5px;
 }
 .rating-podium ol {
@@ -4781,14 +4801,21 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   text-align: right;
   font-size: clamp(0.72rem, 2.9vw, 0.95rem);
 }
-.directory-ranking .directory-rank { width: 32px; }
+.directory-ranking .directory-rank { width: clamp(32px, 5vw, 44px); }
 .directory-ranking .directory-rounds { width: 15%; }
 .directory-ranking .directory-win-rate { width: 16%; }
 .directory-ranking .directory-rating { width: 9%; }
 .directory-ranking .directory-rating-week { width: 10%; }
 .directory-ranking [data-change="1"] { color: var(--tile-positive); }
 .directory-ranking [data-change="-1"] { color: var(--tile-negative); }
-.directory-ranking thead { color: var(--tile-accent); font-size: 0.92em; }
+.directory-ranking thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: rgb(var(--tile-tint));
+  color: var(--tile-accent);
+  font-size: 0.92em;
+}
 .directory-ranking :is(th, td) { padding: 3px 1px; border-bottom: 1px solid #4d7464; }
 .directory-ranking :is(th, td):first-child { text-align: center; }
 .directory-ranking :is(th, td):nth-child(2) { text-align: left; }

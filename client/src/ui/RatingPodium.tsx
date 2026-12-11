@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { profilePath, readPodium } from "../network/accountApi";
-import { botThemeName, usePersonalTheme } from "../config/personalTheme";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
 import Link from "./ScreenLink";
@@ -15,31 +14,28 @@ function PodiumLaurels() {
 }
 
 export default function RatingPodium({ navigate }: { navigate: (path: string) => void }) {
-  const theme = usePersonalTheme();
   const [players, setPlayers] = useState<Awaited<ReturnType<typeof readPodium>>>([]);
   useEffect(() => {
     const controller = new AbortController();
-    void readPodium(controller.signal).then(setPlayers, () => {});
+    void readPodium(controller.signal).then((entries) => setPlayers(entries.filter(({ demoBot }) => !demoBot)), () => {});
     return () => controller.abort();
   }, []);
   if (!players.length) return null;
   return <section className="rating-podium" aria-label="Podium RN">
-    <ol>{players.slice(0, 3).map(({ id, name, avatarStyle, avatarPhotoId, rating, demoBot }, index) => {
-      const label = demoBot ? botThemeName(theme, id, name) : name;
-      return (
+    <ol>{players.map(({ id, name, avatarStyle, avatarPhotoId, rating }, index) => (
       <li className="podium-step" key={id} data-place={index + 1}>
         <Link path={profilePath(id)} navigate={navigate}>
           <span className="podium-rank">
             {index === 0 && <PodiumLaurels />}
             <span className="sr-only">Rang </span>{index + 1}
           </span>
-          <PlayerAvatar id={id} name={name} style={avatarStyle} photoId={avatarPhotoId} isBot={demoBot} mini />
+          <PlayerAvatar id={id} name={name} style={avatarStyle} photoId={avatarPhotoId} mini />
           <span className="podium-player">
-            <span className="podium-name" title={label}>{label}</span>
+            <span className="podium-name" title={name}>{name}</span>
             <RatingBadge className="podium-rating" rating={rating} showLabel />
           </span>
         </Link>
-      </li>);
-    })}</ol>
+      </li>
+    ))}</ol>
   </section>;
 }

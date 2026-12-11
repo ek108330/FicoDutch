@@ -52,17 +52,15 @@ test("les invités gardent leurs initiales et leur aide après une reconnexion",
   } finally { await context.close(); }
 });
 
-test("un nouveau compte affiche H-24 après les joueurs actifs du classement", async ({ page }, testInfo) => {
+test("un nouveau compte affiche H-24 et aucun rang dans le classement", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await register(page, "JoueurProtege", testInfo.outputPath("inscription-icone-mobile.png"));
   await page.getByRole("button", { name: "Classement", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Afficher les bots" }).check();
   const table = page.getByRole("table", { name: "Classement des joueurs" });
   const row = table.getByRole("row").filter({ has: page.getByRole("link", { name: "JoueurProtege", exact: true }) });
   const directory = page.locator(".directory-card");
   const next = page.getByRole("navigation", { name: "Pages des joueurs" }).getByRole("button", { name: "Suivant" });
   await expect(directory).toHaveAttribute("aria-busy", "false");
-  await expect(table.locator("tbody tr").first().locator(".rn-badge")).not.toHaveText(/^H-/);
   while (!(await row.count()) && await next.isVisible()) {
     await next.click();
     await expect(directory).toHaveAttribute("aria-busy", "false");

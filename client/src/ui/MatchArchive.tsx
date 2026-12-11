@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowLeftRight, Crosshair, Crown, Gift, ShieldX,
   Swords, Timer, TriangleAlert, Trophy } from "lucide-react";
 import type { Award, AwardId, MatchPlayer, Profile, SavedMatch } from "../../../shared/statistics";
@@ -469,37 +469,34 @@ function nextRatingActivation({ players }: { players: { ratingAt?: number | null
 }
 
 export function PlayersDirectory(props: RouteProps) {
-  const theme = usePersonalTheme();
-  const [includeBots, setIncludeBots] = useState(false);
   const [query, setQuery] = useState("");
   const [pages, setPages] = useState([""]);
   const [sort, setSort] = useState<DirectorySort>({ column: "rating", direction: "desc" });
   const cursor = pages.at(-1) ?? "";
-  const requestKey = `${query}:${sort.column}:${sort.direction}:${cursor}:${includeBots}:${theme}`;
+  const requestKey = `${query}:${sort.column}:${sort.direction}:${cursor}`;
+  const directoryCard = useRef<HTMLElement>(null);
   const loader = useCallback(async (signal: AbortSignal) => ({
-    ...await readPlayers(query, cursor, sort, includeBots, theme, signal), key: requestKey,
-  }), [query, cursor, sort, includeBots, theme, requestKey]);
+    ...await readPlayers(query, cursor, sort, signal), key: requestKey,
+  }), [query, cursor, sort, requestKey]);
+  useEffect(() => {
+    if (directoryCard.current) directoryCard.current.scrollTop = 0;
+  }, [requestKey]);
   const columns = [
     ["position", "Rang", "Position au classement RN"], ["name", "Nom", "Pseudo du joueur"],
     ["rounds", "Manches", "Nombre de manches jouées"],
     ["wins", "Victoires", "Taux de victoire des manches"], ["rating", "RN", "Indice RN"],
     ["week", "7j", "Évolution du RN sur les sept derniers jours"],
   ] as const;
-  return <ArchiveFrame title="Classement" className="directory-screen" {...props}>
+  return <ArchiveFrame title="Classement" className="directory-screen" compactHeader {...props}>
     <input className="player-search" type="search" placeholder="Rechercher un joueur" aria-label="Rechercher un joueur"
       autoComplete="off" maxLength={15} value={query} onChange={(event) => {
         setQuery(event.target.value.normalize("NFC").replace(/[^\p{L}0-9]/gu, ""));
         setPages([""]);
       }} />
-    <label className="directory-bots">
-      <input type="checkbox" checked={includeBots} onChange={(event) => {
-        setIncludeBots(event.target.checked);
-        setPages([""]);
-      }} />
-      Afficher les bots
-    </label>
     <RatingPodium navigate={props.navigate} />
-    <Load key={String(includeBots)} loader={loader} reloadAt={nextRatingActivation}>{({ players, next, key }) => <section className="archive-card directory-card" aria-busy={key !== requestKey}>
+    <Load loader={loader} reloadAt={nextRatingActivation}>{({ players, next, key }) => <section
+      className="archive-card directory-card" aria-label="Liste des joueurs" tabIndex={0}
+      aria-busy={key !== requestKey} ref={directoryCard}>
       {players.length ? <table className="directory-ranking" aria-label="Classement des joueurs">
         <colgroup><col className="directory-rank" /><col /><col className="directory-rounds" /><col className="directory-win-rate" />
           <col className="directory-rating" /><col className="directory-rating-week" /></colgroup>
@@ -523,7 +520,7 @@ export function PlayersDirectory(props: RouteProps) {
           return <tr key={player.id} data-place={place}>
             <td><span className="directory-position">{player.position ?? "-"}</span></td>
             <th scope="row"><span className="directory-player">
-              <PlayerAvatar id={player.id} name={player.name} style={player.avatarStyle} photoId={player.avatarPhotoId} isBot={player.demoBot} mini />
+              <PlayerAvatar id={player.id} name={player.name} style={player.avatarStyle} photoId={player.avatarPhotoId} mini />
               <Link path={profilePath(player.id)} navigate={props.navigate}>{player.name}</Link>
             </span></th>
             <td>{number.format(player.rounds)}</td><td>{percent.format(player.roundWinRate)}</td>
