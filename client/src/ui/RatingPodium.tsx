@@ -1,8 +1,8 @@
 import type { DirectoryPlayer } from "../../../shared/statistics";
-import { profilePath } from "../network/accountApi";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
-import Link from "./ScreenLink";
+import { ProfileLink } from "./ScreenLink";
+import PlayerTile from "./PlayerTile";
 
 function PodiumLaurels() {
   return <svg className="podium-laurels" viewBox="0 0 46 36" aria-hidden="true">
@@ -18,8 +18,8 @@ export default function RatingPodium({ players, navigate }: { players: Directory
   if (!rankedPlayers.length) return null;
   return <section className="rating-podium" aria-label="Podium RN">
     <ol>{rankedPlayers.map(({ id, name, avatarStyle, avatarPhotoId, rating }, index) => (
-      <li className="podium-step" key={id} data-place={index + 1}>
-        <Link path={profilePath(id)} navigate={navigate}>
+      <PlayerTile className="podium-step" key={id} data-place={index + 1}>
+        <ProfileLink accountId={id} navigate={navigate} className="player-tile-action">
           <span className="podium-rank">
             {index === 0 && <PodiumLaurels />}
             <span className="sr-only">Rang </span>{index + 1}
@@ -29,8 +29,8 @@ export default function RatingPodium({ players, navigate }: { players: Directory
             <span className="podium-name" title={name}>{name}</span>
             <RatingBadge className="podium-rating" rating={rating} showLabel />
           </span>
-        </Link>
-      </li>
+        </ProfileLink>
+      </PlayerTile>
     ))}</ol>
   </section>;
 }

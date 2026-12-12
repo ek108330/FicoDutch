@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Check, Crown, Search, UserRound, WifiOff, X } from "lucide-react";
-import type { Hub, HubOptions } from "../../../shared/hubTypes";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import { Check, Crown, Ellipsis, Search, UserRound, WifiOff, X } from "lucide-react";
+import type { Hub, HubJoinRequest, HubOptions } from "../../../shared/hubTypes";
 import { VARIANT_LABELS } from "../game/variants";
 import EndThresholdSetting from "./EndThresholdSetting";
 import HubOptionTiles from "./HubOptionTiles";
@@ -12,10 +12,13 @@ import { TournamentMedal } from "./TournamentTiles";
 import FriendsPanel from "./FriendsPanel";
 import type { useFriends } from "../network/useFriends";
 import { useLobbyLayout } from "./useLobbyLayout";
+import { ProfileLink } from "./ScreenLink";
+import PlayerTile from "./PlayerTile";
 import "./HubLobby.css";
 
 type Props = {
   hub: Hub;
+  playerId?: string;
   connected: boolean;
   awaitingPeers: boolean;
   usingRelay: boolean;
@@ -29,7 +32,7 @@ type Props = {
   onUpdate: (variants: Hub["variants"], endThreshold: Hub["endThreshold"], options?: HubOptions) => void;
   onCycleBotDifficulty: () => void;
   onRemove: (playerId: string) => void;
-  onDecision: (requestId: string, accept: boolean) => void;
+  onDecision: (requestId: string, accept: boolean, done: () => void) => void;
 };
 
 const variantKeys = Object.keys(VARIANT_LABELS) as (keyof Hub["variants"])[];
@@ -43,6 +46,37 @@ function PlayerConnectionNotice() {
   return <p role="status">{delayed
     ? "La connexion entre les joueurs prend du temps. Garde les onglets de jeu ouverts."
     : "Connexion aux joueurs en cours…"}</p>;
+}
+
+function AdmissionTile({ request: { id, pseudo, avatarStyle, avatarPhotoId, initials }, connected, onDecision }: {
+  request: HubJoinRequest;
+  connected: boolean;
+  onDecision?: Props["onDecision"];
+}) {
+  const pending = useRef(false);
+  const [deciding, setDeciding] = useState(false);
+
+  function decide(event: MouseEvent<HTMLButtonElement>, accept: boolean) {
+    event.stopPropagation();
+    if (!onDecision || !connected || pending.current) return;
+    pending.current = true;
+    setDeciding(true);
+    onDecision(id, accept, () => {
+      pending.current = false;
+      setDeciding(false);
+    });
+  }
+
+  return <li>
+    <PlayerAvatar id={pseudo} name={pseudo} style={avatarStyle} photoId={avatarPhotoId} initials={initials} mini />
+    <strong title={pseudo}>{pseudo}</strong>
+    {onDecision && <>
+      <button className="admission-accept" type="button" disabled={!connected || deciding} aria-label={`Accepter ${pseudo}`}
+        title={`Accepter ${pseudo}`} onClick={(event) => decide(event, true)}><Check size={16} aria-hidden="true" /></button>
+      <button className="admission-reject" type="button" disabled={!connected || deciding} aria-label={`Refuser ${pseudo}`}
+        title={`Refuser ${pseudo}`} onClick={(event) => decide(event, false)}><X size={16} aria-hidden="true" /></button>
+    </>}
+  </li>;
 }
 
 function AdmissionQueue({ requests, connected, onDecision }: {
@@ -69,32 +103,24 @@ function AdmissionQueue({ requests, connected, onDecision }: {
         </div>}
       </div>
       {matches.length ? <ul className="admission-queue" ref={list} aria-label="Demandes d’admission" tabIndex={0}>
-        {matches.map(({ id, pseudo }) => <li key={id}>
-          <strong title={pseudo}>{pseudo}</strong>
-          {onDecision && <>
-            <button className="admission-accept" type="button" disabled={!connected} aria-label={`Accepter ${pseudo}`}
-              title={`Accepter ${pseudo}`} onClick={() => onDecision(id, true)}><Check size={16} aria-hidden="true" /></button>
-            <button className="admission-reject" type="button" disabled={!connected} aria-label={`Refuser ${pseudo}`}
-              title={`Refuser ${pseudo}`} onClick={() => onDecision(id, false)}><X size={16} aria-hidden="true" /></button>
-          </>}
-        </li>)}
+        {matches.map((request) => <AdmissionTile key={request.id} request={request} connected={connected} onDecision={onDecision} />)}
       </ul> : <p className="admission-empty">{requests.length ? "Aucun pseudo trouvé." : "Aucune demande en attente"}</p>}
     </section>
   );
 }
 
-export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, isHost, canStart, navigate, friendDirectory,
+export default function HubLobby({ hub, playerId, connected, awaitingPeers, usingRelay, isHost, canStart, navigate, friendDirectory,
   onStart, onAddBot, onLeave, onUpdate, onCycleBotDifficulty, onRemove, onDecision }: Props) {
   const theme = usePersonalTheme();
   const playerActionsTitle = useId();
   const optionsId = useId();
   const playerActions = useRef<HTMLDialogElement>(null);
-  const [selectedPlayerId, setSelectedPlayerId] = useState<string>();
+  const [selection, setSelection] = useState<{ id: string; mode: "profile" | "manage" }>();
   const [optionsOpen, setOptionsOpen] = useState(false);
   const layout = useLobbyLayout();
-  const selectedPlayer = isHost
-    ? hub.players.find((player) => player.id === selectedPlayerId && !player.isHost)
-    : undefined;
+  const selectedPlayer = selection && hub.players.find((player) => player.id === selection.id && player.id !== playerId &&
+    (selection.mode === "manage" ? isHost && !player.isHost : !player.isBot));
+  const managing = selection?.mode === "manage";
   const hostHasAccount = !!hub.players.find((player) => player.isHost)?.accountId;
   const settingsDisabled = !isHost || !connected;
 
@@ -148,8 +174,9 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
             {hub.players.map((player) => {
               const name = hubPlayerName(theme, player);
               const status = player.isBot ? "Bot" : player.connected ? "Connecté" : "Déconnecté";
+              const canViewProfile = playerId !== undefined && player.id !== playerId && !player.isBot;
               return (
-                <li key={player.id}>
+                <PlayerTile key={player.id}>
                   <span className="lobby-player-avatar" role="img"
                     aria-label={status} title={status}>
                     {!player.connected ? <WifiOff className="lobby-disconnected" size={22} aria-hidden="true" />
@@ -158,15 +185,21 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
                         style={player.avatarStyle} photoId={player.avatarPhotoId} initials={player.initials} isBot={player.isBot} mini />
                       : <UserRound className="lobby-guest-icon" size={22} aria-hidden="true" />}
                   </span>
-                  {isHost && !player.isHost
-                    ? <button className="lobby-player-name" type="button" title={name}
-                      aria-haspopup="dialog" disabled={!connected}
-                      onClick={() => setSelectedPlayerId(player.id)}>{name}</button>
-                    : <strong title={name}>{name}</strong>}
+                  {!canViewProfile ? <strong className="lobby-player-name" title={name}>{name}</strong>
+                    : player.accountId ? <ProfileLink className="lobby-player-name player-tile-action" title={name}
+                      accountId={player.accountId} navigate={navigate}>{name}</ProfileLink>
+                    : <button className="lobby-player-name player-tile-action" type="button" title={name} aria-haspopup="dialog"
+                      onClick={() => setSelection({ id: player.id, mode: "profile" })}>{name}</button>}
                   <TournamentMedal accountId={player.accountId} />
                   {player.isHost && <Crown className="player-host" size={14} role="img" aria-label="Hôte"><title>Hôte</title></Crown>}
+                  {isHost && !player.isHost && <button className="lobby-player-manage player-tile-control" type="button"
+                    aria-label={`Gérer ${name}`} title={`Gérer ${name}`} aria-haspopup="dialog" disabled={!connected}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setSelection({ id: player.id, mode: "manage" });
+                    }}><Ellipsis size={16} aria-hidden="true" /></button>}
                   {player.connected && player.rating !== undefined && <RatingBadge className="lobby-rn" rating={player.rating} ratingAt={player.ratingAt} />}
-                </li>
+                </PlayerTile>
               );
             })}
           </ul>
@@ -189,18 +222,22 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
           </button>}
         </div>
       </footer>
-      {isHost && <dialog className="hub-management lobby-player-actions" ref={playerActions} aria-labelledby={playerActionsTitle}
-        onClose={() => setSelectedPlayerId(undefined)}>
+      <dialog className="hub-management lobby-player-actions" ref={playerActions} aria-labelledby={playerActionsTitle}
+        onClose={() => setSelection(undefined)}>
         <h2 id={playerActionsTitle}>{selectedPlayer && hubPlayerName(theme, selectedPlayer)}</h2>
+        {!managing && selectedPlayer && <p className="lobby-guest-profile">
+          <PlayerAvatar id={selectedPlayer.id} name={selectedPlayer.pseudo} initials={selectedPlayer.initials} mini />
+          {selectedPlayer.connected ? "Invité · Connecté" : "Invité · Déconnecté"}
+        </p>}
         <div className="hub-management-actions">
-          <button type="button" autoFocus onClick={() => playerActions.current?.close()}>Annuler</button>
-          <button type="button" className="hub-danger" disabled={!connected || !selectedPlayer} onClick={() => {
+          <button type="button" autoFocus onClick={() => playerActions.current?.close()}>{managing ? "Annuler" : "Fermer"}</button>
+          {managing && <button type="button" className="hub-danger" disabled={!connected || !selectedPlayer} onClick={() => {
             if (!selectedPlayer) return;
             playerActions.current?.close();
             onRemove(selectedPlayer.id);
-          }}>Éjecter du Hub</button>
+          }}>Éjecter du Hub</button>}
         </div>
-      </dialog>}
+      </dialog>
     </section>
     {isHost && friendDirectory && <FriendsPanel directory={friendDirectory} navigate={navigate} connected={connected} hub={hub} />}
   </div>;

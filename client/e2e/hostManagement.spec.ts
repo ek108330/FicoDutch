@@ -2,28 +2,53 @@ import { expect, test } from "@playwright/test";
 import { guestName, guestIdentity, closeSettings, discardDrawn, discard, drawDeck, drawnCard, fixDeckOrder, openLobby, openManagement,
   openSettings, openTwoPlayerHub, expectLocalTurn } from "./tableFlow";
 
-test("l’hôte peut éjecter un invité depuis son pseudo", async ({ page: host, browser, baseURL }, testInfo) => {
+test("les tuiles ouvrent le profil invité et la commande de gestion reste réservée à l’hôte", async ({ page: host, browser, baseURL }, testInfo) => {
   await host.setViewportSize({ width: 390, height: 780 });
-  const guest = await browser.newPage({ baseURL });
+  const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
   try {
     const start = await openTwoPlayerHub(host, guest, "AliceSalon", "BobSalon");
     await expect(host.getByRole("button", { name: "Gérer la table" })).toHaveCount(0);
     await expect((await openSettings(guest)).getByRole("button", { name: "Gérer la table" })).toHaveCount(0);
     await closeSettings(guest);
     const roster = host.getByRole("list", { name: "Joueurs présents" });
-    const pseudo = roster.getByRole("button", { name: `${guestName("BobSalon")}`, exact: true });
-    const dialog = host.getByRole("dialog", { name: `${guestName("BobSalon")}` });
-    await expect(guest.getByRole("list", { name: "Joueurs présents" }).getByRole("button")).toHaveCount(0);
+    const tile = roster.getByRole("listitem").filter({ hasText: guestName("BobSalon") });
+    const manage = tile.getByRole("button", { name: `Gérer ${guestName("BobSalon")}` });
+    const dialog = host.getByRole("dialog", { name: guestName("BobSalon") });
+    const guestRoster = guest.getByRole("list", { name: "Joueurs présents" });
+    await expect(guestRoster.getByRole("button", { name: /^Gérer / })).toHaveCount(0);
+    await guestRoster.getByRole("listitem").filter({ hasText: guestName("BobSalon") }).click();
+    await expect(guest.getByRole("dialog")).toHaveCount(0);
+    const hostTile = guestRoster.getByRole("listitem").filter({ hasText: guestName("AliceSalon") });
+    if (browser.browserType().name() === "chromium") {
+      const bounds = (await hostTile.boundingBox())!;
+      const input = await guest.context().newCDPSession(guest);
+      await input.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: bounds.x + 2, y: bounds.y + 12 }] });
+      await expect(hostTile).toHaveCSS("filter", "brightness(1.09)");
+      await expect(hostTile).toHaveCSS("transform", "none");
+      expect(await hostTile.boundingBox()).toEqual(bounds);
+      await guest.screenshot({ path: testInfo.outputPath("tuile-joueur-appui-tactile.png") });
+      await input.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+      await expect(hostTile).toHaveCSS("filter", "none");
+      await input.detach();
+    }
+    await hostTile.tap({ position: { x: 2, y: 12 } });
+    await expect(guest.getByRole("dialog", { name: guestName("AliceSalon") })).toContainText("Invité · Connecté");
+    await guest.screenshot({ path: testInfo.outputPath("profil-invite-depuis-le-hub.png") });
+    await guest.getByRole("button", { name: "Fermer", exact: true }).click();
     await expect(host.getByText(/Salle d[’\x27]attente/)).toHaveCount(0);
     await expect(host.getByText(/\d+\/\d+ joueurs/)).toHaveCount(0);
     await expect(dialog).toHaveCount(0);
-    await pseudo.click();
+    await tile.click({ position: { x: 2, y: 12 } });
+    await expect(dialog).toContainText("Invité · Connecté");
+    await expect(dialog.getByRole("button", { name: "Éjecter du Hub" })).toHaveCount(0);
+    await host.keyboard.press("Escape");
+    await manage.click();
     await expect(dialog).toBeVisible();
     await host.screenshot({ path: testInfo.outputPath("hub-ejecter-joueur.png") });
     await host.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
-    await expect(pseudo).toBeFocused();
-    await pseudo.click();
+    await expect(manage).toBeFocused();
+    await manage.click();
     await dialog.getByRole("button", { name: "Éjecter du Hub" }).click();
     await expect(guest.getByRole("status").filter({ hasText: "L’hôte t’a retiré de la table." })).toBeVisible();
     await expect(start).toBeDisabled();

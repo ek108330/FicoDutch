@@ -1165,6 +1165,19 @@ test("les invitations partent du Hub créé et respectent la disponibilité et l
     }
     await expect(list.getByRole("listitem")).toHaveCount(3);
     await expect(list.getByRole("link")).toHaveCount(3);
+    const homeTile = list.getByRole("listitem").filter({ hasText: "InviteEnAttente" });
+    const homeLink = homeTile.getByRole("link");
+    const homeBox = await homeTile.boundingBox();
+    await expect(homeLink).toHaveCSS("text-decoration-line", "none");
+    await homeTile.hover({ position: { x: 2, y: 12 } });
+    await expect(homeTile).toHaveCSS("filter", "brightness(1.09)");
+    await expect(homeLink).toHaveCSS("text-decoration-line", "none");
+    await expect(homeLink).toHaveCSS("cursor", "pointer");
+    expect(await homeTile.boundingBox()).toEqual(homeBox);
+    await inviter.screenshot({ path: testInfo.outputPath("tuile-ami-accueil-survolee.png") });
+    await homeTile.click({ position: { x: 2, y: 12 } });
+    await expect(inviter.getByRole("heading", { name: "Profil public" })).toBeVisible();
+    await inviter.getByRole("link", { name: "Retour à l’accueil" }).click();
     await expect(inviter.getByRole("button", { name: "Demandes d’amitié" })).toBeVisible();
     await guest.getByRole("button", { name: "Créer un Hub", exact: true }).click();
     await expect(guest.getByRole("heading", { name: "Hub de InviteEnAttente" })).toBeVisible();
@@ -1198,9 +1211,17 @@ test("les invitations partent du Hub créé et respectent la disponibilité et l
     await expect(declineTile).toBeDisabled();
     await expect(playingCard.getByRole("button")).toBeDisabled();
     await expect(offlineCard).toHaveCSS("background-color", "rgb(203, 208, 213)");
-    await guestTile.click();
+    await offlineCard.hover({ position: { x: 2, y: 12 } });
+    await expect(offlineCard).toHaveCSS("filter", "none");
+    await offlineCard.click({ position: { x: 2, y: 12 } });
+    const inviteTile = list.getByRole("listitem").filter({ hasText: "InviteEnAttente" });
+    await expect(guestTile).toHaveCSS("text-decoration-line", "none");
+    await inviteTile.dblclick({ position: { x: 2, y: 12 } });
     await expect(dialog(guest)).toContainText("HoteInvitation");
     await expect(guestTile).toHaveAccessibleDescription("Invitation envoyée");
+    await expect(guestTile).toBeDisabled();
+    await inviteTile.click({ position: { x: 2, y: 12 } });
+    await expect(inviteTile).toHaveCSS("filter", "none");
     await expect(guestTile.locator("[data-state='sent']")).toBeVisible();
     await expect(systemChat.getByText("Invitation envoyée à InviteEnAttente.", { exact: true })).toHaveCount(1);
     await expect(inviter.locator("dialog[open]")).toHaveCount(0);
@@ -1245,6 +1266,20 @@ test("les invitations partent du Hub créé et respectent la disponibilité et l
     await expect(dialog(decline)).not.toBeVisible();
     await expect(inviter.getByRole("list", { name: "Joueurs présents" }).locator("li > :is(strong, .lobby-player-name)"))
       .toHaveText(["HoteInvitation", "InviteEnAttente"]);
+    for (const [page, own, other] of [[inviter, "HoteInvitation", "InviteEnAttente"], [guest, "InviteEnAttente", "HoteInvitation"]] as const) {
+      const roster = page.getByRole("list", { name: "Joueurs présents" });
+      const ownTile = roster.getByRole("listitem").filter({ hasText: own });
+      await ownTile.click({ position: { x: 2, y: 12 } });
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+      await expect(ownTile).toHaveCSS("filter", "none");
+      const otherTile = roster.getByRole("listitem").filter({ hasText: other });
+      await expect(otherTile.getByRole("link", { name: other })).toHaveCSS("text-decoration-line", "none");
+      await otherTile.click({ position: { x: 2, y: 12 } });
+      await expect(page.getByRole("heading", { name: "Profil public" })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`profil-depuis-tuile-${own}.png`) });
+      await page.getByRole("link", { name: "Retour à la table" }).click();
+      await expect(roster.getByRole("listitem")).toHaveCount(2);
+    }
     await expect(decline.getByRole("button", { name: "Créer un Hub", exact: true })).toBeVisible();
     const declineList = decline.getByRole("list", { name: "Liste d’amis" });
     await expect(declineList.getByRole("link", { name: /HoteInvitation/ })).toHaveAccessibleDescription("En ligne");
@@ -1475,7 +1510,7 @@ test("un Hub plein répartit la hauteur entre le chat, les amis et les demandes"
     await expect(queue.getByRole("listitem")).toHaveCount(12);
     await expect(log.locator("li")).toHaveCount(12);
     const desktop = await metrics();
-    expect(desktop).toMatchObject({ scroll: 0, width: 0, friends: 78, requests: 108, friendRow: 28, requestRow: 40 });
+    expect(desktop).toMatchObject({ scroll: 0, width: 0, friends: 78, requests: 78, friendRow: 28, requestRow: 28 });
     await host.screenshot({ path: testInfo.outputPath("hub-prive-plein-ordinateur.png") });
 
     await host.setViewportSize({ width: 390, height: 844 });
@@ -1483,17 +1518,20 @@ test("un Hub plein répartit la hauteur entre le chat, les amis et les demandes"
     const mobile = await metrics();
     expect(mobile.scroll).toBeLessThanOrEqual(1);
     expect(mobile.chat).toBeLessThan(desktop.chat);
-    expect(mobile).toMatchObject({ width: 0, friends: 76, requests: 108, friendRow: 28, requestRow: 40 });
+    expect(mobile).toMatchObject({ width: 0, friends: 76, requests: 78, friendRow: 28, requestRow: 28 });
     await host.screenshot({ path: testInfo.outputPath("hub-prive-plein-mobile.png") });
 
     await host.setViewportSize({ width: 360, height: 550 });
     await expect.poll(async () => (await metrics()).requests).toBeLessThan(mobile.requests);
     const compact = await metrics();
-    expect(compact).toMatchObject({ width: 0, font: mobile.font, friendRow: 28, requestRow: 40 });
+    expect(compact).toMatchObject({ width: 0, font: mobile.font, friendRow: 28, requestRow: 28 });
     expect(compact.chat).toBeGreaterThanOrEqual(Math.floor(compact.chatFloor) - 2);
     expect(compact.chat).toBeLessThanOrEqual(Math.ceil(compact.chatFloor));
     expect(compact.friends).toBeGreaterThanOrEqual(28);
-    expect(compact.requests).toBeGreaterThanOrEqual(40);
+    expect(compact.requests).toBeGreaterThanOrEqual(28);
+    await queue.evaluate((list) => { list.scrollTop = list.scrollHeight; });
+    await expect.poll(() => queue.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
+    await queue.evaluate((list) => { list.scrollTop = 0; });
     await start.scrollIntoViewIfNeeded();
     await expect(start).toBeInViewport({ ratio: 1 });
     await host.screenshot({ path: testInfo.outputPath("hub-prive-petit-ecran.png") });
@@ -1506,6 +1544,8 @@ test("un Hub plein répartit la hauteur entre le chat, les amis et les demandes"
       viewport.dispatchEvent(new Event("resize"));
     });
     await expect(host.locator(".home-page")).toHaveCSS("height", "360px");
+    await expect.poll(async () => (await metrics()).requests).toBe(28);
+    await expect.poll(async () => (await metrics()).friends).toBe(28);
     await expect(composer).toBeInViewport({ ratio: 1 });
     await expect(send).toBeInViewport({ ratio: 1 });
     await expect.poll(async () => (await metrics()).scroll).toBeGreaterThan(0);
@@ -1519,7 +1559,7 @@ test("un Hub plein répartit la hauteur entre le chat, les amis et les demandes"
       viewport.dispatchEvent(new Event("resize"));
     });
     await expect.poll(async () => (await metrics()).scroll).toBeLessThanOrEqual(1);
-    await expect.poll(async () => (await metrics()).requests).toBe(108);
+    await expect.poll(async () => (await metrics()).requests).toBe(78);
     await expect.poll(async () => (await metrics()).friends).toBe(76);
     await expect(log.locator("li")).toHaveCount(13);
 

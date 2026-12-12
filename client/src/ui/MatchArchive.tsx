@@ -2,10 +2,10 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { ArrowLeft, ArrowLeftRight, Crosshair, Crown, Gift, ShieldX,
   Swords, Timer, TriangleAlert, Trophy } from "lucide-react";
 import type { Award, AwardId, DirectoryPlayer, MatchPlayer, Profile, SavedMatch } from "../../../shared/statistics";
-import { matchPath, profilePath, readDemoBots, readMatch, readPlayers, readPodium, readProfile, readRecentMatches,
+import { matchPath, readDemoBots, readMatch, readPlayers, readPodium, readProfile, readRecentMatches,
   readTableSummary, tableSummaryPath, type DirectorySort } from "../network/accountApi";
 import PlayerAvatar from "./PlayerAvatar";
-import Link from "./ScreenLink";
+import Link, { ProfileLink } from "./ScreenLink";
 import FriendProfileActions from "./FriendProfileActions";
 import RatingBadge from "./RatingBadge";
 import RatingPodium from "./RatingPodium";
@@ -114,7 +114,7 @@ function PlayerName({ player, navigate }: { player: MatchPlayer | undefined; nav
   const theme = usePersonalTheme();
   if (!player) return null;
   return player.accountId
-    ? <Link path={profilePath(player.accountId)} navigate={navigate}>{player.botAlias ? player.name : botThemeName(theme, player.accountId, player.name)}</Link>
+    ? <ProfileLink accountId={player.accountId} navigate={navigate}>{player.botAlias ? player.name : botThemeName(theme, player.accountId, player.name)}</ProfileLink>
     : player.name;
 }
 
@@ -174,7 +174,7 @@ function MatchRanking({ match, navigate }: { match: SavedMatch; navigate: Naviga
         </tr>)}
         {remainingMovements.map(({ accountId, name, delta }) => <tr key={`movement-${accountId}`}>
           {hasParticipants && <td>—</td>}
-          <th scope="row"><Link path={profilePath(accountId)} navigate={navigate}>{name}</Link></th>
+          <th scope="row"><ProfileLink accountId={accountId} navigate={navigate}>{name}</ProfileLink></th>
           <td className="archive-ranking-rn"><RatingChange delta={delta} /></td>
           {hasParticipants && <td>—</td>}
         </tr>)}
@@ -415,7 +415,7 @@ function ProfileContent({ profile, navigate, viewerId, rewards }: {
     {groups.map(({ title, rivals, rate }) => <section key={title} className="archive-card profile-rival-group" aria-label={title}>
       <h2>{title}</h2>
       {rivals.length ? <ul className="archive-list profile-rivals">{rivals.map((rival) => <li key={rival.id}>
-        <Link path={profilePath(rival.id)} navigate={navigate}>{botThemeName(theme, rival.id, rival.name)}</Link>
+        <ProfileLink accountId={rival.id} navigate={navigate}>{botThemeName(theme, rival.id, rival.name)}</ProfileLink>
         <span className="profile-rival-rating"><RatingBadge className="table-rn" rating={rival.rating} ratingAt={rival.ratingAt} /></span>
         <span>{plural(rival.played, "manche")}</span>
         <div className="rival-record">
@@ -553,7 +553,7 @@ export function PlayersDirectory(props: RouteProps) {
             <td><span className="directory-position">{player.position ?? "-"}</span></td>
             <th scope="row"><span className="directory-player">
               <PlayerAvatar id={player.id} name={player.name} style={player.avatarStyle} photoId={player.avatarPhotoId} mini />
-              <Link path={profilePath(player.id)} navigate={viewProfile}>{player.name}<TournamentMedal accountId={player.id} /></Link>
+              <ProfileLink accountId={player.id} navigate={viewProfile}>{player.name}<TournamentMedal accountId={player.id} /></ProfileLink>
             </span></th>
             <td>{number.format(player.rounds)}</td><td>{percent.format(player.roundWinRate)}</td>
             <td><RatingBadge rating={player.rating} ratingAt={player.ratingAt} /></td>
@@ -579,7 +579,7 @@ export function DemoBots(props: RouteProps) {
     <Load loader={readDemoBots}>{(bots) => <section className="archive-card">
       <p className="archive-muted">Bots disponibles pour jouer dans les Hubs.</p>
       <ul className="archive-list">{bots.map((bot) => <li key={bot.id}>
-        <Link path={profilePath(bot.id)} navigate={props.navigate}>{botThemeName(theme, bot.id, bot.name)}</Link>
+        <ProfileLink accountId={bot.id} navigate={props.navigate}>{botThemeName(theme, bot.id, bot.name)}</ProfileLink>
         <span>{plural(bot.matches, "partie")}</span>
       </li>)}</ul>
     </section>}</Load>

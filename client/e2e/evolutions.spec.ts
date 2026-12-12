@@ -85,9 +85,10 @@ test("un humain peut reprendre le nom d’un bot et le suffixe est partagé par 
     let alias = "";
     for (let count = 0; count < 4 && !alias; count++) {
       await host.getByRole("button", { name: "Ajouter un bot" }).click();
-      const buttons = roster(host).locator(".lobby-player-name");
-      await expect(buttons).toHaveCount(count + 1);
-      alias = (await buttons.allTextContents()).find((label) => /^[A-Za-z]{5,15}$/.test(label)) ?? "";
+      const botNames = roster(host).getByRole("listitem").filter({ has: host.getByRole("img", { name: "Bot", exact: true }) })
+        .locator(".lobby-player-name");
+      await expect(botNames).toHaveCount(count + 1);
+      alias = (await botNames.allTextContents()).find((label) => /^[A-Za-z]{5,15}$/.test(label)) ?? "";
     }
     expect(alias).not.toBe("");
     await register(guest, alias);

@@ -24,6 +24,7 @@ export type HubPlayer = {
   waitingForBot?: true;
 };
 
+export type HubJoinRequest = Pick<HubPlayer, "id" | "pseudo" | "avatarStyle" | "avatarPhotoId" | "initials">;
 
 export type Hub = {
   id: string;
@@ -36,7 +37,7 @@ export type Hub = {
   botDifficulty?: BotDifficulty;
   isUnranked?: true;
   nextOptions?: HubOptions;
-  joinRequests?: { id: string; pseudo: string }[];
+  joinRequests?: HubJoinRequest[];
   hostId: string;
   hostPseudo: string;
   players: HubPlayer[];

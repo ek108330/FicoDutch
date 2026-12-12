@@ -13,7 +13,7 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au lan
 }, testInfo) => {
   const viewport = { width: 390, height: 780 };
   await host.setViewportSize(viewport);
-  const guest = await browser.newPage({ baseURL, viewport });
+  const guest = await browser.newPage({ baseURL, viewport, isMobile: true, hasTouch: true });
   const outsider = await browser.newPage({ baseURL, viewport });
   try {
     await Promise.all([openLobby(host, "SalonPrive"), openLobby(guest, "InvitePrive"), openLobby(outsider, "AttentePrive")]);
@@ -59,6 +59,18 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au lan
     await expectScreenFits(host);
     await expect(host.getByRole("button", { name: "Émojis du Hub" })).toBeVisible();
     await expect(host.getByRole("button", { name: `Accepter ${guestName("InvitePrive")}` })).toBeVisible();
+    const admission = host.getByRole("list", { name: "Demandes d’admission" }).getByRole("listitem");
+    await expect(admission).toHaveCSS("height", "28px");
+    for (const button of await admission.getByRole("button").all()) {
+      const bounds = (await button.boundingBox())!;
+      expect(bounds.width).toBeGreaterThanOrEqual(24);
+      expect(bounds.height).toBeGreaterThanOrEqual(24);
+    }
+    await expect(admission.locator(".player-avatar")).toBeVisible();
+    await expect(admission).toHaveCSS("cursor", "auto");
+    await admission.click({ position: { x: 2, y: 12 } });
+    await expect(host.getByRole("dialog")).toHaveCount(0);
+    await expect(admission).toHaveCSS("filter", "none");
     await host.screenshot({ path: testInfo.outputPath("hub-prive-admissions.png") });
     await guest.screenshot({ path: testInfo.outputPath("accueil-hub-prive.png") });
     await host.getByRole("button", { name: `Accepter ${guestName("InvitePrive")}` }).click();
@@ -67,7 +79,7 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au lan
     await expect(guest.getByRole("button", { name: "Hub Privé" })).toBeDisabled();
     await expect(guest.getByRole("button", { name: "Bot standard", exact: true })).toBeDisabled();
     await expect(guest.getByText("Aucune demande en attente", { exact: true })).toBeVisible();
-    await host.getByRole("button", { name: `${guestName("InvitePrive")}`, exact: true }).click();
+    await host.getByRole("button", { name: `Gérer ${guestName("InvitePrive")}`, exact: true }).click();
     await host.getByRole("button", { name: "Éjecter du Hub" }).click();
     await expect(guest.getByText("L’hôte t’a retiré de la table.")).toBeVisible();
     await requestAdmission(guest);
@@ -75,8 +87,12 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au lan
 
     await requestAdmission(outsider);
     const guestQueue = guest.getByRole("list", { name: "Demandes d’admission" });
-    await expect(guestQueue.getByRole("listitem")).toHaveText([guestName("AttentePrive")]);
+    await expect(guestQueue.locator("li strong")).toHaveText([guestName("AttentePrive")]);
     await expect(guest.getByRole("button", { name: `Accepter ${guestName("AttentePrive")}` })).toHaveCount(0);
+    await expect(guestQueue.getByRole("button")).toHaveCount(0);
+    await guestQueue.getByRole("listitem").tap({ position: { x: 2, y: 12 } });
+    await expect(guest.getByRole("dialog")).toHaveCount(0);
+    await guest.screenshot({ path: testInfo.outputPath("demandes-sans-commandes-sur-mobile.png") });
     await host.getByRole("button", { name: `Refuser ${guestName("AttentePrive")}` }).click();
     await expect(outsider.getByText("L’hôte a refusé la demande d’admission.")).toBeVisible();
     await expect(guestQueue).toHaveCount(0);
@@ -132,7 +148,12 @@ test("une longue file privée affiche les demandes récentes en premier et les a
     await expect(privateSetting).toHaveAttribute("aria-pressed", "true");
     await host.getByRole("button", { name: "Ajouter un bot" }).click();
     const botCard = host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem").filter({ hasText: "Flocon" });
-    await expect(botCard.getByRole("button", { name: "Flocon", exact: true })).toHaveAttribute("aria-haspopup", "dialog");
+    await botCard.click({ position: { x: 2, y: 12 } });
+    await expect(host.getByRole("dialog")).toHaveCount(0);
+    await expect(botCard).toHaveCSS("filter", "none");
+    await botCard.getByRole("button", { name: "Gérer Flocon", exact: true }).click();
+    await expect(host.getByRole("dialog", { name: "Flocon" })).toBeVisible();
+    await host.keyboard.press("Escape");
 
     await expect(start).toBeEnabled();
     await host.mouse.move(0, 0);

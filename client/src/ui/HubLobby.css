@@ -54,10 +54,6 @@
   max-height: none;
 }
 
-.lobby-layout .home-friends-list {
-  max-height: var(--hub-list-limit, calc(2.5 * var(--friend-row) + 2 * var(--friend-gap)));
-}
-
 .lobby-choice-row {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   min-height: 31px;

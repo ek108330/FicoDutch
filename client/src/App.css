@@ -567,17 +567,21 @@ input {
   font-size: 0.8rem;
 }
 
+.home-friends-list,
 .admission-queue {
-  --request-height: 40px;
-  --request-gap: 4px;
+  --player-tile-row: 28px;
+  --player-tile-gap: 4px;
+  grid-auto-rows: var(--player-tile-row);
+  gap: var(--player-tile-gap);
+  max-height: var(--hub-list-limit, calc(2.5 * var(--player-tile-row) + 2 * var(--player-tile-gap)));
+}
+
+.admission-queue {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: var(--request-height);
   align-content: start;
-  gap: var(--request-gap);
   min-height: 0;
-  max-height: var(--hub-list-limit, calc(2.5 * var(--request-height) + 2 * var(--request-gap)));
-  overflow: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
   margin: 0;
   padding: 0;
@@ -586,21 +590,28 @@ input {
 }
 
 .admission-queue li {
-  display: grid;
-  gap: 3px;
+  display: flex;
+  gap: 2px;
   align-items: center;
-  padding: 1px 5px;
+  min-width: 0;
+  padding-inline: 3px 1px;
   border: 1px solid var(--line);
   border-radius: 6px;
 }
 
-.admission-queue li:has(button) { grid-template-columns: minmax(0, 1fr) auto auto; }
+.admission-queue .player-avatar {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  font-size: 0.65rem;
+}
 
 .admission-queue strong {
+  flex: 1;
   min-width: 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
   font-size: 0.75rem;
@@ -609,13 +620,18 @@ input {
 
 .admission-queue button {
   display: grid;
+  flex: 0 0 32px;
   place-items: center;
-  width: 27px;
-  height: 27px;
+  min-width: 0;
+  align-self: stretch;
   padding: 0;
   border: 1px solid currentColor;
   border-radius: 5px;
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .admission-queue button { flex-basis: 36px; }
 }
 
 .admission-accept { background: #e7f5e9; color: #16643a; }
@@ -645,28 +661,41 @@ input {
   line-height: 1.2;
 }
 
-.lobby-players strong,
 .lobby-player-name {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  font-weight: 700;
 }
 
-.lobby-player-name {
-  padding: 3px 0;
+button.lobby-player-name,
+.lobby-player-manage {
+  padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
-  font-weight: 700;
-  text-align: start;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
 }
 
+button.lobby-player-name {
+  font-weight: 700;
+  text-align: start;
+}
+
+.lobby-player-name:any-link { color: inherit; }
+.lobby-player-manage {
+  display: grid;
+  flex: 0 0 24px;
+  place-items: center;
+  height: 22px;
+  cursor: pointer;
+}
+.lobby-player-manage:not(:disabled):hover { background: rgb(127 127 127 / 15%); }
+.lobby-player-manage:disabled { cursor: default; }
+.lobby-players li:has(.lobby-player-manage):not(:has(.lobby-rn)) .lobby-player-manage { margin-inline-start: auto; }
 .lobby-player-actions { max-width: 300px; }
+.lobby-guest-profile { display: flex; align-items: center; gap: 6px; }
 
 .player-host,
 .lobby-player-avatar {
@@ -4566,20 +4595,15 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 .home-friends-empty { margin: 0; color: var(--tile-muted); font-size: 0.75rem; }
 .home-friends-list, .friend-requests ul {
   display: grid;
-  gap: 4px;
   margin: 3px 0 0;
   padding: 0;
   list-style: none;
   overflow: auto;
   overscroll-behavior: contain;
 }
+.friend-requests ul { gap: 4px; }
 .home-friends-list {
-  --friend-row: 28px;
-  --friend-gap: 4px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: var(--friend-row);
-  gap: var(--friend-gap);
-  max-height: calc(2.5 * var(--friend-row) + 2 * var(--friend-gap));
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -4600,7 +4624,6 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   background: var(--tile-background);
 }
 .home-friends-list li {
-  position: relative;
   /* L’avatar conserve sa position après le retrait de la pastille. */
   padding-inline-start: 15px;
   touch-action: pan-y;
@@ -4609,9 +4632,26 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 }
 .home-friends-list [data-online="true"] { background: #265b41; color: #f5fff7; }
 .home-friends-list [data-online="false"] { background: #cbd0d5; color: #303940; }
-.home-friends-list [data-online="false"] .friend-identity:not(:has(.friend-invitation-avatar)) { filter: grayscale(1); }
+.home-friends-list [data-online="false"] .friend-identity:not(:has(.friend-invitation-avatar)) > * { filter: grayscale(1); }
 .home-friends-list a { -webkit-user-drag: none; }
-.home-friends-list .friend-identity::after { content: ""; position: absolute; inset: 0; }
+.player-name-link:any-link { text-decoration: none; }
+.player-tile { position: relative; }
+.player-tile > .player-tile-action:not(:disabled) { cursor: pointer; }
+.player-tile > .player-tile-action:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.player-tile > .player-tile-action:focus-visible::after {
+  border-radius: inherit;
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.player-tile > .player-tile-control { position: relative; z-index: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .player-tile:has(> .player-tile-action:not(:disabled):hover) { filter: brightness(1.09); }
+}
+.player-tile[data-pressed]:has(> .player-tile-action:not(:disabled)) { filter: brightness(1.09); }
 .friend-identity {
   display: grid;
   min-width: 0;
@@ -4622,8 +4662,6 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   color: inherit;
   font-size: 0.75rem;
   font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 .home-friends button.friend-identity {
   align-self: stretch;
@@ -4633,7 +4671,6 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   text-align: inherit;
   letter-spacing: inherit;
 }
-.home-friends button.friend-identity:enabled { cursor: pointer; }
 .friend-identity > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-friends-list .friend-name { position: relative; text-overflow: clip; }
 .friend-name-measure { position: absolute; inset-inline-start: 0; width: max-content; visibility: hidden; }
@@ -4642,7 +4679,7 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 @media (max-width: 520px) {
   .home-page[data-theme]:has(.home-friends) { --home-edge: clamp(6px, 2vw, 10px); }
   .home-friends { padding-inline: 4px; }
-  .home-friends-list { --friend-gap: 3px; }
+  .home-friends-list { --player-tile-gap: 3px; }
   .home-friends-list li { padding-inline: 9px 2px; }
   .home-friends-list .friend-identity { gap: 2px; }
   .home-friends-list .friend-name { text-align: start; }

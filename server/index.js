@@ -146,7 +146,7 @@ function broadcastHubs() {
     }
   }
   for (const [hubId, queue] of queues) queues.set(hubId, queue.sort((a, b) => b.order - a.order)
-    .map(({ id, identity }) => ({ id, pseudo: identity.pseudo })));
+    .map(({ id, identity: { pseudo, initials, avatarStyle, avatarPhotoId } }) => ({ id, pseudo, initials, avatarStyle, avatarPhotoId })));
   if (hubSync) {
     hubSync.publish(queues);
     return;
@@ -997,15 +997,17 @@ io.on("connection", (socket) => {
     broadcastHubs();
   });
 
-  onEvent("hub:admission-decision", (request) => {
+  onEvent("hub:admission-decision", (request, acknowledge) => {
+    const reply = typeof acknowledge === "function" ? acknowledge : () => {};
     const current = findPlayerHub(socket.id);
     if (!current?.player.isHost || current.hub.id !== request?.hubId ||
-        !canRequestAdmission(current.hub) || typeof request.accept !== "boolean") return;
+        !canRequestAdmission(current.hub) || typeof request.accept !== "boolean") return reply();
     const match = [...privateRequests].find(([, entry]) => entry.hubId === current.hub.id && entry.id === request.requestId);
-    if (!match) return;
+    if (!match) return reply();
     const [socketId, entry] = match;
     const applicant = io.sockets.sockets.get(socketId);
-    if (!applicant) return;
+    if (!applicant || entry.deciding) return reply();
+    entry.deciding = true;
     const { id, pseudo } = entry.identity;
     function stillPending() {
       const authority = findPlayerHub(socket.id);
@@ -1033,7 +1035,10 @@ io.on("connection", (socket) => {
       }
       broadcastHubs();
     }
-    void (id ? decide() : withPlayerName(pseudo, decide)).catch((error) => socketError(socket, error));
+    void (id ? decide() : withPlayerName(pseudo, decide)).catch((error) => socketError(socket, error)).finally(() => {
+      delete entry.deciding;
+      reply();
+    });
   });
 
   onEvent("hub:resume", (request, acknowledge) => {

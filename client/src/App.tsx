@@ -956,7 +956,7 @@ function App() {
         </header>
         <div className="home-content">
           {currentHub ? (
-            <HubLobby key={currentHub.id} hub={currentHub} connected={networkReady} awaitingPeers={awaitingPeers}
+            <HubLobby key={currentHub.id} hub={currentHub} playerId={playerId} connected={networkReady} awaitingPeers={awaitingPeers}
               usingRelay={peers.relayedPeers.length > 0} isHost={isHost} navigate={navigate}
               friendDirectory={account ? friends : undefined}
               canStart={networkReady && !awaitingPeers && currentHub.players.length >= GAME_CONFIG.players.min &&
@@ -968,7 +968,9 @@ function App() {
                 hubId: currentHub.id, gameNumber: currentHub.gameNumber, option: "botDifficulty",
               })}
               onRemove={(playerId) => socket.emit("hub:remove-guest", { hubId: currentHub.id, playerId })}
-              onDecision={(requestId, accept) => socket.emit("hub:admission-decision", { hubId: currentHub.id, requestId, accept })} />
+              onDecision={(requestId, accept, done) => {
+                socket.timeout(8_000).emit("hub:admission-decision", { hubId: currentHub.id, requestId, accept }, done);
+              }} />
           ) : (
             <div className="home-entry-layout">
               {!tutorialHidden && tutorialProgress.length < tutorialChapterIds.length && <div className="home-tutorial">
