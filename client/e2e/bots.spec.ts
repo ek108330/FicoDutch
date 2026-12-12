@@ -166,7 +166,7 @@ test("un bot utilise le Valet et les deux joueurs humains voient l’échange", 
   }
 });
 
-test("avec Bot +1s, le bot joue pendant son délai de réaction et peut être pénalisé", async ({ page }, testInfo) => {
+test("en Expert, le bot réagit à la défausse dans le délai de son niveau", async ({ page }, testInfo) => {
   test.setTimeout(40_000);
   await page.setViewportSize({ width: 393, height: 702 });
   await fixDeckOrder(page);
@@ -176,9 +176,9 @@ test("avec Bot +1s, le bot joue pendant son délai de réaction et peut être p�
   const adjacent = page.getByRole("button", { name: "+1 / -1", exact: true });
   await adjacent.click();
   await expect(adjacent).toHaveAttribute("aria-pressed", "true");
-  const botDelay = page.getByRole("button", { name: "Bot +1s" });
-  await botDelay.click();
-  await expect(botDelay).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Bot facile", exact: true }).click();
+  await page.getByRole("button", { name: "Bot standard", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Bot expert", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
   await expectLocalTurn(page, 24_000);
   await expect(discard(page)).toHaveAccessibleName("Défausse, Dame de pique");
@@ -186,35 +186,24 @@ test("avec Bot +1s, le bot joue pendant son délai de réaction et peut être p�
   const table = page.locator(".game-table");
   await table.evaluate((game) => {
     if (!(game instanceof HTMLElement)) return;
+    Math.random = () => 0.6;
     new MutationObserver(() => {
       const rank = game.querySelector(".discard-slot > .card-face b")?.textContent;
       if (rank === "4") game.dataset.discardFour ??= String(performance.now());
-      const notice = game.querySelector(".turn-layout [aria-live]")?.textContent;
-      if (rank === "10" && game.dataset.discardFour && notice?.includes("reçoit une carte de pénalité")) {
-        game.dataset.penaltyAfterDiscard ??= String(performance.now());
+      if ((rank === "3" || rank === "5") && game.dataset.discardFour) {
+        game.dataset.reactionAfterDiscard ??= String(performance.now());
       }
     }).observe(game, { childList: true, subtree: true });
   });
   await drawDeck(page).click();
   await discardDrawn(page);
   await expect(discard(page)).toHaveAccessibleName("Défausse, 4 de pique");
-  const bot = await page.locator(".position-top .player-name-text").innerText();
-  await expect(page.getByRole("img", { name: `Carte tirée par ${bot}, face cachée` })).toBeVisible({ timeout: 2_500 });
-  await expect(discard(page)).toHaveAccessibleName("Défausse, 4 de pique");
-  await page.screenshot({ path: testInfo.outputPath("01-bot-pioche-pendant-sa-reaction.png") });
-
-  const hand = page.locator(".position-bottom .playing-card");
-  await hand.first().press("r");
-  await expect(hand).toHaveCount(5);
-  await expect(discard(page)).toHaveAccessibleName("Défausse, 10 de pique");
-  await expect(page.getByText(`${bot} reçoit une carte de pénalité.`)).toBeVisible();
-  await expect(page.locator('[data-card-animation="penalty"]')).toHaveCount(1);
+  await expect(page.locator(".position-top .playing-card")).toHaveCount(3);
   const waited = await table.evaluate((game) =>
-    Number(game.getAttribute("data-penalty-after-discard")) - Number(game.getAttribute("data-discard-four")));
-  expect(waited).toBeGreaterThan(2_800);
-  expect(waited).toBeLessThan(3_600);
-  await expect(page.locator(".position-top .playing-card")).toHaveCount(5);
-  await page.screenshot({ path: testInfo.outputPath("02-bot-penalise-apres-la-defausse.png") });
+    Number(game.getAttribute("data-reaction-after-discard")) - Number(game.getAttribute("data-discard-four")));
+  expect(waited).toBeGreaterThan(900);
+  expect(waited).toBeLessThan(1_500);
+  await page.screenshot({ path: testInfo.outputPath("bot-expert-reagit.png") });
 });
 
 test("une réaction valide pendant la pioche du bot laisse le bot terminer son tour", async ({ page }, testInfo) => {
@@ -228,8 +217,8 @@ test("une réaction valide pendant la pioche du bot laisse le bot terminer son t
   await expect(page.getByRole("button", { name: "6 cartes", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Partie anonyme" }).click();
   await expect(page.getByRole("button", { name: "Partie anonyme" })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Bot +1s" }).click();
-  await expect(page.getByRole("button", { name: "Bot +1s" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Bot facile", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Bot standard", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
   await expectLocalTurn(page, 24_000);
   const anonymousRating = /^(?:[45]\d|60)$/;

@@ -24,6 +24,7 @@ type Props = {
   onAddBot: () => void;
   onLeave: () => void;
   onUpdate: (variants: Hub["variants"], endThreshold: Hub["endThreshold"], options?: HubOptions) => void;
+  onCycleBotDifficulty: () => void;
   onRemove: (playerId: string) => void;
   onDecision: (requestId: string, accept: boolean) => void;
 };
@@ -80,7 +81,7 @@ function AdmissionQueue({ requests, connected, onDecision }: {
 }
 
 export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, isHost, canStart, navigate, friendDirectory,
-  onStart, onAddBot, onLeave, onUpdate, onRemove, onDecision }: Props) {
+  onStart, onAddBot, onLeave, onUpdate, onCycleBotDifficulty, onRemove, onDecision }: Props) {
   const theme = usePersonalTheme();
   const playerActionsTitle = useId();
   const playerActions = useRef<HTMLDialogElement>(null);
@@ -123,7 +124,10 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
           ))}
         </div>
         <HubOptionTiles options={hub} hostHasAccount={hostHasAccount} label="Options du Hub"
-          onToggle={(option) => onUpdate(hub.variants, hub.endThreshold, { [option]: !hub[option] })} />
+          onToggle={(option) => {
+            if (option === "botDifficulty") onCycleBotDifficulty();
+            else onUpdate(hub.variants, hub.endThreshold, { [option]: !hub[option] });
+          }} />
       </fieldset>
       <div className="lobby-body">
         <div className="lobby-roster">

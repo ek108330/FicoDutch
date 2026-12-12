@@ -1,3 +1,4 @@
+import type { BotDifficulty } from "../../../shared/hubTypes";
 import { getBotReactionCard, getBotReactionDelay, getBotTurnStep, playBotStep } from "./bot.ts";
 import type { GameState } from "./gameTypes";
 import { BOT_REACTION_GRACE_MS } from "./reactions.ts";
@@ -31,7 +32,10 @@ function reactionExpiry(state: GameState, reference: number) {
   return change ? change.at + BOT_REACTION_GRACE_MS : -Infinity;
 }
 
-export function createBotScheduler(reactionDelay: (id: string) => number = () => getBotReactionDelay(), random = Math.random) {
+export function createBotScheduler(
+  reactionDelay: (id: string, difficulty: BotDifficulty) => number = (_, difficulty) => getBotReactionDelay(difficulty),
+  random = Math.random,
+) {
   const reactions = new Map<string, PendingReaction>();
   const attempted = new Map<string, number>();
   let turn: PendingTurn | undefined;
@@ -48,7 +52,7 @@ export function createBotScheduler(reactionDelay: (id: string) => number = () =>
     round = undefined;
   }
 
-  function plan(state: GameState, now: number, slowBots = false): ScheduledBotAction | undefined {
+  function plan(state: GameState, now: number, difficulty: BotDifficulty = "easy"): ScheduledBotAction | undefined {
     if (state.phase !== "playing" || !state.turn || round !== state.roundNumber) {
       reset();
       round = state.roundNumber;
@@ -58,7 +62,7 @@ export function createBotScheduler(reactionDelay: (id: string) => number = () =>
     const announcement = dutchAnnouncementRemaining(state, now);
     const readyAt = announcement ? now + announcement : 0;
     if (state.cardMotion?.move.kind === "swap") swapSettlesAt = state.cardMotion.at + SWAP_SETTLE_MS;
-    const step = getBotTurnStep(state, slowBots);
+    const step = getBotTurnStep(state);
     if (!step) turn = undefined;
     else if (!turn || !sameTurnStage(turn.state, state)) {
       turn = { state, at: Math.max(now, readyAt) + step.delay, played: false };
@@ -88,7 +92,7 @@ export function createBotScheduler(reactionDelay: (id: string) => number = () =>
         if (reactions.has(bot.id) || attempted.get(bot.id) === reference) continue;
         const card = getBotReactionCard(state, bot);
         if (card) reactions.set(bot.id, { cardId: card.id, reference,
-          at: Math.max(now, readyAt, presentedAt) + reactionDelay(bot.id) + (slowBots ? 1_000 : 0) });
+          at: Math.max(now, readyAt, presentedAt) + reactionDelay(bot.id, difficulty) });
       }
     }
 
@@ -125,7 +129,7 @@ export function createBotScheduler(reactionDelay: (id: string) => number = () =>
         pending.played = true;
         return (latest, time) => {
           if (!sameTurnStage(state, latest)) return latest;
-          const current = getBotTurnStep(latest, slowBots);
+          const current = getBotTurnStep(latest);
           return current ? playBotStep(latest, current, time) : latest;
         };
       } });

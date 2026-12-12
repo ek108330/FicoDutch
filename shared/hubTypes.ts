@@ -3,7 +3,8 @@ import type hubOptions from "./hubOptions.json";
 
 export type HubStatus = "waiting" | "in-progress" | "full" | "finished";
 export type HubOption = keyof typeof hubOptions;
-export type HubOptions = Partial<Record<HubOption, boolean>>;
+export type BotDifficulty = keyof typeof hubOptions.botDifficulty;
+export type HubOptions = Partial<Record<Exclude<HubOption, "botDifficulty">, boolean>> & { botDifficulty?: BotDifficulty };
 
 export type HubPlayer = {
   id: string;
@@ -32,7 +33,7 @@ export type Hub = {
   isPrivate?: true;
   isFriendsOnly?: true;
   isAnonymous?: true;
-  extraBotDiscardDelay?: true;
+  botDifficulty?: BotDifficulty;
   isUnranked?: true;
   nextOptions?: HubOptions;
   joinRequests?: { id: string; pseudo: string }[];

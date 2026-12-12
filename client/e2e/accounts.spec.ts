@@ -1452,12 +1452,13 @@ test("les invitations et demandes suivent le Hub lors du transfert et les modale
     await expect(successorSetting("Hub Privé")).toHaveAttribute("aria-pressed", "true");
     await expect(successor.getByText("Aucune demande en attente", { exact: true })).toBeVisible();
     await host.getByRole("button", { name: "6 cartes", exact: true }).click();
-    await host.getByRole("button", { name: "Bot +1s", exact: true }).click();
+    await host.getByRole("button", { name: "Bot facile", exact: true }).click();
     await host.getByRole("button", { name: "Ajouter un bot" }).click();
-    for (const name of ["Hub Privé", "6 cartes", "Bot +1s"]) {
+    for (const name of ["Hub Privé", "6 cartes"]) {
       await expect(successorSetting(name)).toHaveAttribute("aria-pressed", "true");
       await expect(successorSetting(name)).toBeDisabled();
     }
+    await expect(successorSetting("Bot standard")).toBeDisabled();
     await expect(successor.getByRole("slider", { name: "Fin de partie" })).toBeDisabled();
     await expect(roster(successor).getByRole("img", { name: "Bot", exact: true })).toHaveCount(1);
     await expect(roster(successor).getByRole("button")).toHaveCount(0);
@@ -1501,10 +1502,11 @@ test("les invitations et demandes suivent le Hub lors du transfert et les modale
     await expect(successor.getByRole("button", { name: "Ajouter un bot" })).toBeEnabled();
     await expect(roster(successor).getByRole("button")).toHaveCount(1);
     await expect(successor.getByRole("slider", { name: "Fin de partie" })).toBeEnabled();
-    for (const name of ["Hub Privé", "6 cartes", "Bot +1s"]) {
+    for (const name of ["Hub Privé", "6 cartes"]) {
       await expect(successorSetting(name)).toHaveAttribute("aria-pressed", "true");
       await expect(successorSetting(name)).toBeEnabled();
     }
+    await expect(successorSetting("Bot standard")).toBeEnabled();
     const cancel = successorSetting("Annuler");
     expect((await game(successor).boundingBox())!.width).toBeGreaterThan(2 * (await cancel.boundingBox())!.width);
     await expect(cancel).toHaveCSS("background-color", "rgb(145, 59, 54)");

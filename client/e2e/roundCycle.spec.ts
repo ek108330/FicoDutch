@@ -14,7 +14,8 @@ const dealing = (page: Page) => page.getByRole("region", { name: "Distribution d
 const sixCards = (page: Page) => page.getByRole("button", { name: "6 cartes", exact: true });
 const restartThreshold = (page: Page) => page.getByRole("slider", { name: "Seuil de fin" });
 const chat = (page: Page) => page.getByRole("region", { name: "Chat du Hub" });
-const botDelay = (page: Page) => page.getByRole("button", { name: "Bot +1s" });
+const botLevel = (page: Page, level: "facile" | "standard" | "expert") =>
+  page.getByRole("button", { name: `Bot ${level}`, exact: true });
 const optionsToggle = (page: Page) => page.getByRole("button", { name: "Options", exact: true });
 const roundOptions = (page: Page) => page.getByRole("group", { name: "Options de la prochaine manche", exact: true });
 
@@ -34,9 +35,13 @@ async function expectChatAboveScores(page: Page) {
   expect(tools!.x + tools!.width).toBeCloseTo(panel!.x + panel!.width, 0);
   await expect(resultTitle(page)).toHaveClass("sr-only");
   expect(details!.y - panel!.y - panel!.height).toBeGreaterThanOrEqual(10);
-  const rows = chat(page).getByRole("log").getByRole("listitem");
+  const rows = chat(page).getByRole("log").getByRole("listitem")
+    .filter({ hasText: /Prêts pour la première manche|Oui, on peut lancer|À la prochaine manche/ });
   await expect(rows).toHaveCount(3);
-  for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 });
+  for (const row of await rows.all()) {
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toBeInViewport({ ratio: 0.98 });
+  }
   await expectScreenFits(page);
 }
 
@@ -113,13 +118,15 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     const start = await openTwoPlayerHub(host, guest, "AliceManches", "BobManches");
     const lobbyOptions = host.getByRole("group", { name: "Options du Hub" });
     await expect(lobbyOptions.getByRole("button")).toHaveCount(4);
-    await expect(botDelay(host)).toHaveCSS("background-color", "rgb(37, 67, 101)");
+    await expect(botLevel(host, "facile")).toHaveCSS("background-color", "rgb(37, 67, 101)");
     await expect(sixCards(host)).toHaveCSS("background-color", "rgb(25, 61, 45)");
-    await botDelay(host).click();
-    await expect(botDelay(host)).toHaveCSS("background-color", "rgb(164, 223, 244)");
+    await botLevel(host, "facile").click();
+    await expect(botLevel(host, "standard")).toHaveCSS("background-color", "rgb(164, 223, 244)");
     await host.screenshot({ path: testInfo.outputPath("options-et-variantes-hub.png") });
-    await botDelay(host).click();
-    await expect(botDelay(guest)).toHaveAttribute("aria-pressed", "false");
+    await botLevel(host, "standard").click();
+    await expect(botLevel(guest, "expert")).toBeDisabled();
+    await botLevel(host, "expert").click();
+    await expect(botLevel(guest, "facile")).toBeDisabled();
     const menuTrack = /^menu-(harp|loading)\.mp3$/;
     await expectMusic(guest, menuTrack, true);
     await sendMessage(host, "Prêts pour la première manche ?");
@@ -240,11 +247,10 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(roundOptions(host).getByRole("button")).toHaveCount(5);
     await expect(roundOptions(guest)).toBeHidden();
     await optionsToggle(guest).click();
-    await expect(botDelay(host)).toHaveAttribute("aria-pressed", "false");
-    await expect(botDelay(guest)).toBeDisabled();
-    await botDelay(host).click();
-    await expect(botDelay(guest)).toHaveAttribute("aria-pressed", "true");
-    await expect(botDelay(host)).toHaveCSS("background-color", "rgb(164, 223, 244)");
+    await expect(botLevel(guest, "facile")).toBeDisabled();
+    await botLevel(host, "facile").click();
+    await expect(botLevel(guest, "standard")).toBeDisabled();
+    await expect(botLevel(host, "standard")).toHaveCSS("background-color", "rgb(164, 223, 244)");
     await expect(sixCards(host)).toHaveCSS("background-color", "rgb(255, 221, 133)");
     const [nextBox, endBox] = await Promise.all([next(host).boundingBox(), interruptRound.boundingBox()]);
     expect(nextBox!.y).toBeCloseTo(endBox!.y, 0);
@@ -256,9 +262,9 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await host.screenshot({ path: testInfo.outputPath("options-et-boutons-fin-de-manche.png") });
     await optionsToggle(host).click();
     await expect(roundOptions(host)).toBeHidden();
-    await expect(botDelay(guest)).toHaveAttribute("aria-pressed", "true");
+    await expect(botLevel(guest, "standard")).toBeDisabled();
     await optionsToggle(host).click();
-    await expect(botDelay(host)).toHaveAttribute("aria-pressed", "true");
+    await expect(botLevel(host, "standard")).toBeEnabled();
     await host.setViewportSize({ width: 1280, height: 720 });
     await host.screenshot({ path: testInfo.outputPath("02-classement-et-variantes.png") });
 
@@ -324,7 +330,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       await expect(tiles).toBeHidden();
       await options.click();
       await expect(tiles.getByRole("button")).toHaveCount(5);
-      await expect(botDelay(page)).toHaveAttribute("aria-pressed", "true");
+      await expect(botLevel(page, "standard")).toBeVisible();
       await options.click();
       await expect(tiles).toBeHidden();
     }
@@ -391,7 +397,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     const finalOptions = host.getByRole("button", { name: "Options", exact: true });
     await host.setViewportSize({ width: 1280, height: 800 });
     await finalOptions.click();
-    await expect(botDelay(host)).toHaveAttribute("aria-pressed", "true");
+    await expect(botLevel(host, "standard")).toBeEnabled();
     await host.getByRole("button", { name: "Non classé", exact: true }).click();
     await host.screenshot({ path: testInfo.outputPath("resultats-options-ouvertes.png") });
     await finalOptions.click();

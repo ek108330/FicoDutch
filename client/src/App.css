@@ -1221,6 +1221,7 @@ input {
 }
 
 .hub-option-tiles button[aria-pressed="true"],
+.hub-option-tiles button[data-bot-difficulty]:not([data-bot-difficulty="easy"]),
 .round-results .result-variant-tiles .result-options-toggle[aria-expanded="true"] {
   border-color: #77bddf;
   background: #a4dff4;

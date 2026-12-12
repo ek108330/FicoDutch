@@ -161,7 +161,7 @@ function PracticeRound({ navigate, playSound, variants }: Pick<Props, "navigate"
   });
   return <div className="tutorial-practice"><RoundScreen key={session} hubId="entrainement-local" playerId={learnerId} hostId={learnerId}
     deadline={Infinity} hostRound={round} peers={localPeers} members={members} updateHostRound={updateRound}
-    extraBotDiscardDelay={false} roundRating={undefined} gameFinished={!!round.result?.gameWinnerIds.length}
+    roundRating={undefined} gameFinished={!!round.result?.gameWinnerIds.length}
     connected clockVersion={0} pause={null} restarting={false} playSound={playSound} practice
     settings={<button className="tutorial-exit" type="button" onClick={() => navigate(tutorialPath)}>Quitter l’entraînement</button>}
     onLeave={() => navigate(tutorialPath)} onRestart={() => {

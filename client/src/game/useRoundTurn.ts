@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import type { HubPlayer } from "../../../shared/hubTypes";
+import type { BotDifficulty, HubPlayer } from "../../../shared/hubTypes";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { useHubPeers } from "../network/useHubPeers";
 import type { GameState } from "./gameTypes";
@@ -37,7 +37,7 @@ type Options = {
   practice?: boolean;
   clockVersion: number;
   hostRound: GameState | null;
-  extraBotDiscardDelay: boolean;
+  botDifficulty?: BotDifficulty;
   updateHostRound: UpdateHostRound;
   onStartNextRound?: (roundNumber: number) => void;
   peers: ReturnType<typeof useHubPeers>;
@@ -123,7 +123,7 @@ function acceptRoundView(current: ReceivedView | null, view: RoundView, received
 
 export function useRoundTurn({
   hubId, gameNumber, hostId, playerId, members, firstDeadline, paused, gameFinished, resultsRound, seatingFriends, practice,
-  clockVersion, hostRound, extraBotDiscardDelay, updateHostRound, onStartNextRound, peers, now,
+  clockVersion, hostRound, botDifficulty, updateHostRound, onStartNextRound, peers, now,
 }: Options) {
   const { connectedPeers, hostConnected, relayedPeers, send } = peers;
   const [received, setReceived] = useState<ReceivedView | null>(null);
@@ -182,7 +182,7 @@ export function useRoundTurn({
   useLayoutEffect(() => {
     if (!isHost || gameFinished || paused || !hostRound) return;
     const time = performance.now();
-    const next = botScheduler.plan(hostRound, time, extraBotDiscardDelay);
+    const next = botScheduler.plan(hostRound, time, botDifficulty);
     if (!next) return;
     const timer = window.setTimeout(() => {
       const apply = next.take();
@@ -190,7 +190,7 @@ export function useRoundTurn({
       tickBotClock();
     }, Math.ceil(next.at - time));
     return () => window.clearTimeout(timer);
-  }, [botClock, botScheduler, extraBotDiscardDelay, gameFinished, hostRound, hubId, isHost, paused, updateHostRound]);
+  }, [botClock, botDifficulty, botScheduler, gameFinished, hostRound, hubId, isHost, paused, updateHostRound]);
 
   useEffect(() => {
     if (isHost && !paused && hostRound && allPlayersMemorized(hostRound)) {

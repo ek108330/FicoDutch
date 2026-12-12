@@ -2,6 +2,10 @@
   "isPrivate": "Hub Privé",
   "isFriendsOnly": "Hub Amis",
   "isAnonymous": "Partie anonyme",
-  "extraBotDiscardDelay": "Bot +1s",
+  "botDifficulty": {
+    "easy": { "label": "Bot facile", "maxReactionDelay": 2500 },
+    "standard": { "label": "Bot standard", "maxReactionDelay": 2000 },
+    "expert": { "label": "Bot expert", "maxReactionDelay": 1500 }
+  },
   "isUnranked": "Non classé"
 }

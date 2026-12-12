@@ -2,6 +2,8 @@ const { randomBytes, randomUUID } = require("crypto");
 const { emojis, historyPageSize, maxMessageLength, typingRefreshMs } = require("../shared/hubSocial.json");
 const endThresholds = require("../shared/endThresholds.json");
 const optionLabels = require("../shared/hubOptions.json");
+const { botDifficulty: botDifficulties, ...booleanOptions } = optionLabels;
+const botLevels = Object.keys(botDifficulties);
 const { validTheme, resolveBotNames } = require("./botNames");
 
 const hubs = new Map();
@@ -25,10 +27,11 @@ function hasRoomForFriend(hub) {
 
 function applyHubOptions(hub, settings) {
   const hostHasAccount = !!hub.players.find(({ isHost }) => isHost)?.accountId;
-  for (const option of Object.keys(optionLabels)) {
+  for (const option of Object.keys(booleanOptions)) {
     if (settings[option] === true && (option !== "isFriendsOnly" || hostHasAccount)) hub[option] = true;
     if (settings[option] === false) delete hub[option];
   }
+  if (botLevels.includes(settings.botDifficulty)) hub.botDifficulty = settings.botDifficulty;
 }
 
 function applyNextOptions(hub) {
@@ -41,10 +44,22 @@ function applyNextOptions(hub) {
 function toggleRoundOption(socketId, request) {
   const current = findPlayerHub(socketId);
   const hub = current?.hub;
-  if (!current?.player.isHost || hub.id !== request?.hubId || !hub.gameStarted || hub.hostPause || hub.manualPause ||
-      hub.gameNumber !== request.gameNumber || hub.resultsRound === undefined || hub.resultsRound !== request.roundNumber ||
+  if (!current?.player.isHost || hub.id !== request?.hubId || hub.hostPause || hub.manualPause ||
+      hub.gameNumber !== request.gameNumber ||
       hub.restartAt || hub.startingRound !== undefined || typeof request.option !== "string" || !Object.hasOwn(optionLabels, request.option)) return false;
   const { option } = request;
+  if (!hub.gameStarted) {
+    if (option !== "botDifficulty" || request.roundNumber !== undefined) return false;
+    const level = botLevels.indexOf(hub.botDifficulty ?? "easy");
+    hub.botDifficulty = botLevels[(level + 1) % botLevels.length];
+    return true;
+  }
+  if (hub.resultsRound === undefined || hub.resultsRound !== request.roundNumber) return false;
+  if (option === "botDifficulty") {
+    const level = botLevels.indexOf(hub.nextOptions?.botDifficulty ?? hub.botDifficulty ?? "easy");
+    hub.nextOptions = { ...hub.nextOptions, botDifficulty: botLevels[(level + 1) % botLevels.length] };
+    return true;
+  }
   const enabled = !(hub.nextOptions?.[option] ?? hub[option]);
   if (enabled && option === "isFriendsOnly" && !current.player.accountId) return false;
   hub.nextOptions = { ...hub.nextOptions, [option]: enabled };

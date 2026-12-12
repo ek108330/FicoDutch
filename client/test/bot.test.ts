@@ -48,19 +48,19 @@ function wake(clock: ReturnType<typeof createBotScheduler>, state: GameState, no
   return apply?.(state, at) ?? state;
 }
 
-test("Bot +1s ralentit les réactions, les défausses et les remplacements", () => {
-  for (const state of [table(["6", "4", "Q"], "3"), table(["6", "4", "Q"], "7")]) {
-    const normal = nextBot(state)!;
-    assert.ok(normal.action.kind === "replace" || normal.action.kind === "discard");
-    assert.deepEqual(getBotTurnStep(state, true), { ...normal, delay: normal.delay + 1_000 });
+test("la difficulté règle le délai de réaction et respecte la fin de manche", () => {
+  const reaction = presentDiscard({ ...table(["6", "4", "Q"]), currentPlayerId: "alice" }, [card("6", "discard")], 0);
+  for (const [level, maximum] of [["easy", 2_500], ["standard", 2_000], ["expert", 1_500]] as const) {
+    assert.equal(getBotReactionDelay(level, () => 0), 500);
+    assert.equal(getBotReactionDelay(level, () => 0.5), (500 + maximum) / 2);
+    const clock = createBotScheduler((_, difficulty) => getBotReactionDelay(difficulty, () => 1 - Number.EPSILON));
+    assert.equal(clock.plan(reaction, 0, level)?.at, maximum);
   }
-  const draw = table(["6", "4", "Q"]);
-  assert.deepEqual(getBotTurnStep(draw, true), nextBot(draw));
-  const reaction = presentDiscard({ ...draw, currentPlayerId: "alice" }, [card("6", "discard")], 0);
-  assert.equal(createBotScheduler(() => 900).plan(reaction, 0, true)?.at, 1_900);
+  const defaultClock = createBotScheduler((_, level) => getBotReactionDelay(level, () => 1 - Number.EPSILON));
+  assert.equal(defaultClock.plan(reaction, 0)?.at, 2_500);
   const final = { ...reaction, turn: { ...reaction.turn!, finalReaction: true as const, deadline: 3_000 } };
-  assert.equal(createBotScheduler(() => 1_999).plan(final, 0, true)?.at, 2_999);
-  assert.equal(createBotScheduler(() => 2_000).plan(final, 0, true), undefined);
+  assert.equal(createBotScheduler(() => 2_499).plan(final, 500)?.at, 2_999);
+  assert.equal(createBotScheduler(() => 2_500).plan(final, 500), undefined);
 });
 
 test("un bot ne mémorise que les cartes autorisées et ignore les valeurs cachées", () => {
@@ -184,10 +184,7 @@ test("les bots réagissent dans l’ordre de leur propre délai, avec ou sans Po
   }
 });
 
-test("les bots tirent un délai entre 0,5 et 2 secondes, conservé pendant une pause", () => {
-  assert.equal(getBotReactionDelay(() => 0), 500);
-  assert.equal(getBotReactionDelay(() => 0.5), 1_250);
-  assert.equal(getBotReactionDelay(() => 1 - Number.EPSILON), 2_000);
+test("les bots conservent le délai de réaction déjà tiré pendant une pause", () => {
   const state = competingBots();
   const clock = createBotScheduler((id) => id === "alice" ? 800 : 2_000);
   assert.equal(clock.plan(state, 0)?.at, 800);

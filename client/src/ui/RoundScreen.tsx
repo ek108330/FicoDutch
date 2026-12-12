@@ -40,7 +40,7 @@ type RoundScreenProps = {
   playerId: string;
   deadline: number;
   members: HubPlayer[];
-  extraBotDiscardDelay: boolean;
+  botDifficulty?: Hub["botDifficulty"];
   roundOptions?: HubOptions;
   onToggleRoundOption?: (option: HubOption, roundNumber: number) => void;
   roundRating: Hub["roundRating"];
@@ -87,7 +87,7 @@ function readGuide(key: string | undefined, defaultValue: boolean) {
 }
 
 export default function RoundScreen({
-  hubId, gameNumber = 1, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, extraBotDiscardDelay, roundOptions, onToggleRoundOption,
+  hubId, gameNumber = 1, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, botDifficulty, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
   peers, updateHostRound, onStartNextRound, nextRoundLocked, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariants, resultsRound, seatingFriends,
   friendDirectory, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice,
@@ -117,7 +117,7 @@ export default function RoundScreen({
   const paused = pause !== null;
   const manualPause = pause?.reason === "manual" ? pause : null;
   const turn = useRoundTurn({ hubId, gameNumber, hostId, playerId, members, firstDeadline, gameFinished,
-    hostRound, extraBotDiscardDelay, peers, updateHostRound, onStartNextRound,
+    hostRound, botDifficulty, peers, updateHostRound, onStartNextRound,
     now: manualPause?.startedAt ?? now, paused, resultsRound, seatingFriends, practice, clockVersion });
   const { scene, deadline, spectating, receive: receiveTurn } = turn;
   const phase = scene?.phase;

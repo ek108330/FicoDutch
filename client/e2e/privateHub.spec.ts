@@ -26,16 +26,23 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au lan
     expect(optionBox!.y).toBeGreaterThan(variantBox!.y + variantBox!.height);
     const tiles = options.getByRole("button");
     await expect(tiles).toHaveCount(4);
-    for (const tile of await tiles.all()) await expect(tile).toHaveAttribute("aria-pressed", "false");
+    for (const tile of await options.locator("[aria-pressed]").all()) await expect(tile).toHaveAttribute("aria-pressed", "false");
     await privateSetting.click();
     await expect(privateSetting).toHaveAttribute("aria-pressed", "true");
-    const botDelay = host.getByRole("button", { name: "Bot +1s" });
     await privateSetting.click();
     await expect(privateSetting).toHaveAttribute("aria-pressed", "false");
     await privateSetting.click();
     await expect(privateSetting).toHaveAttribute("aria-pressed", "true");
-    await botDelay.click();
-    await expect(botDelay).toHaveAttribute("aria-pressed", "true");
+    for (const [label, capture] of [
+      ["Bot facile", "01-bot-facile.png"], ["Bot standard", "02-bot-standard.png"], ["Bot expert", "03-bot-expert.png"],
+    ]) {
+      const difficulty = options.getByRole("button", { name: label, exact: true });
+      await expect(difficulty).toBeVisible();
+      await host.screenshot({ path: testInfo.outputPath(capture) });
+      await difficulty.click();
+    }
+    await expect(options.getByRole("button", { name: "Bot facile", exact: true })).toBeVisible();
+    await options.getByRole("button", { name: "Bot facile", exact: true }).click();
     await host.screenshot({ path: testInfo.outputPath("tuiles-options-hub.png") });
     await expect(privateHub(guest)).toContainText("Hub Privé · En attente");
     await expect(privateHub(guest)).not.toContainText("/6 joueurs");
@@ -51,8 +58,7 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au lan
     await host.getByRole("button", { name: `Accepter ${guestName("InvitePrive")}` }).click();
     await expect(guest.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(2);
     await expect(guest.getByRole("button", { name: "Hub Privé" })).toBeDisabled();
-    await expect(guest.getByRole("button", { name: "Bot +1s" })).toHaveAttribute("aria-pressed", "true");
-    await expect(guest.getByRole("button", { name: "Bot +1s" })).toBeDisabled();
+    await expect(guest.getByRole("button", { name: "Bot standard", exact: true })).toBeDisabled();
     await expect(guest.getByText("Aucune demande en attente", { exact: true })).toBeVisible();
     await host.getByRole("button", { name: `${guestName("InvitePrive")}`, exact: true }).click();
     await host.getByRole("button", { name: "Éjecter du Hub" }).click();

@@ -203,8 +203,16 @@ test("les choix d’options de l’hôte s’appliquent à la manche suivante et
   const live = getHub(hub.id);
   const results = { hubId: hub.id, gameNumber: 1, roundNumber: 1 };
   const privateOption = { ...results, option: "isPrivate" };
+  const lobbyDifficulty = { hubId: hub.id, gameNumber: 1, option: "botDifficulty" };
+  assert.equal(toggleRoundOption("options-guest", lobbyDifficulty), false);
+  assert.equal(live.botDifficulty, undefined);
+  for (const level of ["standard", "expert", "easy"]) {
+    assert.equal(toggleRoundOption("options-host", lobbyDifficulty), true);
+    assert.equal(live.botDifficulty, level);
+  }
   assert.ok(startHubGame("options-host", request).hub);
   assert.equal(toggleRoundOption("options-host", privateOption), false);
+  assert.equal(toggleRoundOption("options-host", lobbyDifficulty), false);
   assert.equal(openRoundResults("options-host", results), true);
   assert.equal(toggleRoundOption("options-guest", privateOption), false);
   assert.equal(toggleRoundOption("options-host", { ...privateOption, roundNumber: 2 }), false);
@@ -214,7 +222,11 @@ test("les choix d’options de l’hôte s’appliquent à la manche suivante et
   assert.equal(live.nextOptions.isPrivate, true);
   assert.equal(toggleRoundOption("options-host", privateOption), true);
   assert.equal(live.nextOptions.isPrivate, false);
-  assert.equal(toggleRoundOption("options-host", { ...results, option: "extraBotDiscardDelay" }), true);
+  const difficulty = { ...results, option: "botDifficulty" };
+  for (const level of ["standard", "expert"]) {
+    assert.equal(toggleRoundOption("options-host", difficulty), true);
+    assert.equal(live.nextOptions.botDifficulty, level);
+  }
   const ranking = { ...results, option: "isUnranked" };
   assert.equal(toggleRoundOption("options-host", ranking), true);
   assert.equal(live.isUnranked, undefined);
@@ -224,9 +236,9 @@ test("les choix d’options de l’hôte s’appliquent à la manche suivante et
   assert.equal(cancelNextRound("options-guest", results), false);
   assert.equal(cancelNextRound("options-host", results), true);
   assert.deepEqual(lockNextRound("options-host", results), { isUnranked: true });
-  assert.equal(live.extraBotDiscardDelay, undefined);
+  assert.equal(live.botDifficulty, "easy");
   assert.equal(publishRoundVariants("options-host", { ...results, roundNumber: 2, variants: hub.variants }), true);
-  assert.equal(live.extraBotDiscardDelay, true);
+  assert.equal(live.botDifficulty, "expert");
   assert.equal(live.isUnranked, true);
   assert.equal(live.startingRound, undefined);
   assert.equal(live.isPrivate, undefined);
@@ -237,7 +249,7 @@ test("les choix d’options de l’hôte s’appliquent à la manche suivante et
   assert.equal(toggleRoundOption("options-host", { ...privateOption, roundNumber: 2 }), true);
   assert.equal(restartHubGame("options-host", { ...results, variants: hub.variants }), true);
   assert.equal(live.isPrivate, true);
-  assert.equal(live.extraBotDiscardDelay, true);
+  assert.equal(live.botDifficulty, "expert");
   assert.equal(live.nextOptions, undefined);
 });
 

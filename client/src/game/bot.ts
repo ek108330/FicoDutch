@@ -1,3 +1,5 @@
+import hubOptions from "../../../shared/hubOptions.json" with { type: "json" };
+import type { BotDifficulty } from "../../../shared/hubTypes";
 import { getCardValue } from "./cards.ts";
 import type { BotObservation, GamePlayer, GameState, Power, PowerKind } from "./gameTypes";
 import { getHandLayout } from "./handLayout.ts";
@@ -8,12 +10,12 @@ import { playTurn, type TurnAction } from "./turn.ts";
 
 const unknownPoints = 7;
 const MIN_REACTION_MS = 500;
-const MAX_REACTION_MS = 2_000;
 type BotAction = { playerId: string; action: TurnAction };
 type BotStep = BotAction & { delay: number };
 
-export function getBotReactionDelay(random = Math.random) {
-  return MIN_REACTION_MS + Math.floor(random() * (MAX_REACTION_MS - MIN_REACTION_MS + 1));
+export function getBotReactionDelay(difficulty: BotDifficulty, random = Math.random) {
+  const maxDelay = hubOptions.botDifficulty[difficulty].maxReactionDelay;
+  return MIN_REACTION_MS + Math.floor(random() * (maxDelay - MIN_REACTION_MS + 1));
 }
 
 function knownFace(bot: GamePlayer, player: GamePlayer, position: number) {
@@ -92,7 +94,7 @@ export function getBotReactionCard(state: GameState, bot: GamePlayer) {
   });
 }
 
-export function getBotTurnStep(state: GameState, slowBots = false): BotStep | null {
+export function getBotTurnStep(state: GameState): BotStep | null {
   const { turn } = state;
   if (state.phase !== "playing" || !turn || turn.finalReaction || turn.completed || turn.power?.pendingSwap) return null;
   const bot = state.players.find(({ id, isBot, hasLeft }) => id === state.currentPlayerId && isBot && !hasLeft);
@@ -117,7 +119,7 @@ export function getBotTurnStep(state: GameState, slowBots = false): BotStep | nu
   }
 
   return {
-    playerId, delay: 820 + (slowBots ? 1_000 : 0),
+    playerId, delay: 820,
     action: take ? { kind: "replace", position: worst, handVersion: bot.handVersion } : { kind: "discard" },
   };
 }

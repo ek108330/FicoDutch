@@ -886,7 +886,7 @@ function App() {
           playerId={playerId ?? ""}
           deadline={memorizationDeadline}
           members={currentHub.players}
-          extraBotDiscardDelay={!!currentHub.extraBotDiscardDelay}
+          botDifficulty={currentHub.botDifficulty}
           roundOptions={{ ...currentHub, ...currentHub.nextOptions }}
           onToggleRoundOption={(option, roundNumber) => socket.emit("hub:round-option", {
             hubId: currentHub.id, gameNumber: currentHub.gameNumber, roundNumber, option,
@@ -950,6 +950,9 @@ function App() {
               onStart={() => startGame(currentHub)} onLeave={leaveHub}
               onAddBot={() => socket.emit("hub:add-bot", { hubId: currentHub.id })}
               onUpdate={(variants, endThreshold, access) => socket.emit("hub:update-settings", { variants, endThreshold, ...access })}
+              onCycleBotDifficulty={() => socket.emit("hub:round-option", {
+                hubId: currentHub.id, gameNumber: currentHub.gameNumber, option: "botDifficulty",
+              })}
               onRemove={(playerId) => socket.emit("hub:remove-guest", { hubId: currentHub.id, playerId })}
               onDecision={(requestId, accept) => socket.emit("hub:admission-decision", { hubId: currentHub.id, requestId, accept })} />
           ) : (
