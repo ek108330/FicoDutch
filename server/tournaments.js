@@ -5,30 +5,41 @@ const { profileRoom } = require("./friends");
 const { createReadCache } = require("./readCache");
 const { createTournamentStore, TournamentError } = require("./tournamentStore");
 
-function privateTournamentOptions(env = process.env) {
-  if (env.FICODUTCH_PRIVATE_TOURNAMENTS !== "1") return null;
-  const url = env.TOURNAMENT_DATABASE_URL;
-  const local = env.RENDER_EXTERNAL_URL ? undefined : env.FICODUTCH_TOURNAMENT_LOCAL_DB;
-  if ((!url && !local) || (url && url === env.DATABASE_URL) || (local && local !== "memory://" && local === env.FICODUTCH_LOCAL_DB)) {
-    throw new Error("Le service de tournoi doit utiliser une base d’essai indépendante.");
+function tournamentOptions(env = process.env) {
+  const isolated = env.FICODUTCH_PRIVATE_TOURNAMENTS === "1";
+  const previewHandle = isolated ? undefined : env.TOURNAMENT_PREVIEW_HANDLE?.trim();
+  if (!isolated && !previewHandle) return null;
+  const ids = new Set();
+  let database;
+  if (isolated) {
+    const url = env.TOURNAMENT_DATABASE_URL;
+    const local = env.RENDER_EXTERNAL_URL ? undefined : env.FICODUTCH_TOURNAMENT_LOCAL_DB;
+    if ((!url && !local) || (url && url === env.DATABASE_URL) || (local && local !== "memory://" && local === env.FICODUTCH_LOCAL_DB)) {
+      throw new Error("Le service de tournoi doit utiliser une base d’essai indépendante.");
+    }
+    database = { url: url || "", local: local || "" };
+    for (const id of (env.TOURNAMENT_ALLOWED_ACCOUNT_IDS ?? "").split(",").map((id) => id.trim().toLowerCase()).filter(Boolean)) {
+      if (!uuidPattern.test(id)) throw new Error("Identifiants de tournoi invalides.");
+      ids.add(id);
+    }
   }
-  const ids = new Set((env.TOURNAMENT_ALLOWED_ACCOUNT_IDS ?? "").split(",").map((id) => id.trim().toLowerCase()).filter(Boolean));
-  if ([...ids].some((id) => !uuidPattern.test(id))) throw new Error("Identifiants de tournoi invalides.");
   let config;
   try { config = env.TOURNAMENT_CONFIG ? JSON.parse(env.TOURNAMENT_CONFIG) : { default: {} }; }
   catch { config = null; }
   return {
-    database: { url: url || "", local: local || "" },
-    ids,
-    // Future public activation must use a separate deployment and explicit approval.
-    publicEnabled: false,
+    database, ids, previewHandle,
     schedule: (id) => config?.weeks?.[id] ?? config?.default,
   };
 }
 
+async function findTournamentPreviewAccount(db, handle) {
+  const { rows } = await db.query("SELECT id FROM accounts WHERE NOT is_demo_bot AND lower(handle) = lower($1)", [handle]);
+  return rows[0]?.id;
+}
+
 async function mountTournaments(app, io, db, options, { readAccount, acceptsOrigin, inClassic, onRewards }) {
   await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
-  const allowedId = (id) => options.publicEnabled || options.ids.has(id);
+  const allowedId = (id) => options.ids.has(id);
   const isAllowed = (account) => !!account && allowedId(account.id);
   const hidden = (_request, response) => response.status(404).json({ error: "Cette page est indisponible." });
   const pendingAvailability = new Map();
@@ -188,4 +199,4 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
   return { isAllowed, store, profileStats, totals: () => cachedTotals.get("totals", store.roundTotals) };
 }
 
-module.exports = { privateTournamentOptions, mountTournaments };
+module.exports = { tournamentOptions, findTournamentPreviewAccount, mountTournaments };

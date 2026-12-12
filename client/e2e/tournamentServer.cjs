@@ -43,9 +43,13 @@ async function seed() {
 }
 
 seed().then(() => {
-  process.env.FICODUTCH_PRIVATE_TOURNAMENTS = "1";
-  process.env.FICODUTCH_TOURNAMENT_LOCAL_DB = local;
+  const isolated = process.env.TEST_TOURNAMENT_ISOLATED === "1";
+  process.env.DATABASE_URL = "";
   process.env.TOURNAMENT_DATABASE_URL = "";
+  process.env.FICODUTCH_PRIVATE_TOURNAMENTS = isolated ? "1" : "0";
+  process.env.FICODUTCH_LOCAL_DB = isolated ? "" : local;
+  process.env.FICODUTCH_TOURNAMENT_LOCAL_DB = isolated ? local : "";
+  process.env.TOURNAMENT_PREVIEW_HANDLE = "Kevin";
   process.env.TOURNAMENT_ALLOWED_ACCOUNT_IDS = `${kevin},${second}`;
   require("../../server/index");
 }).catch((error) => { console.error(error); process.exitCode = 1; });

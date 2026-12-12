@@ -7,7 +7,7 @@ const { join } = require("node:path");
 const { createTournamentStore } = require("./tournamentStore");
 const { POINT, defaults, performance, rankPhase, tournamentWeek, scoreRound, readConfig } = require("./tournamentRules");
 const { createGame, updateGame, RECONNECT_MS } = require("./tournamentGame");
-const { privateTournamentOptions } = require("./tournaments");
+const { tournamentOptions, findTournamentPreviewAccount } = require("./tournaments");
 const { beginPlay } = require("../client/src/game/turn.ts");
 const { presentDiscard } = require("../client/src/game/reactions.ts");
 
@@ -53,9 +53,32 @@ test("la distribution autoritaire à six places reste identique après sérialis
   const moved = updateGame(fresh, null, account.id, now, now + 5_000, defaults);
   assert.equal(moved.state.game.phase, "memorization");
   assert.deepEqual(moved.state.game.drawPile, state.game.drawPile);
-  assert.equal(privateTournamentOptions({}), null);
-  assert.throws(() => privateTournamentOptions({ FICODUTCH_PRIVATE_TOURNAMENTS: "1",
+  assert.equal(tournamentOptions({}), null);
+  assert.throws(() => tournamentOptions({ FICODUTCH_PRIVATE_TOURNAMENTS: "1",
     TOURNAMENT_DATABASE_URL: "postgres://same", DATABASE_URL: "postgres://same" }));
+});
+
+test("l’aperçu principal retient uniquement l’identifiant du compte humain inscrit", async () => {
+  const kevin = randomUUID();
+  const tester = randomUUID();
+  const env = { TOURNAMENT_PREVIEW_HANDLE: " Kevin ", TOURNAMENT_ALLOWED_ACCOUNT_IDS: tester };
+  const preview = tournamentOptions(env);
+  assert.equal(preview.database, undefined);
+  assert.deepEqual([...preview.ids], []);
+  const isolated = tournamentOptions({ ...env, FICODUTCH_PRIVATE_TOURNAMENTS: "1", FICODUTCH_TOURNAMENT_LOCAL_DB: "memory://" });
+  assert.equal(isolated.previewHandle, undefined);
+  assert.deepEqual([...isolated.ids], [tester]);
+
+  const db = await openDatabase({ local: "memory://", url: "" });
+  try {
+    await db.query(`INSERT INTO accounts (id, handle, display_name, password_hash, is_demo_bot) VALUES
+      ($1, 'Kevin', 'AutrePseudo', 'unused', false),
+      ($2, 'Partenaire', 'Kevin', 'unused', false),
+      ($3, 'Kevin', 'Kevin', 'unused', true)`, [kevin, tester, randomUUID()]);
+    assert.equal(await findTournamentPreviewAccount(db, preview.previewHandle), kevin);
+    assert.equal(await findTournamentPreviewAccount(db, "kevin"), kevin);
+    assert.equal(await findTournamentPreviewAccount(db, "AutrePseudo"), undefined);
+  } finally { await db.close(); }
 });
 
 test("inscription unique, douze tentatives, clôture, repêchage, reprise et forfait définitif sont persistants", async () => {

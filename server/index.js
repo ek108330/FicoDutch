@@ -1317,8 +1317,9 @@ io.on("connection", (socket) => {
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
 async function start() {
-  const tournaments = process.env.FICODUTCH_PRIVATE_TOURNAMENTS === "1" ? require("./tournaments") : null;
-  const tournamentOptions = tournaments?.privateTournamentOptions();
+  const tournaments = process.env.FICODUTCH_PRIVATE_TOURNAMENTS === "1" || process.env.TOURNAMENT_PREVIEW_HANDLE
+    ? require("./tournaments") : null;
+  const tournamentOptions = tournaments?.tournamentOptions();
   const db = await openDatabase({ ...tournamentOptions?.database, metrics });
   guestSessions = await createGuestSessions(db);
   setInterval(() => {
@@ -1340,6 +1341,15 @@ async function start() {
   });
   if (db) {
     accountDatabase = db;
+    if (tournamentOptions?.previewHandle) {
+      const id = await tournaments.findTournamentPreviewAccount(db, tournamentOptions.previewHandle);
+      if (id) {
+        tournamentOptions.ids.add(id);
+        console.info("Aperçu privé du tournoi : compte autorisé trouvé.");
+      } else {
+        console.warn("Aperçu privé du tournoi : identifiant de connexion introuvable.");
+      }
+    }
     const rewardsStore = createRewardStore(db);
     matchStore = createMatchStore(db, notifyRewardBatch, () => invalidateRankings());
     const { seedDemoPopulation, seedGameBots } = require("./demoPopulation");
@@ -1361,7 +1371,7 @@ async function start() {
     const friends = mountFriends(app, io, db, readAccount, acceptsOrigin, (id) => playingAccounts.has(id));
     publishFriendPresence = friends.publishPresence;
     invalidateFriendProfiles = friends.invalidateProfiles;
-    if (tournamentOptions) tournamentService = await tournaments.mountTournaments(app, io, db, tournamentOptions, {
+    if (tournamentOptions?.ids.size) tournamentService = await tournaments.mountTournaments(app, io, db, tournamentOptions, {
       readAccount, acceptsOrigin, inClassic: (id) => !!findAccountHub(id), onRewards: notifyRewardBatch,
     });
     invalidateRankings = mountMatchRoutes(app, matchStore, readAccount, acceptsOrigin, tournamentService?.profileStats);

@@ -13,3 +13,5 @@ services:
         value: '24.x'
       - key: SERVE_CLIENT
         value: '1'
+      - key: TOURNAMENT_PREVIEW_HANDLE
+        value: Kevin

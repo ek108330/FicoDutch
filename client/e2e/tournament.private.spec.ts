@@ -89,3 +89,17 @@ test("le tournoi et ses événements sont cachés aux invités et comptes hors l
     expect(await socket.timeout(2_000).emitWithAck("tournament:action", { id: "fc0d0000-0000-4000-8000-000000000001", command: { type: "turn-action" } })).toBe(false);
   } finally { socket.disconnect(); }
 });
+
+test("Partenaire peut voir le tournoi uniquement sur le service d’essai", async ({ page, baseURL }, testInfo) => {
+  const isolated = process.env.TEST_TOURNAMENT_ISOLATED === "1";
+  await page.context().addCookies([cookie(baseURL!, "p")]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator(".home-identity")).toContainText("Partenaire");
+  const tile = page.getByRole("button", { name: "Ouvrir le tournoi hebdomadaire" });
+  if (isolated) await expect(tile).toBeVisible();
+  else await expect(tile).toHaveCount(0);
+  expect((await page.request.get("/api/tournament")).status()).toBe(isolated ? 200 : 404);
+  expect((await page.request.get("/tournoi")).status()).toBe(isolated ? 200 : 404);
+  await page.screenshot({ path: testInfo.outputPath(isolated ? "partenaire-tournoi-essai.png" : "partenaire-accueil-principal.png") });
+});

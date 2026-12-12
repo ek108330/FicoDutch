@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-const server = "http://127.0.0.1:15302";
+const port = process.env.TEST_TOURNAMENT_PORT ?? "15302";
+const server = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -11,6 +12,6 @@ export default defineConfig({
   webServer: {
     command: `"${process.execPath}" e2e/tournamentServer.cjs`,
     url: `${server}/healthz`,
-    env: { HOST: "127.0.0.1", PORT: "15302", CLIENT_ORIGINS: server, SERVE_CLIENT: "1" },
+    env: { HOST: "127.0.0.1", PORT: port, CLIENT_ORIGINS: server, SERVE_CLIENT: "1" },
   },
 });
