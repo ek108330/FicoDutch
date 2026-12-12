@@ -744,15 +744,16 @@ input {
 }
 
 .lobby-actions > .start-game-button {
-  flex-grow: 1.2;
-  border-color: transparent;
-  background: var(--tile-background);
-  color: var(--tile-ink);
+  flex-grow: 1.65;
+  border-color: #244e3b;
+  background: #254c39;
+  color: #f7fff8;
 }
 
-.lobby-actions > .start-game-button:not(:disabled):hover { background: var(--tile-hover-background); }
+.lobby-actions > .start-game-button:not(:disabled):hover { background: #1d3e2e; }
 
 .lobby-actions > .start-game-button:disabled {
+  border-color: transparent;
   background: #d5e1d7;
   color: #4a6153;
   cursor: not-allowed;
@@ -763,6 +764,7 @@ input {
   background: #913b36;
   color: #fff;
 }
+.lobby-actions > .lobby-leave:not(:only-child) { flex-grow: 0.55; }
 
 .lobby-chat {
   display: grid;
@@ -4538,7 +4540,7 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 }
 
 .home-stats button, .home-friends, .rating-podium, .archive-card, .account-card,
-.join-button:not(:disabled), .preview-button, .lobby-actions > .start-game-button:not(:disabled) {
+.join-button:not(:disabled), .preview-button {
   -webkit-backdrop-filter: brightness(0.64);
   backdrop-filter: brightness(0.64);
 }

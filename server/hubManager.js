@@ -374,13 +374,14 @@ function joinHub(hubId, socketId, pseudo, accountId, avatarStyle, avatarPhotoId,
   const hub = hubs.get(hubId);
   const returning = hub && returningPlayer(hub, { id: accountId, pseudo }, token);
   const invited = !!hub && approved && !!accountId && friendHostId === hub.hostId;
+  const admittedFromQueue = approved && (hub?.isPrivate ? !hub.gameStarted : !!hub);
   const needsBot = hub && hub.players.length >= hub.maxPlayers;
-  const canReplace = needsBot && replaceBot && !!accountId && friendHostId === hub.hostId && hasRoomForFriend(hub);
+  const canReplace = needsBot && replaceBot && (admittedFromQueue || (accountId && friendHostId === hub.hostId)) && hasRoomForFriend(hub);
   const activeRound = hub?.gameStarted && !hub.gameFinished &&
     (hub.resultsRound === undefined || hub.startingRound !== undefined);
   const waitingForBot = canReplace && activeRound;
   const botIndex = canReplace && !waitingForBot ? hub.players.findIndex(({ isBot }) => isBot) : -1;
-  if (!hub || (hub.gameFinished && !invited && botIndex < 0) || (needsBot && !waitingForBot && botIndex < 0) ||
+  if (!hub || (hub.gameFinished && !invited && !admittedFromQueue && botIndex < 0) || (needsBot && !waitingForBot && botIndex < 0) ||
       (hub.isPrivate && !returning && !invited && (!approved || hub.gameStarted)) ||
       (hub.isFriendsOnly && !returning && (!accountId || friendHostId !== hub.hostId)) ||
       (accountId && hub.players.some((player) => player.accountId === accountId)) ||

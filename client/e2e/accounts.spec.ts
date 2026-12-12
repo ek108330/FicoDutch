@@ -1608,6 +1608,66 @@ test("l’accueil montre deux rangées et demie d’amis et tronque les longs ps
   await page.screenshot({ path: testInfo.outputPath("accueil-amis-defilement-320.png") });
 });
 
+test("l’ouverture d’un Hub privé respecte le mode Hub Amis, les invitations valides et les demandes devenues incompatibles", async ({
+  page: host, browser, baseURL,
+}, testInfo) => {
+  const [member, hostFriend, invited, excluded] = await Promise.all(Array.from({ length: 4 }, () => browser.newPage({ baseURL })));
+  const server = "http://127.0.0.1:15301";
+  const headers = { Origin: baseURL! };
+  async function id(page: Page) {
+    return (await (await page.request.get(`${server}/api/session`)).json()).account.id as string;
+  }
+  async function makeFriends(first: Page, second: Page) {
+    expect((await first.request.post(`${server}/api/friends/${await id(second)}`, { headers, data: { action: "request" } })).ok()).toBe(true);
+    expect((await second.request.post(`${server}/api/friends/${await id(first)}`, { headers, data: { action: "accept" } })).ok()).toBe(true);
+  }
+  const privateSetting = host.getByRole("button", { name: "Hub Privé" });
+  const friendsSetting = host.getByRole("button", { name: "Hub Amis" });
+  const queue = host.getByRole("list", { name: "Demandes d’admission" });
+  const roster = host.getByRole("list", { name: "Joueurs présents" });
+  try {
+    await host.setViewportSize({ width: 390, height: 844 });
+    await excluded.setViewportSize({ width: 390, height: 844 });
+    for (const [page, name] of [[host, "HoteOuverture"], [member, "MembreOuverture"], [hostFriend, "AmieOuverture"],
+      [invited, "InviteOuverture"], [excluded, "ExcluOuverture"]] as const) await signIn(page, name, true);
+    await makeFriends(host, hostFriend);
+    await makeFriends(host, excluded);
+    await makeFriends(member, invited);
+
+    await host.getByRole("button", { name: "Créer un Hub" }).click();
+    await join(member, "HoteOuverture");
+    await expect(roster.getByRole("listitem")).toHaveCount(2);
+    await privateSetting.click();
+    for (const [page, name] of [[hostFriend, "AmieOuverture"], [excluded, "ExcluOuverture"], [invited, "InviteOuverture"]] as const) {
+      await join(page, "HoteOuverture");
+      await expect(queue.getByText(name, { exact: true })).toBeVisible();
+    }
+    await member.getByRole("list", { name: "Liste d’amis" }).getByRole("button", { name: /^InviteOuverture/ }).click();
+    const invitation = invited.getByRole("dialog", { name: "Invitation à un Hub" });
+    await expect(invitation).toBeVisible();
+    await friendsSetting.click();
+    await expect(friendsSetting).toHaveAttribute("aria-pressed", "true");
+    await expect(queue.locator("li strong")).toHaveText(["InviteOuverture", "ExcluOuverture", "AmieOuverture"]);
+    expect((await host.request.delete(`${server}/api/friends/${await id(excluded)}`, { headers })).ok()).toBe(true);
+    await host.screenshot({ path: testInfo.outputPath("file-privee-hub-amis.png") });
+
+    await privateSetting.click();
+    await expect(queue).toHaveCount(0);
+    await expect(friendsSetting).toHaveAttribute("aria-pressed", "true");
+    await expect(excluded.getByText("Ta demande d’accès au Hub a été annulée.")).toBeVisible();
+    await expect(invitation).not.toBeVisible();
+    for (const page of [hostFriend, invited]) await expect(page.getByRole("heading", { name: "Hub de HoteOuverture" })).toBeVisible();
+    await expect(roster.getByRole("listitem")).toHaveCount(4);
+    const events = host.getByRole("log", { name: "Messages du Hub" }).locator(".chat-system strong");
+    await expect(events.filter({ hasText: /(?:Amie|Invite)Ouverture rejoint/ })).toHaveText([
+      "AmieOuverture rejoint le Hub.", "InviteOuverture rejoint le Hub.",
+    ]);
+    await expect(events.getByText("Invitation annulée pour InviteOuverture.")).toHaveCount(0);
+    await host.screenshot({ path: testInfo.outputPath("ouverture-hub-amis-admissions.png") });
+    await excluded.screenshot({ path: testInfo.outputPath("ouverture-hub-amis-annulation.png") });
+  } finally { await Promise.all([member, hostFriend, invited, excluded].map((page) => page.close())); }
+});
+
 test("le Hub Amis exige une amitié acceptée, avec ou sans validation de l’hôte", async ({ page: host, browser, baseURL }, testInfo) => {
   const [friend, stranger, guest] = await Promise.all(Array.from({ length: 3 }, () => browser.newPage({ baseURL })));
   const name = "HoteAmis";

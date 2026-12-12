@@ -164,10 +164,10 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
           {isHost && <button type="button" onClick={onAddBot} disabled={!connected || hub.players.length >= hub.maxPlayers}>
             Ajouter un bot
           </button>}
+          <button type="button" className="lobby-leave" onClick={onLeave}>Annuler</button>
           {isHost && <button type="button" className="start-game-button" disabled={!canStart} onClick={onStart}>
             Lancer la partie
           </button>}
-          <button type="button" className="lobby-leave" onClick={onLeave}>Annuler</button>
         </div>
       </footer>
       <dialog className="hub-management lobby-player-actions" ref={playerActions} aria-labelledby={playerActionsTitle}

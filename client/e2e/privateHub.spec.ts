@@ -1,13 +1,13 @@
 import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { io } from "socket.io-client";
-import type { HubDirectorySnapshot } from "../../shared/hubTypes";
+import type { HubAdmission, HubDirectorySnapshot, HubMembership } from "../../shared/hubTypes";
 import { chooseHomeTheme, discard, drawDeck, drawnCard, expectScreenFits, fixDeckOrder, openLobby, openSettings, openTwoPlayerHub } from "./tableFlow";
 
 const privateHub = (page: Page) => page.locator(".hub-item").filter({ hasText: `Hub de ${guestName("SalonPrive")}` });
 const requestAdmission = (page: Page) => privateHub(page).getByRole("button", { name: "Rejoindre" }).click();
 
-test("le Hub privé réserve les admissions à l’hôte et ferme la file au complet ou au lancement", async ({
+test("le Hub privé réserve les admissions à l’hôte et ferme la file au lancement", async ({
   page: host, browser, baseURL,
 }, testInfo) => {
   const viewport = { width: 390, height: 780 };
@@ -67,11 +67,6 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au com
       await host.getByRole("button", { name: "Ajouter un bot" }).click();
       await expect(host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(count);
     }
-    await expect(outsider.getByText("La demande d’admission a été clôturée.")).toBeVisible();
-    await expect(host.getByRole("button", { name: `Accepter ${guestName("AttentePrive")}` })).toHaveCount(0);
-    await host.getByRole("button", { name: "Flocon", exact: true }).click();
-    await host.getByRole("button", { name: "Éjecter du Hub" }).click();
-    await requestAdmission(outsider);
     await expect(host.getByRole("button", { name: `Accepter ${guestName("AttentePrive")}` })).toBeVisible();
     await host.getByRole("button", { name: "Lancer la partie" }).click();
     await expect(privateHub(outsider)).toContainText("Hub Privé · En partie");
@@ -82,7 +77,7 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au com
   }
 });
 
-test("une longue file privée défile et se filtre sans déplacer le bouton de lancement", async ({
+test("une longue file privée affiche les demandes récentes en premier et les admet dans l’ordre inverse à l’ouverture", async ({
   page: host,
 }, testInfo) => {
   await host.setViewportSize({ width: 390, height: 800 });
@@ -96,18 +91,39 @@ test("une longue file privée défile et se filtre sans déplacer le bouton de l
     auth: { buildRevision: "abcdef0123456789abcdef0123456789abcdef01" },
   }));
   const names: string[] = [];
+  const memberships: (HubMembership | undefined)[] = [];
+  const admissions: (HubAdmission | undefined)[] = [];
+  for (const [index, applicant] of applicants.entries()) {
+    applicant.on("hub:joined", (membership: HubMembership) => { memberships[index] = membership; });
+    applicant.on("hub:admission", (admission: HubAdmission) => { admissions[index] = admission; });
+  }
   try {
     await chooseHomeTheme(host, "Noël");
     await host.getByRole("button", { name: "Créer un Hub" }).click();
     const privateSetting = host.getByRole("button", { name: "Hub Privé" });
+    const start = host.getByRole("button", { name: "Lancer la partie" });
+    const cancel = host.getByRole("button", { name: "Annuler", exact: true });
+    await expect(start).toBeDisabled();
+    await expect(start).toHaveCSS("background-color", "rgb(213, 225, 215)");
+    await host.screenshot({ path: testInfo.outputPath("lancement-hub-desactive.png") });
     await privateSetting.click();
     await expect(privateSetting).toHaveAttribute("aria-pressed", "true");
     await host.getByRole("button", { name: "Ajouter un bot" }).click();
     const botCard = host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem").filter({ hasText: "Flocon" });
     await expect(botCard.getByRole("button", { name: "Flocon", exact: true })).toHaveAttribute("aria-haspopup", "dialog");
 
-    const start = host.getByRole("button", { name: "Lancer la partie" });
     await expect(start).toBeEnabled();
+    await host.mouse.move(0, 0);
+    await expect(start).toHaveCSS("background-color", "rgb(37, 76, 57)");
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 800 }]) {
+      await host.setViewportSize(viewport);
+      const [launch, leave] = await Promise.all([start.boundingBox(), cancel.boundingBox()]);
+      expect(launch!.x - leave!.x - leave!.width).toBeCloseTo(6, 0);
+      expect(launch!.width).toBeGreaterThan(2 * leave!.width);
+      expect(launch!.height).toBe(leave!.height);
+      expect(launch!.y).toBe(leave!.y);
+      await host.screenshot({ path: testInfo.outputPath(`lancement-hub-${viewport.width}.png`) });
+    }
     const before = await start.boundingBox();
     const search = host.getByRole("searchbox", { name: "Rechercher un pseudo" });
     const queue = host.getByRole("list", { name: "Demandes d’admission" });
@@ -134,6 +150,7 @@ test("une longue file privée défile et se filtre sans déplacer le bouton de l
       if (index === 9) await expect(search).toHaveCount(0);
     }
     await expect(search).toBeVisible();
+    await expect(queue.locator("li strong")).toHaveText([...names].reverse());
     const boxes = await Promise.all([0, 1, 2].map((index) => queue.getByRole("listitem").nth(index).boundingBox()));
     expect(boxes[0]!.y).toEqual(boxes[1]!.y);
     expect(boxes[0]!.x).toBeLessThan(boxes[1]!.x);
@@ -166,6 +183,35 @@ test("une longue file privée défile et se filtre sans déplacer le bouton de l
     await rows.first().getByRole("button", { name: `Refuser ${applicant}` }).click();
     await expect(host.getByText("Aucun pseudo trouvé.")).toBeVisible();
     expect(await start.boundingBox()).toEqual(beforeSearch);
+
+    await privateSetting.click();
+    await expect(host.getByRole("region", { name: "File d’attente" })).toHaveCount(0);
+    await expect.poll(() => memberships.filter(Boolean).length).toBe(5);
+    await expect.poll(() => admissions[5]?.status).toBe("capacity");
+    expect(memberships.slice(0, 5).every(Boolean)).toBe(true);
+    expect(admissions[6]?.status).toBe("capacity");
+    const roster = host.getByRole("list", { name: "Joueurs présents" });
+    await expect(roster.getByRole("listitem")).toHaveCount(6);
+    await expect(roster.getByRole("img", { name: "Bot" })).toHaveCount(0);
+    const chat = host.getByRole("log", { name: "Messages du Hub" }).locator(".chat-system strong");
+    await expect(chat).toHaveText(names.slice(0, 5).map((name) => `${name} rejoint le Hub.`));
+    await host.screenshot({ path: testInfo.outputPath("hub-public-apres-admissions.png") });
+
+    const hub = memberships[4]!.hub;
+    const cardCounts = Object.fromEntries(hub.players.map(({ id }) => [id, 4]));
+    const startRequest = { hubId: hub.id, cardCounts, variants: hub.variants, endThreshold: hub.endThreshold };
+    expect(await host.evaluate(async (request) => {
+      // Start on the server without a WebRTC game driver for these socket-only applicants.
+      const modulePath = "/src/network/socket.ts";
+      const { socket } = await import(/* @vite-ignore */ modulePath);
+      return socket.timeout(5_000).emitWithAck("hub:start", request) as Promise<boolean>;
+    }, startRequest)).toBe(true);
+    applicants[0].emit("hub:leave", {});
+    await expect.poll(() => memberships[5]?.hub.gameStarted).toBe(true);
+    expect(memberships[5]?.hub.initialCardCounts).toEqual(cardCounts);
+    expect(memberships[5]?.hub.initialCardCounts).not.toHaveProperty(memberships[5]!.session.playerId);
+    expect(memberships[6]).toBeUndefined();
+    expect(admissions[6]?.status).toBe("capacity");
   } finally {
     applicants.forEach((client) => client.disconnect());
   }

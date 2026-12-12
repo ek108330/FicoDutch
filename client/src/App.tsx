@@ -102,7 +102,7 @@ function App() {
   const [guestMode, setGuestMode] = useState(() => sessionStorage.getItem(guestModeKey) === "1");
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const themeDialog = useRef<HTMLDialogElement>(null);
-  const [pendingAdmission, setPendingAdmission] = useState<{ hubId: string; nextRound: boolean } | null>(null);
+  const [pendingAdmission, setPendingAdmission] = useState<{ hubId: string; status: "waiting" | "capacity" | "next-round" } | null>(null);
   const [currentHub, setCurrentHub] = useState<CurrentHub | null>(null);
   const [session, setSession] = useState(readHubSession);
   const [networkReady, setNetworkReady] = useState(false);
@@ -557,10 +557,11 @@ function App() {
     }
 
     function onAdmission({ hubId, status }: HubAdmission) {
-      setPendingAdmission((pending) => status === "waiting" || status === "next-round"
-        ? { hubId, nextRound: status === "next-round" } : pending?.hubId === hubId ? null : pending);
+      setPendingAdmission((pending) => status === "waiting" || status === "capacity" || status === "next-round"
+        ? { hubId, status } : pending?.hubId === hubId ? null : pending);
       if (status === "next-round") setPreviewHubId(null);
       setSessionNotice(status === "closed" ? "La demande d’admission a été clôturée."
+        : status === "invalidated" ? "Ta demande d’accès au Hub a été annulée."
         : status === "refused" ? "L’hôte a refusé la demande d’admission." : null);
     }
 
@@ -999,8 +1000,9 @@ function App() {
                             ? <span>Hub Privé{hub.isFriendsOnly && " · Amis"} · {hub.gameFinished ? "Terminée" : hub.gameStarted ? "En partie" : "En attente"}</span>
                             : <span>{hub.isFriendsOnly ? "Hub Amis · " : `${hub.playerCount}/${hub.maxPlayers} joueurs · `}{hubStatusLabels[hub.status]}</span>}
                           {hub.isUnranked && <span>Non classé</span>}
-                          {pendingAdmission?.hubId === hub.id && <span role="status">{pendingAdmission.nextRound
-                            ? "En attente de la prochaine manche" : "En attente de validation"}</span>}
+                          {pendingAdmission?.hubId === hub.id && <span role="status">{pendingAdmission.status === "next-round"
+                            ? "En attente de la prochaine manche" : pendingAdmission.status === "capacity"
+                              ? "En attente d’une place" : "En attente de validation"}</span>}
                         </div>
                         <div className="hub-actions">
                           {!hub.isPrivate && <button type="button" className="preview-button" aria-label={`Aperçu du ${hub.name}`}
