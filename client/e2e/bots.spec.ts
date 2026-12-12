@@ -166,15 +166,15 @@ test("un bot utilise le Valet et les deux joueurs humains voient l’échange", 
   }
 });
 
-const reactionScenarios = [
-  { level: "facile", sample: 0.5, delay: 2_250 },
-  { level: "standard", sample: 0.2, delay: 1_300 },
-  { level: "expert", sample: 0.5, delay: 1_250 },
-  { level: "débutant", sample: 0.65, delay: 3_300 },
+const timingScenarios = [
+  { level: "facile", sample: 0.5, reactionDelay: 2_250, turnDelay: 1_820 },
+  { level: "standard", sample: 0.2, reactionDelay: 1_300, turnDelay: 1_320 },
+  { level: "expert", sample: 0.5, reactionDelay: 1_250, turnDelay: 1_070 },
+  { level: "débutant", sample: 0.65, reactionDelay: 3_300, turnDelay: 2_820 },
 ];
 
-for (const [index, { level, sample, delay }] of reactionScenarios.entries()) {
-  test(`Bot ${level} réagit à la défausse dans le délai de son niveau`, async ({ page }, testInfo) => {
+for (const [index, { level, sample, reactionDelay, turnDelay }] of timingScenarios.entries()) {
+  test(`Bot ${level} joue son tour et réagit dans les délais de son niveau`, async ({ page }, testInfo) => {
     test.setTimeout(40_000);
     await page.setViewportSize({ width: 393, height: 702 });
     await fixDeckOrder(page);
@@ -184,13 +184,34 @@ for (const [index, { level, sample, delay }] of reactionScenarios.entries()) {
     const adjacent = page.getByRole("button", { name: "+1 / -1", exact: true });
     await adjacent.click();
     await expect(adjacent).toHaveAttribute("aria-pressed", "true");
-    for (const previous of reactionScenarios.slice(0, index)) {
+    for (const previous of timingScenarios.slice(0, index)) {
       await page.getByRole("button", { name: `Bot ${previous.level}`, exact: true }).click();
     }
     await expect(page.getByRole("button", { name: `Bot ${level}`, exact: true })).toBeVisible();
+    await page.evaluate(() => {
+      const { dataset } = document.documentElement;
+      const observer = new MutationObserver(() => {
+        if (document.querySelector('[aria-label^="Carte tirée par "]')) {
+          dataset.botDrawnAt ??= String(performance.now());
+        }
+        if (dataset.botDrawnAt && document.querySelector('[data-card-animation="bot-discard"]')) {
+          dataset.botPlayedAt = String(performance.now());
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+    });
     await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
-    await expectLocalTurn(page, 24_000);
+    await expect(page.getByRole("img", { name: /^Carte tirée par / })).toBeVisible({ timeout: 26_000 });
+    await page.screenshot({ path: testInfo.outputPath(`bot-${level}-joue.png`) });
+    await expectLocalTurn(page, 7_000);
     await expect(discard(page)).toHaveAccessibleName("Défausse, Dame de pique");
+    const elapsedTurn = await page.evaluate(() => {
+      const { botDrawnAt, botPlayedAt } = document.documentElement.dataset;
+      return Number(botPlayedAt) - Number(botDrawnAt);
+    });
+    expect(elapsedTurn).toBeGreaterThan(turnDelay - 140);
+    expect(elapsedTurn).toBeLessThan(turnDelay + 220);
 
     const table = page.locator(".game-table");
     await table.evaluate((game, randomSample) => {
@@ -212,8 +233,8 @@ for (const [index, { level, sample, delay }] of reactionScenarios.entries()) {
     await expect(page.locator(".position-top .playing-card")).toHaveCount(3);
     const waited = await table.evaluate((game) =>
       Number(game.getAttribute("data-reaction-after-discard")) - Number(game.getAttribute("data-discard-jack")));
-    expect(waited).toBeGreaterThan(delay - 140);
-    expect(waited).toBeLessThan(delay + 220);
+    expect(waited).toBeGreaterThan(reactionDelay - 140);
+    expect(waited).toBeLessThan(reactionDelay + 220);
     await page.screenshot({ path: testInfo.outputPath(`bot-${level}-reagit.png`) });
   });
 }

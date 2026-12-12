@@ -93,7 +93,7 @@ export function getBotReactionCard(state: GameState, bot: GamePlayer) {
   });
 }
 
-export function getBotTurnStep(state: GameState): BotStep | null {
+export function getBotTurnStep(state: GameState, difficulty: BotDifficulty = "easy"): BotStep | null {
   const { turn } = state;
   if (state.phase !== "playing" || !turn || turn.finalReaction || turn.completed || turn.power?.pendingSwap) return null;
   const bot = state.players.find(({ id, isBot, hasLeft }) => id === state.currentPlayerId && isBot && !hasLeft);
@@ -118,7 +118,7 @@ export function getBotTurnStep(state: GameState): BotStep | null {
   }
 
   return {
-    playerId, delay: 820,
+    playerId, delay: 820 + hubOptions.botDifficulty[difficulty].extraTurnPlayDelay,
     action: take ? { kind: "replace", position: worst, handVersion: bot.handVersion } : { kind: "discard" },
   };
 }

@@ -69,7 +69,7 @@ export function createBotScheduler(
     const announcement = dutchAnnouncementRemaining(state, now);
     const readyAt = announcement ? now + announcement : 0;
     if (state.cardMotion?.move.kind === "swap") swapSettlesAt = state.cardMotion.at + SWAP_SETTLE_MS;
-    const step = getBotTurnStep(state);
+    const step = getBotTurnStep(state, difficulty);
     if (!step) turn = undefined;
     else if (!turn || !sameTurnStage(turn.state, state)) {
       turn = { state, at: Math.max(now, readyAt) + step.delay, played: false };
@@ -136,7 +136,7 @@ export function createBotScheduler(
         pending.played = true;
         return (latest, time) => {
           if (!sameTurnStage(state, latest)) return latest;
-          const current = getBotTurnStep(latest);
+          const current = getBotTurnStep(latest, difficulty);
           return current ? playBotStep(latest, current, time) : latest;
         };
       } });

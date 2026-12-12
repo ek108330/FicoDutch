@@ -67,6 +67,22 @@ test("la difficulté règle le délai de réaction et respecte la fin de manche"
   assert.equal(slowBeginner.plan(final, 0, "beginner"), undefined);
 });
 
+test("la difficulté ajoute un délai au remplacement et à la défausse du tour", () => {
+  const hand: CardRank[] = ["6", "4", "Q"];
+  const draw = table(hand);
+  const power = table(hand, undefined, "look-own");
+  const replace = table(hand, "3");
+  const discard = table(hand, "7");
+  for (const [level, delay] of [["beginner", 2_820], ["easy", 1_820], ["standard", 1_320], ["expert", 1_070]] as const) {
+    assert.equal(getBotTurnStep(draw, level)?.delay, 650);
+    assert.equal(getBotTurnStep(power, level)?.delay, 720);
+    assert.equal(getBotTurnStep(replace, level)?.action.kind, "replace");
+    assert.equal(getBotTurnStep(discard, level)?.action.kind, "discard");
+    assert.equal(createBotScheduler().plan(replace, 0, level)?.at, delay);
+    assert.equal(createBotScheduler().plan(discard, 0, level)?.at, delay);
+  }
+});
+
 test("un bot ne mémorise que les cartes autorisées et ignore les valeurs cachées", () => {
   for (const sixCards of [false, true]) {
     const round = createRound(members, { ...DEFAULT_VARIANTS, sixCards }, 100);
@@ -89,7 +105,6 @@ test("le bot remplace sa pire carte uniquement si la carte tirée est meilleure 
   const take = table(["6", "4", "Q"], "3");
   const better = nextBot(take)!;
   assert.deepEqual(better.action, { kind: "replace", position: 2, handVersion: 0 });
-  assert.ok(better.delay > 0 && better.delay < 1_000);
   const played = step(take);
   assert.deepEqual(played.players[0].cards.map(({ rank }) => rank), ["6", "4", "3"]);
   assert.equal(played.discardPile.at(-1)?.rank, "Q");
@@ -204,7 +219,7 @@ test("une réaction en préparation et la réflexion du bot actif avancent en pa
   assert.equal(drawn.turn?.drawnCard?.id, "drawn");
   const reacted = wake(clock, drawn, 650, 1_200);
   assert.equal(reacted.reaction.notice?.playerId, "bot");
-  const discarded = wake(clock, reacted, 1_200, 1_470);
+  const discarded = wake(clock, reacted, 1_200, 2_470);
   assert.equal(discarded.discardPile.at(-1)?.id, "drawn");
 });
 
