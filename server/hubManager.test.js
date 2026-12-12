@@ -206,7 +206,7 @@ test("les choix d’options de l’hôte s’appliquent à la manche suivante et
   const lobbyDifficulty = { hubId: hub.id, gameNumber: 1, option: "botDifficulty" };
   assert.equal(toggleRoundOption("options-guest", lobbyDifficulty), false);
   assert.equal(live.botDifficulty, undefined);
-  for (const level of ["standard", "expert", "easy"]) {
+  for (const level of ["standard", "expert", "beginner", "easy"]) {
     assert.equal(toggleRoundOption("options-host", lobbyDifficulty), true);
     assert.equal(live.botDifficulty, level);
   }
@@ -223,7 +223,7 @@ test("les choix d’options de l’hôte s’appliquent à la manche suivante et
   assert.equal(toggleRoundOption("options-host", privateOption), true);
   assert.equal(live.nextOptions.isPrivate, false);
   const difficulty = { ...results, option: "botDifficulty" };
-  for (const level of ["standard", "expert"]) {
+  for (const level of ["standard", "expert", "beginner"]) {
     assert.equal(toggleRoundOption("options-host", difficulty), true);
     assert.equal(live.nextOptions.botDifficulty, level);
   }
@@ -238,7 +238,7 @@ test("les choix d’options de l’hôte s’appliquent à la manche suivante et
   assert.deepEqual(lockNextRound("options-host", results), { isUnranked: true });
   assert.equal(live.botDifficulty, "easy");
   assert.equal(publishRoundVariants("options-host", { ...results, roundNumber: 2, variants: hub.variants }), true);
-  assert.equal(live.botDifficulty, "expert");
+  assert.equal(live.botDifficulty, "beginner");
   assert.equal(live.isUnranked, true);
   assert.equal(live.startingRound, undefined);
   assert.equal(live.isPrivate, undefined);
@@ -249,7 +249,7 @@ test("les choix d’options de l’hôte s’appliquent à la manche suivante et
   assert.equal(toggleRoundOption("options-host", { ...privateOption, roundNumber: 2 }), true);
   assert.equal(restartHubGame("options-host", { ...results, variants: hub.variants }), true);
   assert.equal(live.isPrivate, true);
-  assert.equal(live.botDifficulty, "expert");
+  assert.equal(live.botDifficulty, "beginner");
   assert.equal(live.nextOptions, undefined);
 });
 

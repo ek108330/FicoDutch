@@ -14,7 +14,7 @@ const dealing = (page: Page) => page.getByRole("region", { name: "Distribution d
 const sixCards = (page: Page) => page.getByRole("button", { name: "6 cartes", exact: true });
 const restartThreshold = (page: Page) => page.getByRole("slider", { name: "Seuil de fin" });
 const chat = (page: Page) => page.getByRole("region", { name: "Chat du Hub" });
-const botLevel = (page: Page, level: "facile" | "standard" | "expert") =>
+const botLevel = (page: Page, level: "facile" | "standard" | "expert" | "débutant") =>
   page.getByRole("button", { name: `Bot ${level}`, exact: true });
 const optionsToggle = (page: Page) => page.getByRole("button", { name: "Options", exact: true });
 const roundOptions = (page: Page) => page.getByRole("group", { name: "Options de la prochaine manche", exact: true });
@@ -126,6 +126,8 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await botLevel(host, "standard").click();
     await expect(botLevel(guest, "expert")).toBeDisabled();
     await botLevel(host, "expert").click();
+    await expect(botLevel(guest, "débutant")).toBeDisabled();
+    await botLevel(host, "débutant").click();
     await expect(botLevel(guest, "facile")).toBeDisabled();
     const menuTrack = /^menu-(harp|loading)\.mp3$/;
     await expectMusic(guest, menuTrack, true);

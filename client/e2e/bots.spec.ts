@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeTurn, closeSettings, discard, discardDrawn, drawDeck, expectScreenFits, expectLocalTurn,
+import { activeTurn, closeSettings, discard, drawDeck, expectScreenFits, expectLocalTurn,
   chooseHomeTheme, fixDeckOrder, openLobby, openManagement, openSettings, openTwoPlayerHub } from "./tableFlow";
 
 test("deux joueurs gardent leur thème et voient le même nom de bot", async ({ page: host, browser, baseURL }, testInfo) => {
@@ -167,9 +167,10 @@ test("un bot utilise le Valet et les deux joueurs humains voient l’échange", 
 });
 
 const reactionScenarios = [
-  { level: "facile", sample: 0.12, delay: 1_240 },
-  { level: "standard", sample: 0.25, delay: 1_225 },
+  { level: "facile", sample: 0.5, delay: 2_250 },
+  { level: "standard", sample: 0.2, delay: 1_300 },
   { level: "expert", sample: 0.5, delay: 1_250 },
+  { level: "débutant", sample: 0.65, delay: 3_300 },
 ];
 
 for (const [index, { level, sample, delay }] of reactionScenarios.entries()) {
@@ -197,17 +198,20 @@ for (const [index, { level, sample, delay }] of reactionScenarios.entries()) {
       Math.random = () => randomSample;
       new MutationObserver(() => {
         const rank = game.querySelector(".discard-slot > .card-face b")?.textContent;
-        if (rank === "4") game.dataset.discardFour ??= String(performance.now());
-        if ((rank === "3" || rank === "5") && game.dataset.discardFour) {
+        if (rank === "J") game.dataset.discardJack ??= String(performance.now());
+        if (rank === "10" && game.dataset.discardJack) {
           game.dataset.reactionAfterDiscard ??= String(performance.now());
         }
       }).observe(game, { childList: true, subtree: true });
     }, sample);
     await drawDeck(page).click();
-    await discardDrawn(page);
+    await page.getByRole("button", { name: "Remplacer la carte 2", exact: true }).click();
+    // Le Valet maintient le tour de l’hôte pendant que le bot peut poser son 10.
+    await expect(page.getByRole("heading", { name: "Pouvoir du Valet" })).toBeVisible();
+    await expect(discard(page)).toHaveAccessibleName("Défausse, 10 de pique");
     await expect(page.locator(".position-top .playing-card")).toHaveCount(3);
     const waited = await table.evaluate((game) =>
-      Number(game.getAttribute("data-reaction-after-discard")) - Number(game.getAttribute("data-discard-four")));
+      Number(game.getAttribute("data-reaction-after-discard")) - Number(game.getAttribute("data-discard-jack")));
     expect(waited).toBeGreaterThan(delay - 140);
     expect(waited).toBeLessThan(delay + 220);
     await page.screenshot({ path: testInfo.outputPath(`bot-${level}-reagit.png`) });

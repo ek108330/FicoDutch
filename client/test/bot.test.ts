@@ -50,7 +50,9 @@ function wake(clock: ReturnType<typeof createBotScheduler>, state: GameState, no
 
 test("la difficulté règle le délai de réaction et respecte la fin de manche", () => {
   const reaction = presentDiscard({ ...table(["6", "4", "Q"]), currentPlayerId: "alice" }, [card("6", "discard")], 0);
-  for (const [level, minimum, maximum] of [["easy", 1_000, 3_000], ["standard", 800, 2_500], ["expert", 500, 2_000]] as const) {
+  for (const [level, minimum, maximum] of [
+    ["easy", 1_500, 3_000], ["standard", 1_000, 2_500], ["expert", 500, 2_000], ["beginner", 2_000, 4_000],
+  ] as const) {
     assert.equal(getBotReactionDelay(level, () => 0), minimum);
     assert.equal(getBotReactionDelay(level, () => 0.5), (minimum + maximum) / 2);
     const clock = createBotScheduler((_, difficulty) => getBotReactionDelay(difficulty, () => 1 - Number.EPSILON));
@@ -61,6 +63,8 @@ test("la difficulté règle le délai de réaction et respecte la fin de manche"
   const final = { ...reaction, turn: { ...reaction.turn!, finalReaction: true as const, deadline: 3_000 } };
   assert.equal(createBotScheduler(() => 2_999).plan(final, 0)?.at, 2_999);
   assert.equal(createBotScheduler(() => 3_000).plan(final, 0), undefined);
+  const slowBeginner = createBotScheduler((_, level) => getBotReactionDelay(level, () => 1 - Number.EPSILON));
+  assert.equal(slowBeginner.plan(final, 0, "beginner"), undefined);
 });
 
 test("un bot ne mémorise que les cartes autorisées et ignore les valeurs cachées", () => {

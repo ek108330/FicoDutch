@@ -35,6 +35,7 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au lan
     await expect(privateSetting).toHaveAttribute("aria-pressed", "true");
     for (const [label, capture] of [
       ["Bot facile", "01-bot-facile.png"], ["Bot standard", "02-bot-standard.png"], ["Bot expert", "03-bot-expert.png"],
+      ["Bot débutant", "04-bot-debutant.png"],
     ]) {
       const difficulty = options.getByRole("button", { name: label, exact: true });
       await expect(difficulty).toBeVisible();
