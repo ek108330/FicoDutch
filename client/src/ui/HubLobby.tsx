@@ -44,7 +44,7 @@ function PlayerConnectionNotice() {
 function AdmissionQueue({ requests, connected, onDecision }: {
   requests: NonNullable<Hub["joinRequests"]>;
   connected: boolean;
-  onDecision: Props["onDecision"];
+  onDecision?: Props["onDecision"];
 }) {
   const [search, setSearch] = useState("");
   const list = useRef<HTMLUListElement>(null);
@@ -67,12 +67,14 @@ function AdmissionQueue({ requests, connected, onDecision }: {
       {matches.length ? <ul className="admission-queue" ref={list} aria-label="Demandes d’admission" tabIndex={0}>
         {matches.map(({ id, pseudo }) => <li key={id}>
           <strong title={pseudo}>{pseudo}</strong>
-          <button className="admission-accept" type="button" disabled={!connected} aria-label={`Accepter ${pseudo}`}
-            title={`Accepter ${pseudo}`} onClick={() => onDecision(id, true)}><Check size={16} aria-hidden="true" /></button>
-          <button className="admission-reject" type="button" disabled={!connected} aria-label={`Refuser ${pseudo}`}
-            title={`Refuser ${pseudo}`} onClick={() => onDecision(id, false)}><X size={16} aria-hidden="true" /></button>
+          {onDecision && <>
+            <button className="admission-accept" type="button" disabled={!connected} aria-label={`Accepter ${pseudo}`}
+              title={`Accepter ${pseudo}`} onClick={() => onDecision(id, true)}><Check size={16} aria-hidden="true" /></button>
+            <button className="admission-reject" type="button" disabled={!connected} aria-label={`Refuser ${pseudo}`}
+              title={`Refuser ${pseudo}`} onClick={() => onDecision(id, false)}><X size={16} aria-hidden="true" /></button>
+          </>}
         </li>)}
-      </ul> : <p className="admission-empty">{query ? "Aucun pseudo trouvé." : "Aucune demande."}</p>}
+      </ul> : <p className="admission-empty">{requests.length ? "Aucun pseudo trouvé." : "Aucune demande en attente"}</p>}
     </section>
   );
 }
@@ -83,11 +85,9 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
   const playerActionsTitle = useId();
   const playerActions = useRef<HTMLDialogElement>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>();
-  const [invitationError, setInvitationError] = useState("");
   const selectedPlayer = isHost
     ? hub.players.find((player) => player.id === selectedPlayerId && !player.isHost)
     : undefined;
-  const managesAdmission = isHost && hub.isPrivate;
   const hostHasAccount = !!hub.players.find((player) => player.isHost)?.accountId;
 
   useEffect(() => {
@@ -103,7 +103,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
   }, []);
 
   return <>
-    <section className={`home-panel lobby-panel${managesAdmission ? " private-lobby" : ""}`} aria-labelledby="lobby-title">
+    <section className={`home-panel lobby-panel${hub.isPrivate ? " private-lobby" : ""}`} aria-labelledby="lobby-title">
       <header className="lobby-heading">
         <h1 id="lobby-title">{hub.name}</h1>
         <button type="button" className="lobby-ranking-mode" disabled={!isHost || !connected || hub.gameStarted}
@@ -153,24 +153,25 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
             })}
           </ul>
         </div>
-        {managesAdmission && <AdmissionQueue requests={hub.joinRequests ?? []} connected={connected} onDecision={onDecision} />}
-        <LobbyChat key={hub.id} hubId={hub.id} connected={connected} invitationError={invitationError} />
+        {hub.isPrivate && <AdmissionQueue requests={hub.joinRequests ?? []} connected={connected}
+          onDecision={isHost ? onDecision : undefined} />}
+        <LobbyChat key={hub.id} hubId={hub.id} connected={connected} />
       </div>
       <footer className="lobby-footer">
         {awaitingPeers && <PlayerConnectionNotice />}
         {!awaitingPeers && usingRelay && <p role="status">Le relais chiffré est actif.</p>}
-        {!isHost && <p>En attente du lancement de la partie…</p>}
+        {!isHost && <p className="lobby-waiting" role="status">En attente du lancement</p>}
         <div className="lobby-actions">
           {isHost && <button type="button" onClick={onAddBot} disabled={!connected || hub.players.length >= hub.maxPlayers}>
             Ajouter un bot
           </button>}
-          <button type="button" className="lobby-leave" onClick={onLeave}>Annuler</button>
+          <button type="button" className="lobby-leave" onClick={onLeave}>{isHost ? "Annuler" : "Quitter le hub"}</button>
           {isHost && <button type="button" className="start-game-button" disabled={!canStart} onClick={onStart}>
             Lancer la partie
           </button>}
         </div>
       </footer>
-      <dialog className="hub-management lobby-player-actions" ref={playerActions} aria-labelledby={playerActionsTitle}
+      {isHost && <dialog className="hub-management lobby-player-actions" ref={playerActions} aria-labelledby={playerActionsTitle}
         onClose={() => setSelectedPlayerId(undefined)}>
         <h2 id={playerActionsTitle}>{selectedPlayer && hubPlayerName(theme, selectedPlayer)}</h2>
         <div className="hub-management-actions">
@@ -181,9 +182,8 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
             onRemove(selectedPlayer.id);
           }}>Éjecter du Hub</button>
         </div>
-      </dialog>
+      </dialog>}
     </section>
-    {friendDirectory && <FriendsPanel directory={friendDirectory} navigate={navigate} connected={connected}
-      hub={hub} isHost={isHost} onInviteError={setInvitationError} />}
+    {isHost && friendDirectory && <FriendsPanel directory={friendDirectory} navigate={navigate} connected={connected} hub={hub} />}
   </>;
 }

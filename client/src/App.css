@@ -520,8 +520,8 @@ input {
 .private-lobby .lobby-body {
   --request-height: 40px;
   --request-gap: 4px;
-  --admission-list-height: calc(3 * var(--request-height) + 2 * var(--request-gap));
-  grid-template-rows: auto minmax(0, calc(32px + var(--admission-list-height))) minmax(92px, 1fr);
+  --admission-list-height: calc(2.5 * var(--request-height) + 2 * var(--request-gap));
+  grid-template-rows: auto minmax(0, max-content) minmax(92px, 1fr);
 }
 
 .lobby-actions {
@@ -603,6 +603,7 @@ input {
 }
 
 .admission-empty {
+  margin: 0;
   color: var(--muted);
   font-size: 0.8rem;
 }
@@ -625,13 +626,14 @@ input {
 
 .admission-queue li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 3px;
   align-items: center;
   padding: 1px 5px;
   border: 1px solid var(--line);
   border-radius: 6px;
 }
+
+.admission-queue li:has(button) { grid-template-columns: minmax(0, 1fr) auto auto; }
 
 .admission-queue strong {
   min-width: 0;
@@ -733,6 +735,11 @@ input {
 .lobby-footer {
   display: grid;
   gap: 5px;
+}
+
+.lobby-waiting {
+  margin: 0;
+  text-align: center;
 }
 
 .lobby-actions > button {

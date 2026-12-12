@@ -458,7 +458,9 @@ function App() {
       setSessionNotice(null);
       setPendingAdmission(null);
       setPreviewHubId(null);
-      applyHub(hub, serverTime);
+      const current = hubRef.current;
+      const joinRequests = hub.joinRequests ?? (hub.isPrivate && current?.id === hub.id ? current.joinRequests : undefined);
+      applyHub({ ...hub, joinRequests }, serverTime);
     }
 
     function onConnect() {
@@ -511,7 +513,7 @@ function App() {
       if (current?.id !== update.id || !readyRef.current ||
           !update.players.some(({ id }) => id === sessionRef.current?.playerId)) return;
       syncServerClock(serverTime);
-      const joinRequests = keepQueue && update.isPrivate && update.hostId === sessionRef.current?.playerId
+      const joinRequests = keepQueue && update.isPrivate
         ? current.joinRequests : update.joinRequests;
       applyHub({ ...update, joinRequests }, serverTime);
       if (update.gameStarted && sessionRef.current && update.tracked) {
@@ -525,7 +527,7 @@ function App() {
 
     function onRequests({ hubId, requests }: { hubId: string; requests: NonNullable<Hub["joinRequests"]> }) {
       const hub = hubRef.current;
-      if (hub?.id === hubId && hub.isPrivate && readyRef.current && hub.hostId === sessionRef.current?.playerId) {
+      if (hub?.id === hubId && hub.isPrivate && readyRef.current) {
         storeHub({ ...hub, joinRequests: requests });
       }
     }

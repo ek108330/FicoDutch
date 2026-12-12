@@ -279,8 +279,8 @@ export default function RoundScreen({
   const pauseLabel = manualPause ? "Reprendre la partie" : "Mettre la partie en pause";
   const guideVisible = phase === "playing" && showCardGuide && !paused;
   const reportTurn = !practice && !spectating && !paused ? turn.view : null;
-  const invitations = !practice && friendDirectory && <HubInvitePanel hubId={hubId} directory={friendDirectory}
-    members={members} connected={connected} isHost={playerId === hostId} />;
+  const invitations = !practice && playerId === hostId && friendDirectory &&
+    <HubInvitePanel hubId={hubId} directory={friendDirectory} members={members} connected={connected} />;
   const toolbar = <div className="table-options">
     {scene?.variants && !finished && <ActiveVariants variants={scene.variants} />}
     <div className="table-toolbar-center">

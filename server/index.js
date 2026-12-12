@@ -154,20 +154,21 @@ function broadcastHubs() {
   const now = Date.now();
   const recipients = [];
   for (const { view, connections } of privateHubMembers()) {
-    const list = listings.map((item) => item.id === view.id ? view : item);
-    for (const { socketId, isHost } of connections) {
-      const joined = isHost && queues.has(view.id)
-        ? list.map((item) => item.id === view.id ? { ...view, joinRequests: queues.get(view.id) } : item)
-        : list;
-      recipients.push(socketId);
-      io.to(socketId).emit("hubs:update", joined, now);
-    }
+    const members = connections.map(({ socketId }) => socketId);
+    if (!members.length) continue;
+    const list = listings.map((item) => item.id === view.id ? { ...view, joinRequests: queues.get(view.id) } : item);
+    recipients.push(...members);
+    io.to(members).emit("hubs:update", list, now);
   }
   io.except(recipients).emit("hubs:update", listings, now);
 }
 
 function canRequestAdmission(hub) {
   return hub?.isPrivate && !hub.gameStarted && hasRoomForFriend(hub);
+}
+
+function announceAdmission(hub, { id, identity }, action) {
+  announceHubEvent(hub, { id, pseudo: identity.pseudo }, action);
 }
 
 async function friendHostFor(hub, accountId) {
@@ -190,6 +191,7 @@ async function filterPrivateRequests(hub, host) {
     if (getHub(hub.id) !== hub || !hub.isPrivate || !hub.isFriendsOnly || host.id !== hub.hostId) return;
     if (privateRequests.get(socketId) !== entry) continue;
     privateRequests.delete(socketId);
+    announceAdmission(hub, entry, "admission-cancelled");
     io.to(socketId).emit("hub:admission", { hubId: hub.id, status: "invalidated" });
   }
 }
@@ -530,7 +532,7 @@ function closeInvitation(id, outcome = "cancelled") {
     const now = Date.now();
     const until = now + refusalMs;
     for (const [recipient, refusal] of cooldowns) if (refusal.until <= now) cooldowns.delete(recipient);
-    cooldowns.set(invite.recipientId, { senderAccountId: invite.senderAccountId, until });
+    cooldowns.set(invite.recipientId, { until });
     publishInvitationState(invite, "refused", until);
   } else publishInvitationState(invite, "available");
   if (hub && outcome !== "accepted") {
@@ -552,11 +554,9 @@ function closeAcceptedInvitations(accountId, hubId) {
   }
 }
 
-function readOutgoingInvitations(hub, identity) {
-  const sent = [...friendInvitations.values()].filter((invite) => invite.hubId === hub.id &&
-    (identity.isHost || invite.senderAccountId === identity.accountId));
-  const refused = [...(refusedInvitations.get(hub) ?? [])].filter(([, refusal]) =>
-    refusal.until > Date.now() && (identity.isHost || refusal.senderAccountId === identity.accountId));
+function readOutgoingInvitations(hub) {
+  const sent = [...friendInvitations.values()].filter((invite) => invite.hubId === hub.id);
+  const refused = [...(refusedInvitations.get(hub) ?? [])].filter(([, refusal]) => refusal.until > Date.now());
   return [...sent.map(({ recipientId: friendId }) => ({ friendId, state: "sent" })),
     ...refused.map(([friendId, { until }]) => ({ friendId, state: "refused", until }))];
 }
@@ -571,23 +571,18 @@ async function inviteFriends(socket, { ids, hubId } = {}) {
   const current = findPlayerHub(socket.id);
   const hub = current?.hub;
   const unavailable = { error: "Les invitations sont indisponibles pour ce Hub." };
-  if (hub?.id !== hubId || current.player.accountId !== sender.id || closing.has(hubId) || !hasRoomForFriend(hub)) {
+  if (!current?.player.isHost || hub.id !== hubId || current.player.accountId !== sender.id ||
+      closing.has(hubId) || !hasRoomForFriend(hub)) {
     return unavailable;
   }
 
   const friends = await acceptedFriends(accountDatabase, sender.id, ids);
-  let hostFriends = friends;
-  if (hub.isFriendsOnly && !current.player.isHost) {
-    const hostAccount = hub.players.find(({ isHost }) => isHost)?.accountId;
-    hostFriends = await acceptedFriends(accountDatabase, hostAccount, [...friends]);
-    if (hub.players.find(({ isHost }) => isHost)?.accountId !== hostAccount) return unavailable;
-  }
-  if (!socket.connected || accountIdentity(socket)?.id !== sender.id || findPlayerHub(socket.id) !== current ||
+  if (!socket.connected || !current.player.isHost || accountIdentity(socket)?.id !== sender.id || findPlayerHub(socket.id) !== current ||
       closing.has(hub.id) || !hasRoomForFriend(hub)) return unavailable;
   const playing = getPlayingAccounts();
   const alreadyInvited = new Set([...friendInvitations.values()].filter((invite) => invite.hubId === hub.id).map(({ recipientId }) => recipientId));
   const recipients = [...friends].flatMap((recipientId) => {
-    if (!hostFriends.has(recipientId) || playing.has(recipientId) || alreadyInvited.has(recipientId) ||
+    if (playing.has(recipientId) || alreadyInvited.has(recipientId) ||
         (refusedInvitations.get(hub)?.get(recipientId)?.until ?? 0) > Date.now() ||
         hub.players.some(({ accountId }) => accountId === recipientId)) return [];
     const sockets = invitationSockets(recipientId);
@@ -788,8 +783,8 @@ io.on("connection", (socket) => {
 
   onEvent("hub:outgoing-invitations", (hubId, acknowledge) => {
     const member = findPlayerHub(socket.id);
-    if (typeof acknowledge === "function") acknowledge(member && member.hub.id === hubId && member.player.accountId
-      ? readOutgoingInvitations(member.hub, member.player) : []);
+    if (typeof acknowledge === "function") acknowledge(member?.player.isHost && member.hub.id === hubId && member.player.accountId
+      ? readOutgoingInvitations(member.hub) : []);
   });
 
   onEvent("hub:peer-signal", (request) => {
@@ -900,7 +895,11 @@ io.on("connection", (socket) => {
           return socket.emit("hub:error", "Ce Hub privé est indisponible ou une demande existe déjà pour ce pseudo.");
         }
         const pending = privateRequests.get(socket.id);
-        if (pending?.hubId !== hubId) privateRequests.set(socket.id, { id: randomUUID(), hubId, identity, rating, order });
+        if (pending?.hubId !== hubId) {
+          const entry = { id: randomUUID(), hubId, identity, rating, order };
+          privateRequests.set(socket.id, entry);
+          announceAdmission(hub, entry, "admission-requested");
+        }
         socket.emit("hub:admission", { hubId, status: "waiting" });
         broadcastHubs();
         return;
@@ -977,8 +976,11 @@ io.on("connection", (socket) => {
 
   onEvent("hub:cancel-admission", (request) => {
     const hubId = request?.hubId;
-    if (!hubId || privateRequests.get(socket.id)?.hubId !== hubId) return;
+    const entry = privateRequests.get(socket.id);
+    if (!entry || entry.hubId !== hubId) return;
     privateRequests.delete(socket.id);
+    const hub = getHub(hubId);
+    if (hub?.isPrivate) announceAdmission(hub, entry, "admission-cancelled");
     socket.emit("hub:admission", { hubId, status: "cancelled" });
     broadcastHubs();
   });
@@ -1010,9 +1012,11 @@ io.on("connection", (socket) => {
       if (!stillPending()) return;
       const identity = allowed && readAdmissionApplicant(applicant, entry);
       if (identity && await seatFriend(applicant, hub, identity, entry.rating, invited ? access : friendHostId, true)) {
+        announceAdmission(hub, entry, "admission-accepted");
         if (invited) closeAcceptedInvitations(id, hub.id);
       } else {
         privateRequests.delete(socketId);
+        announceAdmission(hub, entry, request.accept ? "admission-cancelled" : "admission-refused");
         applicant.emit("hub:admission", { hubId: entry.hubId, status: request.accept ? "closed" : "refused" });
       }
       broadcastHubs();

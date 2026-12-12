@@ -68,14 +68,13 @@ function createHubSync(io) {
       const summaryKey = JSON.stringify(summary);
       const viewKey = JSON.stringify(view);
       const ids = new Set(hub.players.map(({ socketId }) => socketId).filter(Boolean));
-      const hostSocket = hub.players.find(({ isHost }) => isHost)?.socketId;
+      const newcomers = [...ids].filter((id) => !previous?.ids.has(id));
       for (const id of ids) {
         const member = io.sockets.sockets.get(id);
         if (member?.rooms.has(directoryRoom)) watch(member, false);
       }
-      if (ids.size && (viewKey !== previous?.viewKey || [...ids].some((id) => !previous.ids.has(id)))) {
-        io.to([...ids]).emit("hub:state", view, now);
-      }
+      const stateRecipients = viewKey !== previous?.viewKey ? [...ids] : newcomers;
+      if (stateRecipients.length) io.to(stateRecipients).emit("hub:state", view, now);
       if (previous) {
         const departed = [...previous.ids].filter((id) => !ids.has(id));
         if (departed.length) io.to(departed).emit("hub:closed", { hubId: hub.id,
@@ -83,10 +82,8 @@ function createHubSync(io) {
       }
       const requests = queues.get(hub.id) ?? [];
       const queueKey = requests.length ? JSON.stringify(requests) : "";
-      if (hostSocket && (queueKey || previous?.queueKey) &&
-          (queueKey !== previous?.queueKey || hostSocket !== previous.hostSocket)) {
-        io.to(hostSocket).emit("hub:requests", { hubId: hub.id, requests });
-      }
+      const queueRecipients = queueKey !== (previous?.queueKey ?? "") ? [...ids] : hub.isPrivate ? newcomers : [];
+      if (queueRecipients.length) io.to(queueRecipients).emit("hub:requests", { hubId: hub.id, requests });
       const room = previewRoom(hub.id);
       const hasViewers = io.sockets.adapter.rooms.has(room);
       let previewKey;
@@ -97,7 +94,7 @@ function createHubSync(io) {
         if (!info) io.in(room).socketsLeave(room);
       }
       if (summaryKey !== previous?.summaryKey) updates.push(summary);
-      next.set(hub.id, { listing: summary, summaryKey, viewKey, ids, hostId: hub.hostId, hostSocket, queueKey, previewKey });
+      next.set(hub.id, { listing: summary, summaryKey, viewKey, ids, hostId: hub.hostId, queueKey, previewKey });
     }
     for (const [id, entry] of published) {
       if (next.has(id)) continue;

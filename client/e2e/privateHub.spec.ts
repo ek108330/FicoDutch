@@ -2,6 +2,7 @@ import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { io } from "socket.io-client";
 import type { HubAdmission, HubDirectorySnapshot, HubMembership } from "../../shared/hubTypes";
+import roundTiming from "../../shared/roundTiming.json" with { type: "json" };
 import { chooseHomeTheme, discard, drawDeck, drawnCard, expectScreenFits, fixDeckOrder, openLobby, openSettings, openTwoPlayerHub } from "./tableFlow";
 
 const privateHub = (page: Page) => page.locator(".hub-item").filter({ hasText: `Hub de ${guestName("SalonPrive")}` });
@@ -52,6 +53,7 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au lan
     await expect(guest.getByRole("button", { name: "Hub Privé" })).toBeDisabled();
     await expect(guest.getByRole("button", { name: "Bot +1s" })).toHaveAttribute("aria-pressed", "true");
     await expect(guest.getByRole("button", { name: "Bot +1s" })).toBeDisabled();
+    await expect(guest.getByText("Aucune demande en attente", { exact: true })).toBeVisible();
     await host.getByRole("button", { name: `${guestName("InvitePrive")}`, exact: true }).click();
     await host.getByRole("button", { name: "Éjecter du Hub" }).click();
     await expect(guest.getByText("L’hôte t’a retiré de la table.")).toBeVisible();
@@ -59,9 +61,15 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au lan
     await host.getByRole("button", { name: `Accepter ${guestName("InvitePrive")}` }).click();
 
     await requestAdmission(outsider);
+    const guestQueue = guest.getByRole("list", { name: "Demandes d’admission" });
+    await expect(guestQueue.getByRole("listitem")).toHaveText([guestName("AttentePrive")]);
     await expect(guest.getByRole("button", { name: `Accepter ${guestName("AttentePrive")}` })).toHaveCount(0);
     await host.getByRole("button", { name: `Refuser ${guestName("AttentePrive")}` }).click();
     await expect(outsider.getByText("L’hôte a refusé la demande d’admission.")).toBeVisible();
+    await expect(guestQueue).toHaveCount(0);
+    await expect(guest.getByText("Aucune demande en attente", { exact: true })).toBeVisible();
+    await expect(guest.locator(".chat-system strong").filter({ hasText: "Demand" }))
+      .toContainText([`Demande d’accès de ${guestName("AttentePrive")} refusée.`]);
     await requestAdmission(outsider);
     for (let count = 3; count <= 6; count++) {
       await host.getByRole("button", { name: "Ajouter un bot" }).click();
@@ -160,7 +168,9 @@ test("une longue file privée affiche les demandes récentes en premier et les a
 
     await host.setViewportSize({ width: 390, height: 1040 });
     const rows = queue.getByRole("listitem");
-    await expect(rows.nth(5)).toBeInViewport({ ratio: 1 });
+    await expect(rows.nth(3)).toBeInViewport({ ratio: 1 });
+    await expect(rows.nth(5)).toBeInViewport({ ratio: 0.45 });
+    await expect(rows.nth(5)).not.toBeInViewport({ ratio: 0.55 });
     await expect(rows.nth(6)).not.toBeInViewport();
     await queue.evaluate((element) => { element.scrollTop = element.scrollHeight; });
     await expect(rows.last()).toBeInViewport({ ratio: 1 });
@@ -193,7 +203,7 @@ test("une longue file privée affiche les demandes récentes en premier et les a
     const roster = host.getByRole("list", { name: "Joueurs présents" });
     await expect(roster.getByRole("listitem")).toHaveCount(6);
     await expect(roster.getByRole("img", { name: "Bot" })).toHaveCount(0);
-    const chat = host.getByRole("log", { name: "Messages du Hub" }).locator(".chat-system strong");
+    const chat = host.getByRole("log", { name: "Messages du Hub" }).locator(".chat-system strong").filter({ hasText: "rejoint le Hub." });
     await expect(chat).toHaveText(names.slice(0, 5).map((name) => `${name} rejoint le Hub.`));
     await host.screenshot({ path: testInfo.outputPath("hub-public-apres-admissions.png") });
 
@@ -236,7 +246,7 @@ test("les joueurs lancent la manche en remasquant leurs cartes et peuvent touche
   try {
     const start = await openTwoPlayerHub(host, guest, "HoteCartes", "InviteCartes");
     await start.click();
-    await expect(memory(host)).toBeVisible();
+    await expect(memory(host)).toBeVisible({ timeout: roundTiming.roundStartMs + roundTiming.dealingMs + 5_000 });
     await Promise.all([uncover(host), uncover(guest)]);
     await cover(host, 1);
     await cover(host, 2);

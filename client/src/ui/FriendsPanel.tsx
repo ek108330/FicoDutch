@@ -64,7 +64,7 @@ function invitationMark(invitation: OutgoingInvitation | undefined) {
   return invitation?.state === "sent" || invitation?.state === "refused" ? invitation.state : undefined;
 }
 
-function useOutgoingInvitations(hubId: string | undefined, connected: boolean, isHost: boolean) {
+function useOutgoingInvitations(hubId: string | undefined, connected: boolean) {
   const [states, setStates] = useState<Record<string, OutgoingInvitation>>({});
 
   useEffect(() => {
@@ -82,7 +82,7 @@ function useOutgoingInvitations(hubId: string | undefined, connected: boolean, i
       active = false;
       socket.off("hub:outgoing-invitation", update);
     };
-  }, [hubId, connected, isHost]);
+  }, [hubId, connected]);
 
   useEffect(() => {
     const deadline = Math.min(...Object.values(states).map(({ until }) => until ?? Infinity));
@@ -116,9 +116,9 @@ function FriendIdentity({ player, navigate, invite, invitation, truncateName = f
   }}>{identity}</a>;
 }
 
-export default function FriendsPanel({ navigate, connected, directory, hub, isHost = false, onInviteError }: {
+export default function FriendsPanel({ navigate, connected, directory, hub }: {
   navigate: (path: string) => void; connected: boolean; directory: ReturnType<typeof useFriends>;
-  hub?: Pick<Hub, "id" | "players" | "maxPlayers">; isHost?: boolean; onInviteError?: (message: string) => void;
+  hub?: Pick<Hub, "id" | "players" | "maxPlayers">;
 }) {
   const { data, setData, listError } = directory;
   const [actionError, setActionError] = useState("");
@@ -127,7 +127,7 @@ export default function FriendsPanel({ navigate, connected, directory, hub, isHo
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const dialogTitle = useId();
-  const invitations = useOutgoingInvitations(hub?.id, connected, isHost);
+  const invitations = useOutgoingInvitations(hub?.id, connected);
   const members = new Set(hub?.players.map(({ accountId }) => accountId));
   const room = !!hub && hub.players.filter(({ isBot }) => !isBot).length < hub.maxPlayers;
 
@@ -151,10 +151,10 @@ export default function FriendsPanel({ navigate, connected, directory, hub, isHo
   function sendInvitation(id: string) {
     if (!hub || !connected || sending.includes(id)) return;
     setSending((current) => [...current, id]);
-    onInviteError?.("");
+    setActionError("");
     socket.timeout(8_000).emit("hub:invite-friends", { hubId: hub.id, ids: [id] }, (error: Error | null, reply?: FriendHubResponse) => {
       setSending((current) => current.filter((friendId) => friendId !== id));
-      if (error || !reply || reply.error) onInviteError?.(reply?.error ?? "Impossible d’envoyer l’invitation.");
+      if (error || !reply || reply.error) setActionError(reply?.error ?? "Impossible d’envoyer l’invitation.");
     });
   }
 
@@ -187,6 +187,7 @@ export default function FriendsPanel({ navigate, connected, directory, hub, isHo
         </li>;
       })}
     </ul> : <p className="home-friends-empty">{listError ? "Liste indisponible" : data ? "Aucun ami" : "Chargement…"}</p>}
+    {hub && actionError && <p className="home-friends-empty" role="alert">{actionError}</p>}
     {!hub && <dialog className="hub-management friend-requests" ref={dialog} aria-labelledby={dialogTitle}>
       <header>
         <h2 id={dialogTitle}>Demandes d’amitié</h2>
@@ -214,7 +215,7 @@ export default function FriendsPanel({ navigate, connected, directory, hub, isHo
 
 export type FriendDirectory = Pick<ReturnType<typeof useFriends>, "data" | "listError">;
 
-type HubInviteProps = { hubId: string; members: readonly HubPlayer[]; connected: boolean; isHost: boolean; directory: FriendDirectory };
+type HubInviteProps = { hubId: string; members: readonly HubPlayer[]; connected: boolean; directory: FriendDirectory };
 
 export function HubInvitePanel(props: HubInviteProps) {
   return <TablePanel label="Amis connectés" triggerLabel="Ajouter des amis" icon={<UserRoundPlus aria-hidden="true" />}>
@@ -222,10 +223,10 @@ export function HubInvitePanel(props: HubInviteProps) {
   </TablePanel>;
 }
 
-function TableFriends({ hubId, members, connected, isHost, directory }: HubInviteProps) {
+function TableFriends({ hubId, members, connected, directory }: HubInviteProps) {
   const { data, listError } = directory;
   const [sending, setSending] = useState<string>();
-  const states = useOutgoingInvitations(hubId, connected, isHost);
+  const states = useOutgoingInvitations(hubId, connected);
   const [notice, setNotice] = useState("");
   const memberAccounts = new Set(members.map(({ accountId }) => accountId));
   const full = members.filter(({ isBot }) => !isBot).length >= GAME_CONFIG.players.max;

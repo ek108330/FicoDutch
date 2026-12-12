@@ -5,7 +5,7 @@ import type { LobbyChatContent, LobbyChatMessage, LobbyChatPage, LobbyChatStatus
 import { socket } from "../network/socket";
 import EmojiButtons from "./EmojiButtons";
 
-type Props = { hubId: string; connected: boolean; playerNames?: Record<string, { pseudo: string }>; invitationError?: string };
+type Props = { hubId: string; connected: boolean; playerNames?: Record<string, { pseudo: string }> };
 const chatTime = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const systemActions = {
   joined: "rejoint le Hub.",
@@ -20,11 +20,15 @@ function systemMessage(message: Extract<LobbyChatMessage, { kind: "system" }>, p
     case "invitation-sent": return `Invitation envoyée à ${message.pseudo}.`;
     case "invitation-refused": return `Invitation refusée par ${message.pseudo}.`;
     case "invitation-cancelled": return `Invitation annulée pour ${message.pseudo}.`;
+    case "admission-requested": return `${message.pseudo} demande à rejoindre le Hub.`;
+    case "admission-accepted": return `Demande d’accès de ${message.pseudo} acceptée.`;
+    case "admission-refused": return `Demande d’accès de ${message.pseudo} refusée.`;
+    case "admission-cancelled": return `Demande d’accès de ${message.pseudo} annulée.`;
     default: return `${playerName ?? message.pseudo} ${systemActions[message.action]}`;
   }
 }
 
-export default function LobbyChat({ hubId, connected, playerNames, invitationError }: Props) {
+export default function LobbyChat({ hubId, connected, playerNames }: Props) {
   const [messages, setMessages] = useState<LobbyChatMessage[]>([]);
   const [pagination, setPagination] = useState<{ connection?: string; before: number | null; loading?: boolean }>();
   const [text, setText] = useState("");
@@ -127,10 +131,6 @@ export default function LobbyChat({ hubId, connected, playerNames, invitationErr
     scroll.current = null;
   }, [messages]);
 
-  useLayoutEffect(() => {
-    if (invitationError && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [invitationError]);
-
   useEffect(() => {
     if (!emojiOpen) return;
     function dismiss(event: Event) {
@@ -204,7 +204,7 @@ export default function LobbyChat({ hubId, connected, playerNames, invitationErr
       <div className="chat-log" ref={log} role="log" aria-label="Messages du Hub" tabIndex={0}>
         {nextBefore !== null && <button className="chat-previous" type="button" onClick={loadPrevious}
           disabled={!connected || loadingPrevious}>{loadingPrevious ? "Chargement…" : "Messages précédents"}</button>}
-        {messages.length || invitationError ? (
+        {messages.length ? (
           <ol>
             {messages.map((message) => message.kind === "system" ? (
               <li key={message.id} className="chat-system">
@@ -221,7 +221,6 @@ export default function LobbyChat({ hubId, connected, playerNames, invitationErr
                     aria-label={emojis[message.emoji].label}>{emojis[message.emoji].symbol}</span>}
               </li>
             ))}
-            {invitationError && <li className="chat-system"><strong>{invitationError}</strong></li>}
           </ol>
         ) : <p>Aucun message pour le moment.</p>}
       </div>
