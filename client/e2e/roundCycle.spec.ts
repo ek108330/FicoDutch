@@ -1,7 +1,7 @@
 import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { cueLevels, expectMusic, heardCues, heardTone, musicDuration, musicMix, observeAudio, observeVibration } from "./audioFlow";
-import { closeSettings, discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openSettings,
+import { chatLayout, closeSettings, discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openSettings,
   openTwoPlayerHub, expectLocalTurn, expectClockFromTop, showHubOptions } from "./tableFlow";
 
 const next = (page: Page) => page.getByRole("button", { name: "Manche suivante" });
@@ -227,7 +227,17 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await sendMessage(host, "À la prochaine manche");
     await expectChatAboveScores(host);
     await expectChatAboveScores(guest);
+    const resultDraft = chat(guest).getByRole("textbox", { name: "Message du Hub" });
+    const resultTyping = chat(host).locator(".chat-typing-text");
+    const resultChatLayout = await chatLayout(host);
+    await resultDraft.fill("Je prépare la suite.");
+    await expect(resultTyping).toHaveText(`${guestName("BobManches")} est en train d’écrire…`);
+    expect(await chatLayout(host)).toEqual(resultChatLayout);
+    await expect(chat(host).getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
     await host.screenshot({ path: testInfo.outputPath("chat-fin-de-manche-ordinateur.png") });
+    await resultDraft.clear();
+    await expect(resultTyping).toBeEmpty();
+    expect(await chatLayout(host)).toEqual(resultChatLayout);
     await guest.screenshot({ path: testInfo.outputPath("chat-fin-de-manche-portrait.png") });
     await expect(next(host)).toBeEnabled();
     await expect(next(host)).toHaveCSS("background-color", "rgb(243, 222, 154)");
@@ -482,15 +492,15 @@ test("la table couronne les deux joueurs à égalité au début de la manche sui
     await expect(host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(3);
     const draft = (page: Page) => chat(page).getByRole("textbox", { name: "Message du Hub" });
     await Promise.all([draft(guest).fill("Je prépare un message."), draft(last).fill("Moi aussi.")]);
-    const typing = host.locator(".chat-typing");
+    const typing = host.locator(".chat-typing-text");
     await expect(typing).toContainText(`${guestName("BobCouronne")}`);
     await expect(typing).toContainText(`${guestName("ChloeCouronne")}`);
     await host.screenshot({ path: testInfo.outputPath("chat-saisie-simultanee.png") });
     await draft(last).press("Enter");
     const message = chat(host).getByRole("listitem").filter({ hasText: "Moi aussi." });
     await expect(message.locator("time")).toHaveText(/^\d{2}:\d{2}$/);
-    await expect(typing.getByText(`${guestName("ChloeCouronne")}`, { exact: false })).toHaveCount(0);
-    await expect(typing).toHaveCount(0, { timeout: 5000 });
+    await expect(typing).not.toContainText(guestName("ChloeCouronne"));
+    await expect(typing).toBeEmpty({ timeout: 5000 });
     await start.click();
     await expect(last.locator(".table-latency")).toHaveText(/^\d+$/, { timeout: 12_000 });
     await last.screenshot({ path: testInfo.outputPath("table-ping-mobile.png") });

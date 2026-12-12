@@ -53,7 +53,9 @@ export function useLobbyLayout() {
     const resize = new ResizeObserver(schedule);
     resize.observe(frame);
     resize.observe(layout);
-    const content = new MutationObserver(schedule);
+    const content = new MutationObserver((changes) => {
+      if (changes.some(({ target }) => !(target instanceof Element && target.closest(".chat-typing")))) schedule();
+    });
     content.observe(layout, { childList: true, subtree: true });
     viewport?.addEventListener("resize", schedule);
     window.addEventListener("resize", schedule);

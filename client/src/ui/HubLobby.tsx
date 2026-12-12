@@ -206,7 +206,7 @@ export default function HubLobby({ hub, playerId, connected, awaitingPeers, usin
         </div>
         {hub.isPrivate && <AdmissionQueue requests={hub.joinRequests ?? []} connected={connected}
           onDecision={isHost ? onDecision : undefined} />}
-        <LobbyChat key={hub.id} hubId={hub.id} connected={connected} players={hub.players} followLatestOnResize />
+        <LobbyChat key={hub.id} hubId={hub.id} connected={connected} playerId={playerId} players={hub.players} />
       </div>
       <footer className="lobby-footer">
         {awaitingPeers && <PlayerConnectionNotice />}

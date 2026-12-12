@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Smile } from "lucide-react";
 import { emojis, maxMessageLength, typingIdleMs, typingRefreshMs } from "../../../shared/hubSocial.json";
-import type { LobbyChatContent, LobbyChatMessage, LobbyChatPage, LobbyChatStatus, LobbyChatTyping } from "../../../shared/hubTypes";
+import type { HubPlayer, LobbyChatContent, LobbyChatMessage, LobbyChatPage, LobbyChatStatus, LobbyChatTyping } from "../../../shared/hubTypes";
 import { socket } from "../network/socket";
+import ChatTypingIndicator from "./ChatTypingIndicator";
 import EmojiButtons from "./EmojiButtons";
 import { TournamentMedal } from "./TournamentTiles";
-import type { HubPlayer } from "../../../shared/hubTypes";
 
-type Props = { hubId: string; connected: boolean; playerNames?: Record<string, { pseudo: string }>; players?: readonly HubPlayer[];
-  followLatestOnResize?: boolean };
+type Props = { hubId: string; connected: boolean; playerId?: string; playerNames?: Record<string, { pseudo: string }>;
+  players?: readonly HubPlayer[] };
 const chatTime = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const systemActions = {
   joined: "rejoint le Hub.",
@@ -31,7 +31,7 @@ function systemMessage(message: Extract<LobbyChatMessage, { kind: "system" }>, p
   }
 }
 
-export default function LobbyChat({ hubId, connected, playerNames, players, followLatestOnResize = false }: Props) {
+export default function LobbyChat({ hubId, connected, playerId, playerNames, players }: Props) {
   const [messages, setMessages] = useState<LobbyChatMessage[]>([]);
   const [pagination, setPagination] = useState<{ connection?: string; before: number | null; loading?: boolean }>();
   const [text, setText] = useState("");
@@ -50,6 +50,8 @@ export default function LobbyChat({ hubId, connected, playerNames, players, foll
   const currentPage = pagination?.connection === connection ? pagination : undefined;
   const nextBefore = connection === undefined ? null : currentPage?.before ?? null;
   const loadingPrevious = currentPage?.loading ?? false;
+  const otherWriters = connected ? Object.entries(writers).filter(([id]) => id !== playerId)
+    .map(([id, name]) => playerNames?.[id]?.pseudo ?? name) : [];
 
   const stopTyping = useCallback(() => {
     window.clearTimeout(typing.current.idleTimer);
@@ -137,13 +139,13 @@ export default function LobbyChat({ hubId, connected, playerNames, players, foll
 
   useLayoutEffect(() => {
     const box = log.current;
-    if (!followLatestOnResize || !box) return;
+    if (!box) return;
     const resize = new ResizeObserver(() => {
       if (atEnd.current) box.scrollTop = box.scrollHeight;
     });
     resize.observe(box);
     return () => resize.disconnect();
-  }, [followLatestOnResize]);
+  }, []);
 
   useEffect(() => {
     if (!emojiOpen) return;
@@ -216,9 +218,9 @@ export default function LobbyChat({ hubId, connected, playerNames, players, foll
   return (
     <section className="lobby-chat" aria-label="Chat du Hub">
       <div className="chat-log" ref={log} role="log" aria-label="Messages du Hub" tabIndex={0}
-        onScroll={followLatestOnResize ? ({ currentTarget }) => {
+        onScroll={({ currentTarget }) => {
           atEnd.current = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 2;
-        } : undefined}>
+        }}>
         {nextBefore !== null && <button className="chat-previous" type="button" onClick={loadPrevious}
           disabled={!connected || loadingPrevious}>{loadingPrevious ? "Chargement…" : "Messages précédents"}</button>}
         {messages.length ? (
@@ -242,11 +244,7 @@ export default function LobbyChat({ hubId, connected, playerNames, players, foll
           </ol>
         ) : <p>Aucun message pour le moment.</p>}
       </div>
-      {connected && Object.keys(writers).length > 0 && <div className="chat-typing" role="status">
-        {Object.entries(writers).map(([id, name]) => <span key={id}>{playerNames?.[id]?.pseudo ?? name}
-          <span className="chat-typing-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only"> écrit</span>
-        </span>)}
-      </div>}
+      <ChatTypingIndicator names={otherWriters} />
       <form className="chat-composer" onSubmit={(event) => {
         event.preventDefault();
         if (text.trim()) send({ kind: "text", text: text.trim() });

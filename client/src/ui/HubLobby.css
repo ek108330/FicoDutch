@@ -42,9 +42,10 @@
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  gap: 5px;
   min-width: 0;
 }
+
+.lobby-layout .lobby-body { gap: 5px; }
 
 .lobby-layout .chat-log {
   --chat-log-floor: calc(3lh + 2 * var(--chat-message-gap) + 2 * var(--chat-log-padding) + 2px);

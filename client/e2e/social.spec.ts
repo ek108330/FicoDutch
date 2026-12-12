@@ -1,6 +1,6 @@
 import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
-import { drawDeck, expectScreenFits, fixDeckOrder, openLobby, openTwoPlayerHub, expectLocalTurn } from "./tableFlow";
+import { chatLayout, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openTwoPlayerHub, expectLocalTurn } from "./tableFlow";
 import roundTiming from "../../shared/roundTiming.json" with { type: "json" };
 
 const chat = (page: Page) => page.getByRole("region", { name: "Chat du Hub" });
@@ -165,6 +165,18 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
 
     await host.getByRole("button", { name: "Mettre la partie en pause" }).click();
     await expect(messages(host)).toContainText(content);
+    await expect(input).toBeEnabled();
+    const typing = chat(host).locator(".chat-typing-text");
+    await expect(typing).toBeEmpty();
+    const pausedLayout = await chatLayout(host);
+    await input.fill("Je prépare un message pendant la pause.");
+    await expect(typing).toHaveText(`${guestName("BobChat")} est en train d’écrire…`);
+    expect(await chatLayout(host)).toEqual(pausedLayout);
+    await expect(messages(host).getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+    await host.screenshot({ path: testInfo.outputPath("11-chat-pause-indicateur.png") });
+    await input.clear();
+    await expect(typing).toBeEmpty();
+    expect(await chatLayout(host)).toEqual(pausedLayout);
     await guest.evaluate(() => window.dispatchEvent(new Event("offline")));
     const disconnected = messages(host).locator(".chat-system strong").filter({ hasText: `${guestName("BobChat")} se déconnecte.` });
     await expect(disconnected).toHaveCount(1);

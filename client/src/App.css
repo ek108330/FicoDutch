@@ -767,8 +767,8 @@ button.lobby-player-name {
   --chat-message-gap: 3px;
   --chat-log-padding: 6px;
   display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  gap: 5px;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  row-gap: 2px;
   min-height: 0;
   font-size: 0.74rem;
   line-height: 1.25;
@@ -824,16 +824,23 @@ button.lobby-player-name {
 .chat-log li.chat-system strong { white-space: normal; }
 
 .chat-log time { color: #4d655a; font-variant-numeric: tabular-nums; }
-.chat-typing { display: flex; flex-wrap: wrap; gap: 2px 8px; padding-inline: 5px; }
-.chat-typing > span { display: inline-flex; align-items: baseline; gap: 4px; }
-.chat-typing-dots { display: inline-flex; align-items: center; gap: 2px; }
-.chat-typing-dots i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
-@media (prefers-reduced-motion: no-preference) {
-  .chat-typing-dots i { animation: chat-typing-pulse 1s ease-in-out infinite alternate; }
-  .chat-typing-dots i:nth-child(2) { animation-delay: 150ms; }
-  .chat-typing-dots i:nth-child(3) { animation-delay: 300ms; }
+.chat-typing {
+  position: relative;
+  flex: none;
+  block-size: 1lh;
+  min-inline-size: 0;
+  padding-inline: 5px;
+  overflow: hidden;
+  white-space: nowrap;
 }
-@keyframes chat-typing-pulse { from { opacity: 0.3; } to { opacity: 1; } }
+
+.chat-typing-text { display: block; block-size: 100%; }
+.chat-typing-measure {
+  position: absolute;
+  inset: 0 auto auto 0;
+  inline-size: max-content;
+  visibility: hidden;
+}
 
 .chat-composer {
   position: relative;
@@ -3104,7 +3111,6 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 
 .result-chat .lobby-chat {
   position: relative;
-  gap: 2px;
 }
 
 .result-chat .chat-log {

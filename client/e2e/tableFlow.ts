@@ -49,6 +49,20 @@ export function guestName(label: string) {
 
 export const guestIdentity = (page: Page) => page.locator(".home-identity > span:last-child");
 
+export function chatLayout(page: Page) {
+  return page.getByRole("region", { name: "Chat du Hub" }).evaluate((chat) => {
+    const log = chat.querySelector<HTMLElement>(".chat-log")!;
+    const typing = chat.querySelector(".chat-typing")!;
+    const composer = chat.querySelector(".chat-composer")!;
+    const box = (element: Element) => element.getBoundingClientRect().toJSON() as DOMRect;
+    return {
+      chat: box(chat), log: box(log), typing: box(typing), composer: box(composer),
+      scrollTop: log.scrollTop, scrollHeight: log.scrollHeight, clientHeight: log.clientHeight,
+      lineHeight: parseFloat(getComputedStyle(typing).lineHeight),
+    };
+  });
+}
+
 export async function openLobby(page: Page, label: string) {
   await Promise.all([
     page.waitForEvent("console", (message) => message.text().startsWith("FicoDutch connecté au serveur")),

@@ -10,7 +10,7 @@ import anonymousNames from "../../shared/anonymousNames.json" with { type: "json
 import rewardDefinitions from "../../shared/rewards.json" with { type: "json" };
 import { anonymousThemeName } from "../src/game/anonymousProfiles";
 import { heardCues, heardTone, observeAudio } from "./audioFlow";
-import { chooseHomeTheme, discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, guestIdentity, openManagement, openSettings, showHubOptions } from "./tableFlow";
+import { chatLayout, chooseHomeTheme, discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, guestIdentity, openManagement, openSettings, showHubOptions } from "./tableFlow";
 
 const password = "essai";
 const ready = (page: Page) => page.getByRole("heading", { name: "Statistiques de la partie" });
@@ -348,6 +348,107 @@ async function signIn(page: Page, handle: string, register = false) {
 async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
 }
+
+test("la saisie simultanée conserve la place des messages et s’adapte à la largeur du chat", async ({ browser, baseURL }, testInfo) => {
+  const host = await browser.newPage({ baseURL, hasTouch: true, isMobile: true, viewport: { width: 1200, height: 680 } });
+  const guests = await Promise.all(Array.from({ length: 3 }, () => browser.newPage({ baseURL })));
+  const [first, second, third] = ["WWWWWWWWWWWWWWN", "WWWWWWWWWWWWWWM", "TroisiemeSaisie"];
+  const hostName = "LecteurSaisie";
+  const chat = host.getByRole("region", { name: "Chat du Hub" });
+  const log = chat.getByRole("log");
+  const typing = chat.locator(".chat-typing-text");
+  const draft = (page: Page) => page.getByRole("textbox", { name: "Message du Hub" });
+  const hostDraft = draft(host);
+  const [firstDraft, secondDraft, thirdDraft] = guests.map(draft);
+  const named = `${first} et ${second} sont en train d’écrire…`;
+  const incoming = "Un nouveau message arrive pendant la saisie.";
+
+  try {
+    for (const [page, name] of [[host, hostName], [guests[0], first], [guests[1], second], [guests[2], third]] as const) {
+      await signIn(page, name, true);
+    }
+    await chooseHomeTheme(host, "Noël");
+    await host.getByRole("button", { name: "Créer un Hub" }).click();
+    for (const guest of guests) await join(guest, hostName);
+    await expect(host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(4);
+    for (const [index, page] of [host, ...guests.slice(0, 2)].entries()) {
+      const text = `Message ${index + 1} — ${"Ce message occupe plusieurs lignes sur smartphone. ".repeat(3)}`;
+      await draft(page).fill(text);
+      await draft(page).press("Enter");
+      await expect(log.getByRole("listitem").last()).toContainText(text.trim());
+    }
+
+    await expect(typing).toBeEmpty();
+    const desktop = await chatLayout(host);
+    expect(desktop.typing.height).toBeCloseTo(desktop.lineHeight, 1);
+    expect(desktop.typing.top).toBeGreaterThanOrEqual(desktop.log.bottom);
+    expect(desktop.typing.bottom).toBeLessThanOrEqual(desktop.composer.top);
+    await host.screenshot({ path: testInfo.outputPath("01-indicateur-vide-ordinateur.png") });
+
+    await firstDraft.fill("Premier brouillon");
+    await expect(typing).toHaveText(`${first} est en train d’écrire…`);
+    expect(await chatLayout(host)).toEqual(desktop);
+    await secondDraft.fill("Deuxième brouillon");
+    await expect(typing).toHaveText(named);
+    await hostDraft.fill("Mon propre brouillon");
+    await expect(typing).toHaveText(named);
+    await expect(log.getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+    expect(await chatLayout(host)).toEqual(desktop);
+    await host.screenshot({ path: testInfo.outputPath("02-deux-pseudos-ordinateur.png") });
+
+    await thirdDraft.fill(incoming);
+    await expect(typing).toHaveText("3 joueurs sont en train d’écrire…");
+    expect(await chatLayout(host)).toEqual(desktop);
+    await host.screenshot({ path: testInfo.outputPath("03-trois-joueurs-ordinateur.png") });
+    await thirdDraft.press("Enter");
+    await expect(log.getByRole("listitem").last()).toContainText(incoming);
+    await expect(typing).toHaveText(named);
+    await expect(log.getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+
+    await hostDraft.clear();
+    await host.setViewportSize({ width: 320, height: 660 });
+    await expect(typing).toHaveText("2 joueurs sont en train d’écrire…");
+    await expect(log.getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+    const mobile = await chatLayout(host);
+    expect(mobile.typing.height).toBeCloseTo(mobile.lineHeight, 1);
+    await host.screenshot({ path: testInfo.outputPath("04-deux-joueurs-petit-ecran.png") });
+    await secondDraft.clear();
+    await expect(typing).toHaveText("1 joueur est en train d’écrire…");
+    expect(await chatLayout(host)).toEqual(mobile);
+    await expect(typing).toBeEmpty({ timeout: 5000 });
+    expect(await chatLayout(host)).toEqual(mobile);
+
+    expect(mobile.scrollHeight).toBeGreaterThan(mobile.clientHeight);
+    await log.evaluate((element) => { element.scrollTop = 0; });
+    const history = await chatLayout(host);
+    expect(history.scrollTop).toBe(0);
+    await firstDraft.fill("Reprise de la saisie");
+    await expect(typing).toHaveText("1 joueur est en train d’écrire…");
+    expect(await chatLayout(host)).toEqual(history);
+    await host.screenshot({ path: testInfo.outputPath("05-historique-pendant-saisie.png") });
+    await log.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    await expect(log.getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+
+    await hostDraft.focus();
+    await host.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, "height", { configurable: true, value: 360 });
+      viewport.dispatchEvent(new Event("resize"));
+    });
+    await expect(host.locator(".home-page")).toHaveCSS("height", "360px");
+    await expect.poll(async () => (await chatLayout(host)).composer.bottom).toBeLessThanOrEqual(360);
+    const keyboard = await chatLayout(host);
+    expect(keyboard.typing.height).toBe(mobile.typing.height);
+    await expect(typing).toHaveText("1 joueur est en train d’écrire…");
+    await expect(log.getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+    await host.screenshot({ path: testInfo.outputPath("06-clavier-mobile-simule.png"), clip: { x: 0, y: 0, width: 320, height: 360 } });
+    await firstDraft.clear();
+    await expect(typing).toBeEmpty();
+    expect(await chatLayout(host)).toEqual(keyboard);
+  } finally {
+    await Promise.all([host, ...guests].map((page) => page.close()));
+  }
+});
 
 test("l’activité publique compte les joueurs uniques et tient en bas de l’accueil", async ({ page, context, browser, baseURL }, testInfo) => {
   const activity = (tab: Page) => tab.locator(".home-activity");
