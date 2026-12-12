@@ -8,6 +8,8 @@ import LobbyChat from "./LobbyChat";
 import PlayerAvatar from "./PlayerAvatar";
 import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
 import RatingBadge from "./RatingBadge";
+import FriendsPanel from "./FriendsPanel";
+import type { useFriends } from "../network/useFriends";
 
 type Props = {
   hub: Hub;
@@ -16,6 +18,8 @@ type Props = {
   usingRelay: boolean;
   isHost: boolean;
   canStart: boolean;
+  navigate: (path: string) => void;
+  friendDirectory?: ReturnType<typeof useFriends>;
   onStart: () => void;
   onAddBot: () => void;
   onLeave: () => void;
@@ -73,12 +77,13 @@ function AdmissionQueue({ requests, connected, onDecision }: {
   );
 }
 
-export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, isHost, canStart,
+export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, isHost, canStart, navigate, friendDirectory,
   onStart, onAddBot, onLeave, onUpdate, onRemove, onDecision }: Props) {
   const theme = usePersonalTheme();
   const playerActionsTitle = useId();
   const playerActions = useRef<HTMLDialogElement>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>();
+  const [invitationError, setInvitationError] = useState("");
   const selectedPlayer = isHost
     ? hub.players.find((player) => player.id === selectedPlayerId && !player.isHost)
     : undefined;
@@ -97,7 +102,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
     return () => window.removeEventListener("ficodutch:back", closePlayerActions);
   }, []);
 
-  return (
+  return <>
     <section className={`home-panel lobby-panel${managesAdmission ? " private-lobby" : ""}`} aria-labelledby="lobby-title">
       <header className="lobby-heading">
         <h1 id="lobby-title">{hub.name}</h1>
@@ -149,7 +154,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
           </ul>
         </div>
         {managesAdmission && <AdmissionQueue requests={hub.joinRequests ?? []} connected={connected} onDecision={onDecision} />}
-        <LobbyChat key={hub.id} hubId={hub.id} connected={connected} />
+        <LobbyChat key={hub.id} hubId={hub.id} connected={connected} invitationError={invitationError} />
       </div>
       <footer className="lobby-footer">
         {awaitingPeers && <PlayerConnectionNotice />}
@@ -178,5 +183,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
         </div>
       </dialog>
     </section>
-  );
+    {friendDirectory && <FriendsPanel directory={friendDirectory} navigate={navigate} connected={connected}
+      hub={hub} isHost={isHost} onInviteError={setInvitationError} />}
+  </>;
 }

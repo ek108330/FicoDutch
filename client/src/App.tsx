@@ -938,9 +938,10 @@ function App() {
           <span className="version">{GAME_CONFIG.version.slice(-3)}</span>
         </header>
         <div className="home-content">
-          {currentHub ? <>
+          {currentHub ? (
             <HubLobby key={currentHub.id} hub={currentHub} connected={networkReady} awaitingPeers={awaitingPeers}
-              usingRelay={peers.relayedPeers.length > 0} isHost={isHost}
+              usingRelay={peers.relayedPeers.length > 0} isHost={isHost} navigate={navigate}
+              friendDirectory={account ? friends : undefined}
               canStart={networkReady && !awaitingPeers && currentHub.players.length >= GAME_CONFIG.players.min &&
                 hostRound?.hubId !== currentHub.id}
               onStart={() => startGame(currentHub)} onLeave={leaveHub}
@@ -948,9 +949,7 @@ function App() {
               onUpdate={(variants, endThreshold, access) => socket.emit("hub:update-settings", { variants, endThreshold, ...access })}
               onRemove={(playerId) => socket.emit("hub:remove-guest", { hubId: currentHub.id, playerId })}
               onDecision={(requestId, accept) => socket.emit("hub:admission-decision", { hubId: currentHub.id, requestId, accept })} />
-            {account && <FriendsPanel key={`${account.id}/${currentHub.id}`} navigate={navigate} connected={networkReady}
-              directory={friends} hub={currentHub} isHost={isHost} />}
-          </> : (
+          ) : (
             <div className="home-entry-layout">
               {!tutorialHidden && tutorialProgress.length < tutorialChapterIds.length && <div className="home-tutorial">
                 <button type="button" className="home-tutorial-open" onClick={() => navigate(tutorialPath)}>

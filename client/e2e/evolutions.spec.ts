@@ -104,7 +104,7 @@ test("un humain peut reprendre le nom d’un bot et le suffixe est partagé par 
 test("la même liste compacte d’amis s’affiche à l’accueil et sous la tuile du Hub", async ({ page, browser, baseURL }, testInfo) => {
   const data: FriendsList = {
     friends: ["WilliamWallaceW", "Camille", "AugusteDeParis", "Noemie", "Bernard", "Sophie", "Laurent", "Pauline", "Charles", "Gustave"]
-      .map((name, index) => ({ id: `ami-test-${index}`, name, rating: 50 + index, avatarStyle: index, avatarPhotoId: null, online: true, playing: false,
+      .map((name, index) => ({ id: `ami-test-${index}`, name, rating: 50 + index, avatarStyle: index, avatarPhotoId: null, online: index < 8, playing: index === 1,
         ...(index === 0 && { ratingAt: Date.now() + 86_399_000 }) })),
     incoming: [],
   };
@@ -141,7 +141,10 @@ test("la même liste compacte d’amis s’affiche à l’accueil et sous la tui
     return {
       panel: styles(panel, ["width", "border", "border-radius", "background-color", "padding"]),
       list: styles(list, ["grid-template-columns", "grid-auto-rows", "row-gap", "column-gap", "max-height", "overflow-y"]),
-      cards: Array.from(list.children, (item) => styles(item, ["width", "height", "border", "border-radius", "padding", "background-color"])),
+      cards: Array.from(list.children, (item) => ({
+        tile: styles(item, ["width", "height", "border", "border-radius", "padding", "background-color"]),
+        identity: styles(item.querySelector(".friend-identity")!, ["grid-template-columns", "font-size", "text-decoration-line", "text-align", "color"]),
+      })),
     };
   });
   const homeGrids = new Map<number, Awaited<ReturnType<typeof gridStyle>>>();
@@ -214,12 +217,17 @@ test("la même liste compacte d’amis s’affiche à l’accueil et sous la tui
   expect(directory.y - create.y - create.height).toBeCloseTo(7, 0);
   await expect(hubs.getByRole("button", { name: "Rejoindre", exact: true }).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("accueil-sans-didacticiel.png") });
-  await expect(page.getByRole("button", { name: "Sélectionner des amis à inviter" })).toHaveCount(0);
+  await expect(friends.getByRole("button", { name: "Demandes d’amitié" })).toBeVisible();
+  await expect(list.getByRole("link")).toHaveCount(10);
   await createHub(page).click();
   const lobby = page.getByRole("region", { name: "Hub de AlexisCompact" });
   await expect(lobby).toBeVisible();
   await expect(cards).toHaveCount(10);
-  await expect(page.getByRole("button", { name: "Sélectionner des amis à inviter" })).toBeEnabled();
+  await expect(friends.locator("header button")).toHaveCount(0);
+  await expect(list.getByRole("link")).toHaveCount(0);
+  await expect(list.getByRole("button", { name: /^WilliamWallaceW/ })).toBeEnabled();
+  await expect(list.getByRole("button", { name: /^Camille/ })).toBeDisabled();
+  await expect(list.getByRole("button", { name: /^Gustave/ })).toBeDisabled();
   for (const [width, height, columns] of viewports.filter(([width]) => homeGrids.has(width))) {
     await page.setViewportSize({ width, height });
     await expect.poll(gridStyle).toEqual(homeGrids.get(width));
@@ -228,7 +236,7 @@ test("la même liste compacte d’amis s’affiche à l’accueil et sous la tui
     const friendPanel = (await friends.boundingBox())!;
     expect(friendPanel.y - panel.y - panel.height).toBeCloseTo(5, 0);
     expect(friendPanel.width).toBeCloseTo(panel.width, 0);
-    await expect(cards.getByRole("button")).toHaveCount(0);
+    await expect(cards.getByRole("button")).toHaveCount(10);
     await page.screenshot({ path: testInfo.outputPath(`hub-amis-${width}.png`) });
   }
   await page.setViewportSize({ width: 390, height: 844 });

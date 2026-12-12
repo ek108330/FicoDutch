@@ -25,7 +25,7 @@ const {
   undoJoiningSeat, hasRoomForFriend, removeSeat, watchLobbyTyping,
   guestNameInUse, expiredGuests, withPlayerName, applyRoundRating, nextHumanHost, promoteHost, privateHubMembers, returningPlayer, publishRoundVariants,
   findAccountHub, getPlayingAccounts, openRoundResults, readHubChat, relayLobbyTyping, toggleRoundOption, lockNextRound, cancelNextRound,
-  listHubs, announceHubEvent, drainHubEvents, getPublicHub,
+  listHubs, announceHubEvent, announceHubInvitation, drainHubEvents, getPublicHub,
 } = require("./hubManager");
 
 const app = express();
@@ -103,6 +103,13 @@ app.get("/", (req, res) => {
   });
 });
 
+function broadcastHubEvents(hub) {
+  const messages = drainHubEvents(hub);
+  if (!messages.length) return;
+  const sockets = hub.players.map(({ socketId }) => socketId).filter(Boolean);
+  if (sockets.length) for (const message of messages) io.to(sockets).emit("hub:lobby-chat", message);
+}
+
 function broadcastHubs() {
   const previouslyPlaying = playingAccounts;
   playingAccounts = getPlayingAccounts();
@@ -113,13 +120,7 @@ function broadcastHubs() {
     if (!hub || playingAccounts.has(invite.recipientId) ||
         hub.players.some(({ accountId }) => accountId === invite.recipientId)) closeInvitation(id);
   }
-  for (const hub of listHubs()) {
-    const messages = drainHubEvents(hub);
-    if (!messages.length) continue;
-    const sockets = hub.players.map(({ socketId }) => socketId).filter(Boolean);
-    if (!sockets.length) continue;
-    for (const message of messages) io.to(sockets).emit("hub:lobby-chat", message);
-  }
+  for (const hub of listHubs()) broadcastHubEvents(hub);
   const queues = new Map();
   for (const [socketId, entry] of privateRequests) {
     const hub = getHub(entry.hubId);
@@ -256,9 +257,9 @@ function scheduleHostExpiry(hubId, pauseUntil) {
   }, Math.max(0, pauseUntil - Date.now()) + 1).unref();
 }
 
-function checkClientBuild(socket) {
+function checkClientBuild(socket, notify = true) {
   if (!buildRevision || socket.handshake.auth?.buildRevision === buildRevision) return true;
-  socket.emit("hub:error", `Une version plus récente de NokNokDutch est en ligne (${buildRevision.slice(0, 7)}). Recharge la page sur les deux appareils.`);
+  if (notify) socket.emit("hub:error", `Une version plus récente de NokNokDutch est en ligne (${buildRevision.slice(0, 7)}). Recharge la page sur les deux appareils.`);
   return false;
 }
 
@@ -413,14 +414,14 @@ function publishInvitationState(invite, state, until) {
   });
 }
 
-function closeInvitation(id, refused = false) {
+function closeInvitation(id, outcome = "cancelled") {
   const invite = friendInvitations.get(id);
   if (!invite) return;
   friendInvitations.delete(id);
   clearTimeout(invite.expiry);
   io.to(profileRoom(invite.recipientId)).emit("hub:friend-invitation-closed", id);
   const hub = getHub(invite.hubId);
-  if (refused && hub) {
+  if (outcome === "refused" && hub) {
     let cooldowns = refusedInvitations.get(hub);
     if (!cooldowns) refusedInvitations.set(hub, cooldowns = new Map());
     const now = Date.now();
@@ -429,6 +430,10 @@ function closeInvitation(id, refused = false) {
     cooldowns.set(invite.recipientId, { senderAccountId: invite.senderAccountId, until });
     publishInvitationState(invite, "refused", until);
   } else publishInvitationState(invite, "available");
+  if (hub && outcome !== "accepted") {
+    announceHubInvitation(hub, invite, outcome);
+    broadcastHubEvents(hub);
+  }
 }
 
 function readOutgoingInvitations(hub, identity) {
@@ -465,19 +470,24 @@ async function inviteFriends(socket, { ids, hubId } = {}) {
       closing.has(hub.id) || !hasRoomForFriend(hub)) return unavailable;
   const playing = getPlayingAccounts();
   const alreadyInvited = new Set([...friendInvitations.values()].filter((invite) => invite.hubId === hub.id).map(({ recipientId }) => recipientId));
-  const recipients = [...friends].filter((id) => hostFriends.has(id) && !playing.has(id) && !alreadyInvited.has(id) &&
-    (refusedInvitations.get(hub)?.get(id)?.until ?? 0) <= Date.now() &&
-    invitationSockets(id).length > 0 && !hub.players.some(({ accountId }) => accountId === id));
+  const recipients = [...friends].flatMap((recipientId) => {
+    if (!hostFriends.has(recipientId) || playing.has(recipientId) || alreadyInvited.has(recipientId) ||
+        (refusedInvitations.get(hub)?.get(recipientId)?.until ?? 0) > Date.now() ||
+        hub.players.some(({ accountId }) => accountId === recipientId)) return [];
+    const sockets = invitationSockets(recipientId);
+    return sockets.length ? [{ recipientId, sockets }] : [];
+  });
   if (!recipients.length) return { error: "Aucun de tes amis sélectionnés n’est disponible." };
   const senderName = hub.gameStarted && hub.isAnonymous ? "Un ami" : sender.pseudo;
-  for (const recipientId of recipients) {
+  for (const { recipientId, sockets } of recipients) {
     const id = randomUUID();
     const expiry = setTimeout(() => closeInvitation(id), friendInvitationMs).unref();
-    const invite = { hubId: hub.id, senderAccountId: sender.id, senderName, recipientId, expiry };
+    const recipientName = io.sockets.sockets.get(sockets[0])?.data.session?.account.name ?? "un ami";
+    const invite = { hubId: hub.id, senderAccountId: sender.id, senderPlayerId: current.player.id, senderName, recipientId, recipientName, expiry };
     friendInvitations.set(id, invite);
-    const sockets = invitationSockets(recipientId);
-    if (sockets.length) io.to(sockets).emit("hub:friend-invitation", { id, hostName: senderName });
+    io.to(sockets).emit("hub:friend-invitation", { id, hostName: senderName });
     publishInvitationState(invite, "sent");
+    announceHubInvitation(hub, invite, "sent");
   }
   broadcastHubs();
   return {};
@@ -495,7 +505,7 @@ async function decideFriendInvitation(socket, request) {
     return unavailable;
   }
   if (!request.accept) {
-    closeInvitation(id, true);
+    closeInvitation(id, "refused");
     return {};
   }
   const checkedMatch = tracksMatches(hub) && hub.gameStarted && !hub.gameFinished ? matchId(hub) : null;
@@ -525,6 +535,7 @@ async function decideFriendInvitation(socket, request) {
         closeInvitation(id);
         return unavailable;
       }
+      closeInvitation(id, "accepted");
       for (const [otherId, other] of friendInvitations) if (other.recipientId === identity.id) closeInvitation(otherId);
       return {};
     } finally {
@@ -643,9 +654,9 @@ io.on("connection", (socket) => {
 
   onEvent("hub:invite-friends", (request, acknowledge) => {
     if (typeof acknowledge !== "function") return;
-    if (!checkClientBuild(socket)) return acknowledge({ error: "Recharge la page avant d’inviter tes amis." });
+    if (!checkClientBuild(socket, false)) return acknowledge({ error: "Recharge la page avant d’inviter tes amis." });
     void inviteFriends(socket, request ?? {}).then(acknowledge, (error) => {
-      socketError(socket, error);
+      console.error("Invitation au Hub indisponible :", error.code ?? error.name);
       acknowledge({ error: "Impossible d’envoyer les invitations." });
     });
   });

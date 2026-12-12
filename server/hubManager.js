@@ -241,8 +241,17 @@ function canUseHubChat(hub) {
 }
 
 function announceHubEvent(hub, player, action, sentAt = Date.now()) {
-  const message = { kind: "system", action, id: randomUUID(), hubId: hub.id, playerId: player.id, sentAt,
-    pseudo: hub.gameStarted && hub.isAnonymous ? "Joueur anonyme" : player.pseudo };
+  const pseudo = hub.gameStarted && hub.isAnonymous ? "Joueur anonyme" : player.pseudo;
+  queueHubEvent(hub, { playerId: player.id, pseudo, action, sentAt });
+}
+
+function announceHubInvitation(hub, invite, state) {
+  const pseudo = hub.gameStarted && hub.isAnonymous ? "un ami" : invite.recipientName;
+  queueHubEvent(hub, { playerId: invite.senderPlayerId, pseudo, action: `invitation-${state}`, sentAt: Date.now() });
+}
+
+function queueHubEvent(hub, event) {
+  const message = { ...event, kind: "system", id: randomUUID(), hubId: hub.id };
   appendChat(hub, message);
   const events = pendingChatEvents.get(hub) ?? [];
   events.push(message);
@@ -270,7 +279,8 @@ function readHubChat(socketId, request) {
   const start = Math.max(0, end - historyPageSize);
   const messages = history.slice(start, end);
   return { nextBefore: start || null, messages: current.hub.gameStarted && current.hub.isAnonymous
-    ? messages.map((message) => ({ ...message, pseudo: "Joueur anonyme" })) : messages };
+    ? messages.map((message) => ({ ...message, pseudo: message.kind === "system" && message.action.startsWith("invitation-")
+      ? "un ami" : "Joueur anonyme" })) : messages };
 }
 
 function watchLobbyTyping(socketId, request) {
@@ -711,6 +721,7 @@ module.exports = {
   startHubGame, scheduleFirstRound, removePlayer, removeSeat,
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, resolvePeerRelay, changeManualPause, finishManualResume,
   finishHubGame, canRestartHubGame, restartHubGame, resolveEncryptedRelay,
-  addHubBot, removeHubGuest, interruptHub, readHubChat, relayLobbyMessage, relayLobbyTyping, watchLobbyTyping, announceHubEvent, drainHubEvents,
+  addHubBot, removeHubGuest, interruptHub, readHubChat, relayLobbyMessage, relayLobbyTyping, watchLobbyTyping, announceHubEvent,
+  announceHubInvitation, drainHubEvents,
   applyRoundRating, nextHumanHost, promoteHost,
 };

@@ -1141,6 +1141,7 @@ test("les invitations partent du Hub créé et respectent la disponibilité et l
   const server = "http://127.0.0.1:15301";
   const dialog = (page: Page) => page.getByRole("dialog", { name: "Invitation à un Hub" });
   const list = inviter.getByRole("list", { name: "Liste d’amis" });
+  const systemChat = inviter.getByRole("log", { name: "Messages du Hub" }).locator(".chat-system strong");
   try {
     await observeAudio(inviter);
     await observeAudio(guest);
@@ -1161,7 +1162,8 @@ test("les invitations partent du Hub créé et respectent la disponibilité et l
       expect(accept.ok()).toBe(true);
     }
     await expect(list.getByRole("listitem")).toHaveCount(3);
-    await expect(inviter.getByRole("button", { name: "Sélectionner des amis à inviter" })).toHaveCount(0);
+    await expect(list.getByRole("link")).toHaveCount(3);
+    await expect(inviter.getByRole("button", { name: "Demandes d’amitié" })).toBeVisible();
     await guest.getByRole("button", { name: "Créer un Hub", exact: true }).click();
     await expect(guest.getByRole("heading", { name: "Hub de InviteEnAttente" })).toBeVisible();
 
@@ -1185,35 +1187,54 @@ test("les invitations partent du Hub créé et respectent la disponibilité et l
     const heading = "Hub de HoteInvitation";
     await expect(inviter.getByRole("heading", { name: heading })).toBeVisible();
     await expect(list).toBeVisible();
-    await list.getByRole("link", { name: /InviteEnAttente/ }).click({ delay: 600 });
-    await expect(list.getByRole("button", { name: /InviteEnAttente/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(list.getByRole("link")).toHaveCount(0);
+    await expect(inviter.getByRole("region", { name: "Amis", exact: true }).locator("header button")).toHaveCount(0);
+    const guestTile = list.getByRole("button", { name: /^InviteEnAttente/ });
     const offlineCard = list.getByRole("listitem").filter({ hasText: "InviteQuiRefuse" });
-    await expect(offlineCard.getByRole("button")).toHaveAttribute("aria-disabled", "true");
-    await expect(playingCard.getByRole("button")).toHaveAttribute("aria-disabled", "true");
-    await expect(offlineCard).toHaveCSS("background-color", "rgb(164, 91, 40)");
+    const declineTile = offlineCard.getByRole("button");
+    await expect(declineTile).toBeDisabled();
+    await expect(playingCard.getByRole("button")).toBeDisabled();
+    await expect(offlineCard).toHaveCSS("background-color", "rgb(203, 208, 213)");
+    await guestTile.click();
+    await expect(dialog(guest)).toContainText("HoteInvitation");
+    await expect(guestTile).toHaveAccessibleDescription("Invitation envoyée");
+    await expect(guestTile.locator("[data-state='sent']")).toBeVisible();
+    await expect(systemChat.getByText("Invitation envoyée à InviteEnAttente.", { exact: true })).toHaveCount(1);
+    await expect(inviter.locator("dialog[open]")).toHaveCount(0);
+    await inviter.screenshot({ path: testInfo.outputPath("amis-invitation-envoyee.png") });
     await expect(dialog(decline)).not.toBeVisible();
     await decline.context().setOffline(false);
     await decline.evaluate(() => window.dispatchEvent(new Event("online")));
-    await expect(offlineCard.getByRole("button")).toHaveAttribute("aria-disabled", "false");
-    await offlineCard.getByRole("button").click();
-    await inviter.screenshot({ path: testInfo.outputPath("selection-amis-dans-le-hub.png") });
-    await inviter.getByRole("button", { name: "Inviter dans un Hub" }).click();
-    for (const page of [guest, decline]) await expect(dialog(page)).toContainText("HoteInvitation");
+    await expect(declineTile).toBeEnabled();
+    await declineTile.click();
+    await expect(dialog(decline)).toContainText("HoteInvitation");
     await expect.poll(() => heardCues(inviter)).toEqual(["friend-online.mp3"]);
     await expect.poll(() => heardCues(guest)).toEqual(["friend-invitation.mp3"]);
-    await guest.screenshot({ path: testInfo.outputPath("notification-invitation.png") });
-    await inviter.screenshot({ path: testInfo.outputPath("notification-ami-en-ligne.png") });
     await expect(dialog(busy)).not.toBeVisible();
     const onlineFriends = inviter.getByRole("dialog", { name: "Amis connectés" });
     const refusedFriend = onlineFriends.getByRole("button", { name: "Inviter InviteQuiRefuse" });
-    await expect(list.getByRole("link", { name: /^InviteEnAttente/ })).toHaveAccessibleDescription("Invitation envoyée");
-    await inviter.screenshot({ path: testInfo.outputPath("amis-invitation-envoyee.png") });
     await dialog(guest).getByRole("button", { name: "Rejoindre le Hub" }).click();
-    await dialog(decline).getByRole("button", { name: "Refuser" }).click();
-    await expect(offlineCard.getByRole("link")).toHaveAccessibleDescription("Invitation refusée");
-    await expect(offlineCard.locator("[data-state='refused']")).toBeVisible();
-    await inviter.screenshot({ path: testInfo.outputPath("amis-invitation-refusee.png") });
+    await expect(guestTile).toHaveCount(0);
     await expect(guest.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(guest.getByRole("list", { name: "Liste d’amis" }).getByRole("button", { name: /^HoteInvitation/ })).toHaveCount(0);
+    await expect(guest.getByRole("log", { name: "Messages du Hub" }).locator(".chat-system strong")
+      .getByText("Invitation envoyée à InviteEnAttente.", { exact: true })).toHaveCount(1);
+    await expect(systemChat.getByText("Invitation annulée pour InviteEnAttente.", { exact: true })).toHaveCount(0);
+    await inviter.screenshot({ path: testInfo.outputPath("ami-arrive-dans-le-hub.png") });
+    await dialog(decline).getByRole("button", { name: "Refuser" }).click();
+    await expect(declineTile).toHaveAccessibleDescription("Invitation refusée");
+    await expect(declineTile).toBeDisabled();
+    await expect(offlineCard.locator("[data-state='refused']")).toBeVisible();
+    await expect(systemChat.getByText("Invitation refusée par InviteQuiRefuse.", { exact: true })).toHaveCount(1);
+    await expect(inviter.locator("dialog[open]")).toHaveCount(0);
+    await inviter.screenshot({ path: testInfo.outputPath("amis-invitation-refusee.png") });
+    await guest.getByRole("button", { name: "Annuler", exact: true }).click();
+    await expect(guestTile).toBeEnabled();
+    await expect(guestTile.locator(".player-avatar")).toBeVisible();
+    await expect(guest.getByRole("list", { name: "Liste d’amis" }).getByRole("link", { name: /^HoteInvitation/ })).toBeVisible();
+    await inviter.screenshot({ path: testInfo.outputPath("ami-revient-dans-la-liste.png") });
+    await join(guest, "HoteInvitation");
+    await expect(guestTile).toHaveCount(0);
     await expect(dialog(decline)).not.toBeVisible();
     await expect(inviter.getByRole("list", { name: "Joueurs présents" }).locator("li > :is(strong, .lobby-player-name)"))
       .toHaveText(["HoteInvitation", "InviteEnAttente"]);
@@ -1247,6 +1268,40 @@ test("les invitations partent du Hub créé et respectent la disponibilité et l
   } finally {
     await Promise.all([guest.close(), decline.close(), busy.close()]);
   }
+});
+
+test("accepter un autre Hub annonce l’annulation dans le chat et restaure l’avatar", async ({ page: host, browser, baseURL }, testInfo) => {
+  const [firstHost, friend] = await Promise.all([browser.newPage({ baseURL }), browser.newPage({ baseURL })]);
+  const server = "http://127.0.0.1:15301";
+  const dialog = friend.getByRole("dialog", { name: "Invitation à un Hub" });
+  const chat = host.getByRole("log", { name: "Messages du Hub" }).locator(".chat-system strong");
+  const tile = (page: Page) => page.getByRole("list", { name: "Liste d’amis" }).getByRole("button", { name: /^AmiDoubleHub/ });
+  try {
+    await host.setViewportSize({ width: 390, height: 844 });
+    const id = async (page: Page) => (await (await page.request.get(server + "/api/session")).json()).account.id as string;
+    for (const [page, name] of [[host, "HoteAnnulation"], [firstHost, "HotePrioritaire"], [friend, "AmiDoubleHub"]] as const) {
+      await signIn(page, name, true);
+    }
+    const friendId = await id(friend);
+    for (const page of [firstHost, host]) {
+      expect((await page.request.post(`${server}/api/friends/${friendId}`,
+        { headers: { Origin: baseURL! }, data: { action: "request" } })).ok()).toBe(true);
+      expect((await friend.request.post(`${server}/api/friends/${await id(page)}`,
+        { headers: { Origin: baseURL! }, data: { action: "accept" } })).ok()).toBe(true);
+      await page.getByRole("button", { name: "Créer un Hub" }).click();
+      await tile(page).click();
+      await expect(tile(page).locator("[data-state='sent']")).toBeVisible();
+    }
+    await expect(dialog).toContainText("HotePrioritaire");
+    await dialog.getByRole("button", { name: "Rejoindre le Hub" }).click();
+    await expect(friend.getByRole("heading", { name: "Hub de HotePrioritaire" })).toBeVisible();
+    await expect(dialog).not.toBeVisible();
+    await expect(chat).toHaveText(["Invitation envoyée à AmiDoubleHub.", "Invitation annulée pour AmiDoubleHub."]);
+    await expect(tile(host).locator(".player-avatar")).toBeVisible();
+    await expect(tile(host)).toBeEnabled();
+    await expect(host.locator("dialog[open]")).toHaveCount(0);
+    await host.screenshot({ path: testInfo.outputPath("amis-invitation-annulee.png") });
+  } finally { await Promise.all([firstHost.close(), friend.close()]); }
 });
 
 test("sept invitations restent valides en jeu et les acceptations concurrentes s’arrêtent à six humains", async ({ baseURL }) => {
@@ -1352,10 +1407,9 @@ test("les invitations et demandes suivent le Hub lors du transfert et les modale
   const roster = (page: Page) => page.getByRole("list", { name: "Joueurs présents" });
   const chat = successor.getByRole("log", { name: "Messages du Hub" });
   async function sendInvitation(page: Page) {
-    await page.getByRole("button", { name: "Sélectionner des amis à inviter", exact: true }).click();
-    await friendsPanel(page).getByRole("button", { name: /^InviteFileHub/ }).click();
-    await page.getByRole("button", { name: "Inviter dans un Hub", exact: true }).click();
-    await expect(friendsPanel(page).getByRole("link", { name: /^InviteFileHub/ })).toHaveAccessibleDescription("Invitation envoyée");
+    const tile = friendsPanel(page).getByRole("button", { name: /^InviteFileHub/ });
+    await tile.click();
+    await expect(tile).toHaveAccessibleDescription("Invitation envoyée");
   }
   try {
     await successor.setViewportSize({ width: 390, height: 844 });
@@ -1390,6 +1444,7 @@ test("les invitations et demandes suivent le Hub lors du transfert et les modale
     await expect(approve).toBeVisible();
     await expect(chat.locator(".chat-system strong").filter({ hasText: "NouvelHote devient l’hôte du Hub." })).toHaveCount(1);
     await expect(chat.locator(".chat-system strong").filter({ hasText: "HoteTransfert quitte le Hub." })).toHaveCount(1);
+    await expect(chat.locator(".chat-system strong").filter({ hasText: "Invitation envoyée à InviteFileHub." })).toHaveCount(1);
     await expect(modal).toContainText("HoteTransfert");
     await successor.screenshot({ path: testInfo.outputPath("nouvel-hote-chat-et-demandes.png") });
     await approve.click();
@@ -1603,6 +1658,19 @@ test("le Hub Amis exige une amitié acceptée, avec ou sans validation de l’h�
     await expect(friendsSetting).toHaveAttribute("aria-pressed", "true");
     await join(friend, name);
     await expect(friend.getByRole("heading", { name: `Hub de ${name}` })).toBeVisible();
+    const server = "http://127.0.0.1:15301";
+    const accountId = async (tab: Page) => (await (await tab.request.get(`${server}/api/session`)).json()).account.id as string;
+    expect((await friend.request.post(`${server}/api/friends/${await accountId(stranger)}`,
+      { headers: { Origin: baseURL! }, data: { action: "request" } })).ok()).toBe(true);
+    expect((await stranger.request.post(`${server}/api/friends/${await accountId(friend)}`,
+      { headers: { Origin: baseURL! }, data: { action: "accept" } })).ok()).toBe(true);
+    const strangerTile = friend.getByRole("list", { name: "Liste d’amis" }).getByRole("button", { name: /^InconnuAmis/ });
+    await strangerTile.click();
+    await expect(friend.getByRole("log", { name: "Messages du Hub" }).locator(".chat-system strong"))
+      .toContainText(["Aucun de tes amis sélectionnés n’est disponible."]);
+    await expect(stranger.getByRole("dialog", { name: "Invitation à un Hub" })).toHaveCount(0);
+    await expect(friend.locator("dialog[open]")).toHaveCount(0);
+    await friend.screenshot({ path: testInfo.outputPath("invitation-non-autorisee.png") });
     await leave(friend);
 
     await privateSetting.click();

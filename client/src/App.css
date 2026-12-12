@@ -4580,8 +4580,9 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   justify-content: space-between;
   gap: 8px;
 }
+.home-friends > header { min-height: 28px; }
 .home-friends h2 { margin: 0 auto 0 0; color: var(--tile-accent); font-size: 0.86rem; }
-.friend-notifications, .friend-select-toggle, .hub-management .friend-request-icon {
+.friend-notifications, .hub-management .friend-request-icon {
   position: relative;
   display: grid;
   flex: none;
@@ -4658,9 +4659,6 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 .home-friends-list [data-online="false"] .friend-identity:not(:has(.friend-invitation-avatar)) { filter: grayscale(1); }
 .home-friends-list a { -webkit-user-drag: none; }
 .home-friends-list .friend-identity::after { content: ""; position: absolute; inset: 0; }
-.home-friends-list [data-selected] { border-color: #f3de9a; }
-.home-friends-list [role="button"] { text-decoration: none; cursor: pointer; }
-.home-friends-list [aria-disabled="true"] { opacity: 0.7; cursor: default; }
 .friend-identity {
   display: grid;
   min-width: 0;
@@ -4674,6 +4672,15 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.home-friends button.friend-identity {
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: inherit;
+  letter-spacing: inherit;
+}
+.home-friends button.friend-identity:enabled { cursor: pointer; }
 .friend-identity > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-friends-list .friend-name { position: relative; text-overflow: clip; }
 .friend-name-measure { position: absolute; inset-inline-start: 0; width: max-content; visibility: hidden; }
@@ -4690,27 +4697,6 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   .home-friends-list .rn-badge { padding-inline: 2px; }
 }
 
-.friend-invite-actions {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 5px;
-  margin-top: 5px;
-  color: var(--tile-accent);
-  font-size: 0.76rem;
-}
-.friend-invite-actions p { grid-column: 1 / -1; margin: 0; }
-.friend-send-invites {
-  min-height: 30px;
-  border: 1px solid #f3de9a;
-  border-radius: 7px;
-  background: #f3de9a;
-  color: #332616;
-  font: inherit;
-  font-weight: 750;
-  cursor: pointer;
-}
-.friend-send-invites:disabled { opacity: 0.5; cursor: default; }
 .hub-management.friend-invitation { width: min(92vw, 370px); }
 .friend-invitation-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .friend-invitation-actions button:last-child:not(:first-child) {
