@@ -347,6 +347,30 @@ function createMatchStore(db, onRewards, onRankingChange) {
     return { players, next: rows.length > players.length ? `${last.rating}/${last.matches}/${last.roundWinRate}/${last.id}` : null };
   }
 
+  async function getRoundTotals(now = Date.now()) {
+    const { rows: [totals] } = await db.query(`
+      WITH recorded AS (
+        SELECT match_id, count(*) AS total,
+          count(recorded_at) AS dated,
+          count(*) FILTER (WHERE recorded_at > $1 AND recorded_at <= $2) AS recent
+        FROM rated_rounds GROUP BY match_id
+      ), completed AS (
+        SELECT greatest(coalesce(r.total, 0), coalesce((coalesce(m.report, m.checkpoint)->>'rounds')::int, 0)) AS total,
+          coalesce(r.dated, 0) AS dated, coalesce(r.recent, 0) AS recent,
+          coalesce(m.ended_at, m.checkpoint_at) > $1 AND coalesce(m.ended_at, m.checkpoint_at) <= $2 AS recent_match
+        FROM matches m LEFT JOIN recorded r ON r.match_id = m.id
+        WHERE EXISTS (
+          SELECT 1 FROM match_seats s LEFT JOIN accounts a ON a.id = s.account_id
+          WHERE s.match_id = m.id AND (s.account_id IS NULL OR NOT a.is_demo_bot)
+        )
+      )
+      SELECT coalesce(sum(total), 0) AS "roundsTotal",
+        coalesce(sum(recent + CASE WHEN recent_match THEN total - dated ELSE 0 END), 0) AS "rounds24h"
+      FROM completed
+    `, [now - DAY_MS, now]);
+    return { rounds24h: Number(totals.rounds24h), roundsTotal: Number(totals.roundsTotal) };
+  }
+
   async function listSortedPlayers(query, sort, direction, offset, limit = 30, now = Date.now(), { includeBots = true, theme } = {}) {
     const order = `protected, (rounds = 0 AND "ratingAt" IS NULL), ${sortColumns[sort]} ${direction === "asc" ? "ASC" : "DESC"} NULLS LAST, ${playerOrder}`;
     const weekly = sort === "week";
@@ -497,7 +521,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
   return { register, addSeat: (id, seat) => addSeats(db, id, [seat]), replaceBotSeat,
     hasSeat, nameReserved, checkpoint, finish, recordDeparture, getRating,
     recordRounds: (id, rounds, now, starts, names, unranked) => recordRatedRounds(db, id, rounds, now, starts, names, unranked), reportHistory,
-    getMatch, getRatingMovements, getTableSummary, getProfile, listPlayers, listSortedPlayers, listMatches, listBots, staleMatches };
+    getMatch, getRatingMovements, getTableSummary, getProfile, listPlayers, getRoundTotals, listSortedPlayers, listMatches, listBots, staleMatches };
 }
 
 function mountMatchRoutes(app, store, readAccount, acceptsOrigin) {

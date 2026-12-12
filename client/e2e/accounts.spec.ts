@@ -94,7 +94,9 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
       const themeRow = (await themes.boundingBox())!;
       expect(buttons.y).toBeGreaterThanOrEqual(panel.y + panel.height);
       expect(themeRow.y - buttons.y - buttons.height).toBeCloseTo(5, 0);
-      expect(height - themeRow.y - themeRow.height).toBeLessThan(16);
+      const activity = (await page.locator(".home-activity").boundingBox())!;
+      expect(activity.y).toBeGreaterThan(themeRow.y + themeRow.height);
+      expect(height - activity.y - activity.height).toBeCloseTo(1, 0);
       await page.screenshot({ path: testInfo.outputPath(`accueil-invite-${width}.png`) });
     }
     await page.setViewportSize({ width: 360, height: 640 });
@@ -328,6 +330,45 @@ async function signIn(page: Page, handle: string, register = false) {
 async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
 }
+
+test("l’activité publique compte les joueurs uniques et tient en bas de l’accueil", async ({ page, context, browser, baseURL }, testInfo) => {
+  const activity = (tab: Page) => tab.locator(".home-activity");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openAsGuest(page);
+  await expect(activity(page)).toHaveText("1 joueur en ligne / Manches jouées ces 24h : 0, total : 0.");
+  const sameGuest = await context.newPage();
+  const otherPlayer = await browser.newPage({ baseURL });
+  try {
+    await openAsGuest(sameGuest);
+    await expect(guestIdentity(sameGuest)).toHaveText(await guestIdentity(page).innerText());
+    await expect(activity(sameGuest)).toHaveText(/^1 joueur en ligne/);
+    await signIn(otherPlayer, "CompteActivite", true);
+    await expect(activity(otherPlayer)).toHaveText("2 joueurs en ligne / Manches jouées ces 24h : 0, total : 0.");
+
+    await page.bringToFront();
+    await page.reload();
+    await expect(activity(page)).toHaveText(/^2 joueurs en ligne/);
+    await expect(activity(page)).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expectScreenFits(page);
+    const footer = (await activity(page).boundingBox())!;
+    expect(footer.y + footer.height).toBeCloseTo(567, 0);
+    await page.screenshot({ path: testInfo.outputPath("activite-accueil-standard-mobile.png") });
+
+    await page.getByRole("button", { name: "Pokémon", exact: true }).click();
+    await expect(activity(page)).toHaveCSS("color", "rgb(0, 0, 0)");
+    await expectScreenFits(page);
+    await page.screenshot({ path: testInfo.outputPath("activite-accueil-pokemon-mobile.png") });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expectScreenFits(page);
+    await page.screenshot({ path: testInfo.outputPath("activite-accueil-pokemon-ordinateur.png") });
+
+    await otherPlayer.close();
+    await page.reload();
+    await expect(activity(page)).toHaveText(/^1 joueur en ligne/);
+  } finally {
+    await Promise.all([sameGuest.close(), otherPlayer.close()]);
+  }
+});
 
 test("le classement défile dans sa tuile et restaure la recherche au retour d’un profil", async ({ page }, testInfo) => {
   const players: (DirectoryPlayer & { position: number })[] = Array.from({ length: 32 }, (_, index) => ({

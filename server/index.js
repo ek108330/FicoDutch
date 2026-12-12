@@ -6,6 +6,7 @@ const { randomUUID } = require("node:crypto");
 const { Server } = require("socket.io");
 const { openDatabase } = require("./database");
 const { createMetrics } = require("./metrics");
+const { createReadCache } = require("./readCache");
 const { createHubSync } = require("./hubSync");
 const { createHostBackups } = require("./hostBackups");
 const { mountAccounts, uuidPattern } = require("./accounts");
@@ -52,6 +53,7 @@ const hubSync = process.env.FICODUTCH_HUB_SYNC === "legacy" ? null : createHubSy
 
 app.get("/healthz", (_request, response) => response.json({ status: "online" }));
 let matchStore;
+const homeRoundTotals = createReadCache({ maxEntries: 1, ttlMs: 30_000 });
 const tracksMatches = (hub) => !!matchStore && !!hub?.tracked;
 let accountDatabase;
 let botProfiles = [];
@@ -262,6 +264,16 @@ function accountIdentity(socket) {
     ? { id: session.account.id, pseudo: session.account.name, avatarStyle: session.account.avatarStyle,
       avatarPhotoId: session.account.avatarPhotoId, ratingAt: session.account.registeredAt == null
         ? undefined : session.account.registeredAt + ratingProtectionMs } : null;
+}
+
+function countOnlinePlayers() {
+  const now = Date.now();
+  const players = new Set();
+  for (const { data: { session, guest } } of io.sockets.sockets.values()) {
+    if (session?.expiresAt > now) players.add(session.account.id);
+    else if (guest?.expiresAt > now) players.add(guest.id);
+  }
+  return players.size;
 }
 
 function startRatingRound(hub, number) {
@@ -506,6 +518,7 @@ async function admit(socket, data, action) {
     ? returningPlayer(getHub(data.hubId), {}, data.returnToken) : null;
   const guest = await guestSessions.lookup(data?.guestToken);
   if (!guest && !returning) return socket.emit("hub:error", "Ta session invité a expiré. Réessaie pour recevoir une nouvelle identité.");
+  if (guest) socket.data.guest = guest;
   const pseudo = returning?.pseudo ?? guest.name;
   await withPlayerName(pseudo, () => {
     if (socket.connected) return action({ pseudo, initials: returning?.initials ?? guest?.initials,
@@ -581,11 +594,21 @@ async function persistRatings(hub, rounds) {
 
 io.on("connection", (socket) => {
   const onEvent = metrics ? metrics.on(socket) : socket.on.bind(socket);
+  socket.data.guest = guestSessions.read(socket.handshake.auth?.guestToken);
   console.log("Connexion établie :", socket.id);
   if (!hubSync) socket.emit("hubs:update", getAllHubs(), Date.now());
 
   onEvent("hubs:watch", (enabled) => hubSync?.watch(socket, enabled));
   onEvent("hub:preview-watch", (id) => hubSync?.watchPreview(socket, id));
+  onEvent("home:activity", (guestToken, acknowledge) => {
+    if (typeof acknowledge !== "function") return;
+    if (guestToken) socket.data.guest = guestSessions.read(guestToken);
+    const totals = homeRoundTotals.get("home", () => matchStore?.getRoundTotals() ?? { rounds24h: 0, roundsTotal: 0 });
+    void totals.then((rounds) => acknowledge({ onlinePlayers: countOnlinePlayers(), ...rounds }), (error) => {
+      console.error("Statistiques de l’accueil indisponibles :", error.code ?? error.name);
+      acknowledge(null);
+    });
+  });
 
   const friendId = accountIdentity(socket)?.id;
   if (friendId && !getPlayingAccounts().has(friendId) && invitationSockets(friendId).includes(socket.id)) {

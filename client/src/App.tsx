@@ -27,6 +27,7 @@ import GameSettings from "./ui/GameSettings";
 import HubLobby from "./ui/HubLobby";
 import HubPreview from "./ui/HubPreview";
 import HubName from "./ui/HubName";
+import HomeActivity from "./ui/HomeActivity";
 import HomeLogo from "./ui/HomeLogo";
 import PlayerAvatar from "./ui/PlayerAvatar";
 import DeferredScreen from "./ui/DeferredScreen";
@@ -143,6 +144,7 @@ function App() {
   const homeEntry = path === "/" && !currentHub && !signInEntry && !waitingForAccount;
   const { hubs, preview: previewHub, setPreviewId: setPreviewHubId } = useHubDirectory(homeEntry && !session);
   const homeIdentity = account ?? guest;
+  const guestPresenceToken = account ? undefined : guest?.token;
   const friends = useFriends(account?.id);
   const rewards = useRewards(account?.id, !showTutorial && !currentHub?.gameStarted, visibleScoreRound, playSound);
   const showScoreRound = useCallback((number: number | null) => {
@@ -182,6 +184,10 @@ function App() {
   }, [playCue]);
 
   useLayoutEffect(() => updateHomeLayout(homeEntry), [homeEntry]);
+
+  useEffect(() => {
+    socket.auth = { ...socket.auth, guestToken: guestPresenceToken };
+  }, [guestPresenceToken]);
 
   useEffect(() => {
     document.body.dataset.personalTheme = theme;
@@ -1033,6 +1039,7 @@ function App() {
               </button>
             ))}
           </div>
+          <HomeActivity ready={networkReady && !!homeIdentity} guestToken={guestPresenceToken} />
         </footer>}
       </main>
     );

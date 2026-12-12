@@ -214,7 +214,9 @@ test("les six tuiles d’accueil donnent accès à Politico et à ses cartes", a
     expect(footer.width).toBeCloseTo(width, 0);
     expect(first.x).toBeCloseTo(row.x, 0);
     expect(last.x + last.width).toBeCloseTo(row.x + row.width, 0);
-    expect(height - first.y - first.height).toBeLessThan(16);
+    const activity = (await page.locator(".home-activity").boundingBox())!;
+    expect(activity.y).toBeGreaterThan(first.y + first.height);
+    expect(height - activity.y - activity.height).toBeCloseTo(1, 0);
     for (const tile of await tiles.all()) {
       await expect(tile).toBeInViewport({ ratio: 1 });
       const box = (await tile.boundingBox())!;

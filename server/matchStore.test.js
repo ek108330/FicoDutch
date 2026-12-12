@@ -8,6 +8,40 @@ const { dirname, join, resolve } = require("node:path");
 const { openDatabase } = require("./database");
 const { createMatchStore, matchId } = require("./matchStore");
 
+test("les compteurs publics dédupliquent les manches et couvrent les bilans historiques, les invités et les parties en cours", async (t) => {
+  const db = await openDatabase({ local: "memory://" });
+  t.after(() => db.close());
+  const store = createMatchStore(db);
+  const now = 2_000_000_000;
+  const cutoff = now - 86_400_000;
+  const alice = { id: randomUUID(), accountId: randomUUID(), pseudo: "AliceTotal" };
+  const bot = { id: randomUUID(), accountId: randomUUID(), pseudo: "BotTotal" };
+  const guest = { id: randomUUID(), pseudo: "GuestTotal" };
+  for (const [player, isBot] of [[alice, false], [bot, true]]) {
+    await db.query("INSERT INTO accounts (id, handle, display_name, password_hash, is_demo_bot) VALUES ($1, $2, $2, 'test', $3)",
+      [player.accountId, player.pseudo, isBot]);
+  }
+  assert.deepEqual(await store.getRoundTotals(now), { rounds24h: 0, roundsTotal: 0 });
+
+  const fixtures = [
+    { players: [alice, guest], dates: [cutoff, now - 5, null], rounds: 4, endedAt: now - 1 },
+    { players: [guest], dates: [], rounds: 2, endedAt: cutoff - 2 },
+    { players: [alice, bot], dates: [now - 3], rounds: 0, endedAt: null },
+    { players: [bot], dates: [now - 2], rounds: 19, endedAt: now - 1 },
+    { players: [alice], dates: [], rounds: 0, endedAt: now - 1 },
+  ];
+  for (const { players, dates, rounds, endedAt } of fixtures) {
+    const hub = { id: randomUUID(), gameNumber: 1, players };
+    const id = matchId(hub);
+    await store.register(hub, cutoff - 10);
+    if (endedAt !== null) await db.query("UPDATE matches SET ended_at = $2, report = $3 WHERE id = $1", [id, endedAt, { rounds }]);
+    for (const [index, at] of dates.entries()) {
+      await db.query("INSERT INTO rated_rounds (match_id, number, scores, recorded_at) VALUES ($1, $2, '[]', $3)", [id, index + 1, at]);
+    }
+  }
+  assert.deepEqual(await store.getRoundTotals(now), { rounds24h: 4, roundsTotal: 7 });
+});
+
 test("les bilans sont durables, réservés aux participants et appliqués une seule fois par compte", async (t) => {
   const scratch = resolve(tmpdir());
   const directory = await mkdtemp(join(scratch, "ficodutch-test-"));
