@@ -32,7 +32,7 @@ function rememberAccount(session: AccountSession) {
   return session;
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+export async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${SERVER_URL}/api${path}`, {
     credentials: "include",
     ...options,

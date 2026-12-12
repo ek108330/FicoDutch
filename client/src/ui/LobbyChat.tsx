@@ -4,8 +4,10 @@ import { emojis, maxMessageLength, typingIdleMs, typingRefreshMs } from "../../.
 import type { LobbyChatContent, LobbyChatMessage, LobbyChatPage, LobbyChatStatus, LobbyChatTyping } from "../../../shared/hubTypes";
 import { socket } from "../network/socket";
 import EmojiButtons from "./EmojiButtons";
+import { TournamentMedal } from "./TournamentTiles";
+import type { HubPlayer } from "../../../shared/hubTypes";
 
-type Props = { hubId: string; connected: boolean; playerNames?: Record<string, { pseudo: string }> };
+type Props = { hubId: string; connected: boolean; playerNames?: Record<string, { pseudo: string }>; players?: readonly HubPlayer[] };
 const chatTime = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const systemActions = {
   joined: "rejoint le Hub.",
@@ -28,7 +30,7 @@ function systemMessage(message: Extract<LobbyChatMessage, { kind: "system" }>, p
   }
 }
 
-export default function LobbyChat({ hubId, connected, playerNames }: Props) {
+export default function LobbyChat({ hubId, connected, playerNames, players }: Props) {
   const [messages, setMessages] = useState<LobbyChatMessage[]>([]);
   const [pagination, setPagination] = useState<{ connection?: string; before: number | null; loading?: boolean }>();
   const [text, setText] = useState("");
@@ -212,7 +214,8 @@ export default function LobbyChat({ hubId, connected, playerNames }: Props) {
               </li>
             ) : (
               <li key={message.id}>
-                <strong title={playerNames?.[message.playerId]?.pseudo ?? message.pseudo}>{playerNames?.[message.playerId]?.pseudo ?? message.pseudo}</strong>
+                <strong title={playerNames?.[message.playerId]?.pseudo ?? message.pseudo}>{playerNames?.[message.playerId]?.pseudo ?? message.pseudo}
+                  {!playerNames && <TournamentMedal accountId={players?.find(({ id }) => id === message.playerId)?.accountId} />}</strong>
                 <time dateTime={Number.isFinite(message.sentAt) ? new Date(message.sentAt).toISOString() : undefined}>
                   {Number.isFinite(message.sentAt) ? chatTime.format(message.sentAt) : ""}
                 </time>

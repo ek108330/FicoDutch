@@ -10,6 +10,7 @@ import type { useFriends } from "../network/useFriends";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
 import TablePanel from "./TablePanel";
+import { TournamentMedal } from "./TournamentTiles";
 
 const canInvite = ({ playing }: FriendPresence) => !playing;
 
@@ -103,7 +104,7 @@ function FriendIdentity({ player, navigate, invite, invitation, truncateName = f
   const identity = <>
     <FriendAvatar player={player} invitation={invitation} />
     {truncateName ? <FriendName name={player.name} /> : <span title={player.name}>{player.name}</span>}
-    <RatingBadge rating={player.rating} ratingAt={player.ratingAt} />
+    <span className="friend-rank-icons"><TournamentMedal accountId={player.id} /><RatingBadge rating={player.rating} ratingAt={player.ratingAt} /></span>
   </>;
   if (invite) return <button type="button" className="friend-identity" disabled={!invite.available}
     aria-description={invite.available ? "En ligne · cliquer pour inviter" : presence} onClick={invite.send}>{identity}</button>;

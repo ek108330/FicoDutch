@@ -1,0 +1,191 @@
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { uuidPattern } = require("./accounts");
+const { profileRoom } = require("./friends");
+const { createReadCache } = require("./readCache");
+const { createTournamentStore, TournamentError } = require("./tournamentStore");
+
+function privateTournamentOptions(env = process.env) {
+  if (env.FICODUTCH_PRIVATE_TOURNAMENTS !== "1") return null;
+  const url = env.TOURNAMENT_DATABASE_URL;
+  const local = env.RENDER_EXTERNAL_URL ? undefined : env.FICODUTCH_TOURNAMENT_LOCAL_DB;
+  if ((!url && !local) || (url && url === env.DATABASE_URL) || (local && local !== "memory://" && local === env.FICODUTCH_LOCAL_DB)) {
+    throw new Error("Le service de tournoi doit utiliser une base d’essai indépendante.");
+  }
+  const ids = new Set((env.TOURNAMENT_ALLOWED_ACCOUNT_IDS ?? "").split(",").map((id) => id.trim().toLowerCase()).filter(Boolean));
+  if ([...ids].some((id) => !uuidPattern.test(id))) throw new Error("Identifiants de tournoi invalides.");
+  let config;
+  try { config = env.TOURNAMENT_CONFIG ? JSON.parse(env.TOURNAMENT_CONFIG) : { default: {} }; }
+  catch { config = null; }
+  return {
+    database: { url: url || "", local: local || "" },
+    ids,
+    // Future public activation must use a separate deployment and explicit approval.
+    publicEnabled: false,
+    schedule: (id) => config?.weeks?.[id] ?? config?.default,
+  };
+}
+
+async function mountTournaments(app, io, db, options, { readAccount, acceptsOrigin, inClassic, onRewards }) {
+  await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
+  const allowedId = (id) => options.publicEnabled || options.ids.has(id);
+  const isAllowed = (account) => !!account && allowedId(account.id);
+  const hidden = (_request, response) => response.status(404).json({ error: "Cette page est indisponible." });
+  const pendingAvailability = new Map();
+  const cachedTotals = createReadCache({ maxEntries: 1, ttlMs: 30_000 });
+  let timer;
+  let scanning = false;
+  let scanAgain = false;
+
+  function push(accountId, event, data) {
+    if (allowedId(accountId)) io.to(profileRoom(accountId)).emit(event, data);
+  }
+
+  function onUpdate(accountId, id, status) {
+    if (status === "normal") cachedTotals.clear();
+    if (accountId && id) {
+      void store.readActive(accountId).then((view) => {
+        push(accountId, "tournament:round", view ?? { id, status: status ?? "closed" });
+      }).catch((error) => console.error("Projection de tournoi indisponible", error.code ?? error.name));
+    }
+    if (status || !accountId) {
+      for (const id of options.ids) push(id, "tournament:changed");
+    }
+    schedule();
+  }
+
+  const store = createTournamentStore(db, { schedule: options.schedule, allowedId, onRewards, onUpdate });
+  await store.recover();
+
+  function schedule() {
+    clearTimeout(timer);
+    if (scanning) {
+      scanAgain = true;
+      return;
+    }
+    timer = setTimeout(scan, 0).unref();
+  }
+
+  async function scan() {
+    scanning = true;
+    try {
+      const attempts = await store.due();
+      const now = Date.now();
+      for (const { id, account_id: accountId, due_at: dueAt } of attempts) {
+        if (dueAt === null || Number(dueAt) <= now) await store.updateAttempt(id, accountId, null, "tick");
+      }
+      const [next] = await store.due();
+      if (next) timer = setTimeout(scan, Math.max(12, Number(next.due_at) - Date.now())).unref();
+    } catch (error) {
+      console.error("Horloge des tournois indisponible", error.code ?? error.name);
+      timer = setTimeout(scan, 1_000).unref();
+    } finally {
+      scanning = false;
+      if (scanAgain) {
+        scanAgain = false;
+        schedule();
+      }
+    }
+  }
+
+  setInterval(() => {
+    void store.advance().catch((error) => console.error("Transition des tournois différée", error.code ?? error.name));
+  }, 4_000).unref();
+  schedule();
+
+  function route(handler) {
+    return async (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      const session = await readAccount(request.headers);
+      if (!isAllowed(session?.account)) return hidden(request, response);
+      if (request.method !== "GET" && (!request.headers.origin || !acceptsOrigin(request.headers.origin))) return hidden(request, response);
+      try {
+        const answer = await handler(session.account, request);
+        response.json(answer ?? {});
+      } catch (error) {
+        if (error instanceof TournamentError) response.status(error.status).json({ error: error.message });
+        else next(error);
+      }
+    };
+  }
+
+  if (process.env.SERVE_CLIENT === "1") app.get("/tournoi", async (request, response) => {
+    response.set("Cache-Control", "no-store");
+    const session = await readAccount(request.headers);
+    if (!isAllowed(session?.account)) return hidden(request, response);
+    response.sendFile(join(__dirname, "../client/dist/index.html"));
+  });
+  app.get("/api/tournament", route((account) => store.overview(account)));
+  app.post("/api/tournament/start", route((account) => {
+    if (inClassic(account.id)) throw new TournamentError("Quitte ton Hub avant de lancer une manche de tournoi.");
+    return store.start(account);
+  }));
+  app.get("/api/tournament/attempt/:id", route((account, request) => {
+    if (!uuidPattern.test(request.params.id)) throw new TournamentError("Cette manche est indisponible.", 404);
+    return store.attempt(request.params.id, account.id);
+  }));
+  app.post("/api/tournament/attempt/:id/abandon", route(async (account, request) => {
+    if (!uuidPattern.test(request.params.id)) throw new TournamentError("Cette manche est indisponible.", 404);
+    await store.updateAttempt(request.params.id, account.id, null, "abandon");
+  }));
+  app.post("/api/tournament/withdraw", route((account) => store.withdraw(account)));
+  app.post("/api/tournament/seen", route((account, request) => store.seen(account, request.body?.events)));
+
+  function sessionAccount(socket) {
+    const session = socket.data.session;
+    if (session?.expiresAt > Date.now() && isAllowed(session.account)) return session.account;
+  }
+
+  function availability(accountId) {
+    const previous = pendingAvailability.get(accountId) ?? Promise.resolve();
+    const task = previous.catch(() => {}).then(() => {
+      const online = [...io.sockets.adapter.rooms.get(profileRoom(accountId)) ?? []].some((id) => {
+        const peer = io.sockets.sockets.get(id);
+        return peer?.connected && sessionAccount(peer)?.id === accountId;
+      });
+      return store.resume(accountId, online);
+    });
+    pendingAvailability.set(accountId, task);
+    return task.finally(() => {
+      if (pendingAvailability.get(accountId) === task) pendingAvailability.delete(accountId);
+    });
+  }
+
+  io.on("connection", (socket) => {
+    const account = sessionAccount(socket);
+    socket.on("tournament:watch", async (acknowledge) => {
+      if (typeof acknowledge !== "function") return;
+      const current = sessionAccount(socket);
+      if (!current) return acknowledge(null);
+      try { acknowledge(await availability(current.id) ?? null); }
+      catch { acknowledge(null); }
+    });
+    socket.on("tournament:action", async (payload, acknowledge) => {
+      const current = sessionAccount(socket);
+      const respond = typeof acknowledge === "function" ? acknowledge : () => {};
+      if (!current || typeof payload?.id !== "string" || !uuidPattern.test(payload.id) ||
+        !["memorize", "memorization-ready", "turn-action"].includes(payload.command?.type)) return respond(false);
+      try { respond(!!(await store.updateAttempt(payload.id, current.id, payload.command, "action"))?.accepted); }
+      catch (error) {
+        if (!(error instanceof TournamentError)) console.error("Action de tournoi non validée", error.code ?? error.name);
+        respond(false);
+      }
+    });
+    if (!account) return;
+    void availability(account.id).catch(() => {});
+    socket.on("disconnect", () => void availability(account.id).catch(() => {}));
+  });
+  async function profileStats(profile) {
+    const stats = await store.classicStats(profile.id);
+    if (!stats) return profile;
+    return { ...profile, rounds: profile.rounds + stats.rounds, roundWins: profile.roundWins + stats.wins,
+      scoreSum: profile.scoreSum + Number(stats.score_sum),
+      bestScore: profile.bestScore == null ? stats.best_score : Math.min(profile.bestScore, stats.best_score),
+      dutch: profile.dutch + stats.dutch, dutchWon: profile.dutchWon + stats.dutch_won,
+      reactions: profile.reactions + stats.reactions, penalties: profile.penalties + stats.penalties, exchanges: profile.exchanges + stats.exchanges };
+  }
+
+  return { isAllowed, store, profileStats, totals: () => cachedTotals.get("totals", store.roundTotals) };
+}
+
+module.exports = { privateTournamentOptions, mountTournaments };

@@ -10,6 +10,7 @@
     "test:unit": "node --test test/*.test.ts ../server/*.test.js",
     "test:e2e": "playwright test",
     "test:e2e:accounts": "playwright test --config playwright.accounts.config.ts",
+    "test:e2e:tournaments": "playwright test --config playwright.tournament.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {

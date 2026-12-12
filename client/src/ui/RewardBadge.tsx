@@ -8,9 +8,12 @@ const ids = Object.keys(categories);
 const foilSparkle = "M0-8 2-2 8 0 2 2 0 8-2 2-8 0-2-2Z";
 
 export function RewardCard({ category, tier, locked }: RewardKey & { locked?: boolean }) {
+  return <CollectibleCard icon={category} threshold={getThresholds(category)[tier]} tier={tier} locked={locked} />;
+}
+
+export function CollectibleCard({ icon, threshold, tier, locked }: { icon: string; threshold: number; tier: number; locked?: boolean }) {
   const { foil } = levels[tier];
   const id = useId();
-  const threshold = getThresholds(category)[tier];
   const rare = tier >= 5;
   return <svg className="reward-card" data-locked={locked || undefined} viewBox="0 0 108 138" aria-hidden="true">
     <defs>
@@ -27,7 +30,7 @@ export function RewardCard({ category, tier, locked }: RewardKey & { locked?: bo
     <rect x="8" y="5" width="92" height="128" rx="10" fill="none" stroke={foil[0]} strokeWidth={rare ? 3 : 1.8} />
     <rect x="14" y="11" width="80" height="116" rx="7" fill="none" stroke="#fff" strokeOpacity=".61" />
     <circle cx="54" cy="48" r="27" fill="#fcfcff" fillOpacity=".59" stroke="#fff" strokeOpacity=".8" />
-    <use href={`/reward-icons.svg#${category}`} x="31" y="25" width="46" height="46" />
+    <use href={`/reward-icons.svg#${icon}`} x="31" y="25" width="46" height="46" />
     {rare && <g fill={tier === 6 ? "#fff6ae" : foil[0]}>
       <path d={foilSparkle} transform="translate(85 22)" />
       <path d={foilSparkle} transform="translate(20 73) scale(.6)" />

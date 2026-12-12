@@ -51,7 +51,9 @@ function sessionCookie(headers) {
 
 const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 
-function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved = () => false, onProfileChange = () => {}) {
+function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved = () => false, onProfileChange = () => {},
+  canPlayTournament = () => false) {
+  const sessionAccount = (account) => account && { ...account, ...(canPlayTournament(account.id) && { tournaments: true }) };
   const secure = Boolean(process.env.RENDER_EXTERNAL_URL || process.env.NODE_ENV === "production");
   const cookieOptions = { httpOnly: true, secure, sameSite: "strict", path: "/" };
   const attempts = new Map();
@@ -88,7 +90,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
         if (session?.token === token) session.expiresAt = Math.max(session.expiresAt, expiresAt);
       }
     }
-    return { account: publicAccount(row), token, expiresAt };
+    return { account: sessionAccount(publicAccount(row)), token, expiresAt };
   }
 
   async function openSession(response, row) {
@@ -97,7 +99,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
     await db.query("INSERT INTO account_sessions (token_hash, account_id, expires_at) VALUES ($1, $2, $3)",
       [hash, row.id, Date.now() + sessionLength]);
     response.cookie(cookie, rawToken, { ...cookieOptions, maxAge: sessionLength });
-    response.json({ enabled: true, account: publicAccount(row) });
+    response.json({ enabled: true, account: sessionAccount(publicAccount(row)) });
   }
 
   function requireOrigin(request, response, next) {
@@ -215,7 +217,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
       `, [name, session.account.id]));
       if (rows.length) {
         onProfileChange();
-        return response.json({ enabled: true, account: publicAccount(rows[0]) });
+        return response.json({ enabled: true, account: sessionAccount(publicAccount(rows[0])) });
       }
     } catch (error) {
       if (error.code !== "23505") throw error;
@@ -224,6 +226,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
   });
 
   async function publishAvatar(response, account) {
+    account = sessionAccount(account);
     onProfileChange();
     let seated = false;
     for (const socket of await io.in("profile:" + account.id).fetchSockets()) {

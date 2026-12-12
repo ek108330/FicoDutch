@@ -1,0 +1,84 @@
+CREATE TABLE IF NOT EXISTS weekly_tournaments (
+  id text PRIMARY KEY,
+  start_at bigint NOT NULL UNIQUE,
+  end_at bigint NOT NULL,
+  config jsonb NOT NULL,
+  phase smallint NOT NULL DEFAULT 0 CHECK (phase BETWEEN 0 AND 3),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'cancelled', 'finished')),
+  standings jsonb NOT NULL DEFAULT '[]',
+  podium jsonb NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE IF NOT EXISTS tournament_players (
+  tournament_id text NOT NULL REFERENCES weekly_tournaments(id),
+  account_id uuid NOT NULL REFERENCES accounts(id),
+  phase smallint NOT NULL DEFAULT 0 CHECK (phase BETWEEN 0 AND 2),
+  withdrew boolean NOT NULL DEFAULT false,
+  rescued boolean NOT NULL DEFAULT false,
+  phases jsonb NOT NULL DEFAULT '[0]',
+  PRIMARY KEY (tournament_id, account_id)
+);
+
+CREATE TABLE IF NOT EXISTS tournament_attempts (
+  id uuid PRIMARY KEY,
+  tournament_id text NOT NULL,
+  account_id uuid NOT NULL,
+  phase smallint NOT NULL CHECK (phase BETWEEN 0 AND 2),
+  number smallint NOT NULL CHECK (number BETWEEN 1 AND 20),
+  bots smallint NOT NULL CHECK (bots BETWEEN 1 AND 5),
+  status text NOT NULL CHECK (status IN ('active', 'normal', 'abandoned', 'disconnected', 'closing', 'incident')),
+  started_at bigint NOT NULL,
+  changed_at bigint NOT NULL,
+  due_at bigint,
+  ended_at bigint,
+  disconnected_at bigint,
+  version integer NOT NULL DEFAULT 1,
+  state jsonb,
+  result jsonb,
+  FOREIGN KEY (tournament_id, account_id) REFERENCES tournament_players(tournament_id, account_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS tournament_one_active ON tournament_attempts (account_id) WHERE status = 'active';
+CREATE UNIQUE INDEX IF NOT EXISTS tournament_one_counted ON tournament_attempts
+  (tournament_id, account_id, phase, number) WHERE status <> 'incident';
+CREATE INDEX IF NOT EXISTS tournament_phase_attempts ON tournament_attempts (tournament_id, phase, account_id);
+CREATE INDEX IF NOT EXISTS tournament_due_attempts ON tournament_attempts (due_at) WHERE status = 'active';
+
+CREATE TABLE IF NOT EXISTS tournament_events (
+  tournament_id text NOT NULL REFERENCES weekly_tournaments(id),
+  account_id uuid NOT NULL REFERENCES accounts(id),
+  event_key text NOT NULL,
+  kind text NOT NULL,
+  payload jsonb NOT NULL DEFAULT '{}',
+  created_at bigint NOT NULL,
+  viewed_at bigint,
+  PRIMARY KEY (tournament_id, account_id, event_key)
+);
+CREATE INDEX IF NOT EXISTS tournament_events_account ON tournament_events (account_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS tournament_awards (
+  tournament_id text NOT NULL,
+  account_id uuid NOT NULL,
+  category text NOT NULL,
+  earned_at bigint NOT NULL,
+  PRIMARY KEY (tournament_id, account_id, category),
+  FOREIGN KEY (tournament_id, account_id) REFERENCES tournament_players(tournament_id, account_id)
+);
+
+CREATE TABLE IF NOT EXISTS tournament_medals (
+  account_id uuid PRIMARY KEY REFERENCES accounts(id),
+  tournament_id text NOT NULL REFERENCES weekly_tournaments(id),
+  place smallint NOT NULL CHECK (place BETWEEN 1 AND 3)
+);
+
+CREATE TABLE IF NOT EXISTS tournament_classic_stats (
+  account_id uuid PRIMARY KEY REFERENCES accounts(id),
+  rounds integer NOT NULL,
+  wins integer NOT NULL,
+  score_sum bigint NOT NULL,
+  best_score integer NOT NULL,
+  dutch integer NOT NULL,
+  dutch_won integer NOT NULL,
+  reactions integer NOT NULL,
+  penalties integer NOT NULL,
+  exchanges integer NOT NULL
+);

@@ -524,7 +524,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
     getMatch, getRatingMovements, getTableSummary, getProfile, listPlayers, getRoundTotals, listSortedPlayers, listMatches, listBots, staleMatches };
 }
 
-function mountMatchRoutes(app, store, readAccount, acceptsOrigin) {
+function mountMatchRoutes(app, store, readAccount, acceptsOrigin, tournamentProfile) {
   const protectionEnds = ({ players }) => players.reduce((deadline, player) =>
     player.position === null && Number.isFinite(player.ratingAt) ? Math.min(deadline, player.ratingAt) : deadline, Infinity);
   const rankings = createReadCache({ maxEntries: 256, ttlMs: 15_000, expiresAt: protectionEnds });
@@ -613,6 +613,15 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin) {
   app.get("/api/players/:id", async (request, response) => {
     const profile = uuidPattern.test(request.params.id) && await store.getProfile(request.params.id);
     if (!profile) return response.status(404).json({ error: "Ce profil est introuvable." });
+    if (tournamentProfile) {
+      const session = await readAccount(request.headers);
+      response.set("Cache-Control", "no-store");
+      // Private test counters are available only in the tester's own statistics.
+      if (session?.account.tournaments && session.account.id === profile.id) {
+        return response.json(await tournamentProfile(profile));
+      }
+      return response.json(profile);
+    }
     response.set("Cache-Control", "public, max-age=30").json(profile);
   });
   return () => { rankings.clear(); podium.clear(); };

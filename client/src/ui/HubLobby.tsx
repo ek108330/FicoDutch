@@ -8,6 +8,7 @@ import LobbyChat from "./LobbyChat";
 import PlayerAvatar from "./PlayerAvatar";
 import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
 import RatingBadge from "./RatingBadge";
+import { TournamentMedal } from "./TournamentTiles";
 import FriendsPanel from "./FriendsPanel";
 import type { useFriends } from "../network/useFriends";
 
@@ -150,6 +151,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
                       aria-haspopup="dialog" disabled={!connected}
                       onClick={() => setSelectedPlayerId(player.id)}>{name}</button>
                     : <strong title={name}>{name}</strong>}
+                  <TournamentMedal accountId={player.accountId} />
                   {player.isHost && <Crown className="player-host" size={14} role="img" aria-label="Hôte"><title>Hôte</title></Crown>}
                   {player.connected && player.rating !== undefined && <RatingBadge className="lobby-rn" rating={player.rating} ratingAt={player.ratingAt} />}
                 </li>
@@ -159,7 +161,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
         </div>
         {hub.isPrivate && <AdmissionQueue requests={hub.joinRequests ?? []} connected={connected}
           onDecision={isHost ? onDecision : undefined} />}
-        <LobbyChat key={hub.id} hubId={hub.id} connected={connected} />
+        <LobbyChat key={hub.id} hubId={hub.id} connected={connected} players={hub.players} />
       </div>
       <footer className="lobby-footer">
         {awaitingPeers && <PlayerConnectionNotice />}

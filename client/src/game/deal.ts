@@ -9,10 +9,11 @@ export type DealResult = {
 
 export function dealCards(
   playerIds: string[],
-  variants: GameVariants
+  variants: GameVariants,
+  random = Math.random,
 ): DealResult {
   const cardsPerPlayer = variants.sixCards ? 6 : 4;
-  const deck = createDeck(variants);
+  const deck = createDeck(variants, random);
 
   if (playerIds.length * cardsPerPlayer > deck.length) {
     throw new Error("Pas assez de cartes pour la distribution.");

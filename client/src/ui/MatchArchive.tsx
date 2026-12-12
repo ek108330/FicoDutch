@@ -18,6 +18,7 @@ import { botThemeName, usePersonalTheme } from "../config/personalTheme";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { OwnRewards } from "../network/useRewards";
 import RewardsPanel from "./RewardsPanel";
+import { TournamentMedal } from "./TournamentTiles";
 
 type Navigate = (path: string) => void;
 type RouteProps = { navigate: Navigate; backToTable?: boolean; leaveTable?: () => void; backToDirectory?: () => void };
@@ -370,7 +371,7 @@ function ProfileContent({ profile, navigate, viewerId, rewards }: {
     <div className="profile-overview">
       <div className="profile-identity">
         <PlayerAvatar id={profile.id} name={profile.name} style={profile.avatarStyle} photoId={profile.avatarPhotoId} isBot={profile.demoBot} />
-        <h2>{profile.demoBot ? botThemeName(theme, profile.id, profile.name) : profile.name}</h2>
+        <h2>{profile.demoBot ? botThemeName(theme, profile.id, profile.name) : profile.name}<TournamentMedal accountId={profile.id} /></h2>
       </div>
       <dl className="archive-card profile-headline" aria-label="Indicateurs du profil">
         <div><dt>Indice RN</dt><dd><RatingBadge rating={rating} ratingAt={profile.ratingAt} /><small>{ratingLevel(rating)}</small></dd></div>
@@ -552,7 +553,7 @@ export function PlayersDirectory(props: RouteProps) {
             <td><span className="directory-position">{player.position ?? "-"}</span></td>
             <th scope="row"><span className="directory-player">
               <PlayerAvatar id={player.id} name={player.name} style={player.avatarStyle} photoId={player.avatarPhotoId} mini />
-              <Link path={profilePath(player.id)} navigate={viewProfile}>{player.name}</Link>
+              <Link path={profilePath(player.id)} navigate={viewProfile}>{player.name}<TournamentMedal accountId={player.id} /></Link>
             </span></th>
             <td>{number.format(player.rounds)}</td><td>{percent.format(player.roundWinRate)}</td>
             <td><RatingBadge rating={player.rating} ratingAt={player.ratingAt} /></td>

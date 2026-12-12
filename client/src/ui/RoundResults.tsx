@@ -16,6 +16,7 @@ import RatingBadge from "./RatingBadge";
 import EndThresholdSetting from "./EndThresholdSetting";
 import HubOptionTiles from "./HubOptionTiles";
 import { RoundRewards } from "./RewardBadge";
+import { TournamentMedal } from "./TournamentTiles";
 
 type Props = {
   result: RoundResultView;
@@ -137,7 +138,8 @@ function Ranking({ result, ratingDeltas, members, showProtectedRatings }: Pick<P
             ? <RatingBadge rating={member.rating} ratingAt={member.ratingAt} /> : "—";
           return <tr key={id}>
             <td><RankingPosition rank={rank} previousRank={previousRank} /></td>
-            <th scope="row"><span className="ranking-player"><span title={pseudo}>{pseudo}</span><PlayerBadges id={id} result={result} ranking /></span></th>
+            <th scope="row"><span className="ranking-player"><span title={pseudo}>{pseudo}</span>
+              {showProtectedRatings && <TournamentMedal accountId={member?.accountId} />}<PlayerBadges id={id} result={result} ranking /></span></th>
             <td className="ranking-rn">{ratingDeltas?.[id] === undefined ? protection : <RatingChange delta={ratingDeltas[id]} />}</td>
             <td className="ranking-round-score">{signedScore.format(roundScore)}</td>
             <td className="result-total">{totalScore}</td>

@@ -71,6 +71,7 @@ type RoundScreenProps = {
   pause: { reason: "host" | "transfer" | "local" | "manual"; deadline?: number; startedAt?: number } | null;
   onTogglePause?: () => void;
   practice?: boolean;
+  tournamentLabel?: string;
 };
 
 type Memorization = { roundNumber: number; chosen: number[]; visible: number[] };
@@ -90,7 +91,7 @@ export default function RoundScreen({
   hubId, gameNumber = 1, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, botDifficulty, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
   peers, updateHostRound, onStartNextRound, nextRoundLocked, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariants, resultsRound, seatingFriends,
-  friendDirectory, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice,
+  friendDirectory, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice, tournamentLabel,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
   const theme = usePersonalTheme();
@@ -211,7 +212,7 @@ export default function RoundScreen({
     endCueDeadline === null ? Infinity : Math.max(0, (FINAL_REACTION_MS + performance.now() - endCueDeadline) / 1000));
   const vibrateWin = useEffectEvent(() => vibrate?.(38));
   const chat = !practice && <LobbyChat key={hubId} hubId={hubId}
-    connected={connected && (paused || resultsRound === roundNumber || gameFinished)} playerNames={anonymousProfiles} />;
+    connected={connected && (paused || resultsRound === roundNumber || gameFinished)} playerNames={anonymousProfiles} players={members} />;
   const pauseChat = chat && <div className="pause-chat">{chat}</div>;
 
   useEffect(() => {
@@ -361,7 +362,7 @@ export default function RoundScreen({
     const announcedRound = firstStartVisible ? roundNumber : restartDeadline === undefined ? roundNumber + 1 : 1;
     return (
       <main className="game-screen table-screen">
-        <GameTable localPlayerId={playerId} roundNumber={announcedRound}
+        <GameTable localPlayerId={playerId} roundNumber={announcedRound} tournamentLabel={tournamentLabel}
           members={membersById} anonymousProfiles={anonymousProfiles} playSound={playSound} controls={null} piles={null}
           players={members.map(({ id, pseudo }) => ({
             id, pseudo: anonymousProfiles ? anonymousProfiles[id]?.pseudo ?? "Joueur anonyme" : pseudo, cardCount: 0,
@@ -394,7 +395,7 @@ export default function RoundScreen({
     if (turn.finalMotion && !paused && connectionReady) {
       return (
         <main className="game-screen table-screen">
-          <GameTable localPlayerId={playerId} roundNumber={roundNumber} members={membersById} isUnranked={scene.isUnranked}
+          <GameTable localPlayerId={playerId} roundNumber={roundNumber} members={membersById} isUnranked={scene.isUnranked} tournamentLabel={tournamentLabel}
             anonymousProfiles={anonymousProfiles} cardMotion={turn.finalMotion}
             playSound={playSound} leaderIds={scene.leaderIds}
             players={scene.result.players.map(({ id, pseudo, cards, handLayout }) => ({ id, pseudo, cardCount: cards.length, handLayout }))}
@@ -487,6 +488,7 @@ export default function RoundScreen({
       <GameTable
         latency={latency}
         isUnranked={scene.isUnranked}
+        tournamentLabel={tournamentLabel}
         localPlayerId={playerId}
         roundNumber={roundNumber}
         members={membersById}

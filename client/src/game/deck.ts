@@ -19,7 +19,7 @@ function createStandardDeck(): Card[] {
   );
 }
 
-export function createDeck(variants: GameVariants): Card[] {
+export function createDeck(variants: GameVariants, random = Math.random): Card[] {
   const deck = createStandardDeck();
 
   if (variants.jokerPlus) {
@@ -29,14 +29,14 @@ export function createDeck(variants: GameVariants): Card[] {
     );
   }
 
-  return shuffleDeck(deck);
+  return shuffleDeck(deck, random);
 }
 
-export function shuffleDeck<T>(cards: T[]): T[] {
+export function shuffleDeck<T>(cards: T[], random = Math.random): T[] {
   const shuffled = [...cards];
 
   for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
 

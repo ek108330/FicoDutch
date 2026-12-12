@@ -20,6 +20,7 @@ import type { ReactionGesture } from "./useCardGestures";
 import PerimeterClock from "./PerimeterClock";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
+import { TournamentMedal } from "./TournamentTiles";
 import { tablePlayerName } from "./playerAvatarConfig";
 import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
 
@@ -35,6 +36,7 @@ type GameTableProps = {
   roundNumber?: number;
   latency?: number;
   isUnranked?: true;
+  tournamentLabel?: string;
   players: TablePlayer[];
   members?: ReadonlyMap<string, HubPlayer>;
   anonymousProfiles?: AnonymousProfiles;
@@ -122,6 +124,7 @@ export default function GameTable({
   localPlayerId,
   roundNumber,
   isUnranked,
+  tournamentLabel,
   players,
   members,
   anonymousProfiles,
@@ -228,7 +231,7 @@ export default function GameTable({
         ...(art.portrait && { "--round-art-portrait": `url("${art.portrait}")` }) } as CSSProperties : undefined}
       data-player-count={players.length} inert={inert}>
       {latency !== undefined && <span className="table-latency" aria-label="Latence du serveur">{latency}</span>}
-      {isUnranked && <span className="table-ranking-mode">Partie non classée</span>}
+      {(tournamentLabel || isUnranked) && <span className="table-ranking-mode">{tournamentLabel ?? "Partie non classée"}</span>}
       {overlay && <div className="table-start-overlay">{overlay}</div>}
       <div className="table-center" ref={center}>
         {controls}
@@ -284,6 +287,7 @@ export default function GameTable({
                 <span className="player-name-label" title={pseudo !== name ? pseudo : undefined}>
                   <span className="player-name-text">
                     {name}
+                    {!anonymous && <TournamentMedal accountId={member?.accountId} />}
                     {!anonymous && leaderIds?.includes(player.id) && (
                       <span className="leader-crown" role="img" aria-label="En tête du classement" title="En tête du classement">
                         <Crown size={13} aria-hidden="true" />

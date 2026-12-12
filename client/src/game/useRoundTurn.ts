@@ -3,16 +3,15 @@ import type { BotDifficulty, HubPlayer } from "../../../shared/hubTypes";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { useHubPeers } from "../network/useHubPeers";
 import type { GameState } from "./gameTypes";
-import { getRoundLeaders, getRoundResultView } from "./hands";
+import { phaseLength, getDeadline, projectRound } from "./projectRound";
 import { createBotScheduler } from "./botScheduler";
 import {
-  allPlayersMemorized, getMemorizedCards, getOtherMemorizedPositions, memorizeCard, setMemorizationReady,
+  allPlayersMemorized, memorizeCard, setMemorizationReady,
   type MemorizeRequest,
 } from "./memorization";
 import { advanceRoundSetup, scheduleNextRound, toggleNextVariant, toggleVariantProposal } from "./roundCycle";
-import { roundStartMs } from "../../../shared/roundTiming.json";
 import {
-  beginPlay, dutchAnnouncementRemaining, expireTurn, getCardMotionView, getTurnView, playTurn, TURN_DURATION_MS,
+  beginPlay, expireTurn, playTurn,
   type TurnAction, type TurnRequest,
 } from "./turn";
 import type { GameVariants } from "./variants";
@@ -43,57 +42,6 @@ type Options = {
   peers: ReturnType<typeof useHubPeers>;
   now: number;
 };
-
-const phaseLength: Record<RoundView["phase"], number> = {
-  dealing: roundStartMs + GAME_CONFIG.round.dealingMs,
-  memorization: GAME_CONFIG.round.memorizationMs,
-  playing: TURN_DURATION_MS,
-  results: GAME_CONFIG.round.resultsMs,
-};
-
-function getDeadline(state: GameState, firstDeadline: number) {
-  if (state.phase === "playing") return state.turn?.deadline ?? null;
-  return state.phase === "memorization" ? state.phaseDeadline ?? firstDeadline : state.phaseDeadline;
-}
-
-function projectRound(
-  state: GameState, viewer: string, now: number, firstDeadline: number, clockVersion: number
-): RoundView | null {
-  const playerIds = state.players.filter(({ hasLeft }) => !hasLeft).map(({ id }) => id);
-  const isPlayingRound = playerIds.includes(viewer);
-  const anonymous = state.anonymousProfiles && { anonymousProfiles: state.anonymousProfiles };
-  const deadline = getDeadline(state, firstDeadline);
-  const base = {
-    roundNumber: state.roundNumber,
-    clockVersion,
-    remainingMs: deadline === null ? null
-      : Math.max(0, Math.min(phaseLength[state.phase] + dutchAnnouncementRemaining(state, now), deadline - now)),
-    leaderIds: getRoundLeaders(state),
-    variants: state.variants,
-    isUnranked: state.isUnranked,
-    playerIds,
-    ...anonymous,
-  };
-  if (state.phase === "playing") {
-    const turn = getTurnView(state, isPlayingRound ? viewer : undefined, now);
-    return turn && { ...base, phase: "playing", turn };
-  }
-  if (state.phase === "results") {
-    const result = getRoundResultView(state, isPlayingRound);
-    return result && { ...base, phase: "results", result, startingNextRound: state.startingNextRound,
-      nextRoundUnranked: state.nextRoundUnranked,
-      cardMotion: isPlayingRound ? getCardMotionView(state, now) : null };
-  }
-  const setup = {
-    ...base,
-    sixCards: state.variants.sixCards,
-    players: state.players.map(({ id, pseudo, cards }) => ({ id, pseudo, cardCount: cards.length })),
-  };
-  return state.phase === "memorization"
-    ? { ...setup, phase: state.phase, memorized: isPlayingRound ? getMemorizedCards(state, viewer) : [],
-      observedPositions: getOtherMemorizedPositions(state, viewer) }
-    : { ...setup, phase: state.phase };
-}
 
 function acceptRoundView(current: ReceivedView | null, view: RoundView, receivedAt: number): ReceivedView {
   if (current && view.clockVersion < current.view.clockVersion) return current;

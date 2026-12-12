@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: noknokdutch-tournois-essai
+    runtime: node
+    region: frankfurt
+    plan: free
+    branch: tournois-v2-prive
+    autoDeployTrigger: 'off'
+    buildCommand: npm --prefix server ci --omit=dev && npm --prefix client ci --include=dev && npm --prefix client run build
+    startCommand: npm --prefix server start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: '24.x'
+      - key: SERVE_CLIENT
+        value: '1'
+      - key: FICODUTCH_PRIVATE_TOURNAMENTS
+        value: '1'
+      - key: TOURNAMENT_DATABASE_URL
+        fromDatabase:
+          name: noknokdutch-tournois-essai-db
+          property: connectionString
+      - key: TOURNAMENT_ALLOWED_ACCOUNT_IDS
+        sync: false
+
+databases:
+  - name: noknokdutch-tournois-essai-db
+    databaseName: noknokdutch_tournois_essai
+    region: frankfurt
+    plan: free
+    ipAllowList: []

@@ -16,7 +16,8 @@ export function createRound(
   players: RoundPlayer[],
   variants: GameVariants,
   endThreshold: number | null,
-  roundNumber = 1
+  roundNumber = 1,
+  random = Math.random,
 ): GameState {
   if (players.length < 2 || players.length > 6) {
     throw new Error("Une manche nécessite entre 2 et 6 joueurs.");
@@ -28,7 +29,8 @@ export function createRound(
 
   const { hands, drawPile } = dealCards(
     players.map((player) => player.id),
-    variants
+    variants,
+    random,
   );
 
   const gamePlayers: GamePlayer[] = players.map((player) => ({

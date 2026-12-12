@@ -54,6 +54,7 @@ const hubSync = process.env.FICODUTCH_HUB_SYNC === "legacy" ? null : createHubSy
 
 app.get("/healthz", (_request, response) => response.json({ status: "online" }));
 let matchStore;
+let tournamentService;
 const homeRoundTotals = createReadCache({ maxEntries: 1, ttlMs: 30_000 });
 const tracksMatches = (hub) => !!matchStore && !!hub?.tracked;
 let accountDatabase;
@@ -611,6 +612,9 @@ async function decideFriendInvitation(socket, request) {
   const invite = friendInvitations.get(id);
   const unavailable = { error: "Cette invitation n’est plus disponible.", invalidated: true };
   if (!identity || !invite || invite.recipientId !== identity.id || typeof request.accept !== "boolean") return unavailable;
+  if (request.accept && tournamentService?.isAllowed(identity) && await tournamentService.store.hasActive(identity.id)) {
+    return { error: "Termine ta manche de tournoi avant de rejoindre le Hub." };
+  }
   const hub = availableInvitationHub(invite);
   if (!hub || getPlayingAccounts().has(identity.id)) {
     closeInvitation(id);
@@ -748,7 +752,9 @@ io.on("connection", (socket) => {
     if (typeof acknowledge !== "function") return;
     if (guestToken) socket.data.guest = guestSessions.read(guestToken);
     const totals = homeRoundTotals.get("home", () => matchStore?.getRoundTotals() ?? { rounds24h: 0, roundsTotal: 0 });
-    void totals.then((rounds) => acknowledge({ onlinePlayers: countOnlinePlayers(), ...rounds }), (error) => {
+    const extra = tournamentService?.isAllowed(accountIdentity(socket)) ? tournamentService.totals() : undefined;
+    void Promise.all([totals, extra]).then(([rounds, tournament]) => acknowledge({ onlinePlayers: countOnlinePlayers(),
+      rounds24h: rounds.rounds24h + (tournament?.rounds24h ?? 0), roundsTotal: rounds.roundsTotal + (tournament?.roundsTotal ?? 0) }), (error) => {
       console.error("Statistiques de l’accueil indisponibles :", error.code ?? error.name);
       acknowledge(null);
     });
@@ -840,6 +846,9 @@ io.on("connection", (socket) => {
   onEvent("hub:create", (data) => {
     if (!checkClientBuild(socket)) return;
     void admit(socket, data, async (identity) => {
+      if (tournamentService?.isAllowed(identity) && await tournamentService.store.hasActive(identity.id)) {
+        return socket.emit("hub:error", "Termine ta manche de tournoi avant de créer un Hub.");
+      }
       const rating = identity.id ? await matchStore?.getRating(identity.id) : undefined;
       if (!socket.connected) return;
       const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle, identity.avatarPhotoId,
@@ -861,6 +870,9 @@ io.on("connection", (socket) => {
     }
     const order = ++admissionOrder;
     try { await admit(socket, data, async (identity) => {
+      if (tournamentService?.isAllowed(identity) && await tournamentService.store.hasActive(identity.id)) {
+        return socket.emit("hub:error", "Termine ta manche de tournoi avant de rejoindre un Hub.");
+      }
       const rating = identity.id ? await matchStore?.getRating(identity.id) : undefined;
       const hub = getHub(hubId);
       const id = tracksMatches(hub) && hub.gameStarted ? matchId(hub) : null;
@@ -1305,7 +1317,9 @@ io.on("connection", (socket) => {
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
 async function start() {
-  const db = await openDatabase({ metrics });
+  const tournaments = process.env.FICODUTCH_PRIVATE_TOURNAMENTS === "1" ? require("./tournaments") : null;
+  const tournamentOptions = tournaments?.privateTournamentOptions();
+  const db = await openDatabase({ ...tournamentOptions?.database, metrics });
   guestSessions = await createGuestSessions(db);
   setInterval(() => {
     let updated = false;
@@ -1336,7 +1350,7 @@ async function start() {
     const readAccount = mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestSessions.reserved, () => {
       invalidateRankings();
       invalidateFriendProfiles();
-    });
+    }, (id) => tournamentOptions?.ids.has(id));
     await backfillRewards(db);
     // The previous server can still write old-format rounds while Render switches traffic.
     setTimeout(() => void backfillRewards(db).then((ids) => {
@@ -1347,7 +1361,10 @@ async function start() {
     const friends = mountFriends(app, io, db, readAccount, acceptsOrigin, (id) => playingAccounts.has(id));
     publishFriendPresence = friends.publishPresence;
     invalidateFriendProfiles = friends.invalidateProfiles;
-    invalidateRankings = mountMatchRoutes(app, matchStore, readAccount, acceptsOrigin);
+    if (tournamentOptions) tournamentService = await tournaments.mountTournaments(app, io, db, tournamentOptions, {
+      readAccount, acceptsOrigin, inClassic: (id) => !!findAccountHub(id), onRewards: notifyRewardBatch,
+    });
+    invalidateRankings = mountMatchRoutes(app, matchStore, readAccount, acceptsOrigin, tournamentService?.profileStats);
     app.get("/api/account/summary", async (request, response) => {
       response.set("Cache-Control", "no-store");
       const session = await readAccount(request.headers);

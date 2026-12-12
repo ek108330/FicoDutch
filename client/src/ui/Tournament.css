@@ -1,0 +1,152 @@
+.tournament-home-tile {
+  --tournament-gold: #f3d37e;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 8px;
+  width: 100%;
+  margin: 7px 0 0;
+  padding: 8px;
+  border: 1px solid var(--tile-border, #82a58d);
+  border-radius: 8px;
+  background: #244f3e;
+  color: #fffae9;
+  text-align: left;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.tournament-home-tile > svg { color: var(--tournament-gold); }
+.tournament-home-tile > span > strong, .tournament-home-tile small { display: block; }
+.tournament-home-tile small, .tournament-home-metrics { color: #e2eee3; font-size: .73rem; }
+.tournament-home-phases {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  font-size: .7rem;
+  text-align: center;
+}
+.tournament-home-phases span { padding: 4px 2px; border-radius: 4px; background: #173c31; }
+.tournament-home-phases [data-current="true"] { background: var(--tournament-gold); color: #332916; font-weight: 750; }
+.tournament-home-metrics { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; }
+.tournament-home-meter { height: 4px; grid-column: 1 / -1; border-radius: 4px; }
+.tournament-notification-count { min-width: 22px; border-radius: 12px; text-align: center; padding: 2px 5px; background: #953f3a; color: #fff; font-size: .7rem; }
+.tournament-page {
+  --tournament-gold: #f3d37e;
+  --tournament-panel: #f8f6ed;
+  --tournament-ink: #15372b;
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 8px;
+  align-content: start;
+  text-align: left;
+}
+.tournament-page h1, .tournament-page h2, .tournament-page h3, .tournament-page p, .tournament-page dl { margin: 0; color: inherit; }
+.tournament-page h1 { font-size: clamp(1.05rem, 3.8vw, 1.55rem); font-weight: 850; letter-spacing: -.025em; }
+.tournament-page h2 { font-size: .98rem; font-weight: 780; }
+.tournament-page h3 { font-size: .88rem; font-weight: 750; }
+.tournament-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.tournament-heading small { font-size: .73rem; }
+.tournament-heading > strong { color: #ffdf91; font-size: .85rem; text-align: right; }
+.tournament-panel {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  background: var(--tournament-panel);
+  color: var(--tournament-ink);
+  border: 1px solid #b8cdbb;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: .83rem;
+}
+.tournament-page button, .tournament-select select {
+  min-height: 35px;
+  padding: 4px 8px;
+  border: 1px solid #8eac96;
+  border-radius: 6px;
+  background: #e4ede3;
+  color: var(--tournament-ink);
+  font-size: .8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tournament-page button:disabled { opacity: .63; cursor: default; }
+.tournament-page .tournament-back { display: grid; place-items: center; width: 36px; }
+.tournament-page .tournament-primary { background: #244f39; color: #fffaed; }
+.tournament-page .tournament-danger, .table-settings.tournament-abandon { background: #843e39; color: #fff; }
+.tournament-abandon { min-height: 32px; width: auto; padding: 3px 8px; }
+.tournament-section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 5px; flex-wrap: wrap; }
+.tournament-section-heading strong, .tournament-section-heading small { font-size: .75rem; }
+.tournament-phases {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+}
+.tournament-phases li { display: grid; align-content: start; gap: 2px; padding: 6px; border: 1px solid #8a9e85; border-radius: 7px; color: #f1faec; background: #173c30; font-size: .77rem; }
+.tournament-phases [data-phase-state="done"] { background: #244b3b; }
+.tournament-phases [data-phase-state="active"] { background: var(--tournament-gold); color: #392e16; border-color: #fbe09b; }
+.tournament-phases small { font-size: .69rem; }
+.tournament-overview-grid, .tournament-result-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tournament-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tournament-metrics div { min-width: 0; }
+.tournament-metrics dt { font-size: .71rem; }
+.tournament-metrics dd { margin: 0; font-size: 1.04rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tournament-progress { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.tournament-progress > div { display: flex; width: 100%; gap: 4px; }
+.tournament-progress progress { display: block; flex: 1; width: 0; height: 8px; border: 0; accent-color: #315b43; }
+.tournament-progress progress:nth-child(2) { accent-color: #916d28; }
+.tournament-next .tournament-primary { align-self: end; }
+.tournament-ranks { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.tournament-ranks :is(th,td) { text-align: left; padding: 4px 3px; border-bottom: 1px solid #ccd9cd; overflow-wrap: anywhere; }
+.tournament-ranks th:first-child { width: 3.4em; }
+.tournament-ranks th:nth-child(3) { width: 4.1em; }
+.tournament-ranks th:nth-child(n+4) { width: 2.2em; }
+.tournament-ranks :is(th,td):nth-child(n+3) { text-align: right; }
+.tournament-ranks [data-qualified="true"] td:first-child { color: #22563c; font-weight: 800; }
+.tournament-ranks [data-me="true"] { background: #efdfa4; }
+.tournament-player-name { display: flex; align-items: center; min-width: 0; gap: 4px; }
+.tournament-player-name .player-avatar { flex: 0 0 22px; width: 22px; height: 22px; }
+.tournament-medal {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  justify-content: center;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-inline-start: 2px;
+  border-radius: 50%;
+  background: #f7d872;
+  color: #423314;
+}
+.tournament-medal[data-place="2"] { background: #dce5e5; color: #263d40; }
+.tournament-medal[data-place="3"] { background: #d9a57f; color: #462719; }
+.friend-rank-icons { display: flex; align-items: center; gap: 2px; }
+.friend-rank-icons:not(:has(.tournament-medal)) { display: contents; }
+.tournament-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.tournament-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
+.tournament-result-grid > div { display: grid; align-content: start; gap: 4px; padding: 7px; border: 1px solid #d5dfd1; border-radius: 7px; }
+.tournament-result-grid p { display: flex; justify-content: space-between; gap: 5px; }
+.tournament-round-list, .tournament-rules ul { margin: 0; padding: 0; list-style: none; }
+.tournament-round-list li { display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; padding: 5px 0; border-top: 1px solid #d1ddcf; }
+.tournament-round-list li > strong { min-width: 74px; }
+.tournament-round-list button { margin-inline-start: auto; }
+.tournament-select { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.tournament-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 4px; }
+.tournament-podium div { display: grid; justify-items: center; align-content: end; min-height: 82px; padding: 5px; background: linear-gradient(#edf2f0,#b8c7c5); border-radius: 8px 8px 0 0; overflow-wrap: anywhere; }
+.tournament-podium [data-place="1"] { background: linear-gradient(#fbe6a2,#e3bd51); min-height: 97px; }
+.tournament-podium [data-place="3"] { background: linear-gradient(#efcfb8,#c49b78); min-height: 67px; }
+.tournament-error, .tournament-game-error { display: block; color: #442720; background: #ffe4ca; padding: 7px; border-radius: 7px; }
+.tournament-game-error { position: absolute; z-index: 20; inset: 45px auto auto 50%; transform: translateX(-50%); }
+.tournament-rewards .reward-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tournament-rewards .reward-category { height: auto; min-height: 106px; }
+.tournament-rewards .reward-global { color: var(--tournament-ink); }
+@media (max-width: 580px) {
+  .tournament-overview-grid, .tournament-result-grid { grid-template-columns: minmax(0, 1fr); }
+  .tournament-heading > strong { font-size: .72rem; }
+  .tournament-heading small { font-size: .65rem; }
+  .tournament-ranks { font-size: .74rem; }
+}

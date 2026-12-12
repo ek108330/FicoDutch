@@ -45,6 +45,9 @@ import { guestMatchToken, matchPath, readAccount, readMatch, rememberGuestMatch,
 import { completedRoundsAfter, logDeal, logMatch } from "./game/matchJournal";
 import type { HostRound } from "./game/roundBackup";
 import { matchStatistics } from "./game/matchStatistics";
+import { tournamentPath, useTournament } from "./network/tournamentApi";
+import { TournamentHomeTile, TournamentMedal } from "./ui/TournamentTiles";
+import { TournamentMedalContext } from "./ui/tournamentPresentation";
 
 const loadRoundScreen = () => import("./ui/RoundScreen");
 const loadArchive = () => import("./ui/MatchArchive");
@@ -56,6 +59,7 @@ const PlayersDirectory = lazy(() => loadArchive().then(({ PlayersDirectory }) =>
 const PublicProfile = lazy(() => loadArchive().then(({ PublicProfile }) => ({ default: PublicProfile })));
 const RecentMatches = lazy(() => loadArchive().then(({ RecentMatches }) => ({ default: RecentMatches })));
 const RewardsScreen = lazy(() => loadArchive().then(({ RewardsScreen }) => ({ default: RewardsScreen })));
+const TournamentScreen = lazy(() => import("./ui/TournamentScreen"));
 
 type CurrentHub = Hub & { memorizationDeadline?: number; pauseDeadline?: number; manualResumeDeadline?: number;
   manualPauseClock?: number; restartDeadline?: number };
@@ -112,12 +116,13 @@ function App() {
   const [accountSession, setAccountSession] = useState<AccountSession>();
   const [path, setPath] = useState(() => window.location.pathname);
   const [scoreRound, setScoreRound] = useState<RewardRound | null>(null);
+  const [tournamentAudio, setTournamentAudio] = useState<"game" | "score" | null>(null);
   const atGame = path === "/" && currentHub?.gameStarted;
   const activeMatchId = currentHub?.gameStarted ? `${currentHub.id}:${currentHub.gameNumber}` : undefined;
   const inHub = !!currentHub;
   const visibleScoreRound = atGame && scoreRound?.matchId === activeMatchId ? scoreRound : null;
   const { musicVolume, effectsVolume, changeMusicVolume, changeEffectsVolume, playSound, playCue } =
-    useGameAudio(atGame ? visibleScoreRound ? "score" : "game" : "menu", inHub);
+    useGameAudio(atGame ? visibleScoreRound ? "score" : "game" : path === tournamentPath && tournamentAudio ? tournamentAudio : "menu", inHub);
   useEffect(() => {
     if (inHub) void loadRoundScreen().catch(() => {});
   }, [inHub]);
@@ -135,6 +140,8 @@ function App() {
   const leaving = useRef(false);
   const playerId = session?.playerId;
   const account = accountSession?.account ?? null;
+  const tournament = useTournament(account?.tournaments ? account.id : undefined);
+  const tournamentData = tournament.data?.week ? tournament.data : undefined;
   const guestAccess = guestMode || !!session || !!currentHub || accountSession?.enabled === false;
   const needsGuest = !!accountSession && !account && guestAccess;
   const waitingForAccount = !accountSession && !sessionNotice && !session && !currentHub;
@@ -838,6 +845,13 @@ function App() {
   }
 
   function renderScreen() {
+    if (path === tournamentPath) {
+      if (account?.tournaments) return deferScreen(<TournamentScreen key={account.id} account={account} connected={networkReady}
+        data={tournamentData} unavailable={!!tournament.data && !tournamentData} error={tournament.error}
+        navigate={navigate} refresh={tournament.refresh} playSound={playSound} playCue={playCue} vibrate={vibrate} onAudioMode={setTournamentAudio} />);
+      return <main className="archive-screen account-loading"><p role="status">{waitingForAccount ? "Vérification de la connexion…" : "Cette page est indisponible."}</p>
+        <button type="button" onClick={() => navigate("/")}>Retour à l’accueil</button></main>;
+    }
     const tableMatch = routeId(path, "/bilans/");
     const match = tableMatch ?? routeId(path, "/parties/");
     const profile = routeId(path, "/joueurs/");
@@ -983,7 +997,7 @@ function App() {
                       }}>Vérifier la connexion</button> : homeIdentity ? <strong className="home-identity" title={homeIdentity.name}>
                         <PlayerAvatar id={homeIdentity.id} name={homeIdentity.name} style={account?.avatarStyle}
                           photoId={account?.avatarPhotoId} initials={account ? undefined : guest?.initials} mini />
-                        <span>{homeIdentity.name}</span>
+                        <span>{homeIdentity.name}<TournamentMedal accountId={account?.id} /></span>
                       </strong> : <span role="status">Identité invité en préparation…</span>}
                     <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission}>
                       <Plus size={19} aria-hidden="true" /> Créer un Hub
@@ -1023,6 +1037,7 @@ function App() {
                   </div>
                 </section>
               </div>
+              {account?.tournaments && <TournamentHomeTile data={tournamentData} onOpen={() => navigate(tournamentPath)} />}
             </div>
           )}
         </div>
@@ -1055,11 +1070,12 @@ function App() {
 
   return (
     <PersonalThemeContext.Provider value={theme}>
+      <TournamentMedalContext.Provider value={tournamentData?.medals ?? {}}>
       <div className="screen-content" hidden={showTutorial}>{renderScreen()}</div>
       {rewards.toast && <RewardUnlocked badge={rewards.toast} />}
       {showTutorial && deferScreen(<TutorialScreen key={path} section={routeId(path, `${tutorialPath}/`)} navigate={navigate}
         playSound={playSound} completed={tutorialProgress} onChapterComplete={recordTutorialChapter} />)}
-      <FriendHubInvitations available={!!account && networkReady && !(currentHub?.gameStarted && !currentHub.gameFinished)}
+      <FriendHubInvitations available={!!account && networkReady && !tournamentData?.active && !(currentHub?.gameStarted && !currentHub.gameFinished)}
         onJoin={() => navigate("/")} />
       <GameSettings dialog={settingsDialog} musicVolume={musicVolume} onMusicVolumeChange={changeMusicVolume}
         effectsVolume={effectsVolume} onEffectsVolumeChange={changeEffectsVolume}
@@ -1072,6 +1088,7 @@ function App() {
           changeAccount(await signOut());
           navigate("/");
         } : undefined} />
+      </TournamentMedalContext.Provider>
     </PersonalThemeContext.Provider>
   );
 }

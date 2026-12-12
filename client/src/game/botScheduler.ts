@@ -6,6 +6,12 @@ import { dutchAnnouncementRemaining, SWAP_SETTLE_MS } from "./turn.ts";
 
 type PendingReaction = { cardId: string; reference: number; at: number };
 type PendingTurn = { state: GameState; at: number; played: boolean };
+type BotTimers = {
+  reactions: [string, PendingReaction][];
+  attempted: [string, number][];
+  turn?: Omit<PendingTurn, "state">;
+  swapSettlesAt: number;
+};
 type ScheduledBotAction = {
   at: number;
   take: () => ((state: GameState, now: number) => GameState) | undefined;
@@ -35,13 +41,14 @@ function reactionExpiry(state: GameState, reference: number) {
 export function createBotScheduler(
   reactionDelay: (id: string, difficulty: BotDifficulty) => number = (_, difficulty) => getBotReactionDelay(difficulty),
   random = Math.random,
+  saved?: { state: GameState; timers: BotTimers },
 ) {
-  const reactions = new Map<string, PendingReaction>();
-  const attempted = new Map<string, number>();
-  let turn: PendingTurn | undefined;
-  let round: number | undefined;
-  let discard: GameState["reaction"] | undefined;
-  let swapSettlesAt = 0;
+  const reactions = new Map<string, PendingReaction>(saved?.timers.reactions);
+  const attempted = new Map<string, number>(saved?.timers.attempted);
+  let turn: PendingTurn | undefined = saved?.timers.turn && { ...saved.timers.turn, state: saved.state };
+  let round = saved?.state.roundNumber;
+  let discard = saved?.state.reaction;
+  let swapSettlesAt = saved?.timers.swapSettlesAt ?? 0;
 
   function reset() {
     reactions.clear();
@@ -142,5 +149,10 @@ export function createBotScheduler(
     return first.length > 1 ? first[Math.floor(random() * first.length)] : first[0];
   }
 
-  return { plan, reset };
+  function snapshot(): BotTimers {
+    return { reactions: [...reactions], attempted: [...attempted], swapSettlesAt,
+      ...(turn && { turn: { at: turn.at, played: turn.played } }) };
+  }
+
+  return { plan, reset, snapshot };
 }
