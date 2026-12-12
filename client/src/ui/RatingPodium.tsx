@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { DirectoryPlayer } from "../../../shared/statistics";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
@@ -13,11 +14,16 @@ function PodiumLaurels() {
   </svg>;
 }
 
-export default function RatingPodium({ players, navigate }: { players: DirectoryPlayer[]; navigate: (path: string) => void }) {
-  const rankedPlayers = players.filter(({ demoBot }) => !demoBot);
-  if (!rankedPlayers.length) return null;
-  return <section className="rating-podium" aria-label="Podium RN">
-    <ol>{rankedPlayers.map(({ id, name, avatarStyle, avatarPhotoId, rating }, index) => (
+export function PlayerPodium<Player extends {
+  id: string; name: string; avatarStyle?: number | null; avatarPhotoId?: string | null;
+}>({ players, navigate, label, renderScore }: {
+  players: readonly Player[]; navigate: (path: string) => void; label: string; renderScore: (player: Player) => ReactNode;
+}) {
+  if (!players.length) return null;
+  return <section className="rating-podium" aria-label={label}>
+    <ol>{players.map((player, index) => {
+      const { id, name, avatarStyle, avatarPhotoId } = player;
+      return (
       <PlayerTile className="podium-step" key={id} data-place={index + 1}>
         <ProfileLink accountId={id} navigate={navigate} className="player-tile-action">
           <span className="podium-rank">
@@ -27,10 +33,15 @@ export default function RatingPodium({ players, navigate }: { players: Directory
           <PlayerAvatar id={id} name={name} style={avatarStyle} photoId={avatarPhotoId} mini />
           <span className="podium-player">
             <span className="podium-name" title={name}>{name}</span>
-            <RatingBadge className="podium-rating" rating={rating} showLabel />
+            {renderScore(player)}
           </span>
         </ProfileLink>
       </PlayerTile>
-    ))}</ol>
+    ); })}</ol>
   </section>;
+}
+
+export default function RatingPodium({ players, navigate }: { players: DirectoryPlayer[]; navigate: (path: string) => void }) {
+  return <PlayerPodium players={players.filter(({ demoBot }) => !demoBot)} navigate={navigate} label="Podium RN"
+    renderScore={({ rating }) => <RatingBadge className="podium-rating" rating={rating} showLabel />} />;
 }

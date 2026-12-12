@@ -120,7 +120,9 @@ function App() {
   const atGame = path === "/" && currentHub?.gameStarted;
   const activeMatchId = currentHub?.gameStarted ? `${currentHub.id}:${currentHub.gameNumber}` : undefined;
   const inHub = !!currentHub;
-  const visibleScoreRound = atGame && scoreRound?.matchId === activeMatchId ? scoreRound : null;
+  const isHubResult = atGame && scoreRound?.matchId === activeMatchId;
+  const isTournamentResult = path === tournamentPath && scoreRound?.matchId.startsWith("tournoi:");
+  const visibleScoreRound = isHubResult || isTournamentResult ? scoreRound : null;
   const { musicVolume, effectsVolume, changeMusicVolume, changeEffectsVolume, playSound, playCue } =
     useGameAudio(atGame ? visibleScoreRound ? "score" : "game" : path === tournamentPath && tournamentAudio ? tournamentAudio : "menu", inHub);
   useEffect(() => {
@@ -151,7 +153,8 @@ function App() {
   const homeIdentity = account ?? guest;
   const guestPresenceToken = account ? undefined : guest?.token;
   const friends = useFriends(account?.id);
-  const rewards = useRewards(account?.id, !showTutorial && !currentHub?.gameStarted, visibleScoreRound, playSound);
+  const rewards = useRewards(account?.id, !showTutorial && !currentHub?.gameStarted &&
+    !(path === tournamentPath && tournamentAudio), visibleScoreRound, playSound);
   const showScoreRound = useCallback((number: number | null) => {
     setScoreRound(activeMatchId && number !== null ? { matchId: activeMatchId, number } : null);
   }, [activeMatchId]);
@@ -848,7 +851,8 @@ function App() {
     if (path === tournamentPath) {
       if (account?.tournaments) return deferScreen(<TournamentScreen key={account.id} account={account} connected={networkReady}
         data={tournamentData} unavailable={!!tournament.data && !tournamentData} error={tournament.error}
-        navigate={navigate} refresh={tournament.refresh} playSound={playSound} playCue={playCue} vibrate={vibrate} onAudioMode={setTournamentAudio} />);
+        navigate={navigate} refresh={tournament.refresh} playSound={playSound} playCue={playCue} vibrate={vibrate}
+        onAudioMode={setTournamentAudio} onScoresVisible={setScoreRound} settings={settings} />);
       return <main className="archive-screen account-loading"><p role="status">{waitingForAccount ? "Vérification de la connexion…" : "Cette page est indisponible."}</p>
         <button type="button" onClick={() => navigate("/")}>Retour à l’accueil</button></main>;
     }

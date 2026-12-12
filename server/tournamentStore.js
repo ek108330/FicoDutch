@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { getRoundResultView } = require("../client/src/game/hands.ts");
 const { POINT, phaseNames, thresholds, categories, tournamentWeek, readConfig, performance, rankPhase } = require("./tournamentRules");
 const { RECONNECT_MS, createGame, updateGame, resultFromGame, roundView } = require("./tournamentGame");
 const { recordRoundRewards, rewardCardCounts, invalidateRewardReads } = require("./rewards");
@@ -40,12 +41,12 @@ function createTournamentStore(db, { schedule, preview, allowedId, time = Date.n
     const players = await all(tx, `SELECT p.account_id AS id, p.withdrew, p.phases, a.display_name AS name,
       a.avatar_style AS "avatarStyle", a.avatar_photo_id AS "avatarPhotoId"
       FROM tournament_players p JOIN accounts a ON a.id = p.account_id WHERE p.tournament_id = $1`, [week.id]);
-    const rounds = await all(tx, `SELECT account_id, number, status, result FROM tournament_attempts
+    const rounds = await all(tx, `SELECT account_id, number, status, result -> 'points' AS points, result -> 'won' AS won FROM tournament_attempts
       WHERE tournament_id = $1 AND phase = $2`, [week.id, phase]);
     const byAccount = new Map();
     for (const attempt of rounds) {
       if (!byAccount.has(attempt.account_id)) byAccount.set(attempt.account_id, []);
-      byAccount.get(attempt.account_id).push(attempt);
+      byAccount.get(attempt.account_id).push({ ...attempt, result: { points: attempt.points, won: attempt.won } });
     }
     return rankPhase(players.filter(({ id, phases }) => phases.includes(phase) && allowedId(id)).map(({ phases: _phases, ...player }) =>
       ({ ...player, ...performance(byAccount.get(player.id) ?? [], week.config.minimum) })), week.standings[phase - 1], frozen);
@@ -76,14 +77,21 @@ function createTournamentStore(db, { schedule, preview, allowedId, time = Date.n
     let result = null;
     if (status === "normal") {
       const { round, result: scored, reactions } = resultFromGame(state, attempt.account_id, week.config);
-      const before = await all(tx, `SELECT number, status, result FROM tournament_attempts
+      const before = await all(tx, `SELECT number, status, result - 'hands' AS result FROM tournament_attempts
         WHERE tournament_id = $1 AND account_id = $2 AND phase = $3 AND id <> $4`,
       [week.id, attempt.account_id, attempt.phase, attempt.id]);
       const old = performance(before, week.config.minimum);
       const next = performance([...before, { number: attempt.number, status, result: scored }], week.config.minimum);
+      const ranks = await standings(tx, week, attempt.phase);
+      const previousRank = ranks.find(({ id }) => id === attempt.account_id)?.rank ?? null;
+      const ranking = rankPhase(ranks.map((player) => player.id === attempt.account_id ? { ...player, ...next } : player),
+        week.standings[attempt.phase - 1]);
       rewardUpdates = await creditClassicRound(tx, attempt, round, scored, reactions, at);
       result = { ...scored, average: next.average, provisional: !next.eligible, retained: next.retained.includes(attempt.number),
         gain: old.eligible ? (next.top - old.top) / (POINT * week.config.minimum) : null,
+        previousAverage: old.eligible ? old.average : null, previousRank, count: next.count,
+        rank: ranking.find(({ id }) => id === attempt.account_id)?.rank ?? null,
+        hands: getRoundResultView(state.game),
         announcedDutch: round.announcer === attempt.account_id,
         rewards: rewardUpdates.unlocked.filter(({ accountId }) => accountId === attempt.account_id) };
     } else if (status !== "incident") {
@@ -91,10 +99,6 @@ function createTournamentStore(db, { schedule, preview, allowedId, time = Date.n
     }
     await tx.query(`UPDATE tournament_attempts SET status = $2, ended_at = $3, changed_at = $3, result = $4, state = NULL,
       due_at = NULL, version = version + 1 WHERE id = $1 AND status = 'active'`, [attempt.id, status, at, result]);
-    if (status === "normal") {
-      result.rank = (await standings(tx, week, attempt.phase)).find(({ id }) => id === attempt.account_id)?.rank ?? null;
-      await tx.query("UPDATE tournament_attempts SET result = $2 WHERE id = $1", [attempt.id, result]);
-    }
     return { rewardUpdates, accountId: attempt.account_id, id: attempt.id, status, result };
   }
 
@@ -229,7 +233,7 @@ function createTournamentStore(db, { schedule, preview, allowedId, time = Date.n
     const ranking = latest.status !== "open" || phase !== currentPhase ? latest.standings[phase] ?? []
       : await standings(db, latest, phase);
     const mine = ranking.find(({ id }) => id === account.id);
-    const attempts = player ? await all(db, `SELECT id, phase, number, bots, status, result, ended_at FROM tournament_attempts
+    const attempts = player ? await all(db, `SELECT id, phase, number, bots, status, result - 'hands' AS result FROM tournament_attempts
       WHERE tournament_id = $1 AND account_id = $2 AND phase = $3 ORDER BY number, started_at`, [week.id, account.id, phase]) : [];
     const active = attempts.find(({ status }) => status === "active");
     const summary = mine ?? performance([], config.minimum);
@@ -238,11 +242,17 @@ function createTournamentStore(db, { schedule, preview, allowedId, time = Date.n
       (!!player || currentPhase === 0) && !active && summary.count < config.maximum && now < closesAt(latest, currentPhase);
     const next = canPlay ? { number: summary.count + 1, bots: config.bots[currentPhase][summary.count] } : null;
     const visibleRanking = !eliminated && !player?.withdrew && (player || currentPhase === 0 || latest.status !== "open") ? ranking : [];
+    const completedPhase = eliminated ? phase : phase - 1;
+    const closedResult = latest.status === "open" && player && !player.withdrew &&
+      latest.standings[completedPhase]?.find(({ id }) => id === account.id);
+    const phaseOutcome = closedResult ? { phase: completedPhase, rank: closedResult.rank,
+      average: closedResult.eligible ? closedResult.average : null,
+      nextPhase: eliminated ? null : phase, rescued: player.rescued } : undefined;
     const history = await all(db, `SELECT w.id, w.config, w.end_at, w.status, w.podium, w.standings,
       (SELECT count(*)::int FROM tournament_players p WHERE p.tournament_id = w.id) AS participants
       FROM weekly_tournaments w WHERE w.status <> 'open' ORDER BY w.start_at DESC LIMIT 30`);
     const personalHistory = history.map((entry) => ({
-      id: entry.id, week: entry.config.week, year: entry.config.year, name: entry.config.name,
+      id: entry.id, week: entry.config.week, year: entry.config.year, name: entry.config.name, manual: !!entry.config.manual,
       start: entry.config.boundaries[0], end: Number(entry.end_at), status: entry.status, participants: entry.participants,
       podium: entry.podium.map(publicStanding), finalists: (entry.standings[2] ?? []).filter(({ rank }) => rank !== null).map(publicStanding),
       personal: entry.standings.flat().findLast(({ id }) => id === account.id),
@@ -272,7 +282,7 @@ function createTournamentStore(db, { schedule, preview, allowedId, time = Date.n
       },
       player: { ...summary, phase, rank: mine?.rank ?? null, status, canWithdraw: !!player && player.phase === currentPhase &&
         latest.status === "open" && !player.withdrew, registered: !!player },
-      ranking: visibleRanking.map(publicStanding), next, active: active?.id ?? null,
+      ranking: visibleRanking.map(publicStanding), phaseOutcome, next, active: active?.id ?? null,
       attempts: attempts.map(({ id, status: attemptStatus, result, ...row }) => ({
         id, ...row, status: attemptStatus, result, retained: summary.retained.includes(row.number) && !["incident", "active"].includes(attemptStatus),
       })),
@@ -324,7 +334,7 @@ function createTournamentStore(db, { schedule, preview, allowedId, time = Date.n
   }
 
   async function attempt(id, accountId) {
-    const row = await one(db, "SELECT id, phase, number, bots, status, result FROM tournament_attempts WHERE id = $1 AND account_id = $2", [id, accountId]);
+    const row = await one(db, 'SELECT id, tournament_id AS "tournamentId", phase, number, bots, status, result FROM tournament_attempts WHERE id = $1 AND account_id = $2', [id, accountId]);
     if (!row) throw new TournamentError(failure, 404);
     return row;
   }

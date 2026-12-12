@@ -54,21 +54,22 @@ type Props = {
 const variantKeys = Object.keys(VARIANT_LABELS) as Array<keyof GameVariants>;
 const signedScore = new Intl.NumberFormat("fr", { signDisplay: "always" });
 
-function ResultHands({ result, members }: Pick<Props, "result" | "members">) {
+export function ResultHands({ result, members }: Pick<Props, "result"> & Partial<Pick<Props, "members">>) {
+  const titleId = useId();
   const winners = result.players.filter(({ id }) => result.winnerIds.includes(id));
   const winnerNames = new Intl.ListFormat("fr").format(winners.map(({ pseudo }) => pseudo));
 
   return (
-    <section aria-labelledby="round-detail-title">
-      <h2 id="round-detail-title" className="result-section-title">Détail de la manche</h2>
+    <section aria-labelledby={titleId}>
+      <h2 id={titleId} className="result-section-title">Détail de la manche</h2>
       <p className="sr-only">{winnerNames} {winners.length > 1 ? "remportent" : "remporte"} la manche.</p>
       <div className="result-hands">
         {result.players.map(({ id, pseudo, cards, roundScore, penaltyPoints }) => (
           <section key={id} className="result-hand" data-winner={result.winnerIds.includes(id)}
-            data-disconnected={members.get(id)?.connected === false || undefined} aria-label={`Main de ${pseudo}`}>
+            data-disconnected={members?.get(id)?.connected === false || undefined} aria-label={`Main de ${pseudo}`}>
             <div className="result-player-heading">
               <h3 title={pseudo}>{pseudo}</h3>
-              {members.get(id)?.connected === false && <span className="table-disconnected" role="img" aria-label="Déconnecté">
+              {members?.get(id)?.connected === false && <span className="table-disconnected" role="img" aria-label="Déconnecté">
                 <WifiOff size={15} aria-hidden="true" />
               </span>}
               <PlayerBadges id={id} result={result} />

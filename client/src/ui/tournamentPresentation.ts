@@ -1,5 +1,11 @@
 import { createContext } from "react";
-import type { Placement, TournamentStatus } from "../network/tournamentApi";
+import type { Placement, TournamentAttempt, TournamentStatus } from "../network/tournamentApi";
+
+export const tournamentBonusLabels: Record<string, string> = { dutch: "Dutch réussi", perfect: "Perfect-0", domination: "Domination" };
+export const tournamentAttemptLabels: Record<TournamentAttempt["status"], string> = {
+  active: "En cours", normal: "Terminée", abandoned: "Abandon", disconnected: "Déconnexion",
+  closing: "Interrompue à la clôture", incident: "Incident serveur",
+};
 
 export const tournamentStatus: Record<TournamentStatus, string> = {
   cancelled: "Tournoi annulé", withdrawn: "Désisté", eliminated: "Éliminé", unranked: "Non classé",

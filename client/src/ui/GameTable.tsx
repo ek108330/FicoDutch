@@ -231,7 +231,9 @@ export default function GameTable({
         ...(art.portrait && { "--round-art-portrait": `url("${art.portrait}")` }) } as CSSProperties : undefined}
       data-player-count={players.length} inert={inert}>
       {latency !== undefined && <span className="table-latency" aria-label="Latence du serveur">{latency}</span>}
-      {(tournamentLabel || isUnranked) && <span className="table-ranking-mode">{tournamentLabel ?? "Partie non classée"}</span>}
+      {(tournamentLabel || isUnranked) && <span className={`table-ranking-mode${tournamentLabel ? " tournament-table-caption" : ""}`}>
+        {tournamentLabel ?? "Partie non classée"}
+      </span>}
       {overlay && <div className="table-start-overlay">{overlay}</div>}
       <div className="table-center" ref={center}>
         {controls}

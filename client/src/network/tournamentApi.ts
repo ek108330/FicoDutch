@@ -3,6 +3,7 @@ import type { HubPlayer, BotDifficulty } from "../../../shared/hubTypes";
 import type { RewardBadge } from "../../../shared/rewardTypes";
 import type { GameVariants } from "../game/variants";
 import type { RoundView } from "../game/roundViewSync";
+import type { RoundResultView } from "../game/hands";
 import { request } from "./accountApi";
 import { socket } from "./socket";
 
@@ -19,10 +20,11 @@ export type TournamentResult = {
   first?: number; tied?: number; positionPoints?: number; bonuses?: { key: string; points: number }[];
   points: number; won: boolean; average?: number | null; provisional?: boolean; retained?: boolean;
   gain?: number | null; rewards?: RewardBadge[]; announcedDutch?: boolean; rank?: number | null;
+  previousAverage?: number | null; previousRank?: number | null; hands?: RoundResultView; count?: number;
 };
 export type TournamentAttempt = {
   id: string; phase: Phase; number: number; bots: number; status: AttemptStatus;
-  result: TournamentResult | null; retained?: boolean;
+  result: TournamentResult | null; retained?: boolean; tournamentId?: string;
 };
 export type Standing = {
   id: string; name: string; avatarStyle?: number; avatarPhotoId?: string;
@@ -41,8 +43,9 @@ type Week = {
 export type TournamentEvent = {
   tournamentId: string; key: string; kind: string; payload: { phase?: Phase; category?: BadgeCategory; threshold?: number; place?: Placement };
 };
-type History = {
+export type TournamentHistoryEntry = {
   id: string; name: string; week: number; year: number; start: number; end: number; participants: number;
+  manual?: boolean;
   status: "cancelled" | "finished"; podium: Standing[]; finalists: Standing[]; personal?: Standing;
 };
 export type TournamentData = {
@@ -52,7 +55,8 @@ export type TournamentData = {
     eligible: boolean; rank: number | null; phase: Phase; status: TournamentStatus; canWithdraw: boolean; registered: boolean;
   };
   ranking: Standing[]; active: string | null; next: { number: number; bots: number } | null;
-  attempts: TournamentAttempt[]; events: TournamentEvent[]; history: History[];
+  attempts: TournamentAttempt[]; events: TournamentEvent[]; history: TournamentHistoryEntry[];
+  phaseOutcome?: { phase: Phase; rank: number | null; average: number | null; nextPhase: Phase | null; rescued: boolean };
   rewards: { category: BadgeCategory; total: number; population: number[] }[]; thresholds: number[]; medals: Record<string, Placement>;
 };
 type Snapshot = TournamentData | { week: null; now: number };

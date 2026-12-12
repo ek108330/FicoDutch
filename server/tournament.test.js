@@ -175,6 +175,11 @@ test("inscription unique, douze tentatives, clôture, repêchage, reprise et for
     const dashboards = await Promise.all(accounts.map((account) => restarted.overview(account)));
     const qualified = dashboards.map(({ next }, index) => next && index).filter((value) => value !== null);
     assert.equal(qualified.length, 2);
+    for (const [index, overview] of dashboards.entries()) {
+      assert.equal(overview.phaseOutcome.phase, 0);
+      assert.equal(overview.phaseOutcome.nextPhase, qualified.includes(index) ? 1 : null);
+      if (!qualified.includes(index)) assert.deepEqual(overview.ranking, []);
+    }
     await restarted.withdraw(accounts[qualified[0]]);
     const other = accounts[accounts.findIndex((_, i) => !qualified.includes(i))];
     const rescued = await restarted.overview(other);
@@ -211,6 +216,13 @@ test("une action légitime calcule le résultat et crédite une seule fois les a
     assert.equal(completed.result.points, 12 * POINT);
     assert.equal(completed.result.won, true);
     assert.ok(completed.result.rewards.some(({ category }) => category === "perfect"));
+    assert.equal(completed.result.previousRank, null);
+    assert.equal(completed.result.previousAverage, null);
+    assert.equal(completed.result.provisional, true);
+    assert.equal(completed.result.count, 1);
+    assert.deepEqual(completed.result.hands.players.map(({ cards, roundScore }) => [cards.length, roundScore]), [[0, 0], [1, 12]]);
+    assert.equal((await store.overview(account)).attempts[0].result.hands, undefined);
+    await assert.rejects(() => store.attempt(attempt.id, randomUUID()), { status: 404 });
     const stats = await store.classicStats(account.id);
     assert.deepEqual([stats.rounds, stats.wins, stats.reactions], [1, 1, 1]);
     const { rows: [rated] } = await db.query("SELECT rounds, rn_rounds, rn FROM player_stats WHERE account_id = $1", [account.id]);

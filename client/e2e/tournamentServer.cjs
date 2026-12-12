@@ -1,9 +1,9 @@
-const { createHash } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const { mkdtempSync, readFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const { openDatabase } = require("../../server/database");
-const { tournamentWeek } = require("../../server/tournamentRules");
+const { POINT, performance, tournamentWeek } = require("../../server/tournamentRules");
 
 const kevin = "fc0d0000-0000-4000-8000-000000000001";
 const second = "fc0d0000-0000-4000-8000-000000000002";
@@ -12,8 +12,52 @@ const testPC = "fc0d0000-0000-4000-8000-000000000004";
 const local = mkdtempSync(path.join(tmpdir(), "nkd-tournament-e2e-"));
 const actualClock = Date.now.bind(Date);
 const isolated = process.env.TEST_TOURNAMENT_ISOLATED === "1";
+const presentation = process.env.TEST_TOURNAMENT_PRESENTATION === "1";
 const offset = Date.parse(isolated ? "2026-12-07T10:00:00Z" : "2026-12-12T19:00:00Z") - actualClock();
 Date.now = () => actualClock() + offset;
+
+async function seedPresentation(db, config) {
+  const { createTournamentStore } = require("../../server/tournamentStore");
+  const { beginPlay } = require("../src/game/turn.ts");
+  const { presentDiscard } = require("../src/game/reactions.ts");
+  const now = Date.now();
+  const preview = { id: "essai-2026-12", phase: 1 };
+  const boundaries = [now - 86_400_000, now - 60_000, null, null];
+  const quarters = [[second,"PartenaireAuPseudoLong",1,10,7,9.5],[kevin,"Kevin",2,10,6,9],[testPC,"TestPC",null,8,3,7.6]]
+    .map(([id,name,rank,count,wins,average]) => ({ id, name, rank, withdrew: false, ...performance(
+      Array.from({length:count}, (_, index) => ({ number:index+1, status:"normal", result:{points:average*POINT,won:index<wins} })), 10) }));
+  await db.query("UPDATE accounts SET display_name = 'PartenaireAuPseudoLong' WHERE id = $1", [second]);
+  await db.query(`INSERT INTO weekly_tournaments (id, start_at, end_at, config, phase, standings)
+    VALUES ($1,$2,NULL,$3,1,$4)`, [preview.id, boundaries[0], { ...config, ...preview, boundaries, manual: true }, JSON.stringify([quarters])]);
+  for (const [id, phase] of [[kevin,1],[second,1],[testPC,0]]) {
+    await db.query("INSERT INTO tournament_players (tournament_id, account_id, phase, phases) VALUES ($1,$2,$3,$4)",
+      [preview.id, id, phase, JSON.stringify(phase ? [0,1] : [0])]);
+    if (!phase) continue;
+    for (let number = 1; number <= 12; number++) {
+      const points = (id === kevin ? 9 : 9.1) * POINT;
+      await db.query(`INSERT INTO tournament_attempts (id,tournament_id,account_id,phase,number,bots,status,started_at,changed_at,ended_at,result)
+        VALUES ($1,$2,$3,1,$4,$5,'normal',$6,$6,$6,$7)`,
+      [randomUUID(),preview.id,id,number,(number-1)%5+1,now-30_000+number,{ points, positionPoints: points, first: 1, won: true }]);
+    }
+  }
+  for (let oldest = 2; oldest <= 16; oldest++) {
+    const week = tournamentWeek(now - oldest * 7 * 86_400_000);
+    await db.query(`INSERT INTO weekly_tournaments (id,start_at,end_at,config,phase,status)
+      VALUES ($1,$2,$3,$4,3,'cancelled')`, [week.id,week.boundaries[0],week.boundaries[3],{...config,...week}]);
+  }
+  const store = createTournamentStore(db, { schedule: () => ({}), preview, allowedId: () => true });
+  const attempt = await store.start({ id: kevin, name: "Kevin" });
+  const { rows: [saved] } = await db.query("SELECT state FROM tournament_attempts WHERE id = $1", [attempt.id]);
+  const game = beginPlay({ ...saved.state.game, phase: "memorization", openingPlayerId: kevin }, now);
+  const card = (rank,suit) => ({ id: `${suit}-${rank}`, rank, suit });
+  game.players[0].cards = [card("K","clubs")];
+  for (const [index,suit] of ["hearts","diamonds","spades"].entries()) {
+    game.players[index+1].cards = ["2","4","5","8"].map((rank) => card(rank,suit));
+  }
+  const ready = presentDiscard(game,[card("K","hearts")],now);
+  await db.query("UPDATE tournament_attempts SET state = $2, due_at = $3 WHERE id = $1",
+    [attempt.id,{ ...saved.state, game: ready },ready.turn.deadline]);
+}
 
 async function seed() {
   const db = await openDatabase({ local, url: "" });
@@ -41,6 +85,7 @@ async function seed() {
       await db.query("INSERT INTO tournament_awards (tournament_id, account_id, category, earned_at) VALUES ($1,$2,'podiums',$3)",
         [previous.id, id, previous.boundaries[3]]);
     }
+    if (presentation) await seedPresentation(db, config);
   } finally { await db.close(); }
 }
 
@@ -50,9 +95,9 @@ seed().then(() => {
   process.env.FICODUTCH_PRIVATE_TOURNAMENTS = isolated ? "1" : "0";
   process.env.FICODUTCH_LOCAL_DB = isolated ? "" : local;
   process.env.FICODUTCH_TOURNAMENT_LOCAL_DB = isolated ? local : "";
-  process.env.TOURNAMENT_PREVIEW_HANDLES = "Kevin,TestPC";
+  process.env.TOURNAMENT_PREVIEW_HANDLES = presentation ? "Kevin,TestPC,Partenaire" : "Kevin,TestPC";
   process.env.TOURNAMENT_PREVIEW_EDITION = "essai-2026-12";
-  process.env.TOURNAMENT_PREVIEW_PHASE = "1";
+  process.env.TOURNAMENT_PREVIEW_PHASE = presentation ? "2" : "1";
   process.env.TOURNAMENT_ALLOWED_ACCOUNT_IDS = `${kevin},${second}`;
   require("../../server/index");
 }).catch((error) => { console.error(error); process.exitCode = 1; });

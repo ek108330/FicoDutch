@@ -3399,7 +3399,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   margin-top: 4px;
 }
 
-.round-results .playing-card {
+:is(.round-results, .tournament-standard-result) .playing-card {
   box-sizing: border-box;
   container-type: inline-size;
   width: clamp(20px, 5.8vw, 28.6px);
@@ -3408,13 +3408,13 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   color: #252b26;
 }
 
-.round-results .card-face {
+:is(.round-results, .tournament-standard-result) .card-face {
   gap: 0;
   font-size: clamp(0.48rem, 2dvh, 0.7rem);
 }
 
-.round-results .card-face b { font-size: clamp(0.85rem, 4.25vw, 1.12rem); }
-.round-results .card-face.joker-face b {
+:is(.round-results, .tournament-standard-result) .card-face b { font-size: clamp(0.85rem, 4.25vw, 1.12rem); }
+:is(.round-results, .tournament-standard-result) .card-face.joker-face b {
   font-family: Arial, sans-serif;
   font-size: min(0.58rem, 34cqi);
   letter-spacing: 0;

@@ -1,10 +1,8 @@
 import { useContext, useEffect, useState } from "react";
-import { ChevronRight, Trophy } from "lucide-react";
+import { Check, ChevronRight, LockKeyhole, Play, Trophy, X } from "lucide-react";
 import { phaseNames, type TournamentData } from "../network/tournamentApi";
-import { medalNames, points, TournamentMedalContext, tournamentPhaseDates, tournamentStatus } from "./tournamentPresentation";
+import { medalNames, points, TournamentMedalContext, tournamentStatus } from "./tournamentPresentation";
 import "./Tournament.css";
-
-const shortDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
 
 export function TournamentMedal({ accountId }: { accountId?: string }) {
   const medals = useContext(TournamentMedalContext);
@@ -33,12 +31,14 @@ export function TournamentCountdown({ until, now }: { until: number | null; now:
 
 export function TournamentPhases({ week }: { week: TournamentData["week"] }) {
   return <ol className="tournament-phases" aria-label="Phases du tournoi">
-    {phaseNames.map((name, index) => {
-      const state = index < week.phase || week.status === "finished" ? "done" : index === week.phase ? week.status === "cancelled" ? "cancelled" : "active" : "locked";
+    {["Quarts", "Demies", "Finale"].map((name, index) => {
+      const state = week.status === "cancelled" ? index === 0 ? "cancelled" : "locked"
+        : index < week.phase || week.status === "finished" ? "done" : index === week.phase ? "active" : "locked";
+      const Icon = state === "done" ? Check : state === "active" ? Play : state === "cancelled" ? X : LockKeyhole;
       return <li key={name} data-phase-state={state} aria-current={state === "active" ? "step" : undefined}>
         <strong>{name}</strong>
-        <small>{state === "done" ? "Terminée" : state === "active" ? "En cours" : state === "cancelled" ? "Annulée" : "Verrouillée"}</small>
-        <small>{tournamentPhaseDates(shortDate, week.dates[index], week.dates[index + 1])}</small>
+        <Icon size={13} aria-hidden="true" />
+        <span className="sr-only">{state === "done" ? "Terminée" : state === "active" ? "En cours" : state === "cancelled" ? "Annulée" : "Verrouillée"}</span>
       </li>;
     })}
   </ol>;
@@ -46,12 +46,15 @@ export function TournamentPhases({ week }: { week: TournamentData["week"] }) {
 
 export function TournamentProgress({ count, minimum, maximum }: { count: number; minimum: number; maximum: number }) {
   return <div className="tournament-progress">
-    <div role="img" aria-label={`${count} manche(s) comptabilisée(s) sur ${maximum}, minimum ${minimum}`}>
-      <progress value={Math.min(count, minimum)} max={minimum} />
-      {minimum < maximum && <progress value={Math.max(0, count - minimum)} max={maximum - minimum} />}
+    <div className="tournament-progress-label">
+      <strong>{count}/{maximum} manches</strong>
+      <small>{minimum} obligatoires{minimum < maximum && ` · ${maximum - minimum} supplémentaires`}</small>
     </div>
-    <small>{minimum} obligatoires</small>
-    {minimum < maximum && <small>{maximum - minimum} complémentaires</small>}
+    <div className="tournament-progress-segments" role="progressbar" aria-label="Manches comptabilisées"
+      aria-valuenow={Math.min(count, maximum)} aria-valuemax={maximum} style={{ gridTemplateColumns: `repeat(${maximum}, minmax(0, 1fr))` }}>
+      {Array.from({ length: maximum }, (_, index) => <span key={index} data-extra={index >= minimum || undefined}
+        data-first-extra={index === minimum || undefined} data-counted={index < count || undefined} />)}
+    </div>
   </div>;
 }
 
