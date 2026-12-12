@@ -1,13 +1,14 @@
 CREATE TABLE IF NOT EXISTS weekly_tournaments (
   id text PRIMARY KEY,
   start_at bigint NOT NULL UNIQUE,
-  end_at bigint NOT NULL,
+  end_at bigint,
   config jsonb NOT NULL,
   phase smallint NOT NULL DEFAULT 0 CHECK (phase BETWEEN 0 AND 3),
   status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'cancelled', 'finished')),
   standings jsonb NOT NULL DEFAULT '[]',
   podium jsonb NOT NULL DEFAULT '[]'
 );
+ALTER TABLE weekly_tournaments ALTER COLUMN end_at DROP NOT NULL;
 
 CREATE TABLE IF NOT EXISTS tournament_players (
   tournament_id text NOT NULL REFERENCES weekly_tournaments(id),

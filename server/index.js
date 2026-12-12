@@ -1317,7 +1317,8 @@ io.on("connection", (socket) => {
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
 async function start() {
-  const tournaments = process.env.FICODUTCH_PRIVATE_TOURNAMENTS === "1" || process.env.TOURNAMENT_PREVIEW_HANDLE
+  const tournaments = process.env.FICODUTCH_PRIVATE_TOURNAMENTS === "1" ||
+    (process.env.TOURNAMENT_PREVIEW_HANDLES ?? process.env.TOURNAMENT_PREVIEW_HANDLE)
     ? require("./tournaments") : null;
   const tournamentOptions = tournaments?.tournamentOptions();
   const db = await openDatabase({ ...tournamentOptions?.database, metrics });
@@ -1341,14 +1342,10 @@ async function start() {
   });
   if (db) {
     accountDatabase = db;
-    if (tournamentOptions?.previewHandle) {
-      const id = await tournaments.findTournamentPreviewAccount(db, tournamentOptions.previewHandle);
-      if (id) {
-        tournamentOptions.ids.add(id);
-        console.info("Aperçu privé du tournoi : compte autorisé trouvé.");
-      } else {
-        console.warn("Aperçu privé du tournoi : identifiant de connexion introuvable.");
-      }
+    if (tournamentOptions?.handles.length) {
+      const { ids, handles } = tournamentOptions;
+      for (const id of await tournaments.findTournamentPreviewAccounts(db, handles)) ids.add(id);
+      console.info(`Aperçu privé du tournoi · ${ids.size}/${handles.length} comptes autorisés trouvés.`);
     }
     const rewardsStore = createRewardStore(db);
     matchStore = createMatchStore(db, notifyRewardBatch, () => invalidateRankings());

@@ -57,6 +57,7 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await expect(page.locator(".tournament-round-list > li").nth(2)).not.toContainText("3 bots");
   await page.getByRole("button", { name: "Retour au tournoi" }).click();
   await page.getByRole("button", { name: "Historique" }).click();
+  await page.getByRole("combobox", { name: "Semaine" }).selectOption("2026-W49");
   await expect(page.getByRole("heading", { name: "Podium final" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("tournoi-podium-mobile.png") });
   await page.getByRole("button", { name: "Retour au tournoi" }).click();
@@ -102,4 +103,21 @@ test("Partenaire peut voir le tournoi uniquement sur le service d’essai", asyn
   expect((await page.request.get("/api/tournament")).status()).toBe(isolated ? 200 : 404);
   expect((await page.request.get("/tournoi")).status()).toBe(isolated ? 200 : 404);
   await page.screenshot({ path: testInfo.outputPath(isolated ? "partenaire-tournoi-essai.png" : "partenaire-accueil-principal.png") });
+});
+
+test("TestPC peut lancer les quarts, tandis que la demi-finale attend son annonce", async ({ page, baseURL }, testInfo) => {
+  test.skip(process.env.TEST_TOURNAMENT_ISOLATED === "1", "Édition d’essai de la branche principale");
+  await page.context().addCookies([cookie(baseURL!, "t")]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator(".home-identity")).toContainText("TestPC");
+  await page.getByRole("button", { name: "Ouvrir le tournoi hebdomadaire" }).click();
+  await expect(page.getByText("Clôture à annoncer")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Phases du tournoi" }).locator("li").nth(1)).toContainText("Verrouillée");
+  const start = page.getByRole("button", { name: "Lancer la manche 1", exact: true });
+  await expect(start).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath("testpc-quarts-ouverts-demifinale-verrouillee.png") });
+  await start.click();
+  await expect(page.getByText("Tournoi hebdomadaire · Quarts · Manche 1/20")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("testpc-premiere-manche.png") });
 });

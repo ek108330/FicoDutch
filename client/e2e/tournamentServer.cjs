@@ -8,15 +8,17 @@ const { tournamentWeek } = require("../../server/tournamentRules");
 const kevin = "fc0d0000-0000-4000-8000-000000000001";
 const second = "fc0d0000-0000-4000-8000-000000000002";
 const stranger = "fc0d0000-0000-4000-8000-000000000003";
+const testPC = "fc0d0000-0000-4000-8000-000000000004";
 const local = mkdtempSync(path.join(tmpdir(), "nkd-tournament-e2e-"));
 const actualClock = Date.now.bind(Date);
-const offset = Date.parse("2026-12-07T10:00:00Z") - actualClock();
+const isolated = process.env.TEST_TOURNAMENT_ISOLATED === "1";
+const offset = Date.parse(isolated ? "2026-12-07T10:00:00Z" : "2026-12-12T19:00:00Z") - actualClock();
 Date.now = () => actualClock() + offset;
 
 async function seed() {
   const db = await openDatabase({ local, url: "" });
   try {
-    for (const [id, name, key] of [[kevin, "Kevin", "k"], [second, "Partenaire", "p"], [stranger, "Visiteur", "v"]]) {
+    for (const [id, name, key] of [[kevin, "Kevin", "k"], [second, "Partenaire", "p"], [stranger, "Visiteur", "v"], [testPC, "TestPC", "t"]]) {
       await db.query("INSERT INTO accounts (id, handle, display_name, password_hash) VALUES ($1, $2, $2, 'unused')", [id, name]);
       await db.query("INSERT INTO player_stats (account_id) VALUES ($1)", [id]);
       const digest = createHash("sha256").update(key.repeat(43)).digest("hex");
@@ -43,13 +45,14 @@ async function seed() {
 }
 
 seed().then(() => {
-  const isolated = process.env.TEST_TOURNAMENT_ISOLATED === "1";
   process.env.DATABASE_URL = "";
   process.env.TOURNAMENT_DATABASE_URL = "";
   process.env.FICODUTCH_PRIVATE_TOURNAMENTS = isolated ? "1" : "0";
   process.env.FICODUTCH_LOCAL_DB = isolated ? "" : local;
   process.env.FICODUTCH_TOURNAMENT_LOCAL_DB = isolated ? local : "";
-  process.env.TOURNAMENT_PREVIEW_HANDLE = "Kevin";
+  process.env.TOURNAMENT_PREVIEW_HANDLES = "Kevin,TestPC";
+  process.env.TOURNAMENT_PREVIEW_EDITION = "essai-2026-12";
+  process.env.TOURNAMENT_PREVIEW_PHASE = "1";
   process.env.TOURNAMENT_ALLOWED_ACCOUNT_IDS = `${kevin},${second}`;
   require("../../server/index");
 }).catch((error) => { console.error(error); process.exitCode = 1; });

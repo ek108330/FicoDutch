@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { ChevronRight, Trophy } from "lucide-react";
 import { phaseNames, type TournamentData } from "../network/tournamentApi";
-import { medalNames, points, TournamentMedalContext, tournamentStatus } from "./tournamentPresentation";
+import { medalNames, points, TournamentMedalContext, tournamentPhaseDates, tournamentStatus } from "./tournamentPresentation";
 import "./Tournament.css";
 
 const shortDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
@@ -15,14 +15,16 @@ export function TournamentMedal({ accountId }: { accountId?: string }) {
   </span> : null;
 }
 
-export function TournamentCountdown({ until, now }: { until: number; now: number }) {
+export function TournamentCountdown({ until, now }: { until: number | null; now: number }) {
   const [sample, setSample] = useState(() => ({ now, local: Date.now() }));
   const [stamp, setStamp] = useState(Date.now);
   if (sample.now !== now) setSample({ now, local: stamp });
   useEffect(() => {
+    if (until == null) return;
     const timer = window.setInterval(() => setStamp(Date.now()), 1_000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [until]);
+  if (until == null) return <span>Clôture à annoncer</span>;
   const minutes = Math.max(0, Math.ceil((until - sample.now - Math.max(0, stamp - sample.local)) / 60_000));
   const hours = Math.floor(minutes / 60);
   if (!minutes) return <span>Clôture en cours</span>;
@@ -36,7 +38,7 @@ export function TournamentPhases({ week }: { week: TournamentData["week"] }) {
       return <li key={name} data-phase-state={state} aria-current={state === "active" ? "step" : undefined}>
         <strong>{name}</strong>
         <small>{state === "done" ? "Terminée" : state === "active" ? "En cours" : state === "cancelled" ? "Annulée" : "Verrouillée"}</small>
-        <small>{shortDate.format(week.dates[index])} – {shortDate.format(week.dates[index + 1])}</small>
+        <small>{tournamentPhaseDates(shortDate, week.dates[index], week.dates[index + 1])}</small>
       </li>;
     })}
   </ol>;

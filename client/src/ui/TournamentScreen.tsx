@@ -14,7 +14,7 @@ import PlayerAvatar from "./PlayerAvatar";
 import RoundScreen from "./RoundScreen";
 import { RoundRewards } from "./RewardBadge";
 import { TournamentCountdown, TournamentMedal, TournamentPhases, TournamentProgress } from "./TournamentTiles";
-import { points, tournamentDate, tournamentStatus } from "./tournamentPresentation";
+import { points, tournamentDate, tournamentPhaseDates, tournamentStatus } from "./tournamentPresentation";
 import TournamentRewards from "./TournamentRewards";
 import type { PlayAudioCue, PlayGameSound } from "./useGameAudio";
 import type { PlayHaptic } from "./useGameHaptics";
@@ -114,8 +114,9 @@ function Rules({ week }: { week: TournamentData["week"] }) {
   const variants = Object.entries(rules.variants).filter(([, active]) => active).map(([key]) => VARIANT_LABELS[key as keyof typeof VARIANT_LABELS]);
   return <section className="tournament-panel tournament-rules">
     <h2>Règlement · version {rules.version}</h2>
-    <p>Les phases commencent à 00 h 00, heure de Paris. La date de fin est exclusive.</p>
-    <ul>{phaseNames.map((name, phase) => <li key={name}>{name} · {tournamentDate.format(week.dates[phase])} au {tournamentDate.format(week.dates[phase + 1])}</li>)}</ul>
+    <p>{week.manual ? "L’ouverture de chaque phase de test est annoncée manuellement." :
+      "Les phases commencent à 00 h 00, heure de Paris. La date de fin est exclusive."}</p>
+    <ul>{phaseNames.map((name, phase) => <li key={name}>{name} · {tournamentPhaseDates(tournamentDate, week.dates[phase], week.dates[phase + 1])}</li>)}</ul>
     <p>{rules.minimum} manches minimum, {rules.maximum} maximum par phase. Les {rules.minimum} meilleurs scores comptent. Les quarts exigent {rules.minimumPlayers} joueurs ayant atteint le minimum. Jusqu’à {rules.qualifications[0]} joueurs se qualifient en demie, puis {rules.qualifications[1]} en finale.</p>
     <p>{hubOptions.botDifficulty[rules.difficulty].label} · {variants.length ? variants.join(" · ") : "Règles standard, sans variante"}. Le nombre de bots varie selon le numéro de manche et suit le même programme pour tous.</p>
     <p>Points de position = {rules.positionMaximum} × (nombre de joueurs − position) ÷ (nombre de joueurs − 1). Les positions encore à égalité partagent leurs points moyens.</p>
@@ -273,7 +274,7 @@ export default function TournamentScreen({ account, connected, data, unavailable
       <button type="button" className="tournament-back" aria-label={view === "overview" && !result ? "Retour à l’accueil" : "Retour au tournoi"}
         onClick={() => result || view !== "overview" ? (setResult(null), setView("overview")) : navigate("/")}><ArrowLeft size={20} aria-hidden="true" /></button>
       <div><h1>{data?.week.name ?? "Tournoi hebdomadaire"}</h1>
-        {data && <small>Semaine {data.week.week} · {tournamentDate.format(data.week.dates[0])} – {tournamentDate.format(data.week.dates[3])}</small>}</div>
+        {data && <small>{data.week.manual ? "Édition d’essai" : `Semaine ${data.week.week}`} · {tournamentPhaseDates(tournamentDate, data.week.dates[0], data.week.dates[3])}</small>}</div>
       {data && data.week.status === "open" && !personal && <strong><TournamentCountdown until={data.week.dates[data.week.phase + 1]} now={data.now} /></strong>}
     </header>
     {(notice || error) && <p className="tournament-error" role="status">{notice || error}</p>}

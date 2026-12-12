@@ -32,7 +32,8 @@ export type TournamentRound = {
   id: string; phase: Phase; number: number; version: number; members: HubPlayer[]; view: RoundView; pausedAt: number | null;
 };
 type Week = {
-  id: string; name: string; week: number; year: number; dates: [number, number, number, number]; phase: Phase;
+  id: string; name: string; week: number; year: number; dates: [number, number | null, number | null, number | null]; phase: Phase;
+  manual: boolean;
   status: "open" | "cancelled" | "finished";
   rules: { version: string; minimum: number; maximum: number; minimumPlayers: number; qualifications: [number, number, number];
     rescueHours: number; positionMaximum: number; difficulty: BotDifficulty; variants: GameVariants; bonuses: { key: string; value: number }[] };

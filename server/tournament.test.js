@@ -7,7 +7,7 @@ const { join } = require("node:path");
 const { createTournamentStore } = require("./tournamentStore");
 const { POINT, defaults, performance, rankPhase, tournamentWeek, scoreRound, readConfig } = require("./tournamentRules");
 const { createGame, updateGame, RECONNECT_MS } = require("./tournamentGame");
-const { tournamentOptions, findTournamentPreviewAccount } = require("./tournaments");
+const { tournamentOptions, findTournamentPreviewAccounts } = require("./tournaments");
 const { beginPlay } = require("../client/src/game/turn.ts");
 const { presentDiscard } = require("../client/src/game/reactions.ts");
 
@@ -58,15 +58,17 @@ test("la distribution autoritaire à six places reste identique après sérialis
     TOURNAMENT_DATABASE_URL: "postgres://same", DATABASE_URL: "postgres://same" }));
 });
 
-test("l’aperçu principal retient uniquement l’identifiant du compte humain inscrit", async () => {
+test("l’aperçu principal retient uniquement les identifiants des comptes humains autorisés", async () => {
   const kevin = randomUUID();
   const tester = randomUUID();
-  const env = { TOURNAMENT_PREVIEW_HANDLE: " Kevin ", TOURNAMENT_ALLOWED_ACCOUNT_IDS: tester };
+  const testPC = randomUUID();
+  const env = { TOURNAMENT_PREVIEW_HANDLES: " Kevin,TestPC,kevin ", TOURNAMENT_ALLOWED_ACCOUNT_IDS: tester };
   const preview = tournamentOptions(env);
   assert.equal(preview.database, undefined);
+  assert.deepEqual(preview.handles, ["kevin", "testpc"]);
   assert.deepEqual([...preview.ids], []);
   const isolated = tournamentOptions({ ...env, FICODUTCH_PRIVATE_TOURNAMENTS: "1", FICODUTCH_TOURNAMENT_LOCAL_DB: "memory://" });
-  assert.equal(isolated.previewHandle, undefined);
+  assert.deepEqual(isolated.handles, []);
   assert.deepEqual([...isolated.ids], [tester]);
 
   const db = await openDatabase({ local: "memory://", url: "" });
@@ -74,10 +76,55 @@ test("l’aperçu principal retient uniquement l’identifiant du compte humain 
     await db.query(`INSERT INTO accounts (id, handle, display_name, password_hash, is_demo_bot) VALUES
       ($1, 'Kevin', 'AutrePseudo', 'unused', false),
       ($2, 'Partenaire', 'Kevin', 'unused', false),
-      ($3, 'Kevin', 'Kevin', 'unused', true)`, [kevin, tester, randomUUID()]);
-    assert.equal(await findTournamentPreviewAccount(db, preview.previewHandle), kevin);
-    assert.equal(await findTournamentPreviewAccount(db, "kevin"), kevin);
-    assert.equal(await findTournamentPreviewAccount(db, "AutrePseudo"), undefined);
+      ($3, 'Kevin', 'Kevin', 'unused', true),
+      ($4, 'TestPC', 'TestPC', 'unused', false)`, [kevin, tester, randomUUID(), testPC]);
+    assert.deepEqual(new Set(await findTournamentPreviewAccounts(db, preview.handles)), new Set([kevin, testPC]));
+    assert.deepEqual(await findTournamentPreviewAccounts(db, ["autrepseudo"]), []);
+  } finally { await db.close(); }
+});
+
+test("les quarts de l’essai restent ouverts après le calendrier normal et la demi-finale exige une activation", async () => {
+  const db = await openDatabase({ local: "memory://", url: "" });
+  try {
+    await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
+    let now = Date.parse("2026-12-12T19:00:00Z");
+    const accounts = ["Kevin", "TestPC"].map((name) => ({ id: randomUUID(), name }));
+    for (const { id, name } of accounts) await db.query("INSERT INTO accounts VALUES ($1, $2, $2, 'unused')", [id, name]);
+    const schedule = () => ({ minimum: 1 });
+    const options = { schedule, time: () => now, allowedId: () => true };
+    const calendar = createTournamentStore(db, options);
+    assert.equal((await calendar.advance()).status, "cancelled");
+    const preview = { id: "essai-2026-12", phase: 0 };
+    const store = createTournamentStore(db, { ...options, preview });
+    for (const account of accounts) {
+      const { week, next } = await store.overview(account);
+      assert.equal(week.id, preview.id);
+      assert.equal(week.phase, 0);
+      assert.equal(week.manual, true);
+      assert.deepEqual(week.dates, [now, null, null, null]);
+      assert.equal(next.number, 1);
+      const round = await store.start(account);
+      assert.equal(round.phase, 0);
+      await store.updateAttempt(round.id, account.id, null, "abandon");
+    }
+    now += 21 * 86_400_000;
+    const restart = createTournamentStore(db, { ...options, preview });
+    const [kevin] = accounts;
+    assert.equal((await restart.recover()).phase, 0);
+    const overview = await restart.overview(kevin);
+    assert.equal(overview.week.dates[1], null);
+    assert.equal(overview.next.number, 2);
+    assert.equal(overview.history[0].status, "cancelled");
+    const semifinal = createTournamentStore(db, { ...options, preview: { ...preview, phase: 1 } });
+    assert.equal((await semifinal.recover()).phase, 1);
+    for (const account of accounts) {
+      const { week, next } = await semifinal.overview(account);
+      assert.equal(week.phase, 1);
+      assert.equal(week.dates[1], now);
+      assert.equal(week.dates[2], null);
+      assert.equal(next.number, 1);
+    }
+    assert.equal((await semifinal.start(kevin)).phase, 1);
   } finally { await db.close(); }
 });
 

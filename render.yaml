@@ -13,5 +13,9 @@ services:
         value: '24.x'
       - key: SERVE_CLIENT
         value: '1'
-      - key: TOURNAMENT_PREVIEW_HANDLE
-        value: Kevin
+      - key: TOURNAMENT_PREVIEW_HANDLES
+        value: Kevin,TestPC
+      - key: TOURNAMENT_PREVIEW_EDITION
+        value: essai-2026-12
+      - key: TOURNAMENT_PREVIEW_PHASE
+        value: '1'

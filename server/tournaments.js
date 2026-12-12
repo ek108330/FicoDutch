@@ -4,11 +4,18 @@ const { uuidPattern } = require("./accounts");
 const { profileRoom } = require("./friends");
 const { createReadCache } = require("./readCache");
 const { createTournamentStore, TournamentError } = require("./tournamentStore");
+const { phaseNames } = require("./tournamentRules");
 
 function tournamentOptions(env = process.env) {
   const isolated = env.FICODUTCH_PRIVATE_TOURNAMENTS === "1";
-  const previewHandle = isolated ? undefined : env.TOURNAMENT_PREVIEW_HANDLE?.trim();
-  if (!isolated && !previewHandle) return null;
+  const handles = isolated ? [] : [...new Set((env.TOURNAMENT_PREVIEW_HANDLES ?? env.TOURNAMENT_PREVIEW_HANDLE ?? "")
+    .split(",").map((handle) => handle.trim().toLowerCase()).filter(Boolean))];
+  if (!isolated && !handles.length) return null;
+  const edition = isolated ? undefined : env.TOURNAMENT_PREVIEW_EDITION?.trim();
+  const phase = Number(env.TOURNAMENT_PREVIEW_PHASE ?? "1");
+  if (edition && (!/^essai-[a-z0-9-]{1,14}$/.test(edition) || ![1, 2, 3].includes(phase))) {
+    throw new Error("Configuration de l’édition d’essai invalide.");
+  }
   const ids = new Set();
   let database;
   if (isolated) {
@@ -27,14 +34,14 @@ function tournamentOptions(env = process.env) {
   try { config = env.TOURNAMENT_CONFIG ? JSON.parse(env.TOURNAMENT_CONFIG) : { default: {} }; }
   catch { config = null; }
   return {
-    database, ids, previewHandle,
+    database, ids, handles, preview: edition ? { id: edition, phase: phase - 1 } : undefined,
     schedule: (id) => config?.weeks?.[id] ?? config?.default,
   };
 }
 
-async function findTournamentPreviewAccount(db, handle) {
-  const { rows } = await db.query("SELECT id FROM accounts WHERE NOT is_demo_bot AND lower(handle) = lower($1)", [handle]);
-  return rows[0]?.id;
+async function findTournamentPreviewAccounts(db, handles) {
+  const { rows } = await db.query("SELECT id FROM accounts WHERE NOT is_demo_bot AND lower(handle) = ANY($1::text[])", [handles]);
+  return rows.map(({ id }) => id);
 }
 
 async function mountTournaments(app, io, db, options, { readAccount, acceptsOrigin, inClassic, onRewards }) {
@@ -65,8 +72,9 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
     schedule();
   }
 
-  const store = createTournamentStore(db, { schedule: options.schedule, allowedId, onRewards, onUpdate });
-  await store.recover();
+  const store = createTournamentStore(db, { schedule: options.schedule, preview: options.preview, allowedId, onRewards, onUpdate });
+  const week = await store.recover();
+  if (options.preview && week) console.info(`Tournoi d’essai ${week.id} · ${phaseNames[week.phase] ?? "Clos"} · ${week.status}`);
 
   function schedule() {
     clearTimeout(timer);
@@ -199,4 +207,4 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
   return { isAllowed, store, profileStats, totals: () => cachedTotals.get("totals", store.roundTotals) };
 }
 
-module.exports = { tournamentOptions, findTournamentPreviewAccount, mountTournaments };
+module.exports = { tournamentOptions, findTournamentPreviewAccounts, mountTournaments };

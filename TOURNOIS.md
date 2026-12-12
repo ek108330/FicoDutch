@@ -1,6 +1,8 @@
 # Aperçu privé des tournois hebdomadaires
 
-Sur `main`, [render.yaml](render.yaml) fixe `TOURNAMENT_PREVIEW_HANDLE=Kevin`. Au démarrage, le serveur recherche cet identifiant de connexion dans les comptes humains de la base habituelle et retient l’UUID du compte. La tuile d’accueil, la page, les API et les événements de tournoi exigent une session de ce compte. Le pseudo affiché n’intervient pas. Si aucun compte ne correspond, l’aperçu reste fermé. Les tables du tournoi sont distinctes et utilisent la même base que les comptes du jeu.
+Sur `main`, [render.yaml](render.yaml) fixe `TOURNAMENT_PREVIEW_HANDLES=Kevin,TestPC`. Au démarrage, le serveur recherche ces identifiants de connexion dans les comptes humains de la base habituelle et retient leurs UUID. La tuile d’accueil, la page, les API et les événements de tournoi exigent une session autorisée. Les tables du tournoi sont distinctes et utilisent la même base que les comptes du jeu.
+
+`TOURNAMENT_PREVIEW_EDITION=essai-2026-12` ouvre une édition distincte du calendrier hebdomadaire. Les quarts commencent au premier démarrage avec cette configuration et restent ouverts d’un redéploiement à l’autre tant que `TOURNAMENT_PREVIEW_PHASE=1`. Une fois l’ouverture validée, passer la valeur à `2` et déployer pour clôturer les quarts et lancer la demi-finale selon les règles de qualification. Conserver l’identifiant d’édition pour reprendre les résultats et le classement existants.
 
 Le service de test se déploie depuis la branche `tournois-v2-prive` avec le Blueprint [render-tournaments.yaml](render-tournaments.yaml). Il possède son propre service web et sa propre base PostgreSQL. Le Blueprint habituel continue de gérer le jeu classique.
 
@@ -21,4 +23,4 @@ npm --prefix client run build
 npm --prefix client run test:e2e:tournaments
 ```
 
-Le test navigateur utilise une base temporaire, une semaine contrôlée et des identités fictives. Par défaut, seul Kevin a accès à l’aperçu sur le serveur de test. Pour tester la configuration de la base isolée avec Kevin et Partenaire autorisés, définir `TEST_TOURNAMENT_ISOLATED=1` avant la même commande. Les règles et transactions internes des tournois sont testables seules avec `node --test server/tournament.test.js`.
+Le test navigateur utilise une base temporaire, une date contrôlée et des identités fictives. Par défaut, Kevin et TestPC accèdent à l’édition d’essai, tandis que la demi-finale reste verrouillée. Pour tester la configuration de la base isolée avec Kevin et Partenaire autorisés, définir `TEST_TOURNAMENT_ISOLATED=1` avant la même commande. Les règles et transactions internes des tournois sont testables seules avec `node --test server/tournament.test.js`.
