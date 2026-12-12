@@ -9,6 +9,13 @@ export function closeSettings(page: Page) {
   return page.getByRole("button", { name: "Fermer les paramètres" }).click();
 }
 
+export async function chooseHomeTheme(page: Page, name: string) {
+  await page.getByRole("button", { name: "Thèmes", exact: true }).click();
+  const themes = page.getByRole("dialog", { name: "Thèmes", exact: true });
+  await themes.getByRole("button", { name, exact: true }).click();
+  await themes.getByRole("button", { name: "Fermer les thèmes" }).click();
+}
+
 export async function openManagement(page: Page) {
   const settings = await openSettings(page);
   await settings.getByRole("button", { name: "Gérer la table", exact: true }).click();

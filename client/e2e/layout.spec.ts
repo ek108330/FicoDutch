@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { guestName, guestIdentity, closeSettings, expectScreenFits, openLobby, openSettings } from "./tableFlow";
+import { guestName, guestIdentity, chooseHomeTheme, closeSettings, expectScreenFits, openLobby, openSettings } from "./tableFlow";
 
 test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défiler", async ({ page, browser, baseURL }, testInfo) => {
   const guest = await browser.newPage({ baseURL });
@@ -115,7 +115,7 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     await closeSettings(page);
     await expect(gear).toBeFocused();
 
-    await page.getByRole("button", { name: "Standard", exact: true }).click();
+    await chooseHomeTheme(page, "Standard");
     const homeLogoWidths = new Map<number, number>();
     for (const [width, height] of [[360, 640], [740, 360], [1280, 800]]) {
       await page.setViewportSize({ width, height });
@@ -185,51 +185,65 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
   }
 });
 
-test("les six tuiles d’accueil donnent accès à Politico et à ses cartes", async ({ page }, testInfo) => {
+test("le panneau des six thèmes donne accès à Politico et à ses cartes", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openLobby(page, "AliceThemes");
   const home = page.locator(".home-page");
   await expect(home).toHaveAttribute("data-theme", "standard");
   await expect(home).toHaveCSS("background-color", "rgb(16, 47, 41)");
   await expect(home).toHaveCSS("background-image", /radial-gradient/);
-  const themes = page.getByRole("group", { name: "Thèmes", exact: true });
-  const tiles = themes.getByRole("button");
+  const openThemes = page.getByRole("button", { name: "Thèmes", exact: true });
+  const themes = page.getByRole("dialog", { name: "Thèmes", exact: true });
+  const closeThemes = themes.getByRole("button", { name: "Fermer les thèmes" });
+  const tiles = themes.locator("button[aria-pressed]");
+  await expect(themes).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("logo-transparent-standard-mobile.png") });
+  await openThemes.click();
   await expect(tiles).toHaveText(["Standard", "Pokémon", "One Piece", "Noël", "Ghibli", "Politico"]);
   await expect(tiles.first()).toHaveAttribute("aria-pressed", "true");
-  await page.screenshot({ path: testInfo.outputPath("logo-transparent-standard-mobile.png") });
-  const electionTile = page.getByRole("button", { name: "Politico", exact: true });
+  const electionTile = themes.getByRole("button", { name: "Politico", exact: true });
   await electionTile.click();
   await expect(electionTile).toHaveAttribute("aria-pressed", "true");
   await expect(electionTile.locator("svg")).toHaveCount(1);
   await expect(electionTile).toHaveText("Politico");
   const art = /presidentielle-soiree-electorale\.webp/;
   await expect(page.locator(".home-page")).toHaveCSS("background-image", art);
+  await closeThemes.click();
+  await expect(openThemes).toBeFocused();
   for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1280, 800]]) {
     await page.setViewportSize({ width, height });
     await expectScreenFits(page);
     const footer = (await page.locator(".home-footer").boundingBox())!;
-    const row = (await themes.boundingBox())!;
-    const first = (await tiles.first().boundingBox())!;
-    const last = (await tiles.last().boundingBox())!;
+    const shortcut = (await openThemes.boundingBox())!;
     expect(footer.width).toBeCloseTo(width, 0);
-    expect(first.x).toBeCloseTo(row.x, 0);
-    expect(last.x + last.width).toBeCloseTo(row.x + row.width, 0);
     const activity = (await page.locator(".home-activity").boundingBox())!;
-    expect(activity.y).toBeGreaterThan(first.y + first.height);
+    expect(activity.y).toBeGreaterThan(shortcut.y + shortcut.height);
     expect(height - activity.y - activity.height).toBeCloseTo(1, 0);
+    await page.screenshot({ path: testInfo.outputPath(`presidentielle-accueil-${width}.png`) });
+    await openThemes.click();
+    const first = (await tiles.first().boundingBox())!;
+    const third = (await tiles.nth(2).boundingBox())!;
+    const fourth = (await tiles.nth(3).boundingBox())!;
+    expect(third.y).toBe(first.y);
+    expect(fourth.x).toBe(first.x);
+    expect(fourth.y).toBeGreaterThan(first.y + first.height);
     for (const tile of await tiles.all()) {
       await expect(tile).toBeInViewport({ ratio: 1 });
       const box = (await tile.boundingBox())!;
       const label = tile.locator("span");
-      expect(box.y).toBe(first.y);
       expect(box.width).toBeCloseTo(first.width, 0);
-      expect(box.height).toBe(28);
+      expect(box.height).toBe(first.height);
       expect(await label.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     }
-    await page.screenshot({ path: testInfo.outputPath(`presidentielle-accueil-${width}.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`panneau-themes-${width}.png`) });
+    await page.keyboard.press("Escape");
+    await expect(themes).toHaveCount(0);
+    await expect(openThemes).toBeFocused();
   }
   await page.reload();
+  await openThemes.click();
   await expect(electionTile).toHaveAttribute("aria-pressed", "true");
+  await closeThemes.click();
   await expect((await openSettings(page)).getByRole("combobox", { name: "Thème" })).toHaveValue("presidentielle");
   await closeSettings(page);
   await page.getByRole("button", { name: "Créer un Hub" }).click();

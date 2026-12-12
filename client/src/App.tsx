@@ -3,9 +3,9 @@ import { lazy, useState, useEffect, useCallback, useLayoutEffect, useRef, type R
 import { GAME_CONFIG, hubStatusLabels } from "./config/gameConfig";
 import { updateHomeLayout } from "./config/homeLayout";
 import { tutorialChapterIds, tutorialChaptersByName, tutorialPath } from "./config/tutorialRoutes";
-import { hubPlayerName, PersonalThemeContext, readPersonalTheme, savePersonalTheme, themeLabels,
+import { hubPlayerName, PersonalThemeContext, readPersonalTheme, savePersonalTheme,
   type PersonalTheme } from "./config/personalTheme";
-import { Anchor, BookOpen, Landmark, Leaf, Plus, Settings, Snowflake, Spade, X, Zap } from "lucide-react";
+import { Award, BarChart3, BookOpen, Palette, Plus, Settings, Trophy, X } from "lucide-react";
 import "./App.css";
 import { socket, connectToServer, disconnectFromServer } from "./network/socket";
 import { useHubDirectory } from "./network/useHubDirectory";
@@ -29,6 +29,7 @@ import HubPreview from "./ui/HubPreview";
 import HubName from "./ui/HubName";
 import HomeActivity from "./ui/HomeActivity";
 import HomeLogo from "./ui/HomeLogo";
+import HomeThemes from "./ui/HomeThemes";
 import PlayerAvatar from "./ui/PlayerAvatar";
 import DeferredScreen from "./ui/DeferredScreen";
 import { useGameAudio } from "./ui/useGameAudio";
@@ -62,10 +63,6 @@ const registrationPath = "/compte/inscription";
 const guestModeKey = "ficodutch-guest-mode";
 const tutorialProgressKey = "ficodutch-tutorial-progress";
 const tutorialHiddenKey = "ficodutch-tutorial-hidden";
-const homeThemes = [
-  ["standard", Spade], ["pokemon", Zap], ["one-piece", Anchor], ["noel", Snowflake], ["ghibli", Leaf],
-  ["presidentielle", Landmark],
-] as const;
 
 function readTutorialProgress(): string[] {
   try {
@@ -104,6 +101,7 @@ function App() {
   const [guest, setGuest] = useState<GuestIdentity>();
   const [guestMode, setGuestMode] = useState(() => sessionStorage.getItem(guestModeKey) === "1");
   const settingsDialog = useRef<HTMLDialogElement>(null);
+  const themeDialog = useRef<HTMLDialogElement>(null);
   const [pendingAdmission, setPendingAdmission] = useState<{ hubId: string; nextRound: boolean } | null>(null);
   const [currentHub, setCurrentHub] = useState<CurrentHub | null>(null);
   const [session, setSession] = useState(readHubSession);
@@ -967,27 +965,6 @@ function App() {
               <div className="home-panel home-entry">
                 {previewHub && previewListing && <HubPreview key={previewHub.id} hub={previewHub} canJoin={canJoinHub(previewListing)}
                   onClose={() => setPreviewHubId(null)} onJoin={() => joinHub(previewHub.id)} />}
-                <form className="home-create" onSubmit={(event) => {
-                  event.preventDefault();
-                  createHub();
-                }}>
-                  {sessionNotice && <p className="home-notice" role="status">{sessionNotice}</p>}
-                  <div className="home-create-row">
-                    {!accountSession ? <button type="button" onClick={() => {
-                        void readAccount().then(setAccountSession, () => setSessionNotice("La connexion au compte est indisponible."));
-                      }}>Vérifier la connexion</button> : homeIdentity ? <strong className="home-identity" title={homeIdentity.name}>
-                        <PlayerAvatar id={homeIdentity.id} name={homeIdentity.name} style={account?.avatarStyle}
-                          photoId={account?.avatarPhotoId} initials={account ? undefined : guest?.initials} mini />
-                        <span>{homeIdentity.name}</span>
-                      </strong> : <span role="status">Identité invité en préparation…</span>}
-                    <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission}>
-                      <Plus size={19} aria-hidden="true" /> Créer un Hub
-                    </button>
-                  </div>
-                  {accountSession?.enabled && !account && <div className="account-links">
-                    <a href="/compte" onClick={(event) => { event.preventDefault(); navigate("/compte"); }}>Se connecter ou créer un compte</a>
-                  </div>}
-                </form>
                 <section className="home-join" aria-label="Hubs disponibles">
                   <div className="hub-list">
                     {hubs.length === 0 ? (
@@ -1016,30 +993,53 @@ function App() {
                     ))}
                   </div>
                 </section>
+                <form className="home-create" onSubmit={(event) => {
+                  event.preventDefault();
+                  createHub();
+                }}>
+                  {sessionNotice && <p className="home-notice" role="status">{sessionNotice}</p>}
+                  <div className="home-create-row">
+                    {!accountSession ? <button type="button" onClick={() => {
+                        void readAccount().then(setAccountSession, () => setSessionNotice("La connexion au compte est indisponible."));
+                      }}>Vérifier la connexion</button> : homeIdentity ? <strong className="home-identity" title={homeIdentity.name}>
+                        <PlayerAvatar id={homeIdentity.id} name={homeIdentity.name} style={account?.avatarStyle}
+                          photoId={account?.avatarPhotoId} initials={account ? undefined : guest?.initials} mini />
+                        <span>{homeIdentity.name}</span>
+                      </strong> : <span role="status">Identité invité en préparation…</span>}
+                    <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission}>
+                      <Plus size={19} aria-hidden="true" /> Créer un Hub
+                    </button>
+                  </div>
+                  {accountSession?.enabled && !account && <div className="account-links">
+                    <a href="/compte" onClick={(event) => { event.preventDefault(); navigate("/compte"); }}>Se connecter ou créer un compte</a>
+                  </div>}
+                </form>
               </div>
-              {accountSession?.enabled && account &&
-                <FriendsPanel key={account.id} navigate={navigate} connected={networkReady} directory={friends} />}
             </div>
           )}
         </div>
         {homeEntry && <footer className="home-footer">
-          {accountSession?.enabled && <nav className="home-stats" aria-label="Statistiques">
-            <button type="button" onClick={() => navigate("/mes-stats")}>Mes stats</button>
-            <button type="button" className="home-rewards-tile" aria-label="Récompenses"
-              aria-description={unseenRewards ? "Nouvelles récompenses à consulter" : undefined} onClick={() => navigate("/recompenses")}>
-              Récompenses{unseenRewards && <RewardDot />}
-            </button>
-            <button type="button" onClick={() => navigate("/joueurs")}>Classement</button>
-          </nav>}
-          <div className="home-themes" role="group" aria-label="Thèmes">
-            {homeThemes.map(([id, Icon]) => (
-              <button type="button" key={id} aria-pressed={theme === id} onClick={() => changeTheme(id)}>
-                <Icon size={11} aria-hidden="true" />
-                <span>{id === "ghibli" ? "Ghibli" : themeLabels[id]}</span>
+          {accountSession?.enabled && account &&
+            <FriendsPanel key={account.id} navigate={navigate} connected={networkReady} directory={friends} />}
+          <nav className="home-stats" aria-label="Raccourcis">
+            {accountSession?.enabled && <>
+              <button type="button" onClick={() => navigate("/mes-stats")}>
+                <BarChart3 size={11} aria-hidden="true" /><span>Mes stats</span>
               </button>
-            ))}
-          </div>
+              <button type="button" className="home-rewards-tile" aria-label="Récompenses"
+                aria-description={unseenRewards ? "Nouvelles récompenses à consulter" : undefined} onClick={() => navigate("/recompenses")}>
+                <Award size={11} aria-hidden="true" /><span>Récompenses</span>{unseenRewards && <RewardDot />}
+              </button>
+              <button type="button" onClick={() => navigate("/joueurs")}>
+                <Trophy size={11} aria-hidden="true" /><span>Classement</span>
+              </button>
+            </>}
+            <button type="button" aria-haspopup="dialog" onClick={() => themeDialog.current?.showModal()}>
+              <Palette size={11} aria-hidden="true" /><span>Thèmes</span>
+            </button>
+          </nav>
           <HomeActivity ready={networkReady && !!homeIdentity} guestToken={guestPresenceToken} />
+          <HomeThemes dialog={themeDialog} theme={theme} onThemeChange={changeTheme} />
         </footer>}
       </main>
     );

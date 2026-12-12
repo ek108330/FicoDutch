@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { FriendsList } from "../../shared/friends";
-import { fixDeckOrder } from "./tableFlow";
+import { chooseHomeTheme, fixDeckOrder } from "./tableFlow";
 
 const createHub = (page: Page) => page.getByRole("button", { name: "Créer un Hub", exact: true });
 const name = (page: Page) => page.locator(".home-identity > span:last-child");
@@ -80,7 +80,7 @@ test("un humain peut reprendre le nom d’un bot et le suffixe est partagé par 
   const guest = await browser.newPage({ baseURL });
   try {
     await register(host, "HoteDesBots");
-    await host.getByRole("button", { name: "Pokémon" }).click();
+    await chooseHomeTheme(host, "Pokémon");
     await createHub(host).click();
     let alias = "";
     for (let count = 0; count < 4 && !alias; count++) {
@@ -101,7 +101,7 @@ test("un humain peut reprendre le nom d’un bot et le suffixe est partagé par 
   } finally { await guest.close(); }
 });
 
-test("les amis tiennent sur trois colonnes dès que la largeur disponible le permet", async ({ page, baseURL }, testInfo) => {
+test("les amis tiennent sur trois colonnes en bas et les Hubs restent ancrés en haut", async ({ page, context, baseURL }, testInfo) => {
   const data: FriendsList = {
     friends: ["WilliamWallaceW", "Camille", "AugusteDeParis", "Noemie", "Bernard", "Sophie", "Laurent", "Pauline", "Charles", "Gustave"]
       .map((name, index) => ({ id: `ami-test-${index}`, name, rating: 50 + index, avatarStyle: index, avatarPhotoId: null, online: true, playing: false,
@@ -113,10 +113,21 @@ test("les amis tiennent sur trois colonnes dès que la largeur disponible le per
     enabled: true, account: { id: "profil-test-amis", name: "Alexis", handle: "Alexis" },
   } }));
   await page.route("**/api/friends", (route) => route.fulfill({ headers, json: data }));
+  const host = await context.newPage();
+  const hubName = await openGuest(host);
+  await createHub(host).click();
+  await expect(roster(host)).toBeVisible();
   await page.goto("/");
+  await page.bringToFront();
   const list = page.getByRole("list", { name: "Liste d’amis" });
   const cards = list.getByRole("listitem");
   await expect(cards).toHaveCount(10);
+  const hubs = page.getByRole("region", { name: "Hubs disponibles" });
+  await expect(hubs.getByText(`Hub de ${hubName}`)).toBeVisible();
+  const tutorial = page.locator(".home-tutorial");
+  const header = page.locator(".home-top-bar");
+  const shortcuts = page.getByRole("navigation", { name: "Raccourcis" });
+  const friends = page.getByRole("region", { name: "Amis", exact: true });
   const longName = list.getByRole("link", { name: /^WilliamWallaceW/ });
   const label = longName.locator(".friend-name-label");
   await expect(longName.locator(".rn-badge")).toHaveText("H-24");
@@ -125,6 +136,14 @@ test("les amis tiennent sur trois colonnes dès que la largeur disponible le per
     [375, 667, 3], [390, 844, 3], [430, 932, 3], [740, 360, 3], [1280, 800, 3]];
   for (const [width, height, columns] of viewports) {
     await page.setViewportSize({ width, height });
+    const [bar, guide, directory, friendPanel, navigation] = await Promise.all(
+      [header, tutorial, hubs, friends, shortcuts].map((item) => item.boundingBox()),
+    );
+    expect(guide!.y - bar!.y - bar!.height).toBeCloseTo(5, 0);
+    expect(directory!.y).toBeGreaterThan(guide!.y + guide!.height);
+    expect(directory!.y - guide!.y - guide!.height).toBeLessThan(20);
+    expect(navigation!.y - friendPanel!.y - friendPanel!.height).toBeCloseTo(5, 0);
+    await expect(shortcuts).toBeInViewport({ ratio: 1 });
     if (width >= 740) await expect(label).toHaveText("WilliamWallaceW");
     else await expect(label).toHaveText(/^[A-Za-z]{4,14}\.$/);
     if (width === 360) await expect(list.getByRole("link", { name: /^Camille/ }).locator(".friend-name-label")).toHaveText("Camille");
@@ -135,7 +154,7 @@ test("les amis tiennent sur trois colonnes dès que la largeur disponible le per
       return { bottom: boundary.bottom, count: firstRow.length, widths: firstRow.map(({ width }) => width),
         secondBottom: cards[firstRow.length].bottom, thirdMiddle: cards[firstRow.length * 2].top + cards[0].height / 2,
         scrollable: element.scrollHeight > element.clientHeight,
-        horizontalOverflow: [element, element.closest(".home-content")!, document.documentElement]
+        horizontalOverflow: [element, element.closest(".home-footer")!, document.documentElement]
           .some((container) => container.scrollWidth > container.clientWidth),
         labelsFit: Array.from(element.querySelectorAll(".friend-name-label"), (name) =>
           name.getBoundingClientRect().width <= name.parentElement!.getBoundingClientRect().width + 0.1).every(Boolean),
@@ -170,4 +189,12 @@ test("les amis tiennent sur trois colonnes dès que la largeur disponible le per
   await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect(cards.last()).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: testInfo.outputPath("amis-mobile-apres-defilement.png") });
+  await page.getByRole("button", { name: "Masquer le didacticiel sur l’accueil" }).click();
+  await expect(tutorial).toHaveCount(0);
+  const bar = (await header.boundingBox())!;
+  const directory = (await hubs.boundingBox())!;
+  expect(directory.y - bar.y - bar.height).toBeLessThan(20);
+  await expect(hubs.getByRole("button", { name: "Rejoindre", exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("accueil-sans-didacticiel.png") });
+  await host.close();
 });

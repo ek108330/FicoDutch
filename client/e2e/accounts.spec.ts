@@ -7,7 +7,7 @@ import anonymousNames from "../../shared/anonymousNames.json" with { type: "json
 import rewardDefinitions from "../../shared/rewards.json" with { type: "json" };
 import { anonymousThemeName } from "../src/game/anonymousProfiles";
 import { heardCues, heardTone, observeAudio } from "./audioFlow";
-import { discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, guestIdentity, openManagement, openSettings } from "./tableFlow";
+import { chooseHomeTheme, discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, guestIdentity, openManagement, openSettings } from "./tableFlow";
 
 const password = "essai";
 const ready = (page: Page) => page.getByRole("heading", { name: "Statistiques de la partie" });
@@ -80,8 +80,10 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     const join = hubPanel.getByRole("region", { name: "Hubs disponibles" });
     await expect(join).toHaveCSS("border-top-width", "0px");
     await expect(page.getByRole("button", { name: "Créer un Hub", exact: true })).toHaveCSS("min-height", "38px");
-    const statistics = page.getByRole("navigation", { name: "Statistiques" });
-    const themes = page.getByRole("group", { name: "Thèmes" });
+    const statistics = page.getByRole("navigation", { name: "Raccourcis" });
+    const shortcuts = statistics.getByRole("button");
+    await expect(shortcuts).toHaveText(["Mes stats", "Récompenses", "Classement", "Thèmes"]);
+    await expect(page.getByRole("dialog", { name: "Thèmes" })).toHaveCount(0);
     const podium = page.getByRole("region", { name: "Podium RN" });
     await expect(podium).toHaveCount(0);
     const tile = statistics.getByRole("button", { name: "Classement", exact: true });
@@ -91,11 +93,21 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
       await expect(statistics).toBeInViewport({ ratio: 1 });
       const panel = (await hubPanel.boundingBox())!;
       const buttons = (await statistics.boundingBox())!;
-      const themeRow = (await themes.boundingBox())!;
       expect(buttons.y).toBeGreaterThanOrEqual(panel.y + panel.height);
-      expect(themeRow.y - buttons.y - buttons.height).toBeCloseTo(5, 0);
+      const tiles = await shortcuts.evaluateAll((items) => items.map((item) => ({
+        ...item.getBoundingClientRect().toJSON(), labelWidth: item.querySelector("span")!.getBoundingClientRect().width,
+      })));
+      for (const tile of tiles) {
+        expect(tile.y).toBeCloseTo(buttons.y, 0);
+        expect(tile.height).toBe(28);
+        expect(tile.width).toBeCloseTo(tiles[0].width, 1);
+        expect(tile.labelWidth).toBeLessThan(tile.width);
+      }
+      expect(tiles[0].x).toBeCloseTo(buttons.x, 0);
+      expect(tiles[3].right).toBeCloseTo(buttons.x + buttons.width, 0);
+      await expect(statistics.locator("svg")).toHaveCount(4);
       const activity = (await page.locator(".home-activity").boundingBox())!;
-      expect(activity.y).toBeGreaterThan(themeRow.y + themeRow.height);
+      expect(activity.y).toBeGreaterThan(buttons.y + buttons.height);
       expect(height - activity.y - activity.height).toBeCloseTo(1, 0);
       await page.screenshot({ path: testInfo.outputPath(`accueil-invite-${width}.png`) });
     }
@@ -354,7 +366,7 @@ test("l’activité publique compte les joueurs uniques et tient en bas de l’a
     expect(footer.y + footer.height).toBeCloseTo(567, 0);
     await page.screenshot({ path: testInfo.outputPath("activite-accueil-standard-mobile.png") });
 
-    await page.getByRole("button", { name: "Pokémon", exact: true }).click();
+    await chooseHomeTheme(page, "Pokémon");
     await expect(activity(page)).toHaveCSS("color", "rgb(0, 0, 0)");
     await expectScreenFits(page);
     await page.screenshot({ path: testInfo.outputPath("activite-accueil-pokemon-mobile.png") });
@@ -690,8 +702,8 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await soundSettings.getByRole("combobox", { name: "Thème" }).selectOption({ label: "Noël" });
     await soundSettings.getByRole("slider", { name: "Volume des effets sonores" }).press("Home");
     await soundSettings.getByRole("button", { name: "Fermer les paramètres" }).click();
-    await expect(mobile.getByRole("navigation", { name: "Statistiques" }).getByRole("button"))
-      .toHaveText(["Mes stats", "Récompenses", "Classement"]);
+    await expect(mobile.getByRole("navigation", { name: "Raccourcis" }).getByRole("button"))
+      .toHaveText(["Mes stats", "Récompenses", "Classement", "Thèmes"]);
     await expect(rewardHome(mobile).locator(dot)).toHaveCount(0);
     await rewardHome(mobile).click();
     await expect(panel(mobile).getByRole("progressbar", { name: "Progression globale des récompenses" })).toHaveAttribute("max", "105");

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeTurn, closeSettings, discard, discardDrawn, drawDeck, expectScreenFits, expectLocalTurn,
-  fixDeckOrder, openLobby, openManagement, openSettings, openTwoPlayerHub } from "./tableFlow";
+  chooseHomeTheme, fixDeckOrder, openLobby, openManagement, openSettings, openTwoPlayerHub } from "./tableFlow";
 
 test("deux joueurs gardent leur thème et voient le même nom de bot", async ({ page: host, browser, baseURL }, testInfo) => {
   test.setTimeout(55_000);
@@ -60,7 +60,7 @@ test("deux joueurs gardent leur thème et voient le même nom de bot", async ({ 
 test("Noël enneige l’accueil et le Hub et décore les deux faces des cartes", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openLobby(page, "NoelSolo");
-  await page.getByRole("button", { name: "Noël", exact: true }).click();
+  await chooseHomeTheme(page, "Noël");
   await expect((await openSettings(page)).getByRole("combobox", { name: "Thème" })).toHaveValue("noel");
   await closeSettings(page);
   const snow = page.locator(".home-snow");
@@ -100,7 +100,7 @@ test("l’hôte peut gérer cinq bots et jouer seul à une table complète", asy
   await page.setViewportSize({ width: 360, height: 640 });
   await fixDeckOrder(page);
   await openLobby(page, "SoloBots");
-  await page.getByRole("button", { name: "Noël", exact: true }).click();
+  await chooseHomeTheme(page, "Noël");
   await page.getByRole("button", { name: "Créer un Hub", exact: true }).click();
   const add = page.getByRole("button", { name: "Ajouter un bot", exact: true });
   const launch = page.getByRole("button", { name: "Lancer la partie", exact: true });

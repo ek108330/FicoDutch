@@ -2,7 +2,7 @@ import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { io } from "socket.io-client";
 import type { HubDirectorySnapshot } from "../../shared/hubTypes";
-import { discard, drawDeck, drawnCard, expectScreenFits, fixDeckOrder, openLobby, openSettings, openTwoPlayerHub } from "./tableFlow";
+import { chooseHomeTheme, discard, drawDeck, drawnCard, expectScreenFits, fixDeckOrder, openLobby, openSettings, openTwoPlayerHub } from "./tableFlow";
 
 const privateHub = (page: Page) => page.locator(".hub-item").filter({ hasText: `Hub de ${guestName("SalonPrive")}` });
 const requestAdmission = (page: Page) => privateHub(page).getByRole("button", { name: "Rejoindre" }).click();
@@ -16,7 +16,7 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au com
   const outsider = await browser.newPage({ baseURL, viewport });
   try {
     await Promise.all([openLobby(host, "SalonPrive"), openLobby(guest, "InvitePrive"), openLobby(outsider, "AttentePrive")]);
-    await host.getByRole("button", { name: "Noël", exact: true }).click();
+    await chooseHomeTheme(host, "Noël");
     await host.getByRole("button", { name: "Créer un Hub" }).click();
     const privateSetting = host.getByRole("button", { name: "Hub Privé" });
     const options = host.getByRole("group", { name: "Options du Hub" });
@@ -97,7 +97,7 @@ test("une longue file privée défile et se filtre sans déplacer le bouton de l
   }));
   const names: string[] = [];
   try {
-    await host.getByRole("button", { name: "Noël", exact: true }).click();
+    await chooseHomeTheme(host, "Noël");
     await host.getByRole("button", { name: "Créer un Hub" }).click();
     const privateSetting = host.getByRole("button", { name: "Hub Privé" });
     await privateSetting.click();
