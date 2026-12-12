@@ -443,42 +443,32 @@ function readOutgoingInvitations(hub, identity) {
 async function inviteFriends(socket, { ids, hubId } = {}) {
   const sender = accountIdentity(socket);
   if (!sender) return { error: "Connecte-toi pour inviter tes amis." };
+  if (typeof hubId !== "string" || !hubId) return { error: "Crée un Hub avant d’inviter tes amis." };
   if (!Array.isArray(ids) || !ids.length ||
       ids.some((id) => typeof id !== "string" || !uuidPattern.test(id) || id === sender.id) ||
       new Set(ids).size !== ids.length) return { error: "Sélectionne les amis à inviter." };
-  const [friends, rating] = await Promise.all([
-    acceptedFriends(accountDatabase, sender.id, ids), hubId ? undefined : matchStore?.getRating(sender.id),
-  ]);
-  if (!socket.connected || accountIdentity(socket)?.id !== sender.id) return { error: "Reconnecte-toi pour envoyer les invitations." };
   const current = findPlayerHub(socket.id);
-  let hub = current?.hub;
-  if (hubId && (hub?.id !== hubId || current.player.accountId !== sender.id || closing.has(hubId) || !hasRoomForFriend(hub))) {
-    return { error: "Les invitations sont indisponibles pour ce Hub." };
+  const hub = current?.hub;
+  const unavailable = { error: "Les invitations sont indisponibles pour ce Hub." };
+  if (hub?.id !== hubId || current.player.accountId !== sender.id || closing.has(hubId) || !hasRoomForFriend(hub)) {
+    return unavailable;
   }
-  if (!hubId && (current || findAccountHub(sender.id))) return { error: "Pour inviter des amis, quitte d’abord ton Hub actuel." };
 
+  const friends = await acceptedFriends(accountDatabase, sender.id, ids);
   let hostFriends = friends;
-  if (hub?.isFriendsOnly && !current.player.isHost) {
+  if (hub.isFriendsOnly && !current.player.isHost) {
     const hostAccount = hub.players.find(({ isHost }) => isHost)?.accountId;
     hostFriends = await acceptedFriends(accountDatabase, hostAccount, [...friends]);
-    const latest = findPlayerHub(socket.id);
-    if (latest?.hub !== hub || latest.player !== current.player ||
-        hub.players.find(({ isHost }) => isHost)?.accountId !== hostAccount || closing.has(hub.id) || !hasRoomForFriend(hub))
-      return { error: "Les invitations sont indisponibles pour ce Hub." };
+    if (hub.players.find(({ isHost }) => isHost)?.accountId !== hostAccount) return unavailable;
   }
+  if (!socket.connected || accountIdentity(socket)?.id !== sender.id || findPlayerHub(socket.id) !== current ||
+      closing.has(hub.id) || !hasRoomForFriend(hub)) return unavailable;
   const playing = getPlayingAccounts();
-  const alreadyInvited = new Set([...friendInvitations.values()].filter((invite) => invite.hubId === hub?.id).map(({ recipientId }) => recipientId));
+  const alreadyInvited = new Set([...friendInvitations.values()].filter((invite) => invite.hubId === hub.id).map(({ recipientId }) => recipientId));
   const recipients = [...friends].filter((id) => hostFriends.has(id) && !playing.has(id) && !alreadyInvited.has(id) &&
-    (!hub || ((refusedInvitations.get(hub)?.get(id)?.until ?? 0) <= Date.now() &&
-      invitationSockets(id).length > 0 && !hub.players.some(({ accountId }) => accountId === id))));
+    (refusedInvitations.get(hub)?.get(id)?.until ?? 0) <= Date.now() &&
+    invitationSockets(id).length > 0 && !hub.players.some(({ accountId }) => accountId === id));
   if (!recipients.length) return { error: "Aucun de tes amis sélectionnés n’est disponible." };
-  if (!hubId) {
-    const membership = createHub(socket.id, sender.pseudo, sender.id, !!matchStore, sender.avatarStyle, sender.avatarPhotoId, rating);
-    if (!membership) return { error: "Impossible de créer le Hub." };
-    hub = getHub(membership.hub.id);
-    privateRequests.delete(socket.id);
-    socket.emit("hub:created", membership, Date.now());
-  }
   const senderName = hub.gameStarted && hub.isAnonymous ? "Un ami" : sender.pseudo;
   for (const recipientId of recipients) {
     const id = randomUUID();

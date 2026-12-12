@@ -145,13 +145,13 @@ input {
 }
 
 .home-page[data-theme] {
+  --home-edge: clamp(10px, 4vw, 26px);
+  --home-panel-width: 490px;
   position: relative;
   isolation: isolate;
 }
 
 .home-page[data-home-entry] {
-  --home-edge: clamp(10px, 4vw, 26px);
-  --home-panel-width: 490px;
   grid-template-rows: auto minmax(0, 1fr) auto;
   padding:
     var(--native-safe-top, env(safe-area-inset-top, 0px))
@@ -458,6 +458,17 @@ input {
 
 .home-content:has(.lobby-panel) {
   grid-template-rows: minmax(0, 1fr);
+}
+
+.home-content:has(> .lobby-panel + .home-friends) {
+  align-items: stretch;
+  grid-template-rows: minmax(min-content, 1fr) auto;
+  gap: 5px;
+  padding-inline: var(--home-edge);
+}
+
+.home-content:has(> .lobby-panel + .home-friends) > :is(.lobby-panel, .home-friends) {
+  width: min(100%, var(--home-panel-width));
 }
 
 .lobby-panel.private-lobby {
@@ -905,7 +916,7 @@ input {
 }
 
 @media (min-width: 700px), (orientation: landscape) and (min-width: 600px) and (max-height: 450px) {
-  .home-page[data-home-entry] { --home-panel-width: 780px; }
+  .home-page[data-theme] { --home-panel-width: 780px; }
 }
 
 @media (max-width: 360px) {
@@ -3155,7 +3166,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   gap: 4px;
 }
 
-:is(.round-results, .table-toolbar-actions, .lobby-heading) .table-panel-trigger {
+:is(.round-results, .table-toolbar-actions) .table-panel-trigger {
   position: relative;
   display: inline-grid;
   place-items: center;
@@ -3169,7 +3180,6 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   cursor: pointer;
 }
 .table-panel-trigger svg { width: 60%; height: 60%; }
-.lobby-heading .table-panel-trigger { flex: none; }
 .table-social-dialog header {
   display: flex;
   align-items: center;
@@ -3181,8 +3191,8 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 .table-social-dialog header button { display: grid; place-items: center; padding: 6px; }
 .table-social-dialog p { margin: 8px 0 0; }
 .table-social-dialog .table-friends-list li { padding-inline: 3px; }
-.table-friends-list li[data-available="true"] { background: #265b41; color: #f5fff7; }
-.table-friends-list li[data-available="false"] { background: #a45b28; color: #fff; }
+.home-friends-list li[data-available="true"] { background: #265b41; color: #f5fff7; }
+.home-friends-list li[data-available="false"] { background: #a45b28; color: #fff; }
 .table-social-dialog .table-friends-list .friend-identity {
   width: 100%;
   grid-template-columns: auto minmax(0, 1fr);
@@ -4645,7 +4655,7 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 }
 .home-friends-list [data-online="true"] { background: #265b41; color: #f5fff7; }
 .home-friends-list [data-online="false"] { background: #cbd0d5; color: #303940; }
-.home-friends-list [data-online="false"] .friend-identity { filter: grayscale(1); }
+.home-friends-list [data-online="false"] .friend-identity:not(:has(.friend-invitation-avatar)) { filter: grayscale(1); }
 .home-friends-list a { -webkit-user-drag: none; }
 .home-friends-list .friend-identity::after { content: ""; position: absolute; inset: 0; }
 .home-friends-list [data-selected] { border-color: #f3de9a; }
@@ -4670,13 +4680,13 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 .friend-identity .player-avatar { width: 17px; height: 17px; }
 .friend-identity .rn-badge { font-size: 0.68rem; text-decoration: none; }
 @media (max-width: 520px) {
-  .home-page[data-home-entry]:has(.home-friends) { --home-edge: clamp(6px, 2vw, 10px); }
+  .home-page[data-theme]:has(.home-friends) { --home-edge: clamp(6px, 2vw, 10px); }
   .home-friends { padding-inline: 4px; }
   .home-friends-list { --friend-gap: 3px; }
   .home-friends-list li { padding-inline: 9px 2px; }
   .home-friends-list .friend-identity { gap: 2px; }
   .home-friends-list .friend-name { text-align: start; }
-  .home-friends-list .player-avatar { width: 15px; height: 15px; }
+  .home-friends-list :is(.player-avatar, .friend-invitation-avatar) { width: 15px; height: 15px; }
   .home-friends-list .rn-badge { padding-inline: 2px; }
 }
 

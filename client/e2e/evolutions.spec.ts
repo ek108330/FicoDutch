@@ -101,19 +101,21 @@ test("un humain peut reprendre le nom d’un bot et le suffixe est partagé par 
   } finally { await guest.close(); }
 });
 
-test("les amis tiennent sur trois colonnes en bas et les Hubs restent ancrés en haut", async ({ page, context, baseURL }, testInfo) => {
+test("la même liste compacte d’amis s’affiche à l’accueil et sous la tuile du Hub", async ({ page, browser, baseURL }, testInfo) => {
   const data: FriendsList = {
     friends: ["WilliamWallaceW", "Camille", "AugusteDeParis", "Noemie", "Bernard", "Sophie", "Laurent", "Pauline", "Charles", "Gustave"]
       .map((name, index) => ({ id: `ami-test-${index}`, name, rating: 50 + index, avatarStyle: index, avatarPhotoId: null, online: true, playing: false,
         ...(index === 0 && { ratingAt: Date.now() + 86_399_000 }) })),
     incoming: [],
   };
+  await register(page, "AlexisCompact");
+  const { account } = await (await page.request.get("http://127.0.0.1:15301/api/session")).json() as { account: { id: string } };
   const headers = { "Access-Control-Allow-Origin": baseURL!, "Access-Control-Allow-Credentials": "true" };
-  await page.route("**/api/session", (route) => route.fulfill({ headers, json: {
-    enabled: true, account: { id: "profil-test-amis", name: "Alexis", handle: "Alexis" },
+  await page.route("**/api/account/summary", (route) => route.fulfill({ headers, json: {
+    accountId: account.id, friends: data, rewards: { badges: [], population: {}, counters: {} },
   } }));
   await page.route("**/api/friends", (route) => route.fulfill({ headers, json: data }));
-  const host = await context.newPage();
+  const host = await browser.newPage({ baseURL });
   const hubName = await openGuest(host);
   await createHub(host).click();
   await expect(roster(host)).toBeVisible();
@@ -133,6 +135,16 @@ test("les amis tiennent sur trois colonnes en bas et les Hubs restent ancrés en
   const label = longName.locator(".friend-name-label");
   await expect(longName.locator(".rn-badge")).toHaveText("H-24");
 
+  const gridStyle = () => friends.evaluate((panel) => {
+    const list = panel.querySelector("ul")!;
+    const styles = (element: Element, properties: string[]) => properties.map((key) => getComputedStyle(element).getPropertyValue(key));
+    return {
+      panel: styles(panel, ["width", "border", "border-radius", "background-color", "padding"]),
+      list: styles(list, ["grid-template-columns", "grid-auto-rows", "row-gap", "column-gap", "max-height", "overflow-y"]),
+      cards: Array.from(list.children, (item) => styles(item, ["width", "height", "border", "border-radius", "padding", "background-color"])),
+    };
+  });
+  const homeGrids = new Map<number, Awaited<ReturnType<typeof gridStyle>>>();
   const viewports = [[320, 568, 2], [336, 640, 2], [348, 640, 3], [360, 640, 3],
     [375, 667, 3], [390, 844, 3], [430, 932, 3], [740, 360, 3], [1280, 800, 3]];
   for (const [width, height, columns] of viewports) {
@@ -171,6 +183,7 @@ test("les amis tiennent sur trois colonnes en bas et les Hubs restent ancrés en
     expect(layout.horizontalOverflow).toBe(false);
     expect(layout.labelsFit).toBe(true);
     if ([320, 360, 390, 1280].includes(width)) {
+      homeGrids.set(width, await gridStyle());
       await page.screenshot({ path: testInfo.outputPath(`amis-mobile-${width}.png`) });
     }
   }
@@ -199,7 +212,29 @@ test("les amis tiennent sur trois colonnes en bas et les Hubs restent ancrés en
   const directory = (await hubs.boundingBox())!;
   expect(create.y - bar.y - bar.height).toBeLessThan(20);
   expect(directory.y - create.y - create.height).toBeCloseTo(7, 0);
-  await expect(hubs.getByRole("button", { name: "Rejoindre", exact: true })).toBeVisible();
+  await expect(hubs.getByRole("button", { name: "Rejoindre", exact: true }).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("accueil-sans-didacticiel.png") });
+  await expect(page.getByRole("button", { name: "Sélectionner des amis à inviter" })).toHaveCount(0);
+  await createHub(page).click();
+  const lobby = page.getByRole("region", { name: "Hub de AlexisCompact" });
+  await expect(lobby).toBeVisible();
+  await expect(cards).toHaveCount(10);
+  await expect(page.getByRole("button", { name: "Sélectionner des amis à inviter" })).toBeEnabled();
+  for (const [width, height, columns] of viewports.filter(([width]) => homeGrids.has(width))) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(gridStyle).toEqual(homeGrids.get(width));
+    await expect.poll(() => list.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length)).toBe(columns);
+    const panel = (await lobby.boundingBox())!;
+    const friendPanel = (await friends.boundingBox())!;
+    expect(friendPanel.y - panel.y - panel.height).toBeCloseTo(5, 0);
+    expect(friendPanel.width).toBeCloseTo(panel.width, 0);
+    await expect(cards.getByRole("button")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`hub-amis-${width}.png`) });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await list.hover();
+  await page.mouse.wheel(0, 300);
+  await expect(cards.last()).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("hub-amis-apres-defilement.png") });
   await host.close();
 });
