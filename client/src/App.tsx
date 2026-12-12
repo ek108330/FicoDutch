@@ -160,7 +160,7 @@ function App() {
     }
     function chatMessage(message: LobbyChatMessage) {
       const current = sessionRef.current;
-      if (current?.hubId === message.hubId && current.playerId !== message.playerId) playCue("chat-message");
+      if (message.kind !== "system" && current?.hubId === message.hubId && current.playerId !== message.playerId) playCue("chat-message");
     }
     function invitation(invite: FriendHubInvitation) {
       if (heardInvitations.has(invite.id)) return;
@@ -335,7 +335,7 @@ function App() {
     const hub = hubRef.current;
     if (current?.hubId !== hubId || hub?.id !== hubId || current.gameNumber !== hub.gameNumber || !readyRef.current || leaving.current ||
         pausedAt.current !== null || !socket.connected || sealed.current === current.state.matchId) return;
-    const state = update(current.state, hub.players, hub.nextOptions?.isAnonymous ?? !!hub.isAnonymous);
+    const state = update(current.state, hub.players.filter(({ waitingForBot }) => !waitingForBot), hub.nextOptions?.isAnonymous ?? !!hub.isAnonymous);
     if (hub.seatingFriends && current.state.phase === "results" && state.phase !== "results") return;
     if (current.state.startingNextRound && !state.startingNextRound && state.roundNumber === current.state.roundNumber) {
       socket.emit("hub:cancel-round-start", { hubId, gameNumber: hub.gameNumber, roundNumber: state.roundNumber });
@@ -940,7 +940,7 @@ function App() {
         <div className="home-content">
           {currentHub ? (
             <HubLobby key={currentHub.id} hub={currentHub} connected={networkReady} awaitingPeers={awaitingPeers}
-              usingRelay={peers.relayedPeers.length > 0} isHost={isHost}
+              usingRelay={peers.relayedPeers.length > 0} isHost={isHost} friendDirectory={account ? friends : undefined}
               canStart={networkReady && !awaitingPeers && currentHub.players.length >= GAME_CONFIG.players.min &&
                 hostRound?.hubId !== currentHub.id}
               onStart={() => startGame(currentHub)} onLeave={leaveHub}

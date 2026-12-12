@@ -1,13 +1,16 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Bell, Check, UserRoundPlus, X } from "lucide-react";
-import type { FriendHubResponse, FriendPlayer, FriendPresence } from "../../../shared/friends";
+import type { FriendHubResponse, FriendPlayer, FriendPresence, OutgoingInvitation } from "../../../shared/friends";
+import type { HubPlayer } from "../../../shared/hubTypes";
 import { profilePath, updateFriendship } from "../network/accountApi";
 import { socket } from "../network/socket";
+import { serverNow } from "../network/serverClock";
+import { GAME_CONFIG } from "../config/gameConfig";
 import type { useFriends } from "../network/useFriends";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
+import TablePanel from "./TablePanel";
 
-const inviteLimit = 5;
 const holdMs = 460;
 type Press = { timer: number; pointer: number; x: number; y: number };
 type InviteSelection = { checked: boolean; disabled: boolean; toggle: () => void };
@@ -53,6 +56,13 @@ function FriendName({ name }: { name: string }) {
   </span>;
 }
 
+function FriendAvatar({ player, invitation }: { player: FriendPlayer; invitation?: "sent" | "refused" }) {
+  if (invitation) return <span className="friend-invitation-avatar" data-state={invitation} aria-hidden="true">
+    {invitation === "sent" ? <Check size={12} /> : <X size={12} />}
+  </span>;
+  return <PlayerAvatar id={player.id} name={player.name} style={player.avatarStyle} photoId={player.avatarPhotoId} mini />;
+}
+
 function FriendIdentity({ player, navigate, selection, skipClick, truncateName = false, presence }: {
   player: FriendPlayer; navigate: (path: string) => void; selection?: InviteSelection; skipClick?: () => boolean; truncateName?: boolean;
   presence?: string;
@@ -78,7 +88,7 @@ function FriendIdentity({ player, navigate, selection, skipClick, truncateName =
     event.preventDefault();
     navigate(path);
   }}>
-    <PlayerAvatar id={player.id} name={player.name} style={player.avatarStyle} photoId={player.avatarPhotoId} mini />
+    <FriendAvatar player={player} />
     {truncateName ? <FriendName name={player.name} /> : <span title={player.name}>{player.name}</span>}
     <RatingBadge rating={player.rating} ratingAt={player.ratingAt} />
   </a>;
@@ -141,10 +151,6 @@ export default function FriendsPanel({ navigate, connected, directory }: {
 
   function toggleFriend(id: string) {
     if (sending) return;
-    if (!selected.includes(id) && selected.length >= inviteLimit) {
-      setInviteError("Tu peux inviter jusqu’à cinq amis.");
-      return;
-    }
     setInviteError("");
     setSelection(selected.includes(id) ? selected.filter((player) => player !== id) : [...selected, id]);
   }
@@ -199,7 +205,7 @@ export default function FriendsPanel({ navigate, connected, directory }: {
       })}
     </ul> : <p className="home-friends-empty">{listError ? "Liste indisponible" : data ? "Aucun ami" : "Chargement…"}</p>}
     {selection && <div className="friend-invite-actions">
-      <span aria-live="polite">{selected.length} / {inviteLimit}</span>
+      <span aria-live="polite">{selected.length}</span>
       <button type="button" className="friend-send-invites" onClick={sendInvitations}
         disabled={!selected.length || sending || !connected}>{sending ? "Envoi…" : "Inviter dans un Hub"}</button>
       <button type="button" className="friend-select-toggle" aria-label="Annuler la sélection" disabled={sending}
@@ -233,14 +239,48 @@ export default function FriendsPanel({ navigate, connected, directory }: {
 
 export type FriendDirectory = Pick<ReturnType<typeof useFriends>, "data" | "listError">;
 
-export function TableFriends({ hubId, memberAccounts, full, botCanLeave, directory }: {
-  hubId: string; memberAccounts: Set<string | undefined>; full: boolean; botCanLeave?: boolean; directory: FriendDirectory;
-}) {
+type HubInviteProps = { hubId: string; members: readonly HubPlayer[]; connected: boolean; isHost: boolean; directory: FriendDirectory };
+
+export function HubInvitePanel(props: HubInviteProps) {
+  return <TablePanel label="Amis connectés" triggerLabel="Ajouter des amis" icon={<UserRoundPlus aria-hidden="true" />}>
+    <TableFriends {...props} />
+  </TablePanel>;
+}
+
+function TableFriends({ hubId, members, connected, isHost, directory }: HubInviteProps) {
   const { data, listError } = directory;
   const [sending, setSending] = useState<string>();
-  const [sent, setSent] = useState<string[]>([]);
+  const [states, setStates] = useState<Record<string, OutgoingInvitation>>({});
   const [notice, setNotice] = useState("");
-  const online = data?.friends.filter((friend) => friend.online);
+  const memberAccounts = new Set(members.map(({ accountId }) => accountId));
+  const full = members.filter(({ isBot }) => !isBot).length >= GAME_CONFIG.players.max;
+  const friends = data?.friends;
+
+  useEffect(() => {
+    if (!connected) return;
+    let active = true;
+    function update(message: OutgoingInvitation & { hubId: string }) {
+      if (message.hubId !== hubId) return;
+      setStates((current) => ({ ...current, [message.friendId]: message }));
+    }
+    socket.on("hub:outgoing-invitation", update);
+    socket.timeout(5_000).emit("hub:outgoing-invitations", hubId, (error: Error | null, snapshot?: OutgoingInvitation[]) => {
+      if (active && !error && snapshot) setStates(Object.fromEntries(snapshot.map((entry) => [entry.friendId, entry])));
+    });
+    return () => {
+      active = false;
+      socket.off("hub:outgoing-invitation", update);
+    };
+  }, [hubId, connected, isHost]);
+
+  useEffect(() => {
+    const deadline = Math.min(...Object.values(states).map(({ until }) => until ?? Infinity));
+    if (!Number.isFinite(deadline)) return;
+    const timer = window.setTimeout(() => setStates((current) => Object.fromEntries(
+      Object.entries(current).filter(([, { until }]) => until === undefined || until > serverNow()),
+    )), Math.max(0, deadline - serverNow()) + 10);
+    return () => window.clearTimeout(timer);
+  }, [states]);
 
   function invite(friend: FriendPlayer) {
     setSending(friend.id);
@@ -248,29 +288,26 @@ export function TableFriends({ hubId, memberAccounts, full, botCanLeave, directo
     socket.timeout(8_000).emit("hub:invite-friends", { hubId, ids: [friend.id] }, (error: Error | null, reply?: FriendHubResponse) => {
       setSending(undefined);
       if (error || !reply || reply.error) setNotice(reply?.error ?? "Impossible d’envoyer l’invitation.");
-      else {
-        setSent((current) => [...current, friend.id]);
-        setNotice(`Invitation envoyée à ${friend.name}.`);
-      }
     });
   }
 
   return <>
-    {full && <p>{botCanLeave ? "Un bot libérera sa place si un ami rejoint la table." : "La table est complète."}</p>}
-    {online?.length ? <ul className="table-social-list">
-      {online.map((friend) => {
-        const joined = memberAccounts.has(friend.id);
-        const invited = sent.includes(friend.id);
-        return <li key={friend.id}>
-          <PlayerAvatar id={friend.id} name={friend.name} style={friend.avatarStyle} photoId={friend.avatarPhotoId} mini />
-          <span>{friend.name}</span>
-          <button type="button" aria-label={`Inviter ${friend.name}`}
-            disabled={(full && !botCanLeave) || !!sending || joined || invited || !canInvite(friend)} onClick={() => invite(friend)}>
-            {joined ? "À la table" : invited ? "Invité" : friend.playing ? "En partie" : sending === friend.id ? "Envoi…" : "Inviter"}
+    {friends?.length ? <ul className="home-friends-list table-friends-list" aria-label="Liste d’amis à inviter">
+      {friends.map((friend) => {
+        const available = connected && !full && friend.online && canInvite(friend) && !memberAccounts.has(friend.id);
+        const state = states[friend.id]?.state;
+        const invitation = state === "sent" || state === "refused" ? state : undefined;
+        const status = invitation === "sent" ? "Invitation envoyée" : invitation === "refused" ? "Invitation refusée" :
+          available ? "Disponible" : "Indisponible";
+        return <li key={friend.id} data-available={available}>
+          <button type="button" className="friend-identity" aria-label={`Inviter ${friend.name}`}
+            aria-description={status} title={`${friend.name} · ${status}`}
+            disabled={!available || !!sending || !!invitation} onClick={() => invite(friend)}>
+            <FriendAvatar player={friend} invitation={invitation} /><FriendName name={friend.name} />
           </button>
         </li>;
       })}
-    </ul> : <p>{listError ? "Liste indisponible." : data ? "Aucun ami connecté." : "Chargement…"}</p>}
+    </ul> : <p>{listError ? "Liste indisponible." : data ? "Aucun ami." : "Chargement…"}</p>}
     {notice && <p role="status">{notice}</p>}
   </>;
 }

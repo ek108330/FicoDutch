@@ -7,7 +7,7 @@ const allowedEvents = new Set((
   "hub:add-bot hub:admission hub:admission-decision hub:backup-confirmed hub:backup-ready hub:backup-round hub:cancel-admission " +
   "hub:cancel-round-start hub:card-blocked hub:chat-history hub:chat-typing hub:chat-watch hub:checkpoint hub:create hub:created " +
   "hub:closed hub:ended hub:error hub:finish hub:friend-invitation hub:friend-invitation-closed hub:friend-invitation-decision " +
-  "hub:host-ready hub:interrupt hub:invite-friends hub:join hub:joined hub:leave hub:left hub:lobby-chat hub:pause " +
+  "hub:host-ready hub:interrupt hub:invite-friends hub:join hub:joined hub:leave hub:left hub:lobby-chat hub:outgoing-invitation hub:outgoing-invitations hub:pause " +
   "hub:peer-relay hub:peer-signal hub:preview hub:preview-watch hub:promotion hub:rate-rounds hub:remove-guest hub:requests " +
   "hub:restart hub:resume hub:round-option hub:round-results hub:round-start hub:round-variants hub:start hub:state hub:theme hub:update-settings"
 ).split(" "));

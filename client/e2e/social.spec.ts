@@ -21,7 +21,7 @@ async function expectToolbarBelowTable(page: Page) {
 test("le chat garde l’historique de son Hub et les emojis de table disparaissent", async ({
   page: host, browser, baseURL,
 }, testInfo) => {
-  test.setTimeout(55_000);
+  test.setTimeout(70_000);
   await fixDeckOrder(host);
   const guest = await browser.newPage({ baseURL, hasTouch: true, viewport: { width: 390, height: 844 } });
   const newcomer = await browser.newPage({ baseURL });
@@ -65,6 +65,9 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
       .getByRole("button", { name: "Rejoindre", exact: true }).click();
     await expect(messages(newcomer)).toContainText(content);
     await expect(messages(host)).toContainText(content);
+    const arrival = messages(host).locator(".chat-system strong").filter({ hasText: `${guestName("ChloeChat")} rejoint le Hub.` });
+    await expect(arrival).toHaveCount(1);
+    await expect(arrival).toHaveCSS("font-weight", "700");
     await expect(host.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(3);
 
     const variantNames = ["Joker +", "+1 / -1", "Pose infinie", "6 cartes"];
@@ -159,6 +162,17 @@ test("le chat garde l’historique de son Hub et les emojis de table disparaisse
     await emoji(guest, "Demande de pause").tap();
     await expect(bubble(host, `${guestName("BobChat")} · Demande de pause`)).toBeVisible();
     await expect(drawDeck(newcomer)).toBeEnabled();
+
+    await host.getByRole("button", { name: "Mettre la partie en pause" }).click();
+    await expect(messages(host)).toContainText(content);
+    await guest.evaluate(() => window.dispatchEvent(new Event("offline")));
+    const disconnected = messages(host).locator(".chat-system strong").filter({ hasText: `${guestName("BobChat")} se déconnecte.` });
+    await expect(disconnected).toHaveCount(1);
+    await guest.reload();
+    await expect(messages(guest)).toContainText(content);
+    await expect(messages(guest).locator(".chat-system strong").filter({ hasText: `${guestName("BobChat")} se reconnecte.` })).toHaveCount(1);
+    await expect(arrival).toHaveCount(1);
+    await guest.screenshot({ path: testInfo.outputPath("chat-apres-reconnexion.png") });
   } finally {
     await Promise.all([guest.close(), newcomer.close()]);
   }

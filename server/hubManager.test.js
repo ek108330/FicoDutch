@@ -5,8 +5,14 @@ const {
   addHubBot, completeHostResume, createHub, disconnectPlayer, expireHostPause, finishHubGame, getAllHubs, getHub, interruptHub, joinHub,
   relayLobbyMessage, removeHubGuest, removePlayer, resolveEncryptedRelay, resolvePeerRelay, restartHubGame, resumeHub, startHubGame, updateHubSettings,
   changeManualPause, finishManualResume, openRoundResults, publishRoundVariants, readHubChat, scheduleFirstRound, toggleRoundOption,
-  lockNextRound, cancelNextRound, findPlayerHub, undoJoiningSeat, promoteHost, removeSeat, relayLobbyTyping, watchLobbyTyping,
+  lockNextRound, cancelNextRound, findPlayerHub, undoJoiningSeat, promoteHost, removeSeat, relayLobbyTyping, watchLobbyTyping, listHubs,
 } = require("./hubManager");
+
+test.afterEach(() => {
+  for (const hub of listHubs()) {
+    for (const player of [...hub.players].reverse()) removeSeat(hub, player);
+  }
+});
 
 function openTable(t, hostSocket, guestSocket) {
   const { hub, session: host } = createHub(hostSocket, "Alice");
@@ -148,7 +154,12 @@ test("un ami vérifié prend la place d’un bot uniquement à la fin de la manc
   assert.ok(startHubGame("friend-seat-host", { hubId: hub.id, cardCounts, variants: hub.variants, endThreshold: hub.endThreshold }).hub);
   const join = (hostId, approved = false) => joinHub(hub.id, "friend-seat-guest", "Benoit", "friend", undefined, undefined,
     undefined, approved, undefined, hostId, true);
-  assert.equal(join(session.playerId), null);
+  const pending = join(session.playerId);
+  assert.equal(pending.replacedBot, undefined);
+  assert.ok(pending.hub.players.find(({ id }) => id === pending.session.playerId).waitingForBot);
+  assert.ok(live.players.includes(originalBot));
+  assert.equal(pending.hub.initialCardCounts[pending.session.playerId], undefined);
+  removePlayer("friend-seat-guest");
   assert.equal(openRoundResults("friend-seat-host", { hubId: hub.id, gameNumber: 1, roundNumber: 1 }), true);
   assert.equal(join("another-hub"), null);
   live.isPrivate = true;

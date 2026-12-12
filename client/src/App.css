@@ -810,6 +810,9 @@ input {
   color: #21573d;
 }
 
+.chat-log li.chat-system { grid-template-columns: minmax(0, 1fr); }
+.chat-log li.chat-system strong { white-space: normal; }
+
 .chat-log time { color: #4d655a; font-variant-numeric: tabular-nums; }
 .chat-typing { display: flex; flex-wrap: wrap; gap: 2px 8px; padding-inline: 5px; }
 .chat-typing > span { display: inline-flex; align-items: baseline; gap: 4px; }
@@ -3152,7 +3155,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   gap: 4px;
 }
 
-.round-results .table-panel-trigger {
+:is(.round-results, .table-toolbar-actions, .lobby-heading) .table-panel-trigger {
   position: relative;
   display: inline-grid;
   place-items: center;
@@ -3166,6 +3169,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   cursor: pointer;
 }
 .table-panel-trigger svg { width: 60%; height: 60%; }
+.lobby-heading .table-panel-trigger { flex: none; }
 .table-social-dialog header {
   display: flex;
   align-items: center;
@@ -3176,20 +3180,32 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 .table-social-dialog header h2 { margin: 0; }
 .table-social-dialog header button { display: grid; place-items: center; padding: 6px; }
 .table-social-dialog p { margin: 8px 0 0; }
-.table-social-list {
-  display: grid;
-  gap: 7px;
-  margin: 0;
+.table-social-dialog .table-friends-list li { padding-inline: 3px; }
+.table-friends-list li[data-available="true"] { background: #265b41; color: #f5fff7; }
+.table-friends-list li[data-available="false"] { background: #a45b28; color: #fff; }
+.table-social-dialog .table-friends-list .friend-identity {
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px;
   padding: 0;
-  list-style: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
-.table-social-list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow-wrap: anywhere;
+.table-friends-list .friend-identity:disabled { cursor: default; }
+.friend-invitation-avatar {
+  display: grid;
+  width: 17px;
+  height: 17px;
+  place-items: center;
+  border-radius: 50%;
+  background: #238247;
+  color: #fff;
 }
-.table-social-list li button { margin-inline-start: auto; }
+.friend-invitation-avatar[data-state="refused"] { background: #ba313b; }
 .round-results .result-countdown {
   margin: 0 0 4px;
   color: var(--tile-accent);

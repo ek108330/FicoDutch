@@ -8,6 +8,7 @@ import LobbyChat from "./LobbyChat";
 import PlayerAvatar from "./PlayerAvatar";
 import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
 import RatingBadge from "./RatingBadge";
+import { HubInvitePanel, type FriendDirectory } from "./FriendsPanel";
 
 type Props = {
   hub: Hub;
@@ -16,6 +17,7 @@ type Props = {
   usingRelay: boolean;
   isHost: boolean;
   canStart: boolean;
+  friendDirectory?: FriendDirectory;
   onStart: () => void;
   onAddBot: () => void;
   onLeave: () => void;
@@ -73,7 +75,7 @@ function AdmissionQueue({ requests, connected, onDecision }: {
   );
 }
 
-export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, isHost, canStart,
+export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, isHost, canStart, friendDirectory,
   onStart, onAddBot, onLeave, onUpdate, onRemove, onDecision }: Props) {
   const theme = usePersonalTheme();
   const playerActionsTitle = useId();
@@ -106,6 +108,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
           onClick={() => onUpdate(hub.variants, hub.endThreshold, { isUnranked: !hub.isUnranked })}>
           {hub.isUnranked ? "Non classé" : "Classé"}
         </button>
+        {friendDirectory && <HubInvitePanel hubId={hub.id} members={hub.players} connected={connected} isHost={isHost} directory={friendDirectory} />}
       </header>
       <fieldset className="hub-settings" aria-label="Paramètres de la partie" disabled={!isHost || !connected}>
         <EndThresholdSetting value={hub.endThreshold} onChange={(endThreshold) => onUpdate(hub.variants, endThreshold)} />

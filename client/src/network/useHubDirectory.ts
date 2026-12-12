@@ -7,8 +7,9 @@ function summarizeLegacyHub(hub: LegacyHubListing): HubListing {
   const { id, name, creatorAvatar, status, isFriendsOnly, isUnranked } = hub;
   const base = { id, name, creatorAvatar, status, isFriendsOnly, isUnranked };
   if (hub.isPrivate) return { ...base, isPrivate: true, gameStarted: hub.gameStarted, gameFinished: hub.gameFinished };
-  return { ...base, playerCount: hub.players.length, maxPlayers: hub.maxPlayers,
-    hostAccountId: hub.players.find(({ isHost }) => isHost)?.accountId, hasBot: hub.players.some(({ isBot }) => isBot) };
+  return { ...base, playerCount: Math.min(hub.players.length, hub.maxPlayers), maxPlayers: hub.maxPlayers,
+    hostAccountId: hub.players.find(({ isHost }) => isHost)?.accountId,
+    hasBot: hub.players.some(({ isBot }) => isBot) && hub.players.filter(({ isBot }) => !isBot).length < hub.maxPlayers };
 }
 
 export function useHubDirectory(active: boolean) {

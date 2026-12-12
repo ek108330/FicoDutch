@@ -7,6 +7,13 @@ import EmojiButtons from "./EmojiButtons";
 
 type Props = { hubId: string; connected: boolean; playerNames?: Record<string, { pseudo: string }> };
 const chatTime = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
+const systemActions = {
+  joined: "rejoint le Hub.",
+  left: "quitte le Hub.",
+  disconnected: "se déconnecte.",
+  reconnected: "se reconnecte.",
+  host: "devient l’hôte du Hub.",
+};
 
 export default function LobbyChat({ hubId, connected, playerNames }: Props) {
   const [messages, setMessages] = useState<LobbyChatMessage[]>([]);
@@ -67,7 +74,7 @@ export default function LobbyChat({ hubId, connected, playerNames }: Props) {
       tail?.add(message.id);
       const box = log.current;
       if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 24) scroll.current ??= "bottom";
-      setMessages((current) => [...current, message]);
+      setMessages((current) => current.some(({ id }) => id === message.id) ? current : [...current, message]);
     }
     function watchTyping() {
       if (!connected || !socket.connected) return;
@@ -146,7 +153,8 @@ export default function LobbyChat({ hubId, connected, playerNames }: Props) {
         const box = log.current;
         if (box) scroll.current = { top: box.scrollTop, height: box.scrollHeight };
         setPagination({ connection, before: page.nextBefore });
-        setMessages((current) => [...page.messages, ...current]);
+        const ids = new Set(page.messages.map(({ id }) => id));
+        setMessages((current) => [...page.messages, ...current.filter(({ id }) => !ids.has(id))]);
       });
   }
 
@@ -185,7 +193,11 @@ export default function LobbyChat({ hubId, connected, playerNames }: Props) {
           disabled={!connected || loadingPrevious}>{loadingPrevious ? "Chargement…" : "Messages précédents"}</button>}
         {messages.length ? (
           <ol>
-            {messages.map((message) => (
+            {messages.map((message) => message.kind === "system" ? (
+              <li key={message.id} className="chat-system">
+                <strong>{playerNames?.[message.playerId]?.pseudo ?? message.pseudo} {systemActions[message.action]}</strong>
+              </li>
+            ) : (
               <li key={message.id}>
                 <strong title={playerNames?.[message.playerId]?.pseudo ?? message.pseudo}>{playerNames?.[message.playerId]?.pseudo ?? message.pseudo}</strong>
                 <time dateTime={Number.isFinite(message.sentAt) ? new Date(message.sentAt).toISOString() : undefined}>

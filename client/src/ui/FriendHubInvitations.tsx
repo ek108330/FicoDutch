@@ -51,8 +51,12 @@ export default function FriendHubInvitations({ available, onJoin }: { available:
       (failure: Error | null, reply?: FriendHubResponse) => {
         setBusy(false);
         setInvitations((current) => current.filter(({ id }) => id !== invitation.id));
+        if (reply?.invalidated) return;
         if (failure || !reply || reply.error) setError(reply?.error ?? "Impossible de répondre à cette invitation.");
-        else if (accept) onJoin();
+        else if (accept) {
+          setInvitations([]);
+          onJoin();
+        }
       });
   }
 

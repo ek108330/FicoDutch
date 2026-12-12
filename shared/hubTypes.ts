@@ -20,6 +20,7 @@ export type HubPlayer = {
   canonicalName?: string;
   connected: boolean;
   connectionVersion: number;
+  waitingForBot?: true;
 };
 
 
@@ -86,7 +87,8 @@ export type HubAdmission = { hubId: string; status: "waiting" | "next-round" | "
 export type HubEnd = { hubId: string; reason: "removed" | "interrupted"; matchId?: string; tableSummary?: boolean };
 export type HubEmoji = keyof typeof hubSocial.emojis;
 export type LobbyChatContent = { kind: "text"; text: string } | { kind: "emoji"; emoji: HubEmoji };
-export type LobbyChatMessage = LobbyChatContent & { id: string; hubId: string; playerId: string; pseudo: string; sentAt: number };
+type LobbySystemMessage = { kind: "system"; action: "joined" | "left" | "disconnected" | "reconnected" | "host" };
+export type LobbyChatMessage = (LobbyChatContent | LobbySystemMessage) & { id: string; hubId: string; playerId: string; pseudo: string; sentAt: number };
 export type LobbyChatPage = { messages: LobbyChatMessage[]; nextBefore: number | null };
 export type LobbyChatTyping = { hubId: string; playerId: string; pseudo: string; typing: boolean };
 export type LobbyChatStatus = "ok" | "unavailable" | "invalid" | "slow";

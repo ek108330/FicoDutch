@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { CircleHelp, Clock3, Pause, Play, UserRoundPlus } from "lucide-react";
+import { CircleHelp, Clock3, Pause, Play } from "lucide-react";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { Hub, HubOption, HubOptions, HubPlayer } from "../../../shared/hubTypes";
 import type { RewardBadge } from "../../../shared/rewardTypes";
@@ -28,8 +28,7 @@ import { CardBackMark } from "./PlayingCard";
 import { tablePlayerName } from "./playerAvatarConfig";
 import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
 import LobbyChat from "./LobbyChat";
-import { TableFriends, type FriendDirectory } from "./FriendsPanel";
-import TablePanel from "./TablePanel";
+import { HubInvitePanel, type FriendDirectory } from "./FriendsPanel";
 import type { HubManagementOptions } from "./HubManagement";
 
 type RoundScreenProps = {
@@ -280,6 +279,8 @@ export default function RoundScreen({
   const pauseLabel = manualPause ? "Reprendre la partie" : "Mettre la partie en pause";
   const guideVisible = phase === "playing" && showCardGuide && !paused;
   const reportTurn = !practice && !spectating && !paused ? turn.view : null;
+  const invitations = !practice && friendDirectory && <HubInvitePanel hubId={hubId} directory={friendDirectory}
+    members={members} connected={connected} isHost={playerId === hostId} />;
   const toolbar = <div className="table-options">
     {scene?.variants && !finished && <ActiveVariants variants={scene.variants} />}
     <div className="table-toolbar-center">
@@ -307,6 +308,7 @@ export default function RoundScreen({
           disabled={manualPause?.deadline !== undefined} onClick={onTogglePause}>
           {manualPause ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
         </button>}
+      {invitations}
       {settings}
     </div>
   </div>;
@@ -402,7 +404,6 @@ export default function RoundScreen({
         </main>
       );
     }
-    const inviting = !paused && friendDirectory && resultsRound === roundNumber && !restarting && !nextRoundLocked && countdown === undefined;
     return <>
       <RoundResults
         key={roundNumber}
@@ -411,10 +412,7 @@ export default function RoundScreen({
         chat={chat}
         rewards={scene.isUnranked ? undefined : rewards?.filter((badge) => badge.round?.number === roundNumber)}
         settings={<>
-          {inviting && <TablePanel label="Amis connectés" triggerLabel="Ajouter des amis" icon={<UserRoundPlus aria-hidden="true" />}>
-            <TableFriends hubId={hubId} directory={friendDirectory} memberAccounts={new Set(members.map(({ accountId }) => accountId))}
-              full={members.length >= GAME_CONFIG.players.max} botCanLeave={members.some(({ isBot }) => isBot)} />
-          </TablePanel>}
+          {invitations}
           {settings}
         </>}
         members={membersById}

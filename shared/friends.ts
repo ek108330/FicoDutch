@@ -12,7 +12,8 @@ export type FriendPlayer = {
 export type FriendPresence = { id: string; online: boolean; playing: boolean; justConnected?: true };
 
 export type FriendHubInvitation = { id: string; hostName: string };
-export type FriendHubResponse = { error?: string };
+export type FriendHubResponse = { error?: string; invalidated?: true };
+export type OutgoingInvitation = { friendId: string; state: "sent" | "refused" | "available"; until?: number };
 
 export type FriendsList = {
   friends: (FriendPlayer & FriendPresence)[];
