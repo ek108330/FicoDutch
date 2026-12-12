@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { DirectoryPlayer, SavedMatch } from "../../shared/statistics";
+import type { DirectoryPlayer, Profile, SavedMatch } from "../../shared/statistics";
 import type { Rewards } from "../../shared/rewardTypes";
 import type { FriendsList } from "../../shared/friends";
 import botThemes from "../../shared/botThemes.json" with { type: "json" };
@@ -329,20 +329,37 @@ async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
 }
 
-test("le classement défile dans sa tuile sous le titre et le podium", async ({ page }, testInfo) => {
+test("le classement défile dans sa tuile et restaure la recherche au retour d’un profil", async ({ page }, testInfo) => {
   const players: (DirectoryPlayer & { position: number })[] = Array.from({ length: 32 }, (_, index) => ({
     id: `joueur-${index + 1}`, position: index + 1,
     name: ["Camille", "Sacha", "Léonie"][index] ?? `Joueur${String(index + 1).padStart(2, "0")}`,
     demoBot: false, matches: 50 - index, rating: 85 - index,
     rounds: 130 - 2 * index, ratingWeekStart: 82 - index, roundWinRate: 0.62 - index / 100, avatarStyle: index,
   }));
-  await page.route("**/api/podium", (route) => route.fulfill({ json: players.slice(0, 3) }));
+  let podiumReady: Promise<void> | undefined;
+  await page.route("**/api/podium", async (route) => {
+    await podiumReady;
+    await route.fulfill({ json: players.slice(0, 3) });
+  });
   await page.route("**/api/players?*", (route) => {
     const params = new URL(route.request().url()).searchParams;
     expect(params.has("bots")).toBe(false);
     const offset = Number(params.get("after"));
-    return route.fulfill({ json: { players: players.slice(offset, offset + 30), next: offset ? null : "30" } });
+    const matches = players.filter(({ name }) => name.startsWith(params.get("q") ?? ""));
+    if (params.get("sort") === "rating" && params.get("direction") === "asc") matches.reverse();
+    return route.fulfill({ json: { players: matches.slice(offset, offset + 30), next: matches.length > offset + 30 ? "30" : null } });
   });
+  await page.route(/\/api\/players\/joueur-\d+$/, (route) => {
+    const player = players.find(({ id }) => route.request().url().endsWith("/" + id))!;
+    const profile: Profile = {
+      id: player.id, name: player.name, rating: player.rating, avatarStyle: player.avatarStyle ?? undefined,
+      matches: player.matches, finished: player.matches, interrupted: 0, victories: 5, rounds: player.rounds,
+      roundWins: 10, scoreSum: 420, bestScore: 0, dutch: 4, dutchWon: 2, reactions: 3, penalties: 0, exchanges: 7,
+      ratings: [], rivals: [], encounters: [],
+    };
+    return route.fulfill({ json: profile });
+  });
+  await page.route("**/api/players/joueur-*/rewards", (route) => route.fulfill({ json: { badges: [], population: {}, counters: {} } }));
   await openAsGuest(page);
   const shortcut = page.getByRole("button", { name: "Classement", exact: true });
   const tileBorder = await shortcut.evaluate((button) => {
@@ -402,8 +419,48 @@ test("le classement défile dans sa tuile sous le titre et le podium", async ({ 
   expect(await card.evaluate((element) => element.scrollTop)).toBe(0);
   await card.getByRole("button", { name: "Précédent", exact: true }).click();
   await expect(table.locator("tbody tr")).toHaveCount(30);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await search.fill("Joueur");
+  await expect(table.locator("tbody tr")).toHaveCount(29);
+  await table.getByRole("button", { name: "RN", exact: true }).click();
+  await expect(table.locator("tbody a").first()).toHaveText("Joueur32");
+  const scrollPosition = () => card.evaluate(({ scrollTop }) => scrollTop);
+  await card.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  const savedScroll = await scrollPosition();
+  expect(savedScroll).toBeGreaterThan(0);
+  const profileLink = table.getByRole("link", { name: "Joueur04", exact: true });
+  await expect(profileLink).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("classement-avant-profil.png") });
+  await profileLink.click();
+
+  const returnToDirectory = page.getByRole("link", { name: "Retour au classement", exact: true });
+  await expect(returnToDirectory).toHaveAttribute("href", "/joueurs");
+  await expect(page.getByRole("heading", { name: "Joueur04", exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("profil-fleche-classement.png") });
+  let releasePodium!: () => void;
+  podiumReady = new Promise((resolve) => { releasePodium = resolve; });
+  await returnToDirectory.click();
+  await expect(page).toHaveURL("/joueurs");
+  await expect(search).toHaveValue("Joueur");
+  await expect(table.locator("tbody a").first()).toHaveText("Joueur32");
+  await expect(podium).toHaveCount(0);
+  releasePodium();
+  await expect(podium).toBeVisible();
+  await expect.poll(scrollPosition).toBe(savedScroll);
+  await expect(profileLink).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("classement-apres-profil.png") });
+
+  await podium.getByRole("link", { name: /Camille/ }).click();
+  await expect(returnToDirectory).toBeVisible();
+  await page.goBack();
+  await expect(search).toHaveValue("Joueur");
+  await expect.poll(scrollPosition).toBe(savedScroll);
   await back.click();
   await expect(shortcut).toBeVisible();
+  await shortcut.click();
+  await expect(search).toHaveValue("");
+  await expect.poll(scrollPosition).toBe(0);
 });
 
 test("le navigateur rouvre la session et mémorise l’identifiant après déconnexion", async ({ page, browser, baseURL }, testInfo) => {

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { profilePath, readPodium } from "../network/accountApi";
+import type { DirectoryPlayer } from "../../../shared/statistics";
+import { profilePath } from "../network/accountApi";
 import PlayerAvatar from "./PlayerAvatar";
 import RatingBadge from "./RatingBadge";
 import Link from "./ScreenLink";
@@ -13,16 +13,11 @@ function PodiumLaurels() {
   </svg>;
 }
 
-export default function RatingPodium({ navigate }: { navigate: (path: string) => void }) {
-  const [players, setPlayers] = useState<Awaited<ReturnType<typeof readPodium>>>([]);
-  useEffect(() => {
-    const controller = new AbortController();
-    void readPodium(controller.signal).then((entries) => setPlayers(entries.filter(({ demoBot }) => !demoBot)), () => {});
-    return () => controller.abort();
-  }, []);
-  if (!players.length) return null;
+export default function RatingPodium({ players, navigate }: { players: DirectoryPlayer[]; navigate: (path: string) => void }) {
+  const rankedPlayers = players.filter(({ demoBot }) => !demoBot);
+  if (!rankedPlayers.length) return null;
   return <section className="rating-podium" aria-label="Podium RN">
-    <ol>{players.map(({ id, name, avatarStyle, avatarPhotoId, rating }, index) => (
+    <ol>{rankedPlayers.map(({ id, name, avatarStyle, avatarPhotoId, rating }, index) => (
       <li className="podium-step" key={id} data-place={index + 1}>
         <Link path={profilePath(id)} navigate={navigate}>
           <span className="podium-rank">

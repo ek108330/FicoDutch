@@ -839,6 +839,7 @@ function App() {
       ...(currentHub?.gameFinished && { leaveTable: () => { leaveHub(); navigate("/"); } }),
     };
     if (profile) return deferScreen(<PublicProfile key={profile} id={profile} viewerId={account?.id}
+      backToDirectory={window.history.state?.previous === "/joueurs" ? () => window.history.back() : undefined}
       rewards={profile === account?.id ? rewards : undefined} {...archiveProps} />);
     if (path === "/joueurs") return deferScreen(<PlayersDirectory {...archiveProps} />);
     if (path === "/bots") return deferScreen(<DemoBots {...archiveProps} />);

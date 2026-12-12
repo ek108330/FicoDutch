@@ -1,8 +1,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowLeftRight, Crosshair, Crown, Gift, ShieldX,
   Swords, Timer, TriangleAlert, Trophy } from "lucide-react";
-import type { Award, AwardId, MatchPlayer, Profile, SavedMatch } from "../../../shared/statistics";
-import { matchPath, profilePath, readDemoBots, readMatch, readPlayers, readProfile, readRecentMatches,
+import type { Award, AwardId, DirectoryPlayer, MatchPlayer, Profile, SavedMatch } from "../../../shared/statistics";
+import { matchPath, profilePath, readDemoBots, readMatch, readPlayers, readPodium, readProfile, readRecentMatches,
   readTableSummary, tableSummaryPath, type DirectorySort } from "../network/accountApi";
 import PlayerAvatar from "./PlayerAvatar";
 import Link from "./ScreenLink";
@@ -20,7 +20,7 @@ import type { OwnRewards } from "../network/useRewards";
 import RewardsPanel from "./RewardsPanel";
 
 type Navigate = (path: string) => void;
-type RouteProps = { navigate: Navigate; backToTable?: boolean; leaveTable?: () => void };
+type RouteProps = { navigate: Navigate; backToTable?: boolean; leaveTable?: () => void; backToDirectory?: () => void };
 type Loader<T> = (signal: AbortSignal) => Promise<T>;
 const date = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
 const dayDate = new Intl.DateTimeFormat("fr", { dateStyle: "short" });
@@ -39,17 +39,18 @@ const interactions = [
   ["pire", "Pire échange", ArrowLeftRight], ["bourreau", "Bourreau des Dutch", ShieldX],
 ] as const;
 
-function ArchiveFrame({ title, children, navigate, backToTable, leaveTable, className, compactHeader }: RouteProps & {
+function ArchiveFrame({ title, children, navigate, backToTable, leaveTable, backToDirectory, className, compactHeader }: RouteProps & {
   title: string; children: ReactNode; className?: string; compactHeader?: boolean;
 }) {
   const leaveButton = leaveTable && <button type="button" onClick={leaveTable}>Quitter la table</button>;
+  const backLabel = backToDirectory ? "Retour au classement" :
+    backToTable ? "Retour à la table" : compactHeader ? "Retour à l’accueil" : "Accueil";
   return <main className={className ? `archive-screen ${className}` : "archive-screen"}>
     <header className={compactHeader ? "archive-header archive-header-inline" : "archive-header"}>
       <nav className="archive-actions" aria-label="Navigation">
-        <Link path="/" navigate={navigate}>
+        <Link path={backToDirectory ? "/joueurs" : "/"} navigate={backToDirectory ?? navigate}>
           <ArrowLeft size={17} aria-hidden="true" />
-          {compactHeader ? <span className="sr-only">{backToTable ? "Retour à la table" : "Retour à l’accueil"}</span>
-            : backToTable ? "Retour à la table" : "Accueil"}
+          {compactHeader ? <span className="sr-only">{backLabel}</span> : backLabel}
         </Link>
         {!compactHeader && leaveButton}
       </nav>
@@ -468,19 +469,47 @@ function nextRatingActivation({ players }: { players: { ratingAt?: number | null
     ? Math.min(deadline, player.ratingAt) : deadline, Infinity);
 }
 
+type DirectoryHistory = { query: string; pages: string[]; sort: DirectorySort; scrollTop: number };
+
 export function PlayersDirectory(props: RouteProps) {
-  const [query, setQuery] = useState("");
-  const [pages, setPages] = useState([""]);
-  const [sort, setSort] = useState<DirectorySort>({ column: "rating", direction: "desc" });
+  const [saved] = useState<DirectoryHistory | undefined>(() => window.history.state?.directory);
+  const [query, setQuery] = useState(saved?.query ?? "");
+  const [pages, setPages] = useState(saved?.pages ?? [""]);
+  const [sort, setSort] = useState<DirectorySort>(saved?.sort ?? { column: "rating", direction: "desc" });
+  const [podium, setPodium] = useState<DirectoryPlayer[]>();
   const cursor = pages.at(-1) ?? "";
   const requestKey = `${query}:${sort.column}:${sort.direction}:${cursor}`;
   const directoryCard = useRef<HTMLElement>(null);
+  const scrollToRestore = useRef(saved?.scrollTop ?? 0);
+  const attachDirectory = useCallback((element: HTMLElement | null) => {
+    directoryCard.current = element;
+    if (element && podium && scrollToRestore.current) {
+      element.scrollTop = scrollToRestore.current;
+      scrollToRestore.current = 0;
+    }
+  }, [podium]);
   const loader = useCallback(async (signal: AbortSignal) => ({
     ...await readPlayers(query, cursor, sort, signal), key: requestKey,
   }), [query, cursor, sort, requestKey]);
   useEffect(() => {
+    const controller = new AbortController();
+    void readPodium(controller.signal).then(setPodium, () => {
+      if (!controller.signal.aborted) setPodium([]);
+    });
+    return () => controller.abort();
+  }, []);
+
+  function resetScroll() {
+    scrollToRestore.current = 0;
     if (directoryCard.current) directoryCard.current.scrollTop = 0;
-  }, [requestKey]);
+  }
+
+  function viewProfile(path: string) {
+    const directory: DirectoryHistory = { query, pages, sort, scrollTop: directoryCard.current?.scrollTop ?? scrollToRestore.current };
+    window.history.replaceState({ ...window.history.state, directory }, "");
+    props.navigate(path);
+  }
+
   const columns = [
     ["position", "Rang", "Position au classement RN"], ["name", "Nom", "Pseudo du joueur"],
     ["rounds", "Manches", "Nombre de manches jouées"],
@@ -490,13 +519,14 @@ export function PlayersDirectory(props: RouteProps) {
   return <ArchiveFrame title="Classement" className="directory-screen" compactHeader {...props}>
     <input className="player-search" type="search" placeholder="Rechercher un joueur" aria-label="Rechercher un joueur"
       autoComplete="off" maxLength={15} value={query} onChange={(event) => {
+        resetScroll();
         setQuery(event.target.value.normalize("NFC").replace(/[^\p{L}0-9]/gu, ""));
         setPages([""]);
       }} />
-    <RatingPodium navigate={props.navigate} />
+    {podium && <RatingPodium players={podium} navigate={viewProfile} />}
     <Load loader={loader} reloadAt={nextRatingActivation}>{({ players, next, key }) => <section
       className="archive-card directory-card" aria-label="Liste des joueurs" tabIndex={0}
-      aria-busy={key !== requestKey} ref={directoryCard}>
+      aria-busy={key !== requestKey} ref={attachDirectory}>
       {players.length ? <table className="directory-ranking" aria-label="Classement des joueurs">
         <colgroup><col className="directory-rank" /><col /><col className="directory-rounds" /><col className="directory-win-rate" />
           <col className="directory-rating" /><col className="directory-rating-week" /></colgroup>
@@ -506,6 +536,7 @@ export function PlayersDirectory(props: RouteProps) {
             <button type="button" title={title} onClick={() => {
               const direction = active ? sort.direction === "desc" ? "asc" : "desc" :
                 column === "name" || column === "position" ? "asc" : "desc";
+              resetScroll();
               setSort({ column, direction });
               setPages([""]);
             }}>
@@ -521,7 +552,7 @@ export function PlayersDirectory(props: RouteProps) {
             <td><span className="directory-position">{player.position ?? "-"}</span></td>
             <th scope="row"><span className="directory-player">
               <PlayerAvatar id={player.id} name={player.name} style={player.avatarStyle} photoId={player.avatarPhotoId} mini />
-              <Link path={profilePath(player.id)} navigate={props.navigate}>{player.name}</Link>
+              <Link path={profilePath(player.id)} navigate={viewProfile}>{player.name}</Link>
             </span></th>
             <td>{number.format(player.rounds)}</td><td>{percent.format(player.roundWinRate)}</td>
             <td><RatingBadge rating={player.rating} ratingAt={player.ratingAt} /></td>
@@ -534,8 +565,8 @@ export function PlayersDirectory(props: RouteProps) {
         })}</tbody>
       </table> : <p>Aucun joueur trouvé.</p>}
       {key === requestKey && (pages.length > 1 || next) && <nav className="archive-actions" aria-label="Pages des joueurs">
-        {pages.length > 1 && <button type="button" onClick={() => setPages(pages.slice(0, -1))}>Précédent</button>}
-        {next && <button type="button" onClick={() => setPages([...pages, next])}>Suivant</button>}
+        {pages.length > 1 && <button type="button" onClick={() => { resetScroll(); setPages(pages.slice(0, -1)); }}>Précédent</button>}
+        {next && <button type="button" onClick={() => { resetScroll(); setPages([...pages, next]); }}>Suivant</button>}
       </nav>}
     </section>}</Load>
   </ArchiveFrame>;
