@@ -126,6 +126,7 @@ test("les amis tiennent sur trois colonnes en bas et les Hubs restent ancrés en
   await expect(hubs.getByText(`Hub de ${hubName}`)).toBeVisible();
   const tutorial = page.locator(".home-tutorial");
   const header = page.locator(".home-top-bar");
+  const creation = page.locator(".home-create");
   const shortcuts = page.getByRole("navigation", { name: "Raccourcis" });
   const friends = page.getByRole("region", { name: "Amis", exact: true });
   const longName = list.getByRole("link", { name: /^WilliamWallaceW/ });
@@ -136,12 +137,14 @@ test("les amis tiennent sur trois colonnes en bas et les Hubs restent ancrés en
     [375, 667, 3], [390, 844, 3], [430, 932, 3], [740, 360, 3], [1280, 800, 3]];
   for (const [width, height, columns] of viewports) {
     await page.setViewportSize({ width, height });
-    const [bar, guide, directory, friendPanel, navigation] = await Promise.all(
-      [header, tutorial, hubs, friends, shortcuts].map((item) => item.boundingBox()),
+    const [bar, guide, create, directory, friendPanel, navigation] = await Promise.all(
+      [header, tutorial, creation, hubs, friends, shortcuts].map((item) => item.boundingBox()),
     );
     expect(guide!.y - bar!.y - bar!.height).toBeCloseTo(5, 0);
-    expect(directory!.y).toBeGreaterThan(guide!.y + guide!.height);
-    expect(directory!.y - guide!.y - guide!.height).toBeLessThan(20);
+    expect(create!.y).toBeGreaterThan(guide!.y + guide!.height);
+    expect(create!.y - guide!.y - guide!.height).toBeLessThan(20);
+    expect(directory!.y - create!.y - create!.height).toBeCloseTo(7, 0);
+    expect(directory!.width).toBeCloseTo(create!.width, 0);
     expect(navigation!.y - friendPanel!.y - friendPanel!.height).toBeCloseTo(5, 0);
     await expect(shortcuts).toBeInViewport({ ratio: 1 });
     if (width >= 740) await expect(label).toHaveText("WilliamWallaceW");
@@ -192,8 +195,10 @@ test("les amis tiennent sur trois colonnes en bas et les Hubs restent ancrés en
   await page.getByRole("button", { name: "Masquer le didacticiel sur l’accueil" }).click();
   await expect(tutorial).toHaveCount(0);
   const bar = (await header.boundingBox())!;
+  const create = (await creation.boundingBox())!;
   const directory = (await hubs.boundingBox())!;
-  expect(directory.y - bar.y - bar.height).toBeLessThan(20);
+  expect(create.y - bar.y - bar.height).toBeLessThan(20);
+  expect(directory.y - create.y - create.height).toBeCloseTo(7, 0);
   await expect(hubs.getByRole("button", { name: "Rejoindre", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("accueil-sans-didacticiel.png") });
   await host.close();

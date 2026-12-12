@@ -5,7 +5,7 @@ import { updateHomeLayout } from "./config/homeLayout";
 import { tutorialChapterIds, tutorialChaptersByName, tutorialPath } from "./config/tutorialRoutes";
 import { hubPlayerName, PersonalThemeContext, readPersonalTheme, savePersonalTheme,
   type PersonalTheme } from "./config/personalTheme";
-import { Award, BarChart3, BookOpen, Palette, Plus, Settings, Trophy, X } from "lucide-react";
+import { BookOpen, Plus, Settings, X } from "lucide-react";
 import "./App.css";
 import { socket, connectToServer, disconnectFromServer } from "./network/socket";
 import { useHubDirectory } from "./network/useHubDirectory";
@@ -965,6 +965,27 @@ function App() {
               <div className="home-panel home-entry">
                 {previewHub && previewListing && <HubPreview key={previewHub.id} hub={previewHub} canJoin={canJoinHub(previewListing)}
                   onClose={() => setPreviewHubId(null)} onJoin={() => joinHub(previewHub.id)} />}
+                <form className="home-create" onSubmit={(event) => {
+                  event.preventDefault();
+                  createHub();
+                }}>
+                  {sessionNotice && <p className="home-notice" role="status">{sessionNotice}</p>}
+                  <div className="home-create-row">
+                    {!accountSession ? <button type="button" onClick={() => {
+                        void readAccount().then(setAccountSession, () => setSessionNotice("La connexion au compte est indisponible."));
+                      }}>Vérifier la connexion</button> : homeIdentity ? <strong className="home-identity" title={homeIdentity.name}>
+                        <PlayerAvatar id={homeIdentity.id} name={homeIdentity.name} style={account?.avatarStyle}
+                          photoId={account?.avatarPhotoId} initials={account ? undefined : guest?.initials} mini />
+                        <span>{homeIdentity.name}</span>
+                      </strong> : <span role="status">Identité invité en préparation…</span>}
+                    <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission}>
+                      <Plus size={19} aria-hidden="true" /> Créer un Hub
+                    </button>
+                  </div>
+                  {accountSession?.enabled && !account && <div className="account-links">
+                    <a href="/compte" onClick={(event) => { event.preventDefault(); navigate("/compte"); }}>Se connecter ou créer un compte</a>
+                  </div>}
+                </form>
                 <section className="home-join" aria-label="Hubs disponibles">
                   <div className="hub-list">
                     {hubs.length === 0 ? (
@@ -993,27 +1014,6 @@ function App() {
                     ))}
                   </div>
                 </section>
-                <form className="home-create" onSubmit={(event) => {
-                  event.preventDefault();
-                  createHub();
-                }}>
-                  {sessionNotice && <p className="home-notice" role="status">{sessionNotice}</p>}
-                  <div className="home-create-row">
-                    {!accountSession ? <button type="button" onClick={() => {
-                        void readAccount().then(setAccountSession, () => setSessionNotice("La connexion au compte est indisponible."));
-                      }}>Vérifier la connexion</button> : homeIdentity ? <strong className="home-identity" title={homeIdentity.name}>
-                        <PlayerAvatar id={homeIdentity.id} name={homeIdentity.name} style={account?.avatarStyle}
-                          photoId={account?.avatarPhotoId} initials={account ? undefined : guest?.initials} mini />
-                        <span>{homeIdentity.name}</span>
-                      </strong> : <span role="status">Identité invité en préparation…</span>}
-                    <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission}>
-                      <Plus size={19} aria-hidden="true" /> Créer un Hub
-                    </button>
-                  </div>
-                  {accountSession?.enabled && !account && <div className="account-links">
-                    <a href="/compte" onClick={(event) => { event.preventDefault(); navigate("/compte"); }}>Se connecter ou créer un compte</a>
-                  </div>}
-                </form>
               </div>
             </div>
           )}
@@ -1024,18 +1024,18 @@ function App() {
           <nav className="home-stats" aria-label="Raccourcis">
             {accountSession?.enabled && <>
               <button type="button" onClick={() => navigate("/mes-stats")}>
-                <BarChart3 size={11} aria-hidden="true" /><span>Mes stats</span>
+                <span>Mes stats</span>
               </button>
               <button type="button" className="home-rewards-tile" aria-label="Récompenses"
                 aria-description={unseenRewards ? "Nouvelles récompenses à consulter" : undefined} onClick={() => navigate("/recompenses")}>
-                <Award size={11} aria-hidden="true" /><span>Récompenses</span>{unseenRewards && <RewardDot />}
+                <span>Récompenses</span>{unseenRewards && <RewardDot />}
               </button>
               <button type="button" onClick={() => navigate("/joueurs")}>
-                <Trophy size={11} aria-hidden="true" /><span>Classement</span>
+                <span>Classement</span>
               </button>
             </>}
             <button type="button" aria-haspopup="dialog" onClick={() => themeDialog.current?.showModal()}>
-              <Palette size={11} aria-hidden="true" /><span>Thèmes</span>
+              <span>Thèmes</span>
             </button>
           </nav>
           <HomeActivity ready={networkReady && !!homeIdentity} guestToken={guestPresenceToken} />

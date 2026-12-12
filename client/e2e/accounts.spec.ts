@@ -95,17 +95,20 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
       const buttons = (await statistics.boundingBox())!;
       expect(buttons.y).toBeGreaterThanOrEqual(panel.y + panel.height);
       const tiles = await shortcuts.evaluateAll((items) => items.map((item) => ({
-        ...item.getBoundingClientRect().toJSON(), labelWidth: item.querySelector("span")!.getBoundingClientRect().width,
+        ...item.getBoundingClientRect().toJSON(),
+        labelWidth: item.querySelector("span")!.getBoundingClientRect().width,
+        fontSize: parseFloat(getComputedStyle(item).fontSize),
       })));
       for (const tile of tiles) {
         expect(tile.y).toBeCloseTo(buttons.y, 0);
         expect(tile.height).toBe(28);
         expect(tile.width).toBeCloseTo(tiles[0].width, 1);
         expect(tile.labelWidth).toBeLessThan(tile.width);
+        expect(tile.fontSize).toBeGreaterThanOrEqual(10.5);
       }
       expect(tiles[0].x).toBeCloseTo(buttons.x, 0);
       expect(tiles[3].right).toBeCloseTo(buttons.x + buttons.width, 0);
-      await expect(statistics.locator("svg")).toHaveCount(4);
+      await expect(statistics.locator("svg")).toHaveCount(0);
       const activity = (await page.locator(".home-activity").boundingBox())!;
       expect(activity.y).toBeGreaterThan(buttons.y + buttons.height);
       expect(height - activity.y - activity.height).toBeCloseTo(1, 0);
