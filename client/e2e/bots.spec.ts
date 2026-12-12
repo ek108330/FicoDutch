@@ -166,45 +166,53 @@ test("un bot utilise le Valet et les deux joueurs humains voient l’échange", 
   }
 });
 
-test("en Expert, le bot réagit à la défausse dans le délai de son niveau", async ({ page }, testInfo) => {
-  test.setTimeout(40_000);
-  await page.setViewportSize({ width: 393, height: 702 });
-  await fixDeckOrder(page);
-  await openLobby(page, "DelaiBot");
-  await page.getByRole("button", { name: "Créer un Hub", exact: true }).click();
-  await page.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
-  const adjacent = page.getByRole("button", { name: "+1 / -1", exact: true });
-  await adjacent.click();
-  await expect(adjacent).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Bot facile", exact: true }).click();
-  await page.getByRole("button", { name: "Bot standard", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Bot expert", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
-  await expectLocalTurn(page, 24_000);
-  await expect(discard(page)).toHaveAccessibleName("Défausse, Dame de pique");
+const reactionScenarios = [
+  { level: "facile", sample: 0.12, delay: 1_240 },
+  { level: "standard", sample: 0.25, delay: 1_225 },
+  { level: "expert", sample: 0.5, delay: 1_250 },
+];
 
-  const table = page.locator(".game-table");
-  await table.evaluate((game) => {
-    if (!(game instanceof HTMLElement)) return;
-    Math.random = () => 0.6;
-    new MutationObserver(() => {
-      const rank = game.querySelector(".discard-slot > .card-face b")?.textContent;
-      if (rank === "4") game.dataset.discardFour ??= String(performance.now());
-      if ((rank === "3" || rank === "5") && game.dataset.discardFour) {
-        game.dataset.reactionAfterDiscard ??= String(performance.now());
-      }
-    }).observe(game, { childList: true, subtree: true });
+for (const [index, { level, sample, delay }] of reactionScenarios.entries()) {
+  test(`Bot ${level} réagit à la défausse dans le délai de son niveau`, async ({ page }, testInfo) => {
+    test.setTimeout(40_000);
+    await page.setViewportSize({ width: 393, height: 702 });
+    await fixDeckOrder(page);
+    await openLobby(page, `DelaiBot${index}`);
+    await page.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+    await page.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
+    const adjacent = page.getByRole("button", { name: "+1 / -1", exact: true });
+    await adjacent.click();
+    await expect(adjacent).toHaveAttribute("aria-pressed", "true");
+    for (const previous of reactionScenarios.slice(0, index)) {
+      await page.getByRole("button", { name: `Bot ${previous.level}`, exact: true }).click();
+    }
+    await expect(page.getByRole("button", { name: `Bot ${level}`, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
+    await expectLocalTurn(page, 24_000);
+    await expect(discard(page)).toHaveAccessibleName("Défausse, Dame de pique");
+
+    const table = page.locator(".game-table");
+    await table.evaluate((game, randomSample) => {
+      if (!(game instanceof HTMLElement)) return;
+      Math.random = () => randomSample;
+      new MutationObserver(() => {
+        const rank = game.querySelector(".discard-slot > .card-face b")?.textContent;
+        if (rank === "4") game.dataset.discardFour ??= String(performance.now());
+        if ((rank === "3" || rank === "5") && game.dataset.discardFour) {
+          game.dataset.reactionAfterDiscard ??= String(performance.now());
+        }
+      }).observe(game, { childList: true, subtree: true });
+    }, sample);
+    await drawDeck(page).click();
+    await discardDrawn(page);
+    await expect(page.locator(".position-top .playing-card")).toHaveCount(3);
+    const waited = await table.evaluate((game) =>
+      Number(game.getAttribute("data-reaction-after-discard")) - Number(game.getAttribute("data-discard-four")));
+    expect(waited).toBeGreaterThan(delay - 140);
+    expect(waited).toBeLessThan(delay + 220);
+    await page.screenshot({ path: testInfo.outputPath(`bot-${level}-reagit.png`) });
   });
-  await drawDeck(page).click();
-  await discardDrawn(page);
-  await expect(discard(page)).toHaveAccessibleName("Défausse, 4 de pique");
-  await expect(page.locator(".position-top .playing-card")).toHaveCount(3);
-  const waited = await table.evaluate((game) =>
-    Number(game.getAttribute("data-reaction-after-discard")) - Number(game.getAttribute("data-discard-four")));
-  expect(waited).toBeGreaterThan(900);
-  expect(waited).toBeLessThan(1_500);
-  await page.screenshot({ path: testInfo.outputPath("bot-expert-reagit.png") });
-});
+}
 
 test("une réaction valide pendant la pioche du bot laisse le bot terminer son tour", async ({ page }, testInfo) => {
   test.setTimeout(40_000);

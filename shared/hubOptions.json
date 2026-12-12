@@ -3,9 +3,9 @@
   "isFriendsOnly": "Hub Amis",
   "isAnonymous": "Partie anonyme",
   "botDifficulty": {
-    "easy": { "label": "Bot facile", "maxReactionDelay": 2500 },
-    "standard": { "label": "Bot standard", "maxReactionDelay": 2000 },
-    "expert": { "label": "Bot expert", "maxReactionDelay": 1500 }
+    "easy": { "label": "Bot facile", "minReactionDelay": 1000, "maxReactionDelay": 3000 },
+    "standard": { "label": "Bot standard", "minReactionDelay": 800, "maxReactionDelay": 2500 },
+    "expert": { "label": "Bot expert", "minReactionDelay": 500, "maxReactionDelay": 2000 }
   },
   "isUnranked": "Non classé"
 }

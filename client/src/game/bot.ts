@@ -9,13 +9,12 @@ import { canReactToDiscard, isDiscardReactionSpent, matchesDiscard } from "./rea
 import { playTurn, type TurnAction } from "./turn.ts";
 
 const unknownPoints = 7;
-const MIN_REACTION_MS = 500;
 type BotAction = { playerId: string; action: TurnAction };
 type BotStep = BotAction & { delay: number };
 
 export function getBotReactionDelay(difficulty: BotDifficulty, random = Math.random) {
-  const maxDelay = hubOptions.botDifficulty[difficulty].maxReactionDelay;
-  return MIN_REACTION_MS + Math.floor(random() * (maxDelay - MIN_REACTION_MS + 1));
+  const { minReactionDelay, maxReactionDelay } = hubOptions.botDifficulty[difficulty];
+  return minReactionDelay + Math.floor(random() * (maxReactionDelay - minReactionDelay + 1));
 }
 
 function knownFace(bot: GamePlayer, player: GamePlayer, position: number) {
