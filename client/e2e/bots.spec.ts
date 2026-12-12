@@ -166,7 +166,7 @@ test("un bot utilise le Valet et les deux joueurs humains voient l’échange", 
   }
 });
 
-test("avec Bot +1s, le délai de réaction du bot part de la défausse et survit à une autre action", async ({ page }, testInfo) => {
+test("avec Bot +1s, le bot joue pendant son délai de réaction et peut être pénalisé", async ({ page }, testInfo) => {
   test.setTimeout(40_000);
   await page.setViewportSize({ width: 393, height: 702 });
   await fixDeckOrder(page);
@@ -189,26 +189,32 @@ test("avec Bot +1s, le délai de réaction du bot part de la défausse et survit
     new MutationObserver(() => {
       const rank = game.querySelector(".discard-slot > .card-face b")?.textContent;
       if (rank === "4") game.dataset.discardFour ??= String(performance.now());
-      if (rank === "5" && game.dataset.discardFour) game.dataset.discardFive ??= String(performance.now());
+      const notice = game.querySelector(".turn-layout [aria-live]")?.textContent;
+      if (rank === "10" && game.dataset.discardFour && notice?.includes("reçoit une carte de pénalité")) {
+        game.dataset.penaltyAfterDiscard ??= String(performance.now());
+      }
     }).observe(game, { childList: true, subtree: true });
   });
   await drawDeck(page).click();
   await discardDrawn(page);
   await expect(discard(page)).toHaveAccessibleName("Défausse, 4 de pique");
-  await page.waitForFunction(() => {
-    const at = document.querySelector<HTMLElement>(".game-table")?.dataset.discardFour;
-    return at !== undefined && performance.now() - Number(at) >= 1_500;
-  });
+  const bot = await page.locator(".position-top .player-name-text").innerText();
+  await expect(page.getByRole("img", { name: `Carte tirée par ${bot}, face cachée` })).toBeVisible({ timeout: 2_500 });
+  await expect(discard(page)).toHaveAccessibleName("Défausse, 4 de pique");
+  await page.screenshot({ path: testInfo.outputPath("01-bot-pioche-pendant-sa-reaction.png") });
 
   const hand = page.locator(".position-bottom .playing-card");
   await hand.first().press("r");
   await expect(hand).toHaveCount(5);
-  await expect(discard(page)).toHaveAccessibleName("Défausse, 5 de pique");
-  const waited = await table.evaluate((game) => Number(game.getAttribute("data-discard-five")) - Number(game.getAttribute("data-discard-four")));
-  expect(waited).toBeGreaterThan(4_800);
-  expect(waited).toBeLessThan(5_600);
-  await expect(page.locator(".position-top .playing-card")).toHaveCount(3);
-  await page.screenshot({ path: testInfo.outputPath("04-bot-apres-reaction.png") });
+  await expect(discard(page)).toHaveAccessibleName("Défausse, 10 de pique");
+  await expect(page.getByText(`${bot} reçoit une carte de pénalité.`)).toBeVisible();
+  await expect(page.locator('[data-card-animation="penalty"]')).toHaveCount(1);
+  const waited = await table.evaluate((game) =>
+    Number(game.getAttribute("data-penalty-after-discard")) - Number(game.getAttribute("data-discard-four")));
+  expect(waited).toBeGreaterThan(2_800);
+  expect(waited).toBeLessThan(3_600);
+  await expect(page.locator(".position-top .playing-card")).toHaveCount(5);
+  await page.screenshot({ path: testInfo.outputPath("02-bot-penalise-apres-la-defausse.png") });
 });
 
 test("une réaction valide pendant la pioche du bot laisse le bot terminer son tour", async ({ page }, testInfo) => {

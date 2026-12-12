@@ -51,7 +51,9 @@ export async function decodeRoundBackup(hubId: string, gameNumber: number, bytes
     ...state, journal: restoreJournal(backup.journal),
     phaseDeadline: shift(state.phaseDeadline),
     turn: state.turn && { ...state.turn, deadline: state.turn.deadline + offset },
-    reaction: { ...state.reaction, presentedAt: shift(state.reaction.presentedAt) },
+    reaction: { ...state.reaction, presentedAt: shift(state.reaction.presentedAt),
+      ...(state.reaction.recentChanges && { recentChanges: state.reaction.recentChanges.map(
+        (change) => ({ ...change, at: change.at + offset })) }) },
     ...(state.cardMotion && { cardMotion: { ...state.cardMotion, at: state.cardMotion.at + offset } }),
     ...(state.dutch && { dutch: { ...state.dutch,
       ...(state.dutch.announcedAt !== undefined && { announcedAt: state.dutch.announcedAt + offset }) } }),

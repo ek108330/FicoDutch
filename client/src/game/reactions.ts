@@ -14,6 +14,7 @@ export type ReactionAction = {
 };
 
 const circularRanks: CardRank[] = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+export const BOT_REACTION_GRACE_MS = 250;
 
 export function matchesDiscard(card: CardRank, reference: CardRank, plusMinusOne: boolean) {
   if (!plusMinusOne) return card === reference;
@@ -28,14 +29,18 @@ export function presentDiscard(
   now: number,
   notice: ReactionNotice | null = null
 ): GameState {
+  const { reference, recentChanges = [] } = state.reaction;
+  const changes = state.discardPile.length && state.players.some(({ isBot, hasLeft }) => isBot && !hasLeft)
+    ? [...recentChanges.filter(({ at }) => now - at <= BOT_REACTION_GRACE_MS), { reference, at: now }] : [];
   return {
     ...state,
     discardPile,
     reaction: {
-      reference: state.reaction.reference + 1,
+      reference: reference + 1,
       presentedAt: now,
       played: notice?.outcome === "played",
       notice,
+      ...(changes.length > 0 && { recentChanges: changes }),
     },
   };
 }

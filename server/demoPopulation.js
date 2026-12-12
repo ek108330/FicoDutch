@@ -43,7 +43,7 @@ async function seedBots(db, start, end) {
 const seedGameBots = (db) => seedBots(db, demoBotCount, names.length);
 
 async function seedDemoPopulation(db, store) {
-  const { getBotStep, playBotStep } = await import("../client/src/game/bot.ts");
+  const { createBotScheduler } = await import("../client/src/game/botScheduler.ts");
   const { createRound } = await import("../client/src/game/createRound.ts");
   const { logDeal } = await import("../client/src/game/matchJournal.ts");
   const { matchStatistics } = await import("../client/src/game/matchStatistics.ts");
@@ -80,6 +80,7 @@ async function seedDemoPopulation(db, store) {
       : isRecent ? recentOrigin + recentOffset(game) : origin + index * 1_800_000;
     let now = 0;
     let state = beginPlay(logDeal({ ...createRound(roster, variants, 50), matchId: id }, now), now);
+    const scheduler = createBotScheduler();
     for (let stepNumber = 0; stepNumber < 8_000 && !state.result?.gameWinnerIds.length; stepNumber++) {
       if (state.phase === "results") {
         now += 5_000;
@@ -90,14 +91,15 @@ async function seedDemoPopulation(db, store) {
       }
       const turn = state.turn;
       if (!turn) break;
-      const step = getBotStep(state, now);
       if (turn.number >= 36 && turn.drawnCard && !turn.dutchArmed && !state.dutch && state.currentPlayerId) {
         state = playTurn(state, state.currentPlayerId, turn.number, { kind: "dutch-intent", enabled: true }, now);
       }
-      if (step && now + step.delay < turn.deadline) {
-        now += step.delay;
-        const next = playBotStep(state, step, now);
-        if (next !== state) { state = next; continue; }
+      const step = scheduler.plan(state, now);
+      if (step && step.at < turn.deadline) {
+        now = Math.max(now, step.at);
+        const apply = step.take();
+        if (apply) state = apply(state, now);
+        continue;
       }
       now = turn.deadline;
       state = expireTurn(state, turn.number, now);

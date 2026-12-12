@@ -116,7 +116,7 @@ export default function RoundScreen({
   const scoredRound = useRef(0);
   const paused = pause !== null;
   const manualPause = pause?.reason === "manual" ? pause : null;
-  const turn = useRoundTurn({ hubId, gameNumber, hostId, playerId, members, firstDeadline,
+  const turn = useRoundTurn({ hubId, gameNumber, hostId, playerId, members, firstDeadline, gameFinished,
     hostRound, extraBotDiscardDelay, peers, updateHostRound, onStartNextRound,
     now: manualPause?.startedAt ?? now, paused, resultsRound, seatingFriends, practice, clockVersion });
   const { scene, deadline, spectating, receive: receiveTurn } = turn;

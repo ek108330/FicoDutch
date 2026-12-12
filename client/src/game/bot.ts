@@ -8,8 +8,9 @@ import { playTurn, type TurnAction } from "./turn.ts";
 
 const unknownPoints = 7;
 const MIN_REACTION_MS = 500;
-const MAX_REACTION_MS = 4_000;
-type BotStep = { playerId: string; action: TurnAction; delay: number };
+const MAX_REACTION_MS = 2_000;
+type BotAction = { playerId: string; action: TurnAction };
+type BotStep = BotAction & { delay: number };
 
 export function getBotReactionDelay(random = Math.random) {
   return MIN_REACTION_MS + Math.floor(random() * (MAX_REACTION_MS - MIN_REACTION_MS + 1));
@@ -81,36 +82,20 @@ function playPower(state: GameState, bot: GamePlayer, opponents: GamePlayer[], w
   return selected.length ? chooseCard(target.player, target.position) : chooseCard(bot, worst);
 }
 
-export function getBotStep(state: GameState, now: number, reactionDelay: (playerId: string) => number = () => getBotReactionDelay(),
-  slowBots = false): BotStep | null {
-  const { turn } = state;
-  if (state.phase !== "playing" || !turn) return null;
-
-  const bots = state.players.filter(({ isBot, hasLeft }) => isBot && !hasLeft);
+export function getBotReactionCard(state: GameState, bot: GamePlayer) {
   const discard = state.discardPile.at(-1);
-  const { reference, presentedAt } = state.reaction;
-  const extraDelay = slowBots ? 1_000 : 0;
-  if (discard && presentedAt !== null && !isDiscardReactionSpent(state) && now <= presentedAt + MAX_REACTION_MS + extraDelay) {
-    let nextReaction: BotStep | undefined;
-    let nextReactionAt = Infinity;
-    for (const bot of bots) {
-      if (!canReactToDiscard(state, bot.id)) continue;
-      const position = bot.cards.findIndex((card, index) => {
-        const face = knownFace(bot, bot, index);
-        return face && matchesDiscard(face.rank, discard.rank, state.variants.plusMinusOne) &&
-          !isPowerTargetLocked(turn.power, card.id, state.dutch?.announcerId);
-      });
-      if (position < 0) continue;
-      const at = presentedAt + reactionDelay(bot.id) + extraDelay;
-      const delay = Math.max(0, at - now);
-      if (at >= nextReactionAt || (turn.finalReaction && now + delay >= turn.deadline)) continue;
-      nextReactionAt = at;
-      nextReaction = { playerId: bot.id, delay, action: { kind: "reaction", reference, position, handVersion: bot.handVersion } };
-    }
-    if (nextReaction) return nextReaction;
-  }
+  if (!discard || isDiscardReactionSpent(state) || !canReactToDiscard(state, bot.id)) return undefined;
+  return bot.cards.find((card, index) => {
+    const face = knownFace(bot, bot, index);
+    return face && matchesDiscard(face.rank, discard.rank, state.variants.plusMinusOne) &&
+      !isPowerTargetLocked(state.turn?.power ?? null, card.id, state.dutch?.announcerId);
+  });
+}
 
-  const bot = turn.finalReaction || turn.completed || turn.power?.pendingSwap ? undefined : bots.find(({ id }) => id === state.currentPlayerId);
+export function getBotTurnStep(state: GameState, slowBots = false): BotStep | null {
+  const { turn } = state;
+  if (state.phase !== "playing" || !turn || turn.finalReaction || turn.completed || turn.power?.pendingSwap) return null;
+  const bot = state.players.find(({ id, isBot, hasLeft }) => id === state.currentPlayerId && isBot && !hasLeft);
   if (!bot) return null;
   const playerId = bot.id;
   const opponents = state.players.filter(({ id, hasLeft }) => id !== playerId && !hasLeft)
@@ -132,12 +117,12 @@ export function getBotStep(state: GameState, now: number, reactionDelay: (player
   }
 
   return {
-    playerId, delay: 820 + extraDelay,
+    playerId, delay: 820 + (slowBots ? 1_000 : 0),
     action: take ? { kind: "replace", position: worst, handVersion: bot.handVersion } : { kind: "discard" },
   };
 }
 
-export function playBotStep(state: GameState, step: BotStep, now: number) {
+export function playBotStep(state: GameState, step: BotAction, now: number) {
   const next = playTurn(state, step.playerId, state.turn?.number, step.action, now);
   if (next === state) return next;
   const observed: BotObservation[] = [];

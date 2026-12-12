@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import type { HubPlayer } from "../../../shared/hubTypes";
 import { GAME_CONFIG } from "../config/gameConfig";
 import type { useHubPeers } from "../network/useHubPeers";
 import type { GameState } from "./gameTypes";
 import { getRoundLeaders, getRoundResultView } from "./hands";
-import { getBotReactionDelay, getBotStep, playBotStep } from "./bot";
+import { createBotScheduler } from "./botScheduler";
 import {
   allPlayersMemorized, getMemorizedCards, getOtherMemorizedPositions, memorizeCard, setMemorizationReady,
   type MemorizeRequest,
@@ -12,7 +12,7 @@ import {
 import { advanceRoundSetup, scheduleNextRound, toggleNextVariant, toggleVariantProposal } from "./roundCycle";
 import { roundStartMs } from "../../../shared/roundTiming.json";
 import {
-  beginPlay, dutchAnnouncementRemaining, expireTurn, getCardMotionView, getTurnView, playTurn, SWAP_SETTLE_MS, TURN_DURATION_MS,
+  beginPlay, dutchAnnouncementRemaining, expireTurn, getCardMotionView, getTurnView, playTurn, TURN_DURATION_MS,
   type TurnAction, type TurnRequest,
 } from "./turn";
 import type { GameVariants } from "./variants";
@@ -31,6 +31,7 @@ type Options = {
   members: HubPlayer[];
   firstDeadline: number;
   paused: boolean;
+  gameFinished: boolean;
   resultsRound?: number;
   seatingFriends?: boolean;
   practice?: boolean;
@@ -121,7 +122,7 @@ function acceptRoundView(current: ReceivedView | null, view: RoundView, received
 }
 
 export function useRoundTurn({
-  hubId, gameNumber, hostId, playerId, members, firstDeadline, paused, resultsRound, seatingFriends, practice,
+  hubId, gameNumber, hostId, playerId, members, firstDeadline, paused, gameFinished, resultsRound, seatingFriends, practice,
   clockVersion, hostRound, extraBotDiscardDelay, updateHostRound, onStartNextRound, peers, now,
 }: Options) {
   const { connectedPeers, hostConnected, relayedPeers, send } = peers;
@@ -129,8 +130,9 @@ export function useRoundTurn({
   const [needsSnapshot, setNeedsSnapshot] = useState(false);
   const sentViews = useRef(new Map<string, SentView>());
   const incoming = useRef<{ link: string; version: RoundViewVersion } | null>(null);
-  const botReactions = useRef({ round: 0, reference: 0, delays: new Map<string, number>() });
   const isHost = playerId === hostId;
+  const [botScheduler] = useState(() => createBotScheduler());
+  const [botClock, tickBotClock] = useReducer((tick: number) => tick + 1, 0);
   const ownVersion = members.find(({ id }) => id === playerId)?.connectionVersion;
   const hostVersion = members.find(({ id }) => id === hostId)?.connectionVersion;
   const receiveLink = `${gameNumber}/${hostId}/${hostVersion}/${ownVersion}`;
@@ -175,32 +177,20 @@ export function useRoundTurn({
     return () => window.clearInterval(timer);
   }, [gameNumber, hostConnected, hostId, isHost, needsSnapshot, paused, send]);
 
-  useEffect(() => {
-    if (!isHost || paused || !hostRound) return;
-    const reactions = botReactions.current;
-    if (reactions.round !== hostRound.roundNumber || reactions.reference !== hostRound.reaction.reference) {
-      reactions.round = hostRound.roundNumber;
-      reactions.reference = hostRound.reaction.reference;
-      reactions.delays.clear();
-    }
+  useLayoutEffect(() => botScheduler.reset, [botScheduler, gameFinished, gameNumber, hubId, isHost]);
+
+  useLayoutEffect(() => {
+    if (!isHost || gameFinished || paused || !hostRound) return;
     const time = performance.now();
-    const announcementPause = dutchAnnouncementRemaining(hostRound, time);
-    const step = getBotStep(hostRound, time + announcementPause, (id) => {
-      const existing = reactions.delays.get(id);
-      if (existing !== undefined) return existing;
-      const delay = getBotReactionDelay();
-      reactions.delays.set(id, delay);
-      return delay;
-    }, extraBotDiscardDelay);
-    if (!step) return;
-    const motionEnd = step.action.kind !== "reaction" && hostRound.cardMotion?.move.kind === "swap"
-      ? hostRound.cardMotion.at + SWAP_SETTLE_MS : 0;
-    const delay = Math.ceil(Math.max(announcementPause + step.delay, motionEnd - time));
-    const timer = window.setTimeout(() => updateHostRound(hubId, (state) =>
-      state === hostRound ? playBotStep(state, step, performance.now()) : state
-    ), delay);
+    const next = botScheduler.plan(hostRound, time, extraBotDiscardDelay);
+    if (!next) return;
+    const timer = window.setTimeout(() => {
+      const apply = next.take();
+      if (apply) updateHostRound(hubId, (state) => apply(state, performance.now()));
+      tickBotClock();
+    }, Math.ceil(next.at - time));
     return () => window.clearTimeout(timer);
-  }, [extraBotDiscardDelay, hostRound, hubId, isHost, paused, updateHostRound]);
+  }, [botClock, botScheduler, extraBotDiscardDelay, gameFinished, hostRound, hubId, isHost, paused, updateHostRound]);
 
   useEffect(() => {
     if (isHost && !paused && hostRound && allPlayersMemorized(hostRound)) {

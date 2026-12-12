@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getBotReactionDelay, getBotStep, playBotStep } from "../src/game/bot.ts";
+import { getBotReactionDelay, getBotTurnStep, playBotStep } from "../src/game/bot.ts";
+import { createBotScheduler } from "../src/game/botScheduler.ts";
 import type { Card, CardRank } from "../src/game/cards.ts";
 import { createRound } from "../src/game/createRound.ts";
 import { resumeGameClock } from "../src/game/gameClock.ts";
@@ -9,7 +10,7 @@ import { presentDiscard } from "../src/game/reactions.ts";
 import { startNextRound } from "../src/game/roundCycle.ts";
 import { finishRound } from "../src/game/hands.ts";
 import { observeCard } from "../src/game/memorization.ts";
-import { beginPlay, expireTurn, getTurnView } from "../src/game/turn.ts";
+import { applyDepartures, beginPlay, expireTurn, getTurnView, playTurn, SWAP_SETTLE_MS } from "../src/game/turn.ts";
 import { DEFAULT_VARIANTS } from "../src/game/variants.ts";
 
 const members = [
@@ -34,34 +35,32 @@ function table(hand: CardRank[], drawn?: CardRank, power?: PowerKind): GameState
   };
 }
 
-function nextBot(state: GameState, now = state.reaction.presentedAt ?? 0) {
-  return getBotStep(state, now, () => 900);
-}
+const nextBot = getBotTurnStep;
 
 function step(state: GameState, now = 1_000) {
-  return playBotStep(state, nextBot(state, now)!, now);
+  return playBotStep(state, nextBot(state)!, now);
+}
+
+function wake(clock: ReturnType<typeof createBotScheduler>, state: GameState, now: number, at: number) {
+  const event = clock.plan(state, now);
+  assert.equal(event?.at, at);
+  const apply = event!.take();
+  return apply?.(state, at) ?? state;
 }
 
 test("Bot +1s ralentit les réactions, les défausses et les remplacements", () => {
   for (const state of [table(["6", "4", "Q"], "3"), table(["6", "4", "Q"], "7")]) {
     const normal = nextBot(state)!;
     assert.ok(normal.action.kind === "replace" || normal.action.kind === "discard");
-    assert.deepEqual(getBotStep(state, 0, () => 900, true), { ...normal, delay: normal.delay + 1_000 });
+    assert.deepEqual(getBotTurnStep(state, true), { ...normal, delay: normal.delay + 1_000 });
   }
   const draw = table(["6", "4", "Q"]);
-  assert.deepEqual(getBotStep(draw, 0, () => 900, true), nextBot(draw));
-  const reaction = presentDiscard(draw, [card("6", "discard")], 0);
-  const normalReaction = nextBot(reaction)!;
-  assert.equal(normalReaction.action.kind, "reaction");
-  assert.deepEqual(getBotStep(reaction, 0, () => 900, true), { ...normalReaction, delay: normalReaction.delay + 1_000 });
-
-  const opponentTurn = { ...reaction, currentPlayerId: "alice" };
-  assert.equal(getBotStep(opponentTurn, 4_500, () => 4_000, true)?.delay, 500);
-  assert.equal(getBotStep(opponentTurn, 5_001, () => 4_000, true), null);
-
-  const finalReaction = { ...opponentTurn, turn: { ...opponentTurn.turn!, finalReaction: true as const, deadline: 3_000 } };
-  assert.equal(getBotStep(finalReaction, 0, () => 1_999, true)?.delay, 2_999);
-  assert.equal(getBotStep(finalReaction, 0, () => 2_000, true), null);
+  assert.deepEqual(getBotTurnStep(draw, true), nextBot(draw));
+  const reaction = presentDiscard({ ...draw, currentPlayerId: "alice" }, [card("6", "discard")], 0);
+  assert.equal(createBotScheduler(() => 900).plan(reaction, 0, true)?.at, 1_900);
+  const final = { ...reaction, turn: { ...reaction.turn!, finalReaction: true as const, deadline: 3_000 } };
+  assert.equal(createBotScheduler(() => 1_999).plan(final, 0, true)?.at, 2_999);
+  assert.equal(createBotScheduler(() => 2_000).plan(final, 0, true), undefined);
 });
 
 test("un bot ne mémorise que les cartes autorisées et ignore les valeurs cachées", () => {
@@ -77,7 +76,7 @@ test("un bot ne mémorise que les cartes autorisées et ignore les valeurs cach�
     { ...player, cards: [card("5"), card("6"), card("2"), card("A")] }) };
   assert.deepEqual(nextBot(state), nextBot(hiddenChanged));
   const reaction = presentDiscard({ ...state, currentPlayerId: "bob" }, [card("Q", "visible")], 0);
-  assert.equal(nextBot(reaction), null);
+  assert.equal(createBotScheduler().plan(reaction, 0), undefined);
   const played = step(state);
   assert.ok(played.players[0].botMemory?.some(({ face }) => face.rank === "3"));
 });
@@ -110,7 +109,7 @@ test("un bot cible le joueur le plus proche de la victoire et apprend seulement 
   assert.deepEqual(nextBot(selecting)?.action,
     { kind: "power-card", target: { playerId: "alice", position: 0 }, handVersion: 0 });
   const pending = step(selecting, 3_000);
-  assert.equal(nextBot(pending, 3_499), null);
+  assert.equal(nextBot(pending), null);
   const swapped = expireTurn(pending, 1, 3_500);
   assert.equal(swapped.players[0].cards[2].rank, "2");
   assert.equal(swapped.players[1].cards[0].rank, "Q");
@@ -146,8 +145,9 @@ test("le bot annonce Dutch avec une main faible et une marge sur chaque adversai
 test("les bots réagissent selon la variante puis restent présents à la manche suivante", () => {
   const base = presentDiscard({ ...table(["6", "Q", "K"]), currentPlayerId: "bob" }, [card("6", "top")], 0);
   const adjacent = { ...base, variants: { ...base.variants, plusMinusOne: true } };
-  assert.equal(nextBot(adjacent), null);
-  const reacted = step(base);
+  const clock = createBotScheduler(() => 900);
+  assert.equal(clock.plan(adjacent, 0), undefined);
+  const reacted = wake(clock, base, 0, 900);
   assert.equal(reacted.players[0].cards.length, 2);
   assert.equal(reacted.cardMotion?.move.kind, "reaction");
   const result = finishRound(reacted, 1_200);
@@ -156,44 +156,119 @@ test("les bots réagissent selon la variante puis restent présents à la manche
   assert.equal(next.players[0].cards.length, 4);
 });
 
-test("deux bots ne peuvent enchaîner leurs réactions qu’avec Pose infinie", () => {
+function competingBots(infinitePose = false) {
   const base = table(["6", "K"]);
-  const state = presentDiscard({
+  return presentDiscard({
     ...base,
     currentPlayerId: "bob",
+    variants: { ...base.variants, infinitePose },
     players: base.players.map((player) => player.id === "alice"
       ? rememberHand({ ...player, isBot: true, cards: [card("6", "second"), ...player.cards] }) : player),
   }, [card("6", "top")], 0);
-  const first = step(state);
-  assert.equal(first.reaction.notice?.playerId, "bot");
-  assert.equal(nextBot(first), null);
+}
 
-  const infinite = { ...first, variants: { ...first.variants, infinitePose: true } };
-  const second = step(infinite, 2_100);
-  assert.equal(second.reaction.notice?.playerId, "alice");
-  assert.equal(second.discardPile.at(-1)?.id, "second");
+test("les bots réagissent dans l’ordre de leur propre délai, avec ou sans Pose infinie", () => {
+  for (const infinite of [false, true]) {
+    const state = competingBots(infinite);
+    const samples: string[] = [];
+    const clock = createBotScheduler((id) => {
+      samples.push(id);
+      return id === "alice" ? 800 : 1_000;
+    });
+    const first = wake(clock, state, 0, 800);
+    assert.deepEqual(samples, ["bot", "alice"]);
+    assert.equal(first.reaction.notice?.playerId, "alice");
+    const second = wake(clock, first, 800, 1_000);
+    assert.equal(second === first, !infinite);
+    assert.equal(second.reaction.notice?.playerId, infinite ? "bot" : "alice");
+  }
 });
 
-test("les bots tirent chacun un délai entre 0,5 et 4 secondes à partir de la défausse", () => {
+test("les bots tirent un délai entre 0,5 et 2 secondes, conservé pendant une pause", () => {
   assert.equal(getBotReactionDelay(() => 0), 500);
-  assert.equal(getBotReactionDelay(() => 0.5), 2_250);
-  assert.equal(getBotReactionDelay(() => 1 - Number.EPSILON), 4_000);
-  const base = table(["6", "K"]);
-  const state = presentDiscard({
-    ...base,
-    currentPlayerId: "bob",
-    players: base.players.map((player) => player.id === "alice"
-      ? rememberHand({ ...player, isBot: true, cards: [card("6", "second"), ...player.cards] }) : player),
-  }, [card("6", "top")], 1_000);
+  assert.equal(getBotReactionDelay(() => 0.5), 1_250);
+  assert.equal(getBotReactionDelay(() => 1 - Number.EPSILON), 2_000);
+  const state = competingBots();
+  const clock = createBotScheduler((id) => id === "alice" ? 800 : 2_000);
+  assert.equal(clock.plan(state, 0)?.at, 800);
+  assert.equal(clock.plan(resumeGameClock(state, 5_000), 5_500)?.at, 5_800);
+});
 
-  const delayFor = (id: string) => id === "alice" ? 2_400 : 4_000;
-  assert.deepEqual(getBotStep(state, 1_500, delayFor), {
-    playerId: "alice", delay: 1_900, action: { kind: "reaction", reference: 1, position: 0, handVersion: 0 },
-  });
-  assert.equal(getBotStep(resumeGameClock(state, 5_000), 6_500, delayFor)?.delay, 1_900);
-  assert.equal(getBotStep(state, 5_001, delayFor), null);
+test("une réaction en préparation et la réflexion du bot actif avancent en parallèle", () => {
+  const base = competingBots();
+  const state = { ...base, currentPlayerId: "alice", drawPile: [card("Q", "drawn")],
+    players: base.players.map((player) => player.id === "alice" ? { ...player, botMemory: [] } : player) };
+  const clock = createBotScheduler((id) => id === "bot" ? 1_200 : 1_850);
+  const drawn = wake(clock, state, 0, 650);
+  assert.equal(drawn.turn?.drawnCard?.id, "drawn");
+  const reacted = wake(clock, drawn, 650, 1_200);
+  assert.equal(reacted.reaction.notice?.playerId, "bot");
+  const discarded = wake(clock, reacted, 1_200, 1_470);
+  assert.equal(discarded.discardPile.at(-1)?.id, "drawn");
+});
 
-  const final = { ...state, turn: { ...state.turn!, finalReaction: true as const, deadline: 4_000 } };
-  assert.equal(getBotStep(final, 1_500, delayFor)?.playerId, "alice");
-  assert.equal(getBotStep(final, 1_500, () => 3_000), null);
+test("un bot répond à la défausse humaine dans les 250 ms avec la pénalité commune", () => {
+  const base = competingBots();
+  const state = { ...base, turn: { ...base.turn!, drawnCard: card("2", "human-draw") } };
+  const clock = createBotScheduler((id) => id === "bot" ? 1_000 : 1_500);
+  assert.equal(clock.plan(state, 0)?.at, 1_000);
+  const human = playTurn(state, "bob", state.turn!.number, { kind: "discard" }, 750);
+  assert.equal(human.discardPile.at(-1)?.id, "human-draw");
+  const newer = presentDiscard(human, [...human.discardPile, card("8", "newer")], 850);
+  const bot = newer.players[0];
+  const event = clock.plan(newer, 850)!;
+  assert.equal(event.at, 1_000);
+  const penalized = event.take()!(newer, 1_000);
+  assert.equal(event.take(), undefined);
+  assert.deepEqual(penalized.reaction.notice, { playerId: "bot", outcome: "penalty" });
+  assert.equal(penalized.players[0].cards.length, bot.cards.length + 1);
+  assert.equal(penalized.discardPile.at(-1)?.id, "newer");
+  assert.equal(playTurn(newer, "bob", 1, { kind: "reaction", reference: 1, position: 0, handVersion: 0 }, 1_000), newer);
+});
+
+test("une deuxième défausse ne prolonge pas la fenêtre et le bot réévalue ensuite la pile", () => {
+  const state = competingBots(true);
+  const clock = createBotScheduler((id) => id === "bot" ? 1_200 : 1_600);
+  clock.plan(state, 0);
+  const changed = presentDiscard(state, [...state.discardPile, card("9", "first-change")], 650);
+  const newer = presentDiscard(changed, [...changed.discardPile, card("K", "second-change")], 800);
+  assert.equal(wake(clock, newer, 800, 900), newer);
+  const reacted = wake(clock, newer, 900, 2_100);
+  assert.equal(reacted.reaction.notice?.outcome, "played");
+  assert.equal(reacted.discardPile.at(-1)?.rank, "K");
+});
+
+test("la fin de manche et le départ d’un bot invalident leurs réactions en attente", () => {
+  const state = competingBots();
+  const clock = createBotScheduler((id) => id === "alice" ? 800 : 1_000);
+  const event = clock.plan(state, 0)!;
+  const left = applyDepartures(state, new Set(["bot", "bob"]), 350);
+  assert.equal(event.take()!(left, 800), left);
+  const last = clock.plan(left, 800)!;
+  const result = finishRound(left, 950);
+  assert.equal(last.take()!(result, 1_000), result);
+  assert.equal(clock.plan(result, 1_000), undefined);
+
+  const ending = { ...state, players: state.players.map((player) => player.id === "alice"
+    ? { ...player, cards: player.cards.slice(0, 1) } : player) };
+  const won = wake(clock, ending, 0, 800);
+  assert.equal(won.phase, "results");
+  assert.equal(clock.plan(won, 800), undefined);
+});
+
+test("une table de bots avance en gardant la temporisation de l’échange", () => {
+  const base = competingBots();
+  let state: GameState = { ...base, players: base.players.map((player) => ({ ...player, isBot: true })),
+    cardMotion: { id: 1, at: 0, move: { kind: "swap", targets: [{ playerId: "bot", position: 0 }, { playerId: "bob", position: 0 }] } } };
+  const clock = createBotScheduler(() => 500, () => 0);
+  let time = 0;
+  for (let i = 0; i < 10; i++) {
+    const event = clock.plan(state, time)!;
+    if (i === 0) assert.equal(event.at, 500);
+    if (i === 2) assert.equal(event.at, SWAP_SETTLE_MS);
+    assert.ok(event.at - time < 2_000);
+    time = event.at;
+    state = event.take()?.(state, time) ?? state;
+  }
+  assert.ok(state.turn!.number >= 3);
 });
