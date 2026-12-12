@@ -14,7 +14,7 @@ export type ReactionAction = {
 };
 
 const circularRanks: CardRank[] = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
-export const BOT_REACTION_GRACE_MS = 250;
+export const BOT_REACTION_GRACE_MS = 200;
 
 export function matchesDiscard(card: CardRank, reference: CardRank, plusMinusOne: boolean) {
   if (!plusMinusOne) return card === reference;

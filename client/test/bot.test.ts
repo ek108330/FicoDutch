@@ -207,18 +207,20 @@ test("une réaction en préparation et la réflexion du bot actif avancent en pa
   assert.equal(discarded.discardPile.at(-1)?.id, "drawn");
 });
 
-test("un bot répond à la défausse humaine dans les 250 ms avec la pénalité commune", () => {
+test("un bot peut encore recevoir une pénalité exactement 200 ms après la défausse humaine", () => {
   const base = competingBots();
   const state = { ...base, turn: { ...base.turn!, drawnCard: card("2", "human-draw") } };
   const clock = createBotScheduler((id) => id === "bot" ? 1_000 : 1_500);
   assert.equal(clock.plan(state, 0)?.at, 1_000);
-  const human = playTurn(state, "bob", state.turn!.number, { kind: "discard" }, 750);
+  const human = playTurn(state, "bob", state.turn!.number, { kind: "discard" }, 800);
   assert.equal(human.discardPile.at(-1)?.id, "human-draw");
   const newer = presentDiscard(human, [...human.discardPile, card("8", "newer")], 850);
   const bot = newer.players[0];
   const event = clock.plan(newer, 850)!;
   assert.equal(event.at, 1_000);
-  const penalized = event.take()!(newer, 1_000);
+  const apply = event.take()!;
+  const penalized = apply(newer, 1_000);
+  assert.equal(apply(newer, 1_001), newer);
   assert.equal(event.take(), undefined);
   assert.deepEqual(penalized.reaction.notice, { playerId: "bot", outcome: "penalty" });
   assert.equal(penalized.players[0].cards.length, bot.cards.length + 1);
@@ -226,14 +228,14 @@ test("un bot répond à la défausse humaine dans les 250 ms avec la pénalité 
   assert.equal(playTurn(newer, "bob", 1, { kind: "reaction", reference: 1, position: 0, handVersion: 0 }, 1_000), newer);
 });
 
-test("une deuxième défausse ne prolonge pas la fenêtre et le bot réévalue ensuite la pile", () => {
+test("une tentative prévue après 201 ms est annulée, même après une deuxième défausse", () => {
   const state = competingBots(true);
-  const clock = createBotScheduler((id) => id === "bot" ? 1_200 : 1_600);
+  const clock = createBotScheduler((id) => id === "bot" ? 851 : 1_600);
   clock.plan(state, 0);
   const changed = presentDiscard(state, [...state.discardPile, card("9", "first-change")], 650);
   const newer = presentDiscard(changed, [...changed.discardPile, card("K", "second-change")], 800);
-  assert.equal(wake(clock, newer, 800, 900), newer);
-  const reacted = wake(clock, newer, 900, 2_100);
+  assert.equal(wake(clock, newer, 800, 850), newer);
+  const reacted = wake(clock, newer, 850, 1_701);
   assert.equal(reacted.reaction.notice?.outcome, "played");
   assert.equal(reacted.discardPile.at(-1)?.rank, "K");
 });
@@ -258,11 +260,15 @@ test("la fin de manche et le départ d’un bot invalident leurs réactions en a
 
 test("une table de bots avance en gardant la temporisation de l’échange", () => {
   const base = competingBots();
-  let state: GameState = { ...base, players: base.players.map((player) => ({ ...player, isBot: true })),
+  const players = base.players.map((player) => player.id === "bot"
+    ? rememberHand({ ...player, cards: [player.cards[0], card("Q", "held")] })
+    : { ...player, isBot: true as const });
+  let state: GameState = { ...base, players,
+    drawPile: ["draw-three", "draw-two", "draw-one"].map((id) => ({ id, rank: "K", suit: "hearts" })),
     cardMotion: { id: 1, at: 0, move: { kind: "swap", targets: [{ playerId: "bot", position: 0 }, { playerId: "bob", position: 0 }] } } };
   const clock = createBotScheduler(() => 500, () => 0);
   let time = 0;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 10 && state.turn!.number < 4; i++) {
     const event = clock.plan(state, time)!;
     if (i === 0) assert.equal(event.at, 500);
     if (i === 2) assert.equal(event.at, SWAP_SETTLE_MS);
@@ -270,5 +276,5 @@ test("une table de bots avance en gardant la temporisation de l’échange", () 
     time = event.at;
     state = event.take()?.(state, time) ?? state;
   }
-  assert.ok(state.turn!.number >= 3);
+  assert.equal(state.turn!.number, 4);
 });
