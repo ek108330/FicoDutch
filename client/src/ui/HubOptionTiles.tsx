@@ -7,25 +7,29 @@ const optionTips: Partial<Record<HubOption, string>> = {
   isUnranked: "Manche d’entraînement sans effet sur le RN, les statistiques et les récompenses.",
 };
 
-export default function HubOptionTiles({ options, hostHasAccount, label = "Options de partie", withRanking = false, onToggle }: {
+export default function HubOptionTiles({ options, hostHasAccount, label = "Options de partie", withRanking = false, id, hidden, disabled, onToggle }: {
   options: HubOptions;
   hostHasAccount: boolean;
   label?: string;
   withRanking?: boolean;
+  id?: string;
+  hidden?: boolean;
+  disabled?: boolean;
   onToggle: (option: HubOption) => void;
 }) {
-  return <div className={`variant-grid hub-option-tiles${withRanking ? " hub-options-with-ranking" : ""}`} role="group" aria-label={label}>
+  return <div className={`variant-grid hub-option-tiles${withRanking ? " hub-options-with-ranking" : ""}`} role="group" aria-label={label}
+    id={id} hidden={hidden}>
     {optionKeys.filter((option) => withRanking || option !== "isUnranked").map((option) => {
       if (option === "botDifficulty") {
         const difficulty = options.botDifficulty ?? "easy";
-        return <button key={option} type="button" data-bot-difficulty={difficulty}
-          title="Changer le niveau des bots" onClick={() => onToggle(option)}>
+        return <button key={option} type="button" data-bot-difficulty={difficulty} disabled={disabled}
+          title={disabled ? undefined : "Changer le niveau des bots"} onClick={() => onToggle(option)}>
           {labels.botDifficulty[difficulty].label}
         </button>;
       }
       const active = !!options[option];
       const needsAccount = option === "isFriendsOnly" && !hostHasAccount;
-      return <button key={option} type="button" aria-pressed={active} disabled={needsAccount && !active}
+      return <button key={option} type="button" aria-pressed={active} disabled={disabled || (needsAccount && !active)}
         title={needsAccount && !active ? "Connecte-toi à un compte pour créer un Hub Amis." : optionTips[option]}
         onClick={() => onToggle(option)}>
         {labels[option]}

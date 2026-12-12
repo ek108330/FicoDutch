@@ -11,6 +11,8 @@ import RatingBadge from "./RatingBadge";
 import { TournamentMedal } from "./TournamentTiles";
 import FriendsPanel from "./FriendsPanel";
 import type { useFriends } from "../network/useFriends";
+import { useLobbyLayout } from "./useLobbyLayout";
+import "./HubLobby.css";
 
 type Props = {
   hub: Hub;
@@ -85,12 +87,16 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
   onStart, onAddBot, onLeave, onUpdate, onCycleBotDifficulty, onRemove, onDecision }: Props) {
   const theme = usePersonalTheme();
   const playerActionsTitle = useId();
+  const optionsId = useId();
   const playerActions = useRef<HTMLDialogElement>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>();
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const layout = useLobbyLayout();
   const selectedPlayer = isHost
     ? hub.players.find((player) => player.id === selectedPlayerId && !player.isHost)
     : undefined;
   const hostHasAccount = !!hub.players.find((player) => player.isHost)?.accountId;
+  const settingsDisabled = !isHost || !connected;
 
   useEffect(() => {
     const dialog = playerActions.current;
@@ -104,8 +110,8 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
     return () => window.removeEventListener("ficodutch:back", closePlayerActions);
   }, []);
 
-  return <>
-    <section className={`home-panel lobby-panel${hub.isPrivate ? " private-lobby" : ""}`} aria-labelledby="lobby-title">
+  return <div className="lobby-layout" ref={layout}>
+    <section className="home-panel lobby-panel" aria-labelledby="lobby-title">
       <header className="lobby-heading">
         <h1 id="lobby-title">{hub.name}</h1>
         <button type="button" className="lobby-ranking-mode" disabled={!isHost || !connected || hub.gameStarted}
@@ -114,21 +120,27 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
           {hub.isUnranked ? "Non classé" : "Classé"}
         </button>
       </header>
-      <fieldset className="hub-settings" aria-label="Paramètres de la partie" disabled={!isHost || !connected}>
-        <EndThresholdSetting value={hub.endThreshold} onChange={(endThreshold) => onUpdate(hub.variants, endThreshold)} />
-        <div className="variant-grid" role="group" aria-label="Variantes">
-          {variantKeys.map((key) => (
-            <button key={key} type="button" aria-pressed={hub.variants[key]}
-              onClick={() => onUpdate({ ...hub.variants, [key]: !hub.variants[key] }, hub.endThreshold)}>
-              {VARIANT_LABELS[key]}
-            </button>
-          ))}
+      <fieldset className="hub-settings" aria-label="Paramètres de la partie">
+        <EndThresholdSetting value={hub.endThreshold} disabled={settingsDisabled}
+          onChange={(endThreshold) => onUpdate(hub.variants, endThreshold)} />
+        <div className="variant-grid lobby-choice-row">
+          <div className="variant-grid" role="group" aria-label="Variantes" hidden={optionsOpen}>
+            {variantKeys.map((key) => (
+              <button key={key} type="button" aria-pressed={hub.variants[key]} disabled={settingsDisabled}
+                onClick={() => onUpdate({ ...hub.variants, [key]: !hub.variants[key] }, hub.endThreshold)}>
+                {VARIANT_LABELS[key]}
+              </button>
+            ))}
+          </div>
+          <HubOptionTiles id={optionsId} hidden={!optionsOpen} disabled={settingsDisabled}
+            options={hub} hostHasAccount={hostHasAccount} label="Options du Hub"
+            onToggle={(option) => {
+              if (option === "botDifficulty") onCycleBotDifficulty();
+              else onUpdate(hub.variants, hub.endThreshold, { [option]: !hub[option] });
+            }} />
+          <button type="button" className="result-options-toggle" aria-expanded={optionsOpen} aria-controls={optionsId}
+            onClick={() => setOptionsOpen((open) => !open)}>Options</button>
         </div>
-        <HubOptionTiles options={hub} hostHasAccount={hostHasAccount} label="Options du Hub"
-          onToggle={(option) => {
-            if (option === "botDifficulty") onCycleBotDifficulty();
-            else onUpdate(hub.variants, hub.endThreshold, { [option]: !hub[option] });
-          }} />
       </fieldset>
       <div className="lobby-body">
         <div className="lobby-roster">
@@ -161,7 +173,7 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
         </div>
         {hub.isPrivate && <AdmissionQueue requests={hub.joinRequests ?? []} connected={connected}
           onDecision={isHost ? onDecision : undefined} />}
-        <LobbyChat key={hub.id} hubId={hub.id} connected={connected} players={hub.players} />
+        <LobbyChat key={hub.id} hubId={hub.id} connected={connected} players={hub.players} followLatestOnResize />
       </div>
       <footer className="lobby-footer">
         {awaitingPeers && <PlayerConnectionNotice />}
@@ -191,5 +203,5 @@ export default function HubLobby({ hub, connected, awaitingPeers, usingRelay, is
       </dialog>}
     </section>
     {isHost && friendDirectory && <FriendsPanel directory={friendDirectory} navigate={navigate} connected={connected} hub={hub} />}
-  </>;
+  </div>;
 }

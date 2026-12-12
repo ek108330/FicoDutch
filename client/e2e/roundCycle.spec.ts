@@ -2,7 +2,7 @@ import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { cueLevels, expectMusic, heardCues, heardTone, musicDuration, musicMix, observeAudio, observeVibration } from "./audioFlow";
 import { closeSettings, discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openSettings,
-  openTwoPlayerHub, expectLocalTurn, expectClockFromTop } from "./tableFlow";
+  openTwoPlayerHub, expectLocalTurn, expectClockFromTop, showHubOptions } from "./tableFlow";
 
 const next = (page: Page) => page.getByRole("button", { name: "Manche suivante" });
 const resultTitle = (page: Page) => page.locator(".result-screen").getByRole("heading", { level: 1 });
@@ -116,10 +116,11 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
       };
     });
     const start = await openTwoPlayerHub(host, guest, "AliceManches", "BobManches");
+    await expect(sixCards(host)).toHaveCSS("background-color", "rgb(25, 61, 45)");
+    await Promise.all([showHubOptions(host), showHubOptions(guest)]);
     const lobbyOptions = host.getByRole("group", { name: "Options du Hub" });
     await expect(lobbyOptions.getByRole("button")).toHaveCount(4);
     await expect(botLevel(host, "facile")).toHaveCSS("background-color", "rgb(37, 67, 101)");
-    await expect(sixCards(host)).toHaveCSS("background-color", "rgb(25, 61, 45)");
     await botLevel(host, "facile").click();
     await expect(botLevel(host, "standard")).toHaveCSS("background-color", "rgb(164, 223, 244)");
     await host.screenshot({ path: testInfo.outputPath("options-et-variantes-hub.png") });
@@ -129,6 +130,7 @@ test("deux manches jusqu’au seuil puis nouvelle partie à zéro dans le même 
     await expect(botLevel(guest, "débutant")).toBeDisabled();
     await botLevel(host, "débutant").click();
     await expect(botLevel(guest, "facile")).toBeDisabled();
+    await Promise.all([showHubOptions(host, false), showHubOptions(guest, false)]);
     const menuTrack = /^menu-(harp|loading)\.mp3$/;
     await expectMusic(guest, menuTrack, true);
     await sendMessage(host, "Prêts pour la première manche ?");

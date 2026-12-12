@@ -945,7 +945,7 @@ function App() {
     const isHost = currentHub?.hostId === playerId;
     const previewListing = hubs.find(({ id, isPrivate }) => id === previewHub?.id && !isPrivate);
     return (
-      <main className="home-page" data-theme={theme} data-home-entry={homeEntry || undefined}>
+      <main className="home-page" data-theme={theme} data-home-entry={homeEntry || undefined} data-hub-lobby={!!currentHub || undefined}>
         {theme === "noel" && <div className="home-snow" aria-hidden="true" />}
         <header className="top-bar home-top-bar">
           <div className="brand">

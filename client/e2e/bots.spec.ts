@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeTurn, closeSettings, discard, drawDeck, expectScreenFits, expectLocalTurn,
-  chooseHomeTheme, fixDeckOrder, openLobby, openManagement, openSettings, openTwoPlayerHub } from "./tableFlow";
+  chooseHomeTheme, fixDeckOrder, openLobby, openManagement, openSettings, openTwoPlayerHub, showHubOptions } from "./tableFlow";
 
 test("deux joueurs gardent leur thème et voient le même nom de bot", async ({ page: host, browser, baseURL }, testInfo) => {
   test.setTimeout(55_000);
@@ -184,6 +184,7 @@ for (const [index, { level, sample, reactionDelay, turnDelay }] of timingScenari
     const adjacent = page.getByRole("button", { name: "+1 / -1", exact: true });
     await adjacent.click();
     await expect(adjacent).toHaveAttribute("aria-pressed", "true");
+    await showHubOptions(page);
     for (const previous of timingScenarios.slice(0, index)) {
       await page.getByRole("button", { name: `Bot ${previous.level}`, exact: true }).click();
     }
@@ -248,6 +249,7 @@ test("une réaction valide pendant la pioche du bot laisse le bot terminer son t
   await page.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
   await page.getByRole("button", { name: "6 cartes", exact: true }).click();
   await expect(page.getByRole("button", { name: "6 cartes", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await showHubOptions(page);
   await page.getByRole("button", { name: "Partie anonyme" }).click();
   await expect(page.getByRole("button", { name: "Partie anonyme" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Bot facile", exact: true }).click();

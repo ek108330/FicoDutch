@@ -1,0 +1,93 @@
+#root:has(.home-page[data-hub-lobby]) {
+  min-height: 0;
+}
+
+.home-page[data-hub-lobby] {
+  height: var(--hub-viewport-height, 100dvh);
+}
+
+.home-page[data-hub-lobby] .home-top-bar {
+  padding-block-end: 2px;
+}
+
+.home-page[data-hub-lobby] .home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px var(--home-edge);
+  overscroll-behavior: contain;
+}
+
+.lobby-layout {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 5px;
+  width: min(100%, var(--home-panel-width));
+  min-height: 100%;
+}
+
+.lobby-layout .lobby-panel {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  max-height: none;
+  padding-block: 8px;
+}
+
+.lobby-layout .lobby-body,
+.lobby-layout .lobby-chat {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.lobby-layout .chat-log {
+  --chat-log-floor: calc(3lh + 2 * var(--chat-message-gap) + 2 * var(--chat-log-padding) + 2px);
+  flex: 1 0 auto;
+  height: var(--chat-log-floor);
+  min-height: var(--chat-log-floor);
+  max-height: none;
+}
+
+.lobby-layout .home-friends-list {
+  max-height: var(--hub-list-limit, calc(2.5 * var(--friend-row) + 2 * var(--friend-gap)));
+}
+
+.lobby-choice-row {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  min-height: 31px;
+}
+
+.lobby-choice-row > .variant-grid {
+  grid-column: 1 / span 4;
+  min-width: 0;
+}
+
+.lobby-choice-row > [hidden] { display: none; }
+.lobby-choice-row > .result-options-toggle { grid-column: 5; }
+
+.lobby-choice-row button {
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (width < 700px) {
+  .lobby-choice-row { min-height: calc(2 * 0.76rem * 1.12 + 8px); }
+}
+
+@media (width < 320px) {
+  .lobby-choice-row { min-height: calc(3 * 0.76rem * 1.12 + 8px); }
+}
+
+@media (pointer: coarse) {
+  .lobby-layout .chat-composer input { font-size: 16px; }
+}
+
+@media (min-width: 600px) {
+  .lobby-players:has(li:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

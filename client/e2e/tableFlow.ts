@@ -33,6 +33,12 @@ export async function expectScreenFits(page: Page) {
   expect(overflow.vertical, "débordement vertical").toBeLessThanOrEqual(1);
 }
 
+export async function showHubOptions(page: Page, open = true) {
+  const toggle = page.getByRole("button", { name: "Options", exact: true });
+  if ((await toggle.getAttribute("aria-expanded") === "true") !== open) await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", String(open));
+}
+
 const guestNames = new Map<string, string>();
 
 export function guestName(label: string) {

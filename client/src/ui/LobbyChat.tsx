@@ -7,7 +7,8 @@ import EmojiButtons from "./EmojiButtons";
 import { TournamentMedal } from "./TournamentTiles";
 import type { HubPlayer } from "../../../shared/hubTypes";
 
-type Props = { hubId: string; connected: boolean; playerNames?: Record<string, { pseudo: string }>; players?: readonly HubPlayer[] };
+type Props = { hubId: string; connected: boolean; playerNames?: Record<string, { pseudo: string }>; players?: readonly HubPlayer[];
+  followLatestOnResize?: boolean };
 const chatTime = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const systemActions = {
   joined: "rejoint le Hub.",
@@ -30,7 +31,7 @@ function systemMessage(message: Extract<LobbyChatMessage, { kind: "system" }>, p
   }
 }
 
-export default function LobbyChat({ hubId, connected, playerNames, players }: Props) {
+export default function LobbyChat({ hubId, connected, playerNames, players, followLatestOnResize = false }: Props) {
   const [messages, setMessages] = useState<LobbyChatMessage[]>([]);
   const [pagination, setPagination] = useState<{ connection?: string; before: number | null; loading?: boolean }>();
   const [text, setText] = useState("");
@@ -42,6 +43,7 @@ export default function LobbyChat({ hubId, connected, playerNames, players }: Pr
   const emojiPicker = useRef<HTMLDivElement>(null);
   const emojiTrigger = useRef<HTMLButtonElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
   const historyRequest = useRef<AbortController | null>(null);
   const scroll = useRef<"bottom" | { top: number; height: number } | null>(null);
   const connection = connected ? socket.id : undefined;
@@ -133,6 +135,16 @@ export default function LobbyChat({ hubId, connected, playerNames, players }: Pr
     scroll.current = null;
   }, [messages]);
 
+  useLayoutEffect(() => {
+    const box = log.current;
+    if (!followLatestOnResize || !box) return;
+    const resize = new ResizeObserver(() => {
+      if (atEnd.current) box.scrollTop = box.scrollHeight;
+    });
+    resize.observe(box);
+    return () => resize.disconnect();
+  }, [followLatestOnResize]);
+
   useEffect(() => {
     if (!emojiOpen) return;
     function dismiss(event: Event) {
@@ -203,7 +215,10 @@ export default function LobbyChat({ hubId, connected, playerNames, players }: Pr
 
   return (
     <section className="lobby-chat" aria-label="Chat du Hub">
-      <div className="chat-log" ref={log} role="log" aria-label="Messages du Hub" tabIndex={0}>
+      <div className="chat-log" ref={log} role="log" aria-label="Messages du Hub" tabIndex={0}
+        onScroll={followLatestOnResize ? ({ currentTarget }) => {
+          atEnd.current = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 2;
+        } : undefined}>
         {nextBefore !== null && <button className="chat-previous" type="button" onClick={loadPrevious}
           disabled={!connected || loadingPrevious}>{loadingPrevious ? "Chargement…" : "Messages précédents"}</button>}
         {messages.length ? (

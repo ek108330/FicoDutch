@@ -449,32 +449,6 @@ input {
   padding: 8px 10px;
 }
 
-.lobby-panel {
-  width: min(100%, 540px);
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  gap: 9px;
-}
-
-.home-content:has(.lobby-panel) {
-  grid-template-rows: minmax(0, 1fr);
-}
-
-.home-content:has(> .lobby-panel + .home-friends) {
-  align-items: stretch;
-  grid-template-rows: minmax(min-content, 1fr) auto;
-  gap: 5px;
-  padding-inline: var(--home-edge);
-}
-
-.home-content:has(> .lobby-panel + .home-friends) > :is(.lobby-panel, .home-friends) {
-  width: min(100%, var(--home-panel-width));
-}
-
-.lobby-panel.private-lobby {
-  align-self: stretch;
-}
-
 .lobby-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 .lobby-heading h1 {
@@ -507,21 +481,6 @@ input {
   font-size: 0.82rem;
   line-height: 1.3;
   color: var(--muted);
-}
-
-.lobby-body {
-  display: grid;
-  grid-template-rows: minmax(0, auto) minmax(0, 1fr);
-  gap: 7px;
-  min-width: 0;
-  min-height: 0;
-}
-
-.private-lobby .lobby-body {
-  --request-height: 40px;
-  --request-gap: 4px;
-  --admission-list-height: calc(2.5 * var(--request-height) + 2 * var(--request-gap));
-  grid-template-rows: auto minmax(0, max-content) minmax(92px, 1fr);
 }
 
 .lobby-actions {
@@ -609,13 +568,15 @@ input {
 }
 
 .admission-queue {
+  --request-height: 40px;
+  --request-gap: 4px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: var(--request-height);
   align-content: start;
   gap: var(--request-gap);
   min-height: 0;
-  max-height: var(--admission-list-height);
+  max-height: var(--hub-list-limit, calc(2.5 * var(--request-height) + 2 * var(--request-gap)));
   overflow: auto;
   overscroll-behavior: contain;
   margin: 0;
@@ -774,6 +735,8 @@ input {
 .lobby-actions > .lobby-leave:not(:only-child) { flex-grow: 0.55; }
 
 .lobby-chat {
+  --chat-message-gap: 3px;
+  --chat-log-padding: 6px;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   gap: 5px;
@@ -786,15 +749,13 @@ input {
 .chat-log {
   height: clamp(38px, 15dvh, 115px);
   max-height: 100%;
-  padding: 6px 8px;
+  padding: var(--chat-log-padding) 8px;
   border: 1px solid var(--line);
   border-radius: 7px;
   background: #fff;
   color: #172d22;
   overflow-wrap: anywhere;
 }
-
-.private-lobby .chat-log { height: 100%; }
 
 .chat-previous {
   display: block;
@@ -810,7 +771,7 @@ input {
 
 .chat-log ol {
   display: grid;
-  gap: 3px;
+  gap: var(--chat-message-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -933,12 +894,6 @@ input {
   .lobby-players li { font-size: 0.78rem; }
 }
 
-@media (orientation: portrait) and (max-height: 600px) {
-  .home-content:has(.lobby-panel) { padding-block: 6px; }
-  .lobby-panel { gap: 5px; padding-block: 9px; }
-  .lobby-panel:not(.private-lobby) .chat-log { height: clamp(46px, 12dvh, 72px); }
-}
-
 @media (orientation: landscape) and (max-height: 500px) {
   .top-bar {
     min-height: 50px;
@@ -948,21 +903,7 @@ input {
 
   .home-top-bar .brand { --brand-height: 77px; }
 
-  .lobby-panel {
-    grid-template: "heading body" auto "settings body" auto "actions body" 1fr / minmax(0, 1.1fr) minmax(0, 1.25fr);
-    width: min(100%, 720px);
-    padding: 12px;
-  }
-
-  .lobby-heading { grid-area: heading; }
   .lobby-heading h1 { font-size: clamp(1.3rem, 3.6vw, 1.65rem); }
-  .hub-settings { grid-area: settings; }
-  .lobby-body { grid-area: body; }
-  .lobby-footer { grid-area: actions; align-self: end; }
-
-  .lobby-players:has(li:nth-child(5)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 .rules-page {
@@ -1212,6 +1153,7 @@ input {
 }
 
 .hub-option-tiles button,
+.variant-grid .result-options-toggle,
 .round-results .result-variant-tiles .result-options-toggle {
   min-height: 27px;
   border-color: #789cc3;
@@ -1222,6 +1164,7 @@ input {
 
 .hub-option-tiles button[aria-pressed="true"],
 .hub-option-tiles button[data-bot-difficulty]:not([data-bot-difficulty="easy"]),
+.variant-grid .result-options-toggle[aria-expanded="true"],
 .round-results .result-variant-tiles .result-options-toggle[aria-expanded="true"] {
   border-color: #77bddf;
   background: #a4dff4;
@@ -3587,7 +3530,7 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 .result-actions .threshold-setting span { color: var(--tile-accent); }
 .result-actions .threshold-setting input { height: 20px; accent-color: #f3de9a; }
 
-.round-results .result-variants button {
+:is(.round-results .result-variants, .lobby-choice-row > [aria-label="Variantes"]) button {
   position: relative;
   min-height: 31px;
   padding: 3px 2px;

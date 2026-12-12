@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { io } from "socket.io-client";
 import type { HubAdmission, HubDirectorySnapshot, HubMembership } from "../../shared/hubTypes";
 import roundTiming from "../../shared/roundTiming.json" with { type: "json" };
-import { chooseHomeTheme, discard, drawDeck, drawnCard, expectScreenFits, fixDeckOrder, openLobby, openSettings, openTwoPlayerHub } from "./tableFlow";
+import { chooseHomeTheme, discard, drawDeck, drawnCard, expectScreenFits, fixDeckOrder, openLobby, openSettings, openTwoPlayerHub, showHubOptions } from "./tableFlow";
 
 const privateHub = (page: Page) => page.locator(".hub-item").filter({ hasText: `Hub de ${guestName("SalonPrive")}` });
 const requestAdmission = (page: Page) => privateHub(page).getByRole("button", { name: "Rejoindre" }).click();
@@ -22,8 +22,13 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au lan
     const privateSetting = host.getByRole("button", { name: "Hub Privé" });
     const options = host.getByRole("group", { name: "Options du Hub" });
     const variants = host.getByRole("group", { name: "Variantes", exact: true });
-    const [optionBox, variantBox] = await Promise.all([options.boundingBox(), variants.boundingBox()]);
-    expect(optionBox!.y).toBeGreaterThan(variantBox!.y + variantBox!.height);
+    await expect(options).toBeHidden();
+    const variantBox = await variants.boundingBox();
+    await host.screenshot({ path: testInfo.outputPath("hub-public-variantes-portrait.png") });
+    await showHubOptions(host);
+    await expect(variants).toBeHidden();
+    expect(await options.boundingBox()).toEqual(variantBox);
+    expect((await host.getByRole("button", { name: "Options", exact: true }).boundingBox())!.y).toBe(variantBox!.y);
     const tiles = options.getByRole("button");
     await expect(tiles).toHaveCount(4);
     for (const tile of await options.locator("[aria-pressed]").all()) await expect(tile).toHaveAttribute("aria-pressed", "false");
@@ -58,6 +63,7 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au lan
     await guest.screenshot({ path: testInfo.outputPath("accueil-hub-prive.png") });
     await host.getByRole("button", { name: `Accepter ${guestName("InvitePrive")}` }).click();
     await expect(guest.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(2);
+    await showHubOptions(guest);
     await expect(guest.getByRole("button", { name: "Hub Privé" })).toBeDisabled();
     await expect(guest.getByRole("button", { name: "Bot standard", exact: true })).toBeDisabled();
     await expect(guest.getByText("Aucune demande en attente", { exact: true })).toBeVisible();
@@ -115,6 +121,7 @@ test("une longue file privée affiche les demandes récentes en premier et les a
   try {
     await chooseHomeTheme(host, "Noël");
     await host.getByRole("button", { name: "Créer un Hub" }).click();
+    await showHubOptions(host);
     const privateSetting = host.getByRole("button", { name: "Hub Privé" });
     const start = host.getByRole("button", { name: "Lancer la partie" });
     const cancel = host.getByRole("button", { name: "Annuler", exact: true });

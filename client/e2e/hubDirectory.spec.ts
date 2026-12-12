@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { guestName, openLobby } from "./tableFlow";
+import { guestName, openLobby, showHubOptions } from "./tableFlow";
 
 type Frame = [string, { hub?: { id: string }; updates?: Record<string, unknown>[] }];
 
@@ -43,6 +43,7 @@ test("le répertoire, l’aperçu en direct et l’état des Hubs sont distribu�
     await expect(preview.getByText("6 cartes")).toHaveAttribute("data-active", "true");
     await visitor.screenshot({ path: testInfo.outputPath("02-apercu-actualise.png") });
 
+    await showHubOptions(host);
     await host.getByRole("button", { name: "Hub Privé" }).click();
     await expect(preview).toHaveCount(0);
     await expect(first).toContainText("Hub Privé");
