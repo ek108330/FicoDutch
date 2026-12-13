@@ -173,6 +173,67 @@ const timingScenarios = [
   { level: "débutant", sample: 0.65, reactionDelay: 3_300, turnDelay: 2_820 },
 ];
 
+const strategyScenarios = [
+  { name: "standard-portrait", expert: false, viewport: { width: 360, height: 640 }, mobile: true },
+  { name: "expert-portrait", expert: true, viewport: { width: 360, height: 780 }, mobile: true },
+  { name: "standard-ordinateur", expert: false, viewport: { width: 1280, height: 720 }, mobile: false },
+];
+
+for (const { name, expert, viewport, mobile } of strategyScenarios) {
+  test(`stratégie de chaîne du bot ${name}`, async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(45_000);
+    const page = await browser.newPage({ baseURL, viewport, deviceScaleFactor: mobile ? 3 : 1, hasTouch: mobile, isMobile: mobile });
+    try {
+      await openLobby(page, name);
+      await page.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+      await page.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
+      for (const variant of ["6 cartes", "Pose infinie"]) {
+        const toggle = page.getByRole("button", { name: variant, exact: true });
+        await toggle.click();
+        await expect(toggle).toHaveAttribute("aria-pressed", "true");
+      }
+      await showHubOptions(page);
+      await page.getByRole("button", { name: "Bot facile", exact: true }).click();
+      if (expert) await page.getByRole("button", { name: "Bot standard", exact: true }).click();
+      await expect(page.getByRole("button", { name: expert ? "Bot expert" : "Bot standard", exact: true })).toBeVisible();
+      await page.evaluate(() => {
+        // Le bot mémorise deux 6 et une Dame, puis pioche un troisième 6.
+        const picks = new Map([[50, 44], [48, 31], [46, 37], [39, 18]]);
+        let slot = 51;
+        Math.random = () => {
+          const current = slot--;
+          return current >= 1 ? ((picks.get(current) ?? current) + 0.5) / (current + 1) : 0.999;
+        };
+      });
+      await page.getByRole("button", { name: "Lancer la partie" }).click();
+      await expectLocalTurn(page, 30_000);
+
+      const botHand = page.locator(".position-top .playing-card");
+      if (expert) {
+        await expect(discard(page)).toHaveAccessibleName(/Défausse, 6 de (pique|trèfle)/, { timeout: 10_000 });
+        await expect(botHand).toHaveCount(4, { timeout: 10_000 });
+      } else {
+        await expect(discard(page)).toHaveAccessibleName("Défausse, Dame de trèfle");
+        await expect(botHand).toHaveCount(6);
+      }
+      await expectScreenFits(page);
+      await page.screenshot({ path: testInfo.outputPath(`${name}.png`) });
+      if (expert) {
+        for (const [orientation, size] of [
+          ["portrait-long", { width: 360, height: 800 }], ["paysage", { width: 640, height: 360 }],
+        ] as const) {
+          await page.setViewportSize(size);
+          await expectScreenFits(page);
+          await expect(discard(page)).toBeInViewport();
+          await page.screenshot({ path: testInfo.outputPath(`expert-${orientation}.png`) });
+        }
+      }
+    } finally {
+      await page.close();
+    }
+  });
+}
+
 for (const [index, { level, sample, reactionDelay, turnDelay }] of timingScenarios.entries()) {
   test(`Bot ${level} joue son tour et réagit dans les délais de son niveau`, async ({ page }, testInfo) => {
     test.setTimeout(40_000);

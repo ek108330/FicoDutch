@@ -89,7 +89,8 @@ export function createBotScheduler(
     const bots = state.players.filter(({ isBot, hasLeft }) => isBot && !hasLeft);
     for (const [id, reaction] of reactions) {
       const expiry = reactionExpiry(state, reaction.reference);
-      if (now > expiry || (now === expiry && Math.max(reaction.at, readyAt) > expiry) ||
+      if ((difficulty === "expert" && reaction.reference !== reference) ||
+          now > expiry || (now === expiry && Math.max(reaction.at, readyAt) > expiry) ||
           !bots.some((bot) => bot.id === id && bot.cards.some(({ id: cardId }) => cardId === reaction.cardId))) {
         reactions.delete(id);
       }
@@ -97,7 +98,7 @@ export function createBotScheduler(
     if (presentedAt !== null) {
       for (const bot of bots) {
         if (reactions.has(bot.id) || attempted.get(bot.id) === reference) continue;
-        const card = getBotReactionCard(state, bot);
+        const card = getBotReactionCard(state, bot, difficulty);
         if (card) reactions.set(bot.id, { cardId: card.id, reference,
           at: Math.max(now, readyAt, presentedAt) + reactionDelay(bot.id, difficulty) });
       }
@@ -119,10 +120,13 @@ export function createBotScheduler(
         attempted.set(playerId, reaction.reference);
         return (latest, time) => {
           if (latest.roundNumber !== state.roundNumber || latest.phase !== "playing" ||
+              (difficulty === "expert" && latest.reaction.reference !== reaction.reference) ||
               time > reactionExpiry(latest, reaction.reference)) return latest;
           const bot = latest.players.find(({ id, isBot, hasLeft }) => id === playerId && isBot && !hasLeft);
-          const position = bot?.cards.findIndex(({ id }) => id === reaction.cardId) ?? -1;
-          if (!bot || position < 0) return latest;
+          if (!bot) return latest;
+          const card = difficulty === "expert" ? getBotReactionCard(latest, bot, difficulty)?.id : reaction.cardId;
+          const position = bot.cards.findIndex(({ id }) => id === card);
+          if (position < 0) return latest;
           return playBotStep(latest, { playerId, action: { kind: "reaction",
             reference: latest.reaction.reference, position, handVersion: bot.handVersion } }, time);
         };

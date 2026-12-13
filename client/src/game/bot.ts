@@ -1,6 +1,7 @@
 import hubOptions from "../../../shared/hubOptions.json" with { type: "json" };
 import type { BotDifficulty } from "../../../shared/hubTypes";
 import { getCardValue } from "./cards.ts";
+import { canAnnounceDutch, chooseCard, chooseStrategicDiscard, chooseStrategicPower, reactionPlan, unknownPoints, type KnownHand } from "./botStrategy.ts";
 import type { BotObservation, GamePlayer, GameState, Power, PowerKind } from "./gameTypes";
 import { getHandLayout } from "./handLayout.ts";
 import { observeCard } from "./memorization.ts";
@@ -8,7 +9,6 @@ import { canTargetCard, getPowerView, isPowerTargetLocked } from "./powers.ts";
 import { canReactToDiscard, isDiscardReactionSpent, matchesDiscard } from "./reactions.ts";
 import { playTurn, type TurnAction } from "./turn.ts";
 
-const unknownPoints = 7;
 type BotAction = { playerId: string; action: TurnAction };
 type BotStep = BotAction & { delay: number };
 
@@ -39,8 +39,8 @@ function worstPosition(player: GamePlayer) {
       ? position : worst, 0);
 }
 
-function chooseCard(player: GamePlayer, position: number): TurnAction {
-  return { kind: "power-card", target: { playerId: player.id, position }, handVersion: player.handVersion };
+function readHand(bot: GamePlayer, player = bot): KnownHand {
+  return player.cards.map((_, position) => knownFace(bot, player, position));
 }
 
 function pickOpponentCard(bot: GamePlayer, opponents: GamePlayer[], kind: PowerKind, protectedId?: string) {
@@ -83,9 +83,15 @@ function playPower(state: GameState, bot: GamePlayer, opponents: GamePlayer[], w
   return selected.length ? chooseCard(target.player, target.position) : chooseCard(bot, worst);
 }
 
-export function getBotReactionCard(state: GameState, bot: GamePlayer) {
+export function getBotReactionCard(state: GameState, bot: GamePlayer, difficulty: BotDifficulty = "easy") {
   const discard = state.discardPile.at(-1);
   if (!discard || isDiscardReactionSpent(state) || !canReactToDiscard(state, bot.id)) return undefined;
+  if (difficulty === "standard" || difficulty === "expert") {
+    const hand = readHand(bot).map((face, position) =>
+      isPowerTargetLocked(state.turn?.power ?? null, bot.cards[position].id, state.dutch?.announcerId) ? undefined : face);
+    const { position } = reactionPlan(hand, discard.rank, state.variants, difficulty);
+    return position === undefined ? undefined : bot.cards[position];
+  }
   return bot.cards.find((card, index) => {
     const face = knownFace(bot, bot, index);
     return face && matchesDiscard(face.rank, discard.rank, state.variants.plusMinusOne) &&
@@ -101,12 +107,28 @@ export function getBotTurnStep(state: GameState, difficulty: BotDifficulty = "ea
   const playerId = bot.id;
   const opponents = state.players.filter(({ id, hasLeft }) => id !== playerId && !hasLeft)
     .sort((a, b) => a.cards.length - b.cards.length || estimatedScore(bot, a) - estimatedScore(bot, b) || a.totalScore - b.totalScore);
+  const strategic = difficulty === "standard" || difficulty === "expert";
   const worst = worstPosition(bot);
-  if (turn.power) return { playerId, action: playPower(state, bot, opponents, worst, turn.power), delay: 720 };
+  if (turn.power) {
+    const action = strategic ? chooseStrategicPower(state, bot, readHand(bot),
+      opponents.map((player) => ({ player, hand: readHand(bot, player) })), turn.power, difficulty) : undefined;
+    return { playerId, action: action ?? playPower(state, bot, opponents, worst, turn.power), delay: 720 };
+  }
   if (!turn.drawnCard) return {
     playerId, delay: 650,
     action: state.drawPile.length || state.discardPile.length >= 2 ? { kind: "draw", source: "deck" } : { kind: "skip-empty" },
   };
+
+  const delay = 820 + hubOptions.botDifficulty[difficulty].extraTurnPlayDelay;
+  if (strategic) {
+    const seenOpponents = opponents.map((player) => ({ player, hand: readHand(bot, player) }));
+    const choice = chooseStrategicDiscard(state, bot, readHand(bot), turn.drawnCard, seenOpponents, difficulty);
+    if (canAnnounceDutch(state, choice, seenOpponents, difficulty === "expert")) {
+      return { playerId, action: { kind: "dutch-intent", enabled: true }, delay: 630 };
+    }
+    const { position } = choice;
+    return { playerId, delay, action: position === null ? { kind: "discard" } : { kind: "replace", position, handVersion: bot.handVersion } };
+  }
 
   const drawnPoints = getCardValue(turn.drawnCard);
   const take = bot.cards.length > 0 && bot.cards.every((_, position) => drawnPoints < (knownPoints(bot, bot, position) ?? unknownPoints));
@@ -118,7 +140,7 @@ export function getBotTurnStep(state: GameState, difficulty: BotDifficulty = "ea
   }
 
   return {
-    playerId, delay: 820 + hubOptions.botDifficulty[difficulty].extraTurnPlayDelay,
+    playerId, delay,
     action: take ? { kind: "replace", position: worst, handVersion: bot.handVersion } : { kind: "discard" },
   };
 }
