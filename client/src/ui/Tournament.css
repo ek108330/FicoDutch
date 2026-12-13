@@ -68,6 +68,7 @@
   color: #3c3017;
 }
 .tournament-home-winner[data-winner="true"] b { font-size: clamp(.86rem, 4vw, 1.12rem); }
+.tournament-winner-name { font-size: clamp(1.13rem, 5vw, 1.45rem); line-height: 1.1; }
 .tournament-notification-count { min-width: 22px; border-radius: 12px; text-align: center; padding: 2px 5px; background: #953f3a; color: #fff; font-size: .7rem; }
 html:has(.tournament-page) { overflow: clip; }
 #root:has(.screen-content:not([hidden]) > .tournament-page) { min-height: 0; }
@@ -198,6 +199,17 @@ body:has(.tournament-page) > :is(.flying-card, .discard-cover) { display: none; 
 .tournament-player-name { display: flex; align-items: center; min-width: 0; gap: 4px; }
 .tournament-player-name .player-avatar { flex: 0 0 20px; width: 20px; height: 20px; }
 .tournament-pseudo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tournament-rn-gain {
+  flex: none;
+  white-space: nowrap;
+  padding: 1px 3px;
+  border: 1px solid var(--tile-border);
+  border-radius: 4px;
+  color: var(--tile-ink);
+  font-size: .69rem;
+  font-variant-numeric: tabular-nums;
+}
+.tournament-rn-notice { color: var(--tile-ink); font-size: .83rem; }
 .tournament-medal {
   display: inline-flex;
   align-items: center;

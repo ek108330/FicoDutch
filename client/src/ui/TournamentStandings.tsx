@@ -2,7 +2,7 @@ import { ArrowRight, CircleCheck, CircleX } from "lucide-react";
 import { phaseNames, type Standing, type TournamentData } from "../network/tournamentApi";
 import PlayerAvatar from "./PlayerAvatar";
 import { TournamentMedal } from "./TournamentTiles";
-import { points } from "./tournamentPresentation";
+import { points, tournamentRnLabel } from "./tournamentPresentation";
 
 export function TournamentRank({ rank }: { rank: number | null | undefined }) {
   return rank == null ? "—" : <>{rank}<sup>{rank === 1 ? "er" : "e"}</sup></>;
@@ -41,6 +41,10 @@ export function TournamentStandings({ players, accountId, qualification, final =
               <span className="tournament-pseudo" title={player.name}>{player.name}</span>
               {player.id === accountId && <span className="sr-only"> (toi)</span>}
               <TournamentMedal accountId={player.id} />
+              {final && player.rnGain && <span className="tournament-rn-gain"
+                title={player.rnGain.credited < player.rnGain.promised ? "Gain limité par le plafond de 100 RN" : undefined}>
+                {tournamentRnLabel(player.rnGain)}
+              </span>}
             </span></th>
             <td>{points(player.average)}{!player.eligible && player.average !== null && <sup>*</sup>}</td>
             <td>{player.count}</td><td>{player.wins}</td>

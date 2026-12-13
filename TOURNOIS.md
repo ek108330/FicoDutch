@@ -18,7 +18,13 @@ Toute nouvelle édition hebdomadaire utilise le nouveau Standard pour l’ensemb
 
 La V3 s’applique aux nouvelles éditions hebdomadaires à partir de `2026-W51`. Les phases hebdomadaires commencent le lundi, le mercredi et le vendredi à minuit, heure de Paris. Les résultats définitifs occupent le dimanche et la tuile affiche le temps restant avant le tournoi suivant. La première ouverture V3 réinitialise une seule fois les anciens badges et leurs notifications. Les 28 nouveaux badges et le compteur de victoires apparaissent dans la page Récompenses.
 
-Les statistiques et récompenses classiques acquises en tournoi sont calculées dans la base où il est activé. Les compteurs de tournoi sont ajoutés aux statistiques personnelles du testeur. Le RN et son classement utilisent les compteurs habituels du jeu classique. Les résultats historiques et les médailles sont conservés à la bascule.
+Les statistiques et récompenses classiques acquises en tournoi sont calculées dans la base où il est activé. Les compteurs de tournoi sont ajoutés aux statistiques personnelles du joueur.
+
+La migration V4 efface une seule fois les anciens compteurs et déblocages propres aux tournois. Elle conserve les manches, les résultats, les médailles, les RN et les récompenses classiques. Les cinq nouvelles catégories démarrent à zéro et les gains de RN s’appliquent aux éditions publiques dont l’ouverture prévue est postérieure à la migration.
+
+Un abandon ou une déconnexion définitive en cours de manche compte comme une manche jouée et perdue. Un incident serveur restitue la tentative. La finale peut se terminer avant l’échéance quand tous les finalistes encore en lice ont joué toutes leurs manches obligatoires et facultatives. À l’échéance, le serveur clôt la finale même s’il reste des manches à jouer.
+
+À la clôture définitive d’une édition V4, les positions officielles 1, 2 et 3 donnent respectivement 3, 2 et 1 RN, dans la limite de 100 RN. Le gain crédité est enregistré dans l’historique de RN et dans les résultats du tournoi.
 
 ## Vérification locale
 

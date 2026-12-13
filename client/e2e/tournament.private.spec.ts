@@ -93,13 +93,13 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await nativeBack();
   await tile.waitFor();
   await page.getByRole("button", { name: "Récompenses", exact: true }).click();
-  await expect(page.getByText("1 / 42 récompenses débloquées")).toBeVisible();
+  await expect(page.getByText("0 / 35 récompenses débloquées")).toBeVisible();
   await page.getByRole("button", { name: /Podiums/ }).click();
   await expect(page.getByRole("group", { name: "Sept paliers" }).getByRole("button")).toHaveCount(7);
   await page.screenshot({ path: testInfo.outputPath("tournoi-badges-mobile.png") });
   await nativeBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByText("1 / 42 récompenses débloquées")).toBeVisible();
+  await expect(page.getByText("0 / 35 récompenses débloquées")).toBeVisible();
   await nativeBack();
   await tile.click();
   await page.getByRole("button", { name: "Règlement" }).click();
@@ -333,15 +333,13 @@ test.describe("édition V3 du tournoi", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "Récompenses", exact: true }).click();
     const collection = page.getByRole("region", { name: "Tournois", exact: true });
-    const wins = collection.getByRole("group", { name: "Victoires en tournoi" });
-    const rounds = collection.getByRole("button", { name: "Manches jouées en tournoi" });
-    await expect(collection.getByRole("button")).toHaveCount(4);
-    await expect(collection.getByRole("progressbar")).toHaveCount(4);
-    await expect(wins).toContainText("0");
-    await expect(wins.getByRole("button")).toHaveCount(0);
-    await expect(wins.getByRole("progressbar")).toHaveCount(0);
-    await expect(collection).toContainText("5 / 28 récompenses débloquées");
-    await expect(rounds).toHaveAttribute("aria-description", /Or · 50.*Nouvelles/);
+    const wins = collection.getByRole("button", { name: "Victoires", exact: true });
+    const rounds = collection.getByRole("button", { name: "Manches jouées" });
+    await expect(collection.getByRole("button")).toHaveCount(5);
+    await expect(collection.getByRole("progressbar")).toHaveCount(5);
+    await expect(wins).toHaveAttribute("aria-description", /Verrouillé/);
+    await expect(collection).toContainText("4 / 35 récompenses débloquées");
+    await expect(rounds).toHaveAttribute("aria-description", /Argent · 25.*Nouvelles/);
     await expect(collection.getByRole("button", { name: "Podiums" })).toHaveAttribute("aria-description", /Verrouillé/);
     for (const [width, height] of [[360,640], [360,780], [360,800], [320,540], [780,360], [1280,800]]) {
       await page.setViewportSize({ width, height });
@@ -355,9 +353,9 @@ test.describe("édition V3 du tournoi", () => {
     }
     await page.setViewportSize({ width: 360, height: 780 });
     await rounds.click();
-    const tiers = page.getByRole("dialog", { name: "Manches jouées en tournoi" });
+    const tiers = page.getByRole("dialog", { name: "Manches jouées" });
     await expect(tiers.getByRole("group", { name: "Sept paliers" }).getByRole("button")).toHaveCount(7);
-    await expect(tiers.getByRole("button", { name: "Légende · 1 000 · Verrouillé" })).toBeVisible();
+    await expect(tiers.getByRole("button", { name: "Légende · 2 500 · Verrouillé" })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("d1-sept-paliers.png"), scale: "css" });
     await page.goBack();
     await expect(tiers).toHaveCount(0);
@@ -383,10 +381,15 @@ test.describe("édition V3 du tournoi", () => {
       expect(closed.week.resultsDay).toBe(false);
       expect(closed.history[0].end).toBeLessThan(closed.week.dates[3]);
       expect(closed.history[0].podium[0].name).toBe("Kevin");
+      expect(closed.history[0].podium.map(({ rnGain }: { rnGain: unknown }) => rnGain)).toEqual([
+        { promised: 3, credited: 2 }, { promised: 2, credited: 0 },
+      ]);
       await expect(sundayTile).toHaveCount(0);
     } finally { await finalist.close(); }
     writeFileSync(clock!, "2026-12-19T23:00:00Z");
-    await expect(sundayTile).toContainText("Roi de la semaine : Kevin", { timeout: 12_000 });
+    await expect(sundayTile).toContainText("Vainqueur : Kevin", { timeout: 12_000 });
+    expect(await sundayTile.locator(".tournament-winner-name").evaluate((name) =>
+      Number.parseFloat(getComputedStyle(name).fontSize) > Number.parseFloat(getComputedStyle(name.parentElement!).fontSize))).toBe(true);
     await expect(sundayTile).toContainText("Prochain tournoi dans 24 h 00 min");
     await expect(sundayTile).not.toContainText(/manches|pts|Finale/);
     await expect(sundayTile.locator(".player-avatar")).toHaveCount(1);
@@ -402,15 +405,24 @@ test.describe("édition V3 du tournoi", () => {
     await sundayTile.click();
     await expect(page.getByRole("region", { name: "Podium final" })).toBeVisible();
     await expect(page.getByRole("table", { name: "Classement définitif" })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Kevin/ })).toContainText("+2 RN");
+    await expect(page.getByRole("row", { name: /TestPC/ })).toContainText("0 RN");
+    await expect(page.getByText("Tournoi · +2 RN crédités sur +3. Le plafond de 100 RN est atteint.")).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Détails du tournoi" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Jouer|Se désister/ })).toHaveCount(0);
     expect((await page.request.post("/api/tournament/start", { headers: { Origin: baseURL! } })).status()).toBe(404);
     await page.screenshot({ path: testInfo.outputPath("b1-resultats-definitifs.png"), scale: "css" });
     await page.goBack();
     await page.getByRole("button", { name: "Récompenses", exact: true }).click();
-    await expect(wins).toContainText("1");
+    await expect(wins).toHaveAttribute("aria-description", /Bronze · 1.*Nouvelles/);
     await wins.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: testInfo.outputPath("d1-compteur-victoire.png"), scale: "css" });
+    await collection.screenshot({ path: testInfo.outputPath("cinq-recompenses-tournoi.png"), scale: "css" });
+    await wins.click();
+    const victoryTiers = page.getByRole("dialog", { name: "Victoires" });
+    await expect(victoryTiers.getByRole("group", { name: "Sept paliers" }).getByRole("button")).toHaveCount(7);
+    await expect(victoryTiers.getByRole("button", { name: "Légende · 100 · Verrouillé" })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("sept-paliers-victoires.png"), scale: "css" });
+    await page.goBack();
     await page.goBack();
     writeFileSync(clock!, "2026-12-20T23:00:00Z");
     await expect(normalTile).toContainText("Quarts", { timeout: 12_000 });
@@ -471,7 +483,8 @@ test.describe("ouverture publique du tournoi", () => {
       await expect(next).toBeEnabled();
       const overview = await (await page.request.get("/api/tournament")).json();
       expect(overview.week.id).toBe("2026-W51");
-      expect(overview.week.rules.version).toBe("3.0");
+      expect(overview.week.rules.version).toBe("4.0");
+      expect(overview.rewards.map(({ total }: { total: number }) => total)).toEqual([0, 0, 0, 0, 0]);
       expect(overview.history.map(({ id }: { id: string }) => id)).not.toContain("essai-2026-12");
       expect((await guest.request.post("/api/tournament/start", { headers })).status()).toBe(404);
       await page.screenshot({ path: testInfo.outputPath("03-premier-tournoi-public.png"), scale: "css" });

@@ -1375,6 +1375,7 @@ async function start() {
     invalidateFriendProfiles = friends.invalidateProfiles;
     if (tournamentOptions && (tournamentOptions.ids.size || tournamentOptions.publicFrom !== undefined)) tournamentService = await tournaments.mountTournaments(app, io, db, tournamentOptions, {
       readAccount, acceptsOrigin, inClassic: (id) => !!findAccountHub(id), onRewards: notifyRewardBatch,
+      onRatings: () => { invalidateRankings(); invalidateFriendProfiles(); },
     });
     invalidateRankings = mountMatchRoutes(app, matchStore, readAccount, acceptsOrigin, tournamentService?.profileStats);
     app.get("/api/account/summary", async (request, response) => {

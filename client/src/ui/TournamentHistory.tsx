@@ -3,7 +3,7 @@ import { phaseNames, point, type TournamentAttempt, type TournamentData, type To
 import { PlayerPodium } from "./RatingPodium";
 import { TournamentPosition, TournamentScore } from "./TournamentResults";
 import { TournamentRank, TournamentStandings } from "./TournamentStandings";
-import { points, tournamentAttemptLabels, tournamentDate } from "./tournamentPresentation";
+import { points, tournamentAttemptLabels, tournamentDate, tournamentRnNotice } from "./tournamentPresentation";
 
 const shortDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
 const month = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "Europe/Paris" });
@@ -62,6 +62,7 @@ export function TournamentFinal({ entry, accountId, navigate }: {
       <p>{tournamentDate.format(entry.start)} – {tournamentDate.format(entry.end)}</p>
       {entry.personal && <p><strong>Ton résultat</strong> · {entry.personal.rank === null ? "Non classé" : <TournamentRank rank={entry.personal.rank} />}
         {entry.personal.eligible && entry.personal.average !== null && ` · ${points(entry.personal.average)} pts`}</p>}
+      {entry.personal?.rnGain && <p className="tournament-rn-notice" role="status">{tournamentRnNotice(entry.personal.rnGain)}</p>}
       {entry.status === "cancelled" ? <p>Tournoi annulé.</p> : !entry.podium.length && <p>Tournoi terminé sans vainqueur.</p>}
     </section>
     {entry.podium.length > 0 && <section className="tournament-podium-section">

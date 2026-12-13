@@ -56,7 +56,7 @@ async function findTournamentPreviewAccounts(db, handles) {
   return rows.map(({ id }) => id);
 }
 
-async function mountTournaments(app, io, db, options, { readAccount, acceptsOrigin, inClassic, onRewards }) {
+async function mountTournaments(app, io, db, options, { readAccount, acceptsOrigin, inClassic, onRewards, onRatings }) {
   await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
   const allowedId = (id) => canPlayTournament(options, id);
   const isAllowed = (account) => !!account && allowedId(account.id);
@@ -88,7 +88,7 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
   }
 
   const store = createTournamentStore(db, { schedule: options.schedule, preview: options.preview, publicFrom: options.publicFrom,
-    newCalendarFrom: firstNewWeek, allowedId, canSeeTrial: (id) => options.ids.has(id), onRewards, onUpdate });
+    newCalendarFrom: firstNewWeek, allowedId, canSeeTrial: (id) => options.ids.has(id), onRewards, onUpdate, onRatings });
   const week = await store.recover();
   if (options.preview && week) console.info(`Tournoi d’essai ${week.id} · ${phaseNames[week.phase] ?? "Clos"} · ${week.status}`);
 

@@ -75,11 +75,31 @@ CREATE TABLE IF NOT EXISTS tournament_reward_epoch (
   version integer PRIMARY KEY,
   tournament_id text NOT NULL REFERENCES weekly_tournaments(id)
 );
+ALTER TABLE tournament_reward_epoch ALTER COLUMN tournament_id DROP NOT NULL;
+ALTER TABLE tournament_reward_epoch ADD COLUMN IF NOT EXISTS released_at bigint;
 
-CREATE TABLE IF NOT EXISTS tournament_round_rewards (
-  account_id uuid PRIMARY KEY REFERENCES accounts(id),
-  total bigint NOT NULL
+CREATE TABLE IF NOT EXISTS tournament_reward_totals (
+  account_id uuid NOT NULL REFERENCES accounts(id),
+  category text NOT NULL CHECK (category IN ('rounds', 'semifinals', 'finals', 'podiums', 'victories')),
+  total bigint NOT NULL CHECK (total > 0),
+  PRIMARY KEY (account_id, category)
 );
+
+DO $$
+BEGIN
+  INSERT INTO tournament_reward_epoch (version, released_at)
+  VALUES (4, (extract(epoch FROM clock_timestamp()) * 1000)::bigint)
+  ON CONFLICT DO NOTHING;
+  IF FOUND THEN
+    DELETE FROM tournament_awards;
+    DELETE FROM tournament_events WHERE kind = 'badge';
+    UPDATE tournament_attempts SET result = result - 'tournamentBadge' WHERE result ? 'tournamentBadge';
+    -- The outgoing Render process may still read this table while traffic switches.
+    IF to_regclass('tournament_round_rewards') IS NOT NULL THEN
+      DELETE FROM tournament_round_rewards;
+    END IF;
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS tournament_classic_stats (
   account_id uuid PRIMARY KEY REFERENCES accounts(id),

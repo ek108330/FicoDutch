@@ -71,7 +71,9 @@ async function seedWeeklyFinal(db) {
   const { createTournamentStore } = require("../../server/tournamentStore");
   const dates = tournamentWeek(Date.now(), true).boundaries;
   const accounts = [{ id: kevin, points: 10 * POINT }, { id: testPC, points: 8 * POINT }];
-  const store = createTournamentStore(db, { schedule: () => ({}), newCalendarFrom: firstNewWeek,
+  await db.query("UPDATE tournament_reward_epoch SET released_at = $1 WHERE version = 4", [dates[0] - 1]);
+  await db.query("UPDATE player_stats SET rn = CASE WHEN account_id = $1 THEN 98 ELSE 100 END WHERE account_id IN ($1, $2)", [kevin, testPC]);
+  const store = createTournamentStore(db, { schedule: () => ({}), newCalendarFrom: firstNewWeek, publicFrom: dates[0],
     allowedId: (id) => accounts.some((account) => account.id === id), time: () => dates[0] });
   const week = await store.advance();
   await db.query("UPDATE weekly_tournaments SET phase = 2 WHERE id = $1", [week.id]);
@@ -84,11 +86,12 @@ async function seedWeeklyFinal(db) {
     }
     for (const category of ["semifinals", "finals"]) {
       await db.query("INSERT INTO tournament_awards VALUES ($1,$2,$3,$4)", [week.id, id, category, dates[2]]);
+      await db.query("INSERT INTO tournament_reward_totals VALUES ($1,$2,1)", [id, category]);
     }
   }
-  await db.query("INSERT INTO tournament_round_rewards VALUES ($1,63)", [kevin]);
+  await db.query("INSERT INTO tournament_reward_totals VALUES ($1,'rounds',63)", [kevin]);
   await db.query(`INSERT INTO tournament_events (tournament_id,account_id,event_key,kind,created_at,payload)
-    VALUES ($1,$2,'badge:rounds:50','badge',$3,$4)`, [week.id, kevin, dates[2], { category: "rounds", threshold: 50 }]);
+    VALUES ($1,$2,'badge:rounds:25','badge',$3,$4)`, [week.id, kevin, dates[2], { category: "rounds", threshold: 25 }]);
 }
 
 async function seed() {
@@ -102,6 +105,9 @@ async function seed() {
         [digest, id, Math.max(actualClock(), Date.now()) + 14 * 86_400_000]);
     }
     await db.migrate(readFileSync(path.join(__dirname, "../../server/tournamentSchema.sql"), "utf8"));
+    if (publicClock) {
+      await db.query("UPDATE tournament_reward_epoch SET released_at = $1 WHERE version = 4", [Date.now()]);
+    }
     const config = { ...require("../../server/tournamentRules").defaults, ...tournamentWeek(Date.now()) };
     if (!calendarClock) await db.query("INSERT INTO weekly_tournaments (id, start_at, end_at, config) VALUES ($1,$2,$3,$4)",
       [config.id, config.boundaries[0], config.boundaries[3], config]);
@@ -114,8 +120,6 @@ async function seed() {
     for (const { id, rank } of podium) {
       await db.query("INSERT INTO tournament_players (tournament_id, account_id, phase, phases) VALUES ($1,$2,2,'[0,1,2]')", [previous.id, id]);
       await db.query("INSERT INTO tournament_medals (account_id, tournament_id, place) VALUES ($1,$2,$3)", [id, previous.id, rank]);
-      await db.query("INSERT INTO tournament_awards (tournament_id, account_id, category, earned_at) VALUES ($1,$2,'podiums',$3)",
-        [previous.id, id, previous.boundaries[3]]);
     }
     if (presentation) await seedPresentation(db, config);
     if (calendarClock) await seedWeeklyFinal(db);

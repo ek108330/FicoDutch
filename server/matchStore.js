@@ -23,9 +23,9 @@ const sortColumns = { position: "position", name: 'lower("displayName")', rounds
   week: 'rating - "ratingWeekStart"' };
 
 function weekStart(row, since, until) {
-  return `(SELECT before_rn FROM round_rating_entries
+  return `(SELECT before_rn FROM rating_history
     WHERE account_id = ${row}.id AND at BETWEEN ${since}::bigint AND ${until}::bigint
-    ORDER BY at, match_id, number LIMIT 1)`;
+    ORDER BY at, source, number LIMIT 1)`;
 }
 const seatHash = (token) => typeof token === "string" && /^[A-Za-z0-9_-]{43}$/.test(token)
   ? createHash("sha256").update(token).digest("hex") : null;
@@ -434,11 +434,11 @@ function createMatchStore(db, onRewards, onRankingChange) {
     const [history, encounters, rivalry, fastestReaction] = await Promise.all([
       db.query(`
         SELECT after_rn AS rating, at FROM (
-          SELECT after_rn, at, match_id, number FROM round_rating_entries WHERE account_id = $1 AND at BETWEEN $2 AND $3
+          SELECT after_rn, at, source, number FROM rating_history WHERE account_id = $1 AND at BETWEEN $2 AND $3
           UNION ALL
-          (SELECT after_rn, at, match_id, number FROM round_rating_entries WHERE account_id = $1 AND at < $2
-            ORDER BY at DESC, match_id DESC, number DESC LIMIT 1)
-        ) history ORDER BY at, match_id, number
+          (SELECT after_rn, at, source, number FROM rating_history WHERE account_id = $1 AND at < $2
+            ORDER BY at DESC, source DESC, number DESC LIMIT 1)
+        ) history ORDER BY at, source, number
       `, [id, now - 30 * DAY_MS, now]),
       db.query(`
         WITH recent AS (

@@ -3,6 +3,7 @@ const { dealingMs, memorizationMs } = require("../shared/roundTiming.json");
 const { ratingProtectionMs } = require("../shared/accountTiming.json");
 const { recordRoundRewards, rewardCardCounts, invalidateRewardReads } = require("./rewards");
 const minimumRoundMs = dealingMs + memorizationMs;
+const MAX_RATING = 100;
 
 function repetitionFactor(count) {
   if (count <= 5) return 1;
@@ -31,10 +32,10 @@ function calculateRatings(players, encounters) {
       const count = (encounters.get(accountId)?.get(opponent.accountId) ?? 0) + 1;
       const ratingAdvantage = Math.max(0, change > 0 ? weightedGap : -weightedGap);
       const amount = Math.abs(change) * repetitionFactor(count) / (1 + (ratingAdvantage / 20) ** 2);
-      const available = change > 0 ? Math.min(99 - rating, opponent.rating) : Math.min(rating, 99 - opponent.rating);
+      const available = change > 0 ? Math.min(MAX_RATING - rating, opponent.rating) : Math.min(rating, MAX_RATING - opponent.rating);
       total += Math.sign(change) * Math.min(amount, available);
     }
-    return { id: player.id, accountId, before: rating, after: Math.min(99, Math.max(0, rating + total / (players.length - 1))) };
+    return { id: player.id, accountId, before: rating, after: Math.min(MAX_RATING, Math.max(0, rating + total / (players.length - 1))) };
   });
 }
 
@@ -215,4 +216,22 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts
   return saved;
 }
 
-module.exports = { calculateRatings, recordRatedRounds };
+async function creditTournamentRatings(tx, tournamentId, podium, at) {
+  if (!podium.length) return [];
+  const { rows } = await tx.query(`
+    WITH locked AS MATERIALIZED (
+      SELECT s.account_id, s.rn, p.award
+      FROM player_stats s JOIN unnest($2::uuid[], $3::smallint[]) p(id, award) ON s.account_id = p.id
+      ORDER BY s.account_id FOR UPDATE OF s
+    ), credits AS (
+      INSERT INTO tournament_rating_entries (tournament_id, account_id, at, award, before_rn, after_rn)
+      SELECT $1, account_id, $4, award, rn, LEAST($5::float8, rn + award) FROM locked
+      ON CONFLICT DO NOTHING RETURNING account_id, award, before_rn, after_rn
+    )
+    UPDATE player_stats s SET rn = c.after_rn FROM credits c WHERE s.account_id = c.account_id
+    RETURNING s.account_id AS id, c.award AS promised, LEAST(c.award, $5 - c.before_rn) AS credited
+  `, [tournamentId, podium.map(({ id }) => id), podium.map(({ rank }) => 4 - rank), at, MAX_RATING]);
+  return rows;
+}
+
+module.exports = { calculateRatings, recordRatedRounds, creditTournamentRatings };

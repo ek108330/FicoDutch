@@ -17,7 +17,7 @@ import { TournamentCountdown, TournamentPhases, TournamentProgress } from "./Tou
 import { TournamentPhaseOutcome, TournamentRank, TournamentStandings } from "./TournamentStandings";
 import { TournamentRoundResults } from "./TournamentResults";
 import { TournamentFinal, TournamentHistory, TournamentRounds } from "./TournamentHistory";
-import { points, tournamentBonusLabels, tournamentDate, tournamentPhaseDates, tournamentStatus } from "./tournamentPresentation";
+import { points, tournamentBonusLabels, tournamentDate, tournamentPhaseDates, tournamentRnNotice, tournamentStatus } from "./tournamentPresentation";
 import { InterruptConfirmation } from "./HubManagement";
 import { useTournamentNavigation } from "./useTournamentNavigation";
 import type { PlayAudioCue, PlayGameSound } from "./useGameAudio";
@@ -55,9 +55,9 @@ function Rules({ week }: { week: TournamentData["week"] }) {
     <p>Bonus {rules.bonuses.map(({ key, value }) => `${tournamentBonusLabels[key]} +${value}`).join(" · ")}. Perfect-0 utilise le score des cartes avant la pénalité Dutch.</p>
     <p>Départage par moyenne, victoires retenues, manches normales, moyenne globale, phase précédente, total de victoires, scores retenus dans l’ordre décroissant, abandons et déconnexions, puis tirage serveur enregistré.</p>
     <p>Abandon, déconnexion définitive et fermeture de phase consomment une tentative à zéro. Un incident serveur confirmé libère la tentative. Le repêchage est déclenché par un désistement dans les {rules.rescueHours} premières heures, avant la première manche du qualifié.</p>
-    {week.weeklyV3 && <p>Le désistement est possible pendant les {rules.rescueHours} premières heures de la phase. La finale se termine dès que tous les finalistes encore en lice ont joué le maximum de manches.</p>}
-    <p>{week.weeklyV3 ? "Chaque manche terminée normalement compte immédiatement pour les récompenses. Les qualifications et le podium comptent après leur validation officielle."
-      : "Les récompenses classiques restent disponibles. Les badges du tournoi sont attribués à la clôture des phases et les médailles au dernier podium valide."}</p>
+    {week.weeklyV3 && <p>Le désistement est possible pendant les {rules.rescueHours} premières heures de la phase. La finale peut se terminer plus tôt quand chaque finaliste encore en lice a joué toutes ses manches obligatoires et facultatives.</p>}
+    {week.progressionV4 && <p>Les manches jouées comptent immédiatement pour les récompenses de tournoi, y compris les abandons et les déconnexions définitives. Les qualifications, podiums et victoires comptent à leur validation officielle.</p>}
+    {week.progressionV4 && <p>À la clôture du tournoi, le classement attribue 3 RN à la première place, 2 RN à la deuxième et 1 RN à la troisième, dans la limite de 100 RN par joueur.</p>}
   </section>;
 }
 
@@ -295,7 +295,8 @@ export default function TournamentScreen({ account, connected, data, unavailable
       {view === "notices" && <section className="tournament-panel">
         <h2>Notifications</h2>
         {data.events.length ? <><ul>{data.events.map((event) => <li key={`${event.tournamentId}/${event.key}`}>
-          {noticeLabels[event.kind]}{event.payload.phase !== undefined && ` · ${phaseNames[event.payload.phase]}`}</li>)}</ul>
+          {event.payload.rnGain ? tournamentRnNotice(event.payload.rnGain) : noticeLabels[event.kind]}
+          {event.payload.phase !== undefined && ` · ${phaseNames[event.payload.phase]}`}</li>)}</ul>
           <button type="button" onClick={() => mark(data.events)}>Marquer comme lues</button></>
           : <p>Aucune nouvelle notification.</p>}
       </section>}

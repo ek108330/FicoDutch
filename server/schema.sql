@@ -116,7 +116,17 @@ CREATE TABLE IF NOT EXISTS player_stats (
 );
 
 CREATE INDEX IF NOT EXISTS player_stats_elo ON player_stats (rating DESC, account_id);
-ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS rn double precision NOT NULL DEFAULT 50 CHECK (rn BETWEEN 0 AND 99);
+ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS rn double precision NOT NULL DEFAULT 50;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'player_stats'::regclass AND conname = 'player_stats_rn_range') THEN
+    LOCK TABLE player_stats IN ACCESS EXCLUSIVE MODE;
+    ALTER TABLE player_stats DROP CONSTRAINT IF EXISTS player_stats_rn_check;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'player_stats'::regclass AND conname = 'player_stats_rn_range') THEN
+      ALTER TABLE player_stats ADD CONSTRAINT player_stats_rn_range CHECK (rn BETWEEN 0 AND 100);
+    END IF;
+  END IF;
+END $$;
 ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS rn_rounds integer NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS player_stats_rn ON player_stats (
   rn DESC, matches DESC, (CASE WHEN rounds = 0 THEN 0 ELSE round_wins::double precision / rounds END) DESC, account_id
@@ -148,6 +158,22 @@ CREATE TABLE IF NOT EXISTS round_rating_entries (
   FOREIGN KEY (match_id, number) REFERENCES rated_rounds(match_id, number) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS round_rating_account_time ON round_rating_entries (account_id, at DESC);
+
+CREATE TABLE IF NOT EXISTS tournament_rating_entries (
+  tournament_id text NOT NULL,
+  account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  at bigint NOT NULL,
+  award smallint NOT NULL CHECK (award BETWEEN 1 AND 3),
+  before_rn double precision NOT NULL CHECK (before_rn BETWEEN 0 AND 100),
+  after_rn double precision NOT NULL CHECK (after_rn BETWEEN before_rn AND 100),
+  PRIMARY KEY (tournament_id, account_id)
+);
+CREATE INDEX IF NOT EXISTS tournament_rating_account_time ON tournament_rating_entries (account_id, at DESC);
+
+CREATE OR REPLACE VIEW rating_history AS
+  SELECT account_id, at, before_rn, after_rn, match_id AS source, number FROM round_rating_entries
+  UNION ALL
+  SELECT account_id, at, before_rn, after_rn, tournament_id, 0 FROM tournament_rating_entries WHERE after_rn > before_rn;
 
 CREATE TABLE IF NOT EXISTS reward_totals (
   account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

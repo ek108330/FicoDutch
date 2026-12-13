@@ -215,24 +215,4 @@ body:has(.reward-detail[open]) { overflow: hidden; }
 .tournament-collection-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; }
 .archive-card .tournament-collection-heading h2 { margin: 0; }
 .tournament-collection-heading strong { color: var(--tile-muted); font-size: clamp(.67rem, 2.8vw, .86rem); }
-.rewards-panel .tournament-wins-tile {
-  grid-template-rows: auto 1fr auto;
-  background: linear-gradient(155deg, var(--reward-surface), color-mix(in srgb, var(--reward-inset) 78%, var(--tile-accent)));
-}
-.tournament-wins-total {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  min-width: 0;
-  min-height: 100%;
-  color: var(--tile-accent);
-  gap: 3px;
-}
-.tournament-wins-total strong {
-  font-size: clamp(1.18rem, 6vw, 2rem);
-  line-height: 1;
-  font-weight: 850;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
 .tournament-reward-collection .reward-progress > span { max-width: 100%; }

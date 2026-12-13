@@ -4,8 +4,6 @@ const { DEFAULT_BOT_DIFFICULTY, isBotDifficulty } = require("../shared/botDiffic
 const DAY = 86_400_000;
 const POINT = 120;
 const phaseNames = ["Quarts", "Demi-finale", "Finale"];
-const thresholds = [1, 2, 5, 10, 25, 50, 100];
-const categories = ["tournaments", "quarters", "semifinals", "finals", "podiums", "victories"];
 const firstNewWeek = "2026-W51";
 const newRewards = require("../shared/tournamentRewards.json");
 const defaults = {
@@ -146,5 +144,5 @@ function rankPhase(players, previous = [], frozen = false) {
     .map((player) => ({ ...player, rank: null }))];
 }
 
-module.exports = { POINT, DAY, phaseNames, thresholds, categories, firstNewWeek, newRewards, defaults,
+module.exports = { POINT, DAY, phaseNames, firstNewWeek, newRewards, defaults,
   tournamentWeek, readConfig, scoreRound, performance, rankPhase };

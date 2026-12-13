@@ -3,7 +3,7 @@ const { randomUUID } = require("node:crypto");
 const test = require("node:test");
 const { openDatabase } = require("./database");
 const { createMatchStore, matchId } = require("./matchStore");
-const { calculateRatings } = require("./roundRating");
+const { calculateRatings, creditTournamentRatings } = require("./roundRating");
 
 const player = (id, rating, score, ratedRounds = 0, forfeited = false) =>
   ({ id, accountId: id, rating, score, ratedRounds, forfeited });
@@ -22,8 +22,34 @@ test("le RN utilise les scores simultanés, les égalités et la taille de la ta
   }
   assert.deepEqual(ratings([player(0, 50, 1, 10), player(1, 50, 0, 9)]), [48.5, 51.5]);
   assert.deepEqual(ratings([player(0, 98, 0), player(1, 1, 1)]).map(Math.round), [98, 1]);
-  assert.deepEqual(ratings([player(0, 98, 0), player(1, 98, 1)]), [99, 97]);
+  assert.deepEqual(ratings([player(0, 98, 0), player(1, 98, 1)]), [100, 96]);
   assert.deepEqual(ratings([player(0, 1, 0), player(1, 1, 1)]), [2, 0]);
+});
+
+test("les places officielles ex æquo reçoivent le même barème, plafonné et crédité une seule fois", async () => {
+  const db = await openDatabase({ local: "memory://", url: "" });
+  try {
+    const podium = [[1, 95, 98], [1, 98, 100], [1, 99, 100], [1, 100, 100], [2, 60, 62], [3, 80, 81]]
+      .map(([rank, before, after]) => ({ id: randomUUID(), rank, before, after }));
+    for (const { id, before } of podium) {
+      await db.query("INSERT INTO accounts VALUES ($1, $2, $2, 'unused')", [id, id.slice(0, 12)]);
+      await db.query("INSERT INTO player_stats (account_id, rn) VALUES ($1, $2)", [id, before]);
+    }
+    const settle = () => db.transaction((tx) => creditTournamentRatings(tx, "2026-W51", podium, Date.now()));
+    const updates = (await Promise.all([settle(), settle()])).flat();
+    assert.equal(updates.length, podium.length);
+    for (const { id, rank, before, after } of podium) {
+      assert.deepEqual(updates.find((entry) => entry.id === id), { id, promised: 4 - rank, credited: after - before });
+      assert.equal((await db.query("SELECT rn FROM player_stats WHERE account_id = $1", [id])).rows[0].rn, after);
+    }
+    await assert.rejects(() => db.query("UPDATE player_stats SET rn = 101 WHERE account_id = $1", [podium[0].id]), { code: "23514" });
+    const [first] = podium;
+    assert.deepEqual((await createMatchStore(db).getProfile(first.id)).ratings.map(({ rating }) => rating), [98]);
+    const shared = [{ id: podium[4].id, rank: 1 }];
+    await Promise.all(["2026-W52", "2026-W53"].map((id) =>
+      db.transaction((tx) => creditTournamentRatings(tx, id, shared, Date.now()))));
+    assert.equal((await db.query("SELECT rn FROM player_stats WHERE account_id = $1", [shared[0].id])).rows[0].rn, 68);
+  } finally { await db.close(); }
 });
 
 test("un écart de 20 RN en compte pour 10 et les répétitions réduisent symétriquement chaque variation", () => {

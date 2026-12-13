@@ -16,7 +16,7 @@ export type Placement = 1 | 2 | 3;
 export type TournamentStatus = "cancelled" | "withdrawn" | "eliminated" | "unranked" | "winner" | "finished" |
   "not-registered" | "not-qualified" | "maximum" | "eligible" | "registered" | "rescued" | "finalist" | "qualified";
 export type AttemptStatus = "active" | "normal" | "abandoned" | "disconnected" | "closing" | "incident";
-export type BadgeCategory = keyof typeof tournamentRewards | "tournaments" | "quarters" | "victories";
+export type BadgeCategory = keyof typeof tournamentRewards;
 export type TournamentBadge = { category: BadgeCategory; threshold: number };
 export type TournamentResult = {
   first?: number; tied?: number; positionPoints?: number; bonuses?: { key: string; points: number }[];
@@ -28,16 +28,18 @@ export type TournamentAttempt = {
   id: string; phase: Phase; number: number; bots: number; status: AttemptStatus;
   result: TournamentResult | null; retained?: boolean; tournamentId?: string;
 };
+export type TournamentRnGain = { promised: number; credited: number };
 export type Standing = {
   id: string; name: string; avatarStyle?: number; avatarPhotoId?: string;
   rank: number | null; count: number; wins: number; average: number | null; eligible: boolean; withdrew: boolean;
+  rnGain?: TournamentRnGain;
 };
 export type TournamentRound = {
   id: string; phase: Phase; number: number; version: number; members: HubPlayer[]; view: RoundView; pausedAt: number | null;
 };
 type Week = {
   id: string; name: string; week: number; year: number; dates: [number, number | null, number | null, number | null]; phase: Phase;
-  manual: boolean; weeklyV3?: boolean; resultsDay?: boolean;
+  manual: boolean; weeklyV3?: boolean; resultsDay?: boolean; progressionV4?: boolean;
   status: "open" | "cancelled" | "finished";
   rules: { version: string; minimum: number; maximum: number; minimumPlayers: number; qualifications: [number, number, number];
     rescueHours: number; positionMaximum: number; difficulty: BotDifficulty; difficultyEngine?: BotDifficulty; difficultyLabel?: string;
@@ -45,7 +47,7 @@ type Week = {
 };
 export type TournamentEvent = {
   tournamentId: string; key: string; kind: string; at?: number | string; unseen?: boolean;
-  payload: { phase?: Phase; category?: BadgeCategory; threshold?: number; place?: Placement };
+  payload: { phase?: Phase; category?: BadgeCategory; threshold?: number; place?: Placement; rnGain?: TournamentRnGain };
 };
 export type TournamentHistoryEntry = {
   id: string; name: string; week: number; year: number; start: number; end: number; participants: number;
@@ -62,7 +64,7 @@ export type TournamentData = {
   attempts: TournamentAttempt[]; events: TournamentEvent[]; history: TournamentHistoryEntry[];
   phaseOutcome?: { phase: Phase; rank: number | null; average: number | null; nextPhase: Phase | null; rescued: boolean };
   rewards: { category: BadgeCategory; thresholds: number[]; total: number; population: number[] }[];
-  rewardEvents: TournamentEvent[]; tournamentWins: number | null; medals: Record<string, Placement>;
+  rewardEvents: TournamentEvent[]; medals: Record<string, Placement>;
 };
 export type TournamentSnapshot = TournamentData | { week: null; now: number; nextStartsAt?: number; refreshAt?: number };
 const tournament = "/tournament";
