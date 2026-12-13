@@ -2,8 +2,11 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import definitions from "../../../shared/tournamentRewards.json";
 import { seeTournamentEvents, type BadgeCategory, type TournamentData } from "../network/tournamentApi";
 import { RewardCategoryTile, RewardTierDialog } from "./RewardsPanel";
+import { CollectibleCard } from "./RewardBadge";
+import { rewardNumber } from "./rewardLabels";
+
 const compactNames: Partial<Record<BadgeCategory, ReactNode>> = {
-  rounds: <>Manches<br />jouées</>, semifinals: <>Demi-<wbr />finale</>,
+  rounds: <>Manche<br />de tournois</>, semifinals: <>Demi-<wbr />finale</>,
 };
 
 export default function TournamentRewards({ data, refresh }: { data: TournamentData; refresh: () => void }) {
@@ -58,6 +61,13 @@ export default function TournamentRewards({ data, refresh }: { data: TournamentD
             setOpenedDot(unread);
           }} />;
       })}
+      <div className="reward-tile tournament-wins" role="group" aria-label="Victoires">
+        {data.tournamentWins > 0
+          ? <><CollectibleCard icon="wins" tier={2} threshold={data.tournamentWins} counter />
+            <strong className="sr-only">{rewardNumber.format(data.tournamentWins)}</strong></>
+          : <strong className="tournament-wins-zero">0</strong>}
+        <strong className="reward-category-name" aria-hidden="true">Victoires</strong>
+      </div>
     </div>
     {selected && <RewardTierDialog key={selected.category} collection={selected} id={detailId}
       mark={mark} onInspect={inspected} onClose={() => {

@@ -326,7 +326,7 @@ test("les trois phases se ferment, le finaliste unique gagne et une semaine annu
     assert.equal(complete.medals[kevin.id], 1);
     assert.equal(complete.history[0].podium.length, 1);
     assert.equal(complete.history[0].podium[0].id, kevin.id);
-    assert.deepEqual(complete.rewards.map(({ total }) => total), [0, 0, 0, 0, 0]);
+    assert.deepEqual(complete.rewards.map(({ total }) => total), [0, 0, 0, 0]);
     assert.equal(complete.week.rules.minimum, 2);
     const event = complete.events.find(({ kind }) => kind === "medal");
     await store.seen(kevin, [event]);
@@ -338,7 +338,7 @@ test("les trois phases se ferment, le finaliste unique gagne et une semaine annu
     assert.equal(cancelled.week.status, "cancelled");
     assert.equal(cancelled.medals[kevin.id], 1);
     assert.equal(cancelled.history[0].podium.length, 0);
-    assert.deepEqual(cancelled.rewards.map(({ total }) => total), [0, 0, 0, 0, 0]);
+    assert.deepEqual(cancelled.rewards.map(({ total }) => total), [0, 0, 0, 0]);
   } finally { await db.close(); }
 });
 
@@ -387,7 +387,7 @@ test("la migration remet les récompenses à zéro une seule fois et réserve la
     assert.equal(opened.week.rules.maximum, 20);
     assert.deepEqual(Object.fromEntries(opened.rewards.map(({ category, thresholds }) => [category, thresholds])), {
       rounds: [1,25,100,250,500,1000,2500], semifinals: [1,5,10,25,50,100,250],
-      finals: [1,5,10,25,50,100,200], podiums: [1,5,10,25,50,100,200], victories: [1,3,5,10,25,50,100],
+      finals: [1,5,10,25,50,100,200], podiums: [1,5,10,25,50,100,200],
     });
     assert.ok(opened.rewards.every(({ total }) => total === 0));
     assert.equal(opened.rewardEvents.length, 0);
@@ -518,14 +518,14 @@ test("une finale attend la dernière tentative comptabilisée de chaque finalist
     await restarted.recover();
     const sunday = await restarted.overview(kevin);
     assert.equal(sunday.week.resultsDay, true);
-    assert.equal(sunday.rewards.find(({ category }) => category === "victories").total, 1);
+    assert.equal(sunday.tournamentWins, 1);
     assert.equal(sunday.history[0].end, result.history[0].end);
     assert.equal((await db.query("SELECT * FROM tournament_awards WHERE category = 'victories'")).rows.length, 1);
     assert.equal((await db.query("SELECT * FROM tournament_rating_entries")).rows.length, 2);
   } finally { await db.close(); }
 });
 
-test("les cinq collections comptent les qualifications dès leur validation et les résultats à l’échéance", async () => {
+test("les quatre collections et le compteur de victoires suivent les qualifications et la clôture", async () => {
   const db = await openDatabase({ local: "memory://", url: "" });
   try {
     await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
@@ -558,7 +558,8 @@ test("les cinq collections comptent les qualifications dès leur validation et l
     let overview = await store.overview(kevin);
     assert.equal(overview.week.resultsDay, true);
     assert.equal(overview.history[0].podium.length, 0);
-    assert.deepEqual(overview.rewards.map(({ total }) => total), [2,0,0,0,0]);
+    assert.deepEqual(overview.rewards.map(({ total }) => total), [2,0,0,0]);
+    assert.equal(overview.tournamentWins, 0);
     assert.equal(overview.rewardEvents[0].unseen, true);
     await store.seen(kevin, overview.rewardEvents);
     assert.equal((await store.overview(kevin)).rewardEvents[0].unseen, false);
@@ -590,15 +591,19 @@ test("les cinq collections comptent les qualifications dès leur validation et l
     assert.equal(overview.week.resultsDay, true);
     assert.equal(overview.history[0].podium[0].id, kevin.id);
     assert.equal(overview.history[0].end, scheduled.boundaries[3]);
-    assert.deepEqual(overview.rewards.map(({ total }) => total), [5,1,1,1,1]);
-    assert.equal(overview.rewardEvents.length, 5);
-    assert.ok(overview.rewardEvents.some(({ payload }) => payload.category === "victories"));
+    assert.deepEqual(overview.rewards.map(({ total }) => total), [5,1,1,1]);
+    assert.equal(overview.tournamentWins, 1);
+    assert.equal(overview.rewardEvents.length, 4);
+    assert.equal((await db.query("SELECT count(*)::int AS total FROM tournament_events WHERE payload->>'category' = 'victories'")).rows[0].total, 0);
+    await db.query(`INSERT INTO tournament_events (tournament_id,account_id,event_key,kind,created_at,payload)
+      VALUES ($1,$2,'badge:victories:1','badge',$3,$4)`, [scheduled.id, kevin.id, now, { category: "victories", threshold: 1 }]);
     await assert.rejects(() => store.start(kevin), { status: 404 });
     now = Date.parse("2026-12-27T23:00:00Z");
     const next = await store.overview(kevin);
     assert.equal(next.week.resultsDay, false);
     assert.equal(next.next.number, 1);
-    assert.equal(next.rewards.find(({ category }) => category === "victories").total, 1);
+    assert.equal(next.tournamentWins, 1);
+    assert.equal(next.rewardEvents.length, 4);
     assert.ok(next.history.some(({ id }) => id === scheduled.id));
   } finally { await db.close(); }
 });

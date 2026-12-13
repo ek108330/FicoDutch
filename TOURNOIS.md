@@ -22,6 +22,8 @@ Les statistiques et récompenses classiques acquises en tournoi sont calculées 
 
 La migration V4 efface une seule fois les anciens compteurs et déblocages propres aux tournois. Elle conserve les manches, les résultats, les médailles, les RN et les récompenses classiques. Les cinq nouvelles catégories démarrent à zéro et les gains de RN s’appliquent aux éditions publiques dont l’ouverture prévue est postérieure à la migration.
 
+La collection de tournoi propose quatre séries de sept badges et un compteur de victoires indépendant. Dès le premier titre, la tuile de victoires affiche le compteur sur une carte dorée.
+
 Un abandon ou une déconnexion définitive en cours de manche compte comme une manche jouée et perdue. Un incident serveur restitue la tentative. La finale peut se terminer avant l’échéance quand tous les finalistes encore en lice ont joué toutes leurs manches obligatoires et facultatives. À l’échéance, le serveur clôt la finale même s’il reste des manches à jouer.
 
 À la clôture définitive d’une édition V4, les positions officielles 1, 2 et 3 donnent respectivement 3, 2 et 1 RN, dans la limite de 100 RN. Le gain crédité est enregistré dans l’historique de RN et dans les résultats du tournoi.

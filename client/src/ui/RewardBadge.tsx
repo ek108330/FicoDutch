@@ -13,10 +13,14 @@ export function RewardCard({ category, tier, locked }: RewardKey & { locked?: bo
   return <CollectibleCard icon={category} threshold={getThresholds(category)[tier]} tier={tier} locked={locked} />;
 }
 
-export function CollectibleCard({ icon, threshold, tier, locked }: { icon: string; threshold: number; tier: number; locked?: boolean }) {
+export function CollectibleCard({ icon, threshold, tier, locked, counter = false }: {
+  icon: string; threshold: number; tier: number; locked?: boolean; counter?: boolean;
+}) {
   const { foil } = levels[tier];
   const id = useId();
   const rare = tier >= 5;
+  const label = rewardNumber.format(threshold);
+  const numberSize = counter ? Math.min(42, 105 / label.length) : threshold >= 10_000 ? 19 : 23;
   return <svg className="reward-card" data-locked={locked || undefined} viewBox="0 0 108 138" aria-hidden="true">
     <defs>
       <linearGradient id={`${id}-foil`} x1="5%" y1="0%" x2="95%" y2="100%">
@@ -38,9 +42,9 @@ export function CollectibleCard({ icon, threshold, tier, locked }: { icon: strin
       <path d={foilSparkle} transform="translate(20 73) scale(.6)" />
       {tier === 6 && <path d={foilSparkle} transform="translate(82 73) scale(.72)" />}
     </g>}
-    <rect x="18" y="83" width="72" height="34" rx="16" fill="#222439" stroke="#fff" strokeOpacity=".6" />
-    <text className="reward-card-number" x="54" y="107" fill="#fffdf8" fontSize={threshold >= 10_000 ? 19 : 23}>
-      {rewardNumber.format(threshold)}
+    <rect x="18" y="83" width="72" height={counter ? 42 : 34} rx="16" fill="#222439" stroke="#fff" strokeOpacity=".6" />
+    <text className="reward-card-number" x="54" y={counter ? 105 : 107} dominantBaseline={counter ? "central" : undefined} fill="#fffdf8" fontSize={numberSize}>
+      {label}
     </text>
   </svg>;
 }

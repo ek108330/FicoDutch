@@ -44,7 +44,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     const { total } = await one(tx, `INSERT INTO tournament_reward_totals (account_id, category, total) VALUES ($1, $2, 1)
       ON CONFLICT (account_id, category) DO UPDATE SET total = tournament_reward_totals.total + 1 RETURNING total`, [id, category]);
     const threshold = Number(total);
-    if (!newRewards[category].thresholds.includes(threshold)) return;
+    if (!newRewards[category]?.thresholds.includes(threshold)) return;
     const badge = { category, threshold };
     await addEvent(tx, week, id, `badge:${category}:${total}`, "badge", now, badge);
     return badge;
@@ -344,7 +344,8 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
       FROM tournament_events WHERE account_id = $1 AND viewed_at IS NULL AND kind <> 'badge' ORDER BY created_at DESC LIMIT 80`, [account.id]);
     const rewardEvents = await all(db, `SELECT e.tournament_id AS "tournamentId", e.event_key AS key, e.kind, e.payload,
       e.created_at AS at, e.viewed_at IS NULL AS unseen FROM tournament_events e JOIN weekly_tournaments w ON w.id = e.tournament_id
-      WHERE e.account_id = $1 AND e.kind = 'badge' AND w.config->>'progressionV4' = 'true'`, [account.id]);
+      WHERE e.account_id = $1 AND e.kind = 'badge' AND w.config->>'progressionV4' = 'true'
+        AND e.payload->>'category' <> 'victories'`, [account.id]);
     const medals = await all(db, "SELECT account_id AS id, place FROM tournament_medals");
     const status = latest.status === "cancelled" ? "cancelled" : player?.withdrew ? "withdrawn" : eliminated ?
       summary.eligible ? "eliminated" : "unranked" : latest.status === "finished" ?
@@ -372,6 +373,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
         id, ...row, status: attemptStatus, result, retained: summary.retained.includes(row.number) && !["incident", "active"].includes(attemptStatus),
       })),
       history: personalHistory, events, rewards, rewardEvents,
+      tournamentWins: Number(rewardRows.find(({ account_id, category }) => account_id === account.id && category === "victories")?.total ?? 0),
       medals: Object.fromEntries(medals.filter(({ id }) => allowedId(id)).map(({ id, place }) => [id, place])),
     };
   }

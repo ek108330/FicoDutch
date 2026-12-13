@@ -216,3 +216,13 @@ body:has(.reward-detail[open]) { overflow: hidden; }
 .archive-card .tournament-collection-heading h2 { margin: 0; }
 .tournament-collection-heading strong { color: var(--tile-muted); font-size: clamp(.67rem, 2.8vw, .86rem); }
 .tournament-reward-collection .reward-progress > span { max-width: 100%; }
+.rewards-panel .tournament-wins { grid-template-rows: auto 1fr; }
+.tournament-wins-zero {
+  display: grid;
+  place-items: center;
+  width: min(96%, 63px);
+  aspect-ratio: 108 / 138;
+  font-size: clamp(1.45rem, 6vw, 2rem);
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}

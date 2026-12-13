@@ -64,7 +64,7 @@ export type TournamentData = {
   attempts: TournamentAttempt[]; events: TournamentEvent[]; history: TournamentHistoryEntry[];
   phaseOutcome?: { phase: Phase; rank: number | null; average: number | null; nextPhase: Phase | null; rescued: boolean };
   rewards: { category: BadgeCategory; thresholds: number[]; total: number; population: number[] }[];
-  rewardEvents: TournamentEvent[]; medals: Record<string, Placement>;
+  rewardEvents: TournamentEvent[]; tournamentWins: number; medals: Record<string, Placement>;
 };
 export type TournamentSnapshot = TournamentData | { week: null; now: number; nextStartsAt?: number; refreshAt?: number };
 const tournament = "/tournament";
