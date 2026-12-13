@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createDeck } from "../src/game/deck.ts";
-import { activeTurn, closeSettings, discard, drawDeck, expectScreenFits, expectLocalTurn,
+import { activeTurn, closeSettings, discard, discardDrawn, drawDeck, expectScreenFits, expectLocalTurn,
   chooseHomeTheme, fixDeckOrder, openLobby, openManagement, openSettings, openTwoPlayerHub, showHubOptions } from "./tableFlow";
 
 test("deux joueurs gardent leur thème et voient le même nom de bot", async ({ page: host, browser, baseURL }, testInfo) => {
@@ -412,7 +412,7 @@ for (const [index, { level, sample, reactionDelay, turnDelay }] of timingScenari
     }, { randomSample: sample, reference: expert ? "4" : "J", response: expert ? "5" : "10" });
     await drawDeck(page).click();
     if (expert) {
-      await page.getByRole("button", { name: "Défausser la carte tirée", exact: true }).click();
+      await discardDrawn(page);
     } else {
       await page.getByRole("button", { name: "Remplacer la carte 2", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Pouvoir du Valet" })).toBeVisible();
