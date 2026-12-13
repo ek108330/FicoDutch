@@ -58,7 +58,6 @@ let tournamentService;
 const homeRoundTotals = createReadCache({ maxEntries: 1, ttlMs: 30_000 });
 const tracksMatches = (hub) => !!matchStore && !!hub?.tracked;
 let accountDatabase;
-let botProfiles = [];
 const closing = new Set();
 const recentCheckpoints = new WeakMap();
 const hostBackups = createHostBackups();
@@ -94,7 +93,7 @@ if (process.env.SERVE_CLIENT === "1") {
       }
     },
   }));
-  app.get(["/parties/:id", "/bilans/:id", "/joueurs/:id", "/joueurs", "/mes-parties", "/mes-stats", "/recompenses", "/compte", "/compte/inscription", "/bots", "/didacticiel", "/didacticiel/:section"], (_request, response) =>
+  app.get(["/parties/:id", "/bilans/:id", "/joueurs/:id", "/joueurs", "/mes-parties", "/mes-stats", "/recompenses", "/compte", "/compte/inscription", "/didacticiel", "/didacticiel/:section"], (_request, response) =>
     response.set("Cache-Control", "no-store").sendFile(path.join(clientFiles, "index.html")));
 }
 
@@ -730,10 +729,6 @@ async function persistRatings(hub, rounds) {
       saved.through > (hub.roundRating?.number ?? 0)) {
     for (const { number, changes } of saved.results) {
       applyRoundRating(hub, number, changes);
-      for (const { accountId, after } of changes) {
-        const bot = botProfiles.find(({ id }) => id === accountId);
-        if (bot) bot.rating = after;
-      }
     }
     broadcastHubs();
   }
@@ -1177,7 +1172,7 @@ io.on("connection", (socket) => {
 
   onEvent("hub:add-bot", async (request) => {
     const hub = getHub(request?.hubId);
-    if (!hub || closing.has(hub.id) || seatingFriends.has(hub.id) || !addHubBot(socket.id, hub.id, botProfiles)) {
+    if (!hub || closing.has(hub.id) || seatingFriends.has(hub.id) || !addHubBot(socket.id, hub.id, !!accountDatabase)) {
       socket.emit("hub:error", "L’ajout d’un bot nécessite une place libre dans ton Hub.");
       return;
     }
@@ -1354,11 +1349,6 @@ async function start() {
     }
     const rewardsStore = createRewardStore(db);
     matchStore = createMatchStore(db, notifyRewardBatch, () => invalidateRankings());
-    const { seedDemoPopulation, seedGameBots } = require("./demoPopulation");
-    const profiles = process.env.FICODUTCH_DEMO === "1"
-      ? await seedDemoPopulation(db, matchStore) : await seedGameBots(db);
-    const profileIds = new Set(profiles.map(({ id }) => id));
-    botProfiles = (await matchStore.listBots()).filter(({ id }) => profileIds.has(id));
     const readAccount = mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestSessions.reserved, () => {
       invalidateRankings();
       invalidateFriendProfiles();
@@ -1377,6 +1367,15 @@ async function start() {
       readAccount, acceptsOrigin, inClassic: (id) => !!findAccountHub(id), onRewards: notifyRewardBatch,
       onRatings: () => { invalidateRankings(); invalidateFriendProfiles(); },
     });
+    const { retireBotAccounts } = require("./retireBotAccounts");
+    async function cleanLegacyBots() {
+      const result = await retireBotAccounts(db);
+      if (result) console.info("Migration des anciens bots terminée", result);
+    }
+    // Let the outgoing Render instance finish its requests before detaching its former accounts.
+    if (process.env.RENDER_EXTERNAL_URL) setTimeout(() => void cleanLegacyBots()
+      .catch((error) => console.error("Migration des anciens bots bloquée :", error.code ?? error.name, error.constraint ?? "")), 90_000).unref();
+    else await cleanLegacyBots();
     invalidateRankings = mountMatchRoutes(app, matchStore, readAccount, acceptsOrigin, tournamentService?.profileStats);
     app.get("/api/account/summary", async (request, response) => {
       response.set("Cache-Control", "no-store");

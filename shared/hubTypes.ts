@@ -18,6 +18,7 @@ export type HubPlayer = {
   isHost: boolean;
   isBot?: true;
   namedInHub?: true;
+  botIndex?: number;
   canonicalName?: string;
   connected: boolean;
   connectionVersion: number;

@@ -3,7 +3,7 @@ import type { Friendship, FriendsList } from "../../../shared/friends";
 import type { RewardKey, Rewards } from "../../../shared/rewardTypes";
 import { SERVER_URL } from "./socket";
 
-export type AccountSession = { enabled: boolean; account: Account | null; demo?: boolean; tournamentPublicAt?: number };
+export type AccountSession = { enabled: boolean; account: Account | null; tournamentPublicAt?: number };
 type PersonalSummary = { accountId: string; friends: FriendsList; rewards: Rewards };
 export type RecentMatch = { id: string; date: number; status: MatchStatus };
 
@@ -143,7 +143,6 @@ export const readPlayers = (query: string, after: string, sort: DirectorySort, s
     "/players?" + new URLSearchParams({ q: query, after, sort: sort.column, direction: sort.direction }), signal);
 export const readProfile = (id: string, signal?: AbortSignal) => request<Profile>(`/players/${encodeURIComponent(id)}`, { signal });
 export const readPodium = (signal?: AbortSignal) => sharedRead<DirectoryPlayer[]>("/podium", signal);
-export const readDemoBots = (signal?: AbortSignal) => request<Array<{ id: string; name: string; matches: number }>>("/demo-bots", { signal });
 export const readRecentMatches = (cursor: string | null, signal?: AbortSignal) =>
   request<{ matches: RecentMatch[]; next: string | null }>(
     "/matches/recent" + (cursor ? `?before=${encodeURIComponent(cursor)}` : ""), { signal });

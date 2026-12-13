@@ -49,7 +49,7 @@ export function TournamentRoundResults({ attempt, data, onBack, onNext, canPlay 
     <div className="tournament-body tournament-result-body">
       {(!!result?.rewards?.length || result?.tournamentBadge) &&
         <RoundRewards badges={result.rewards ?? []} tournamentBadge={result.tournamentBadge} />}
-      {result?.hands && <div className="tournament-panel tournament-standard-result"><ResultHands result={result.hands} /></div>}
+      {result?.hands && <div className="tournament-panel tournament-standard-result"><ResultHands result={result.hands} showHeading /></div>}
       <section className="tournament-panel tournament-result">
         <div className="tournament-section-heading"><h2>Score du tournoi</h2>
           {attempt.status === "normal" ? retained

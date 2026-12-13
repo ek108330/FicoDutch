@@ -182,7 +182,7 @@ export default function HubLobby({ hub, playerId, connected, awaitingPeers, usin
                     {!player.connected ? <WifiOff className="lobby-disconnected" size={22} aria-hidden="true" />
                       : player.accountId || player.isBot || player.initials
                       ? <PlayerAvatar id={player.accountId ?? player.id} name={player.canonicalName ?? player.pseudo}
-                        style={player.avatarStyle} photoId={player.avatarPhotoId} initials={player.initials} isBot={player.isBot} mini />
+                        style={player.avatarStyle} photoId={player.avatarPhotoId} initials={player.initials} isBot={player.isBot} botIndex={player.botIndex} mini />
                       : <UserRound className="lobby-guest-icon" size={22} aria-hidden="true" />}
                   </span>
                   {!canViewProfile ? <strong className="lobby-player-name" title={name}>{name}</strong>
@@ -198,7 +198,7 @@ export default function HubLobby({ hub, playerId, connected, awaitingPeers, usin
                       event.stopPropagation();
                       setSelection({ id: player.id, mode: "manage" });
                     }}><Ellipsis size={16} aria-hidden="true" /></button>}
-                  {player.connected && player.rating !== undefined && <RatingBadge className="lobby-rn" rating={player.rating} ratingAt={player.ratingAt} />}
+                  {!player.isBot && player.connected && player.rating !== undefined && <RatingBadge className="lobby-rn" rating={player.rating} ratingAt={player.ratingAt} />}
                 </PlayerTile>
               );
             })}

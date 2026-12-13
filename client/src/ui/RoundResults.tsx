@@ -6,6 +6,7 @@ import { roundStartMs } from "../../../shared/roundTiming.json";
 import { GAME_CONFIG } from "../config/gameConfig";
 import { usePersonalTheme } from "../config/personalTheme";
 import { anonymousThemeName } from "../game/anonymousProfiles";
+import type { AnonymousProfiles } from "../game/gameTypes";
 import { rankPlayers, type RoundResultView } from "../game/hands";
 import { VARIANT_LABELS, type GameVariants } from "../game/variants";
 import PlayingCard from "./PlayingCard";
@@ -28,7 +29,7 @@ type Props = {
   roundNumber: number;
   ratingDeltas?: Record<string, number>;
   isUnranked?: true;
-  showProtectedRatings?: boolean;
+  anonymousProfiles?: AnonymousProfiles;
   remaining: number;
   waitingForNextRound?: boolean;
   isHost: boolean;
@@ -54,14 +55,13 @@ type Props = {
 const variantKeys = Object.keys(VARIANT_LABELS) as Array<keyof GameVariants>;
 const signedScore = new Intl.NumberFormat("fr", { signDisplay: "always" });
 
-export function ResultHands({ result, members }: Pick<Props, "result"> & Partial<Pick<Props, "members">>) {
-  const titleId = useId();
+export function ResultHands({ result, members, showHeading }: Pick<Props, "result"> & Partial<Pick<Props, "members">> & { showHeading?: boolean }) {
   const winners = result.players.filter(({ id }) => result.winnerIds.includes(id));
   const winnerNames = new Intl.ListFormat("fr").format(winners.map(({ pseudo }) => pseudo));
 
   return (
-    <section aria-labelledby={titleId}>
-      <h2 id={titleId} className="result-section-title">Détail de la manche</h2>
+    <section aria-label="Détail de la manche">
+      {showHeading && <h2 className="result-section-title">Détail de la manche</h2>}
       <p className="sr-only">{winnerNames} {winners.length > 1 ? "remportent" : "remporte"} la manche.</p>
       <div className="result-hands">
         {result.players.map(({ id, pseudo, cards, roundScore, penaltyPoints }) => (
@@ -120,10 +120,9 @@ function RankingPosition({ rank, previousRank }: { rank: number; previousRank?: 
   </span>;
 }
 
-function Ranking({ result, ratingDeltas, members, showProtectedRatings }: Pick<Props, "result" | "ratingDeltas" | "members" | "showProtectedRatings">) {
+function Ranking({ result, ratingDeltas, members, anonymousProfiles }: Pick<Props, "result" | "ratingDeltas" | "members" | "anonymousProfiles">) {
   return (
     <table className="score-ranking" aria-label="Classement cumulé">
-      <caption className="result-section-title">Classement général</caption>
       <thead>
         <tr>
           <th scope="col" className="ranking-rank">Rang</th><th scope="col">Joueur</th>
@@ -133,16 +132,19 @@ function Ranking({ result, ratingDeltas, members, showProtectedRatings }: Pick<P
         </tr>
       </thead>
       <tbody>
-        {rankPlayers(result.players).map(({ rank, player: { id, pseudo, totalScore, roundScore, previousRank } }) => {
+        {rankPlayers(result.players).map(({ rank, player: { id, pseudo, totalScore, roundScore, previousRank, isBot } }) => {
           const member = members.get(id);
-          const protection = showProtectedRatings && member?.ratingAt != null && member.rating !== undefined
-            ? <RatingBadge rating={member.rating} ratingAt={member.ratingAt} /> : "—";
+          const hideRating = !anonymousProfiles && (isBot || member?.isBot);
+          const fictive = anonymousProfiles?.[id]?.rating;
+          const rating = anonymousProfiles ? fictive === undefined ? "—" : <RatingBadge rating={fictive} />
+            : ratingDeltas?.[id] !== undefined ? <RatingChange delta={ratingDeltas[id]} />
+            : member?.ratingAt != null && member.rating !== undefined ? <RatingBadge rating={member.rating} ratingAt={member.ratingAt} /> : "—";
           return <tr key={id}>
             <td><RankingPosition rank={rank} previousRank={previousRank} /></td>
             <th scope="row"><span className="ranking-player"><span title={pseudo}>{pseudo}</span>
-              {showProtectedRatings && <TournamentMedal accountId={member?.accountId} />}<PlayerBadges id={id} result={result} ranking /></span></th>
-            <td className="ranking-rn">{ratingDeltas?.[id] === undefined ? protection : <RatingChange delta={ratingDeltas[id]} />}</td>
-            <td className="ranking-round-score">{signedScore.format(roundScore)}</td>
+              {!anonymousProfiles && <TournamentMedal accountId={member?.accountId} />}<PlayerBadges id={id} result={result} ranking /></span></th>
+            {!hideRating && <td className="ranking-rn">{rating}</td>}
+            <td className="ranking-round-score" colSpan={hideRating ? 2 : undefined}>{signedScore.format(roundScore)}</td>
             <td className="result-total">{totalScore}</td>
           </tr>
         })}
@@ -152,7 +154,7 @@ function Ranking({ result, ratingDeltas, members, showProtectedRatings }: Pick<P
 }
 
 export default function RoundResults({
-  result, members, management, settings, chat, rewards, roundNumber, ratingDeltas, isUnranked, showProtectedRatings, remaining, waitingForNextRound, isHost, canEditVariants,
+  result, members, management, settings, chat, rewards, roundNumber, ratingDeltas, isUnranked, anonymousProfiles, remaining, waitingForNextRound, isHost, canEditVariants,
   options, hostHasAccount, onToggleOption, canStartNext, showStartNext, waitingNotice, countdown,
   playerId, proposalPlayerName,
   proposeVariant, toggleVariant, startNext,
@@ -201,7 +203,7 @@ export default function RoundResults({
           {waitingNotice}
           <div className="result-details">
             {!waitingForNextRound && <ResultHands result={result} members={members} />}
-            <Ranking result={result} ratingDeltas={ratingDeltas} members={members} showProtectedRatings={showProtectedRatings} />
+            <Ranking result={result} ratingDeltas={ratingDeltas} members={members} anonymousProfiles={anonymousProfiles} />
           </div>
           {!!result.departed?.length && <section className="result-departed" aria-label="Joueurs sortis de la table">
             <h2 className="result-section-title">Joueurs sortis de la table</h2>

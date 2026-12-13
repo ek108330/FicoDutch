@@ -53,7 +53,6 @@ const loadRoundScreen = () => import("./ui/RoundScreen");
 const loadArchive = () => import("./ui/MatchArchive");
 const RoundScreen = lazy(loadRoundScreen);
 const TutorialScreen = lazy(() => import("./ui/TutorialScreen"));
-const DemoBots = lazy(() => loadArchive().then(({ DemoBots }) => ({ default: DemoBots })));
 const MatchArchive = lazy(() => loadArchive().then(({ MatchArchive }) => ({ default: MatchArchive })));
 const PlayersDirectory = lazy(() => loadArchive().then(({ PlayersDirectory }) => ({ default: PlayersDirectory })));
 const PublicProfile = lazy(() => loadArchive().then(({ PublicProfile }) => ({ default: PublicProfile })));
@@ -877,7 +876,6 @@ function App() {
       rewards={profile === account?.id ? rewards : undefined}
       tournamentRewards={profile === account?.id ? tournamentRewards : undefined} {...archiveProps} />);
     if (path === "/joueurs") return deferScreen(<PlayersDirectory {...archiveProps} />);
-    if (path === "/bots") return deferScreen(<DemoBots {...archiveProps} />);
     if (path === "/mes-stats" && account) return deferScreen(<PublicProfile key={account.id} id={account.id} personal
       rewards={rewards} tournamentRewards={tournamentRewards} {...archiveProps} />);
     if (path === "/recompenses" && account) return deferScreen(<RewardsScreen key={account.id} id={account.id}

@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS match_seats (
 CREATE INDEX IF NOT EXISTS match_seats_account ON match_seats (account_id, match_id);
 ALTER TABLE match_seats ADD COLUMN IF NOT EXISTS guest_token_hash text;
 ALTER TABLE match_seats ADD COLUMN IF NOT EXISTS departure text;
+ALTER TABLE match_seats ADD COLUMN IF NOT EXISTS bot_alias boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS reaction_timings (
   match_id text NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
@@ -90,9 +91,9 @@ CREATE INDEX IF NOT EXISTS reaction_timings_duration ON reaction_timings (durati
 
 INSERT INTO reaction_timings (match_id, account_id, ordinal, duration_ms)
 SELECT m.id, s.account_id, 0, min(round((award->>'value')::numeric)::int)
-FROM matches m JOIN match_seats s ON s.match_id = m.id
+FROM matches m JOIN match_seats s ON s.match_id = m.id JOIN accounts a ON a.id = s.account_id
 CROSS JOIN LATERAL jsonb_array_elements(m.report->'awards'->'luckyLuke') AS award
-WHERE m.ended_at IS NOT NULL AND s.account_id IS NOT NULL AND award->'players'->>0 = s.seat_id::text
+WHERE m.ended_at IS NOT NULL AND NOT s.bot_alias AND NOT a.is_demo_bot AND award->'players'->>0 = s.seat_id::text
   AND NOT EXISTS (SELECT 1 FROM reaction_timings t WHERE t.match_id = m.id AND t.account_id = s.account_id)
 GROUP BY m.id, s.account_id
 ON CONFLICT (match_id, account_id, ordinal) DO NOTHING;
@@ -143,7 +144,6 @@ ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS extended_rewards_counted boole
 ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS recorded_at bigint;
 ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS reward_actions jsonb;
 ALTER TABLE rated_rounds ADD COLUMN IF NOT EXISTS display_names jsonb;
-ALTER TABLE match_seats ADD COLUMN IF NOT EXISTS bot_alias boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS rated_rounds_rewards_pending ON rated_rounds (match_id, number) WHERE NOT rewards_counted;
 CREATE INDEX IF NOT EXISTS rated_rounds_extended_rewards_pending ON rated_rounds (match_id, number) WHERE NOT extended_rewards_counted;
 CREATE TABLE IF NOT EXISTS round_rating_entries (

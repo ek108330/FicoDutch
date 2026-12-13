@@ -2,24 +2,20 @@ const { uuidPattern } = require("./accounts");
 const { createHash } = require("node:crypto");
 const { recordRatedRounds } = require("./roundRating");
 const { reconcileArchivedActions, rewardCardCounts, invalidateRewardReads } = require("./rewards");
-const { accountPrefix, themes } = require("../shared/botThemes.json");
 const { ratingProtectionMs } = require("../shared/accountTiming.json");
 const { createReadCache } = require("./readCache");
-const botAliases = Object.fromEntries(Object.entries(themes).map(([theme, names]) => [
-  theme, JSON.stringify(Object.fromEntries(names.map((name, index) => [accountPrefix + String(index + 1).padStart(12, "0"), name]))),
-]));
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const WEEK_MS = 7 * DAY_MS;
 const playerRanking = `
-  SELECT a.id, a.display_name AS name, a.is_demo_bot AS "demoBot", s.matches, s.rounds, s.rn AS rating,
-    CASE WHEN NOT a.is_demo_bot THEN a.registered_at + ${ratingProtectionMs} END AS "ratingAt",
+  SELECT a.id, a.display_name AS name, s.matches, s.rounds, s.rn AS rating,
+    a.registered_at + ${ratingProtectionMs} AS "ratingAt",
     CASE WHEN s.rounds = 0 THEN 0 ELSE s.round_wins::double precision / s.rounds END AS "roundWinRate",
     a.avatar_style AS "avatarStyle", a.avatar_photo_id AS "avatarPhotoId"
-  FROM accounts a JOIN player_stats s ON a.id = s.account_id
+  FROM accounts a JOIN player_stats s ON a.id = s.account_id WHERE NOT a.is_demo_bot
 `;
 const playerOrder = 'rating DESC, matches DESC, "roundWinRate" DESC, id';
 const rankedFirst = '(rounds = 0)';
-const sortColumns = { position: "position", name: 'lower("displayName")', rounds: "rounds", wins: '"roundWinRate"', rating: "rating",
+const sortColumns = { position: "position", name: "lower(name)", rounds: "rounds", wins: '"roundWinRate"', rating: "rating",
   week: 'rating - "ratingWeekStart"' };
 
 function weekStart(row, since, until) {
@@ -107,8 +103,8 @@ function createMatchStore(db, onRewards, onRankingChange) {
   async function addSeats(source, id, seats, starting = false) {
     if (!seats.length) return;
     const records = seats.map((seat) => ({
-      seat_id: seat.id, account_id: seat.accountId ?? null, name: seat.pseudo,
-      guest_token_hash: seat.accountId ? null : seatHash(seat.token), bot_alias: !!seat.canonicalName,
+      seat_id: seat.id, account_id: seat.isBot ? null : seat.accountId ?? null, name: seat.pseudo,
+      guest_token_hash: seat.isBot || seat.accountId ? null : seatHash(seat.token), bot_alias: !!seat.isBot,
     }));
     await source.query(`
       INSERT INTO match_seats (match_id, seat_id, account_id, name, starting, guest_token_hash, bot_alias)
@@ -122,8 +118,8 @@ function createMatchStore(db, onRewards, onRankingChange) {
     const id = matchId(hub);
     return db.transaction(async (tx) => {
       const checkpoint = hub.isUnranked || botDifficulties ? { status: "interrupted", partial: true, rounds: 0, awards: {},
-        players: hub.isUnranked ? [] : hub.players.map(({ id, pseudo: name, accountId }) => ({ id, name,
-          ...(accountId && { accountId }), rounds: 0, wins: 0, scoreSum: 0, bestScore: null, dutch: 0, dutchWon: 0,
+        players: hub.isUnranked ? [] : hub.players.map(({ id, pseudo: name, accountId, isBot }) => ({ id, name,
+          ...(isBot ? { botAlias: true } : accountId && { accountId }), rounds: 0, wins: 0, scoreSum: 0, bestScore: null, dutch: 0, dutchWon: 0,
           reactions: 0, penalties: 0, exchanges: 0 })),
         ...(hub.isUnranked && { includesUnranked: true }), ...(botDifficulties && { botDifficulties }) } : null;
       await tx.query("INSERT INTO matches (id, started_at, checkpoint_at, checkpoint) VALUES ($1, $2, $2, $3) ON CONFLICT DO NOTHING", [id, now, checkpoint]);
@@ -137,20 +133,26 @@ function createMatchStore(db, onRewards, onRankingChange) {
   }
 
   async function nameReserved(name) {
-    const { rows } = await db.query("SELECT 1 FROM accounts WHERE lower(handle) = lower($1) OR lower(display_name) = lower($1) LIMIT 1", [name]);
+    const { rows } = await db.query("SELECT 1 FROM accounts WHERE NOT is_demo_bot AND (lower(handle) = lower($1) OR lower(display_name) = lower($1)) LIMIT 1", [name]);
     return rows.length > 0;
   }
 
   async function getSeats(source, id) {
-    const { rows } = await source.query("SELECT seat_id, account_id, name, starting, bot_alias FROM match_seats WHERE match_id = $1", [id]);
+    const { rows } = await source.query(`SELECT s.seat_id, s.name, s.starting,
+      CASE WHEN NOT (s.bot_alias OR COALESCE(a.is_demo_bot, false)) THEN s.account_id END AS account_id,
+      s.bot_alias OR COALESCE(a.is_demo_bot, false) AS bot_alias
+      FROM match_seats s LEFT JOIN accounts a ON a.id = s.account_id WHERE s.match_id = $1`, [id]);
     return rows;
   }
 
   async function cleanTable(source, id, raw, partial) {
     if (!raw) return null;
     const { rows } = await source.query(`
-      SELECT DISTINCT ON (s.seat_id) s.seat_id, s.account_id, s.name, s.bot_alias
+      SELECT DISTINCT ON (s.seat_id) s.seat_id, s.name,
+        CASE WHEN NOT (s.bot_alias OR COALESCE(a.is_demo_bot, false)) THEN s.account_id END AS account_id,
+        s.bot_alias OR COALESCE(a.is_demo_bot, false) AS bot_alias
       FROM match_seats s JOIN matches m ON m.id = s.match_id
+      LEFT JOIN accounts a ON a.id = s.account_id
       WHERE m.id LIKE $1 ORDER BY s.seat_id, m.started_at DESC, m.id DESC
     `, [id.split(":")[0] + ":%"]);
     return cleanReport(raw, rows, "interrupted", partial);
@@ -171,9 +173,9 @@ function createMatchStore(db, onRewards, onRankingChange) {
   }
 
   async function updateProfiles(tx, id, report, now) {
-    const people = report.players.filter(({ accountId }) => accountId).sort((a, b) => a.accountId.localeCompare(b.accountId));
+    const people = report.players.filter(({ accountId, botAlias }) => accountId && !botAlias).sort((a, b) => a.accountId.localeCompare(b.accountId));
     if (!people.length) return;
-    const opponents = people.filter(({ rank }) => rank !== undefined);
+    const opponents = report.players.filter(({ rank, accountId, botAlias }) => rank !== undefined && (accountId || botAlias));
     const finished = report.status === "finished" ? 1 : 0;
     const stats = people.map((entry) => ({
       account_id: entry.accountId, victory: Number(entry.rank === 1), rounds: entry.rounds,
@@ -197,21 +199,23 @@ function createMatchStore(db, onRewards, onRankingChange) {
     const histories = people.map((entry) => ({
       account_id: entry.accountId,
       opponents: entry.rank === undefined ? [] : opponents.filter((other) => other !== entry)
-        .map((other) => ({ id: other.accountId, outcome: Math.sign(other.rank - entry.rank) })),
+        .map((other) => ({ ...(other.botAlias ? { id: other.id, name: other.name, bot: true } : { id: other.accountId }),
+          outcome: Math.sign(other.rank - entry.rank) })),
     }));
     await tx.query(`
       INSERT INTO account_matches (account_id, match_id, ended_at, status, opponents)
       SELECT account_id, $1, $2, $3, opponents
       FROM jsonb_to_recordset($4::jsonb) AS history(account_id uuid, opponents jsonb)
     `, [id, now, report.status, JSON.stringify(histories)]);
-    if (opponents.length < 2) return;
+    const humanOpponents = people.filter(({ rank }) => rank !== undefined);
+    if (humanOpponents.length < 2) return;
     await tx.query(`
       WITH people AS (SELECT * FROM unnest($1::uuid[], $2::int[]) AS people(id, rank))
       INSERT INTO rivalries (account_id, rival_id, played, wins, losses)
       SELECT a.id, b.id, 1, (a.rank < b.rank)::int, (a.rank > b.rank)::int FROM people a CROSS JOIN people b WHERE a.id <> b.id
       ON CONFLICT (account_id, rival_id) DO UPDATE SET played = rivalries.played + 1,
         wins = rivalries.wins + EXCLUDED.wins, losses = rivalries.losses + EXCLUDED.losses
-    `, [opponents.map(({ accountId }) => accountId), opponents.map(({ rank }) => rank)]);
+    `, [humanOpponents.map(({ accountId }) => accountId), humanOpponents.map(({ rank }) => rank)]);
   }
 
   async function finish(id, status, raw, now = Date.now(), table, botDifficulties) {
@@ -228,12 +232,19 @@ function createMatchStore(db, onRewards, onRankingChange) {
         const summary = await cleanTable(tx, id, table, false);
         if (summary) report.table = summary;
       } else if (status === "interrupted") {
+        const seats = await getSeats(tx, id);
         report = match.checkpoint ?? {
-          status, partial: true, rounds: 0, awards: {}, players: (await getSeats(tx, id)).filter((seat) => seat.starting).map((seat) => ({
-            id: seat.seat_id, name: seat.name, ...(seat.account_id && { accountId: seat.account_id }),
+          status, partial: true, rounds: 0, awards: {}, players: seats.filter((seat) => seat.starting).map((seat) => ({
+            id: seat.seat_id, name: seat.name, ...(seat.bot_alias ? { botAlias: true } : seat.account_id && { accountId: seat.account_id }),
             rounds: 0, wins: 0, scoreSum: 0, bestScore: null, dutch: 0, dutchWon: 0, reactions: 0, penalties: 0, exchanges: 0,
           })),
         };
+        const botSeats = new Set(seats.filter(({ bot_alias }) => bot_alias).map(({ seat_id }) => seat_id));
+        for (const player of report.players) {
+          if (!botSeats.has(player.id)) continue;
+          delete player.accountId;
+          player.botAlias = true;
+        }
       }
       if (!report) return false;
       if (botDifficulties ?? match.checkpoint?.botDifficulties) report.botDifficulties = botDifficulties ?? match.checkpoint.botDifficulties;
@@ -283,7 +294,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
       SELECT a.id AS "accountId", a.display_name AS name,
         sum(r.after_rn - r.before_rn) AS delta
       FROM round_rating_entries r JOIN accounts a ON a.id = r.account_id
-      WHERE r.match_id = ANY($1::text[])
+      WHERE r.match_id = ANY($1::text[]) AND NOT a.is_demo_bot
       GROUP BY a.id, a.display_name
       ORDER BY a.display_name, a.id
     `, [ids]);
@@ -336,12 +347,12 @@ function createMatchStore(db, onRewards, onRankingChange) {
       scopeIncomplete: rankedGames.length > 1 && !table };
   }
 
-  async function listPlayers(query, after = null, limit = 30, weekAt = Date.now(), includeBots = true, activeAt = null) {
+  async function listPlayers(query, after = null, limit = 30, weekAt = Date.now(), activeAt = null) {
     const { rows } = await db.query(`
       WITH ranking AS (${playerRanking}), page AS (
         SELECT ranking.* FROM ranking
         CROSS JOIN (SELECT COALESCE((SELECT rounds > 0 FROM player_stats WHERE account_id = $5::uuid), true) AS ranked) cursor
-        WHERE ($9::boolean OR NOT "demoBot") AND ($10::bigint IS NULL OR (rounds > 0 AND COALESCE("ratingAt", 0) <= $10)) AND
+        WHERE ($9::bigint IS NULL OR (rounds > 0 AND COALESCE("ratingAt", 0) <= $9)) AND
           replace(lower(name), ' ', '') LIKE $1 AND
           ($2::float8 IS NULL OR (rounds > 0, rating, matches, "roundWinRate") < (cursor.ranked, $2, $3, $4)
             OR ((rounds > 0, rating, matches, "roundWinRate") = (cursor.ranked, $2, $3, $4) AND id > $5))
@@ -350,7 +361,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
       SELECT page.*, ${weekStart("page", "$7", "$8")} AS "ratingWeekStart"
       FROM page ORDER BY ${rankedFirst}, ${playerOrder}
     `, [query + "%", after?.rating ?? null, after?.matches ?? null, after?.roundWinRate ?? null, after?.id ?? null,
-      limit + 1, weekAt === null ? null : weekAt - WEEK_MS, weekAt, includeBots, activeAt]);
+      limit + 1, weekAt === null ? null : weekAt - WEEK_MS, weekAt, activeAt]);
     const players = rows.slice(0, limit);
     const last = players.at(-1);
     return { players, next: rows.length > players.length ? `${last.rating}/${last.matches}/${last.roundWinRate}/${last.id}` : null };
@@ -370,7 +381,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
         FROM matches m LEFT JOIN recorded r ON r.match_id = m.id
         WHERE EXISTS (
           SELECT 1 FROM match_seats s LEFT JOIN accounts a ON a.id = s.account_id
-          WHERE s.match_id = m.id AND (s.account_id IS NULL OR NOT a.is_demo_bot)
+          WHERE s.match_id = m.id AND NOT s.bot_alias AND (s.account_id IS NULL OR NOT a.is_demo_bot)
         )
       )
       SELECT coalesce(sum(total), 0) AS "roundsTotal",
@@ -380,31 +391,29 @@ function createMatchStore(db, onRewards, onRankingChange) {
     return { rounds24h: Number(totals.rounds24h), roundsTotal: Number(totals.roundsTotal) };
   }
 
-  async function listSortedPlayers(query, sort, direction, offset, limit = 30, now = Date.now(), { includeBots = true, theme } = {}) {
+  async function listSortedPlayers(query, sort, direction, offset, limit = 30, now = Date.now()) {
     const order = `protected, (rounds = 0 AND "ratingAt" IS NULL), ${sortColumns[sort]} ${direction === "asc" ? "ASC" : "DESC"} NULLS LAST, ${playerOrder}`;
     const weekly = sort === "week";
     const { rows } = await db.query(`
       WITH ranking AS (
-        SELECT players.*, COALESCE("ratingAt" > $8, false) AS protected,
-          CASE WHEN NOT COALESCE("ratingAt" > $8, false) AND (rounds > 0 OR "ratingAt" IS NOT NULL)
-            THEN row_number() OVER (ORDER BY COALESCE("ratingAt" > $8, false),
-              (rounds = 0 AND "ratingAt" IS NULL), ${playerOrder})::int END AS position,
-          COALESCE(CASE WHEN "demoBot" THEN $7::jsonb ->> id::text END, name) AS "displayName"
+        SELECT players.*, COALESCE("ratingAt" > $5, false) AS protected,
+          CASE WHEN NOT COALESCE("ratingAt" > $5, false) AND (rounds > 0 OR "ratingAt" IS NOT NULL)
+            THEN row_number() OVER (ORDER BY COALESCE("ratingAt" > $5, false),
+              (rounds = 0 AND "ratingAt" IS NULL), ${playerOrder})::int END AS position
         FROM (${playerRanking}) players
-        WHERE $6::boolean OR NOT "demoBot"
       ),
       filtered AS (
         SELECT ranking.* ${weekly ? `, ${weekStart("ranking", "$4", "$5")} AS "ratingWeekStart"` : ""}
-        FROM ranking WHERE replace(lower("displayName"), ' ', '') LIKE $1 OR replace(lower(name), ' ', '') LIKE $1
+        FROM ranking WHERE replace(lower(name), ' ', '') LIKE $1
       ),
       page AS (
         SELECT * FROM filtered ORDER BY ${order} LIMIT $2 OFFSET $3
       )
       SELECT page.* ${weekly ? "" : `, ${weekStart("page", "$4", "$5")} AS "ratingWeekStart"`}
       FROM page ORDER BY ${order}
-    `, [query + "%", limit + 1, offset, now - WEEK_MS, now, includeBots, Object.hasOwn(botAliases, theme) ? botAliases[theme] : null, now]);
-    return { players: rows.slice(0, limit).map(({ displayName, ratingAt, protected: _protected, ...player }) =>
-      ({ ...player, name: displayName, ratingAt: ratingAt == null ? null : Number(ratingAt) })),
+    `, [query + "%", limit + 1, offset, now - WEEK_MS, now]);
+    return { players: rows.slice(0, limit).map(({ ratingAt, protected: _protected, ...player }) =>
+      ({ ...player, ratingAt: ratingAt == null ? null : Number(ratingAt) })),
       next: rows.length > limit ? String(offset + limit) : null };
   }
 
@@ -412,7 +421,8 @@ function createMatchStore(db, onRewards, onRankingChange) {
     const { rows: [record] } = await db.query(`
       WITH ranking AS (
         SELECT account_id, rank() OVER (ORDER BY min(duration_ms)) AS position, count(*) OVER () AS players
-        FROM reaction_timings GROUP BY account_id
+        FROM reaction_timings t JOIN accounts a ON a.id = t.account_id
+        WHERE NOT a.is_demo_bot GROUP BY account_id
       )
       SELECT t.duration_ms, COALESCE(t.recorded_at, m.ended_at) AS date, t.recorded_at IS NULL AS match_end,
         100.0 * ranking.position / ranking.players AS top_percent
@@ -426,8 +436,8 @@ function createMatchStore(db, onRewards, onRankingChange) {
 
   async function getProfile(id, now = Date.now()) {
     const { rows } = await db.query(`
-      SELECT a.display_name, a.is_demo_bot, a.avatar_style, a.avatar_photo_id, a.registered_at, s.*
-      FROM player_stats s JOIN accounts a ON a.id = s.account_id WHERE a.id = $1
+      SELECT a.display_name, a.avatar_style, a.avatar_photo_id, a.registered_at, s.*
+      FROM player_stats s JOIN accounts a ON a.id = s.account_id WHERE a.id = $1 AND NOT a.is_demo_bot
     `, [id]);
     const row = rows[0];
     if (!row) return null;
@@ -445,32 +455,50 @@ function createMatchStore(db, onRewards, onRankingChange) {
           SELECT match_id, ended_at, opponents FROM account_matches WHERE account_id = $1 AND status = 'finished'
           ORDER BY ended_at DESC LIMIT 12
         )
-        SELECT recent.ended_at, jsonb_agg(jsonb_build_object('id', a.id, 'name', a.display_name, 'outcome', rival.outcome)
-          ORDER BY a.display_name) AS opponents FROM recent
-        CROSS JOIN LATERAL jsonb_to_recordset(recent.opponents) AS rival(id uuid, outcome int)
-        JOIN accounts a ON a.id = rival.id GROUP BY recent.match_id, recent.ended_at ORDER BY recent.ended_at DESC
+        SELECT recent.ended_at, jsonb_agg(jsonb_build_object('id', rival.id,
+          'name', COALESCE(rival.name, a.display_name), 'outcome', rival.outcome)
+          ORDER BY COALESCE(rival.name, a.display_name)) AS opponents FROM recent
+        CROSS JOIN LATERAL jsonb_to_recordset(recent.opponents) AS rival(id uuid, name text, outcome int)
+        LEFT JOIN accounts a ON a.id = rival.id WHERE rival.name IS NOT NULL OR a.id IS NOT NULL
+        GROUP BY recent.match_id, recent.ended_at ORDER BY recent.ended_at DESC
       `, [id]),
       db.query(`
-        WITH rounds_by_rival AS (
-          SELECT rival.account_id AS rival_id, count(*)::int AS played,
+        WITH human_rivals AS (
+          SELECT a.id, a.display_name AS name, count(*)::int AS played,
             count(*) FILTER (WHERE player.result_score < rival.result_score)::int AS wins,
-            count(*) FILTER (WHERE player.result_score > rival.result_score)::int AS losses
+            count(*) FILTER (WHERE player.result_score > rival.result_score)::int AS losses,
+            s.rn AS rating, a.registered_at + ${ratingProtectionMs} AS "ratingAt"
           FROM round_rating_entries player JOIN round_rating_entries rival USING (match_id, number)
-          WHERE player.account_id = $1 AND rival.account_id <> $1
-          GROUP BY rival.account_id
+          JOIN accounts a ON a.id = rival.account_id JOIN player_stats s ON s.account_id = a.id
+          WHERE player.account_id = $1 AND a.id <> $1 AND NOT a.is_demo_bot
+          GROUP BY a.id, s.rn
+        ), bot_rounds AS (
+          SELECT other.id, COALESCE(r.display_names->>other.id::text, bot.name) AS name,
+            CASE WHEN own."left" THEN 713 ELSE own.score END AS score,
+            CASE WHEN other."left" THEN 713 ELSE other.score END AS opponent_score
+          FROM match_seats player JOIN rated_rounds r ON r.match_id = player.match_id
+          CROSS JOIN LATERAL jsonb_to_recordset(r.scores) AS own(id uuid, score integer, "left" boolean)
+          CROSS JOIN LATERAL jsonb_to_recordset(r.scores) AS other(id uuid, score integer, "left" boolean)
+          JOIN match_seats bot ON bot.match_id = r.match_id AND bot.seat_id = other.id AND bot.bot_alias
+          WHERE player.account_id = $1 AND NOT player.bot_alias AND player.seat_id = own.id
+        ), rounds_by_rival AS (
+          SELECT * FROM human_rivals
+          UNION ALL
+          SELECT min(id::text)::uuid, name, count(*)::int,
+            count(*) FILTER (WHERE score < opponent_score)::int,
+            count(*) FILTER (WHERE score > opponent_score)::int, NULL::float8, NULL::bigint
+          FROM bot_rounds GROUP BY name
         ), top AS (
-          (SELECT * FROM rounds_by_rival ORDER BY played DESC, rival_id LIMIT 12)
-          UNION (SELECT * FROM rounds_by_rival WHERE wins > losses ORDER BY played DESC, rival_id LIMIT 8)
-          UNION (SELECT * FROM rounds_by_rival WHERE losses > wins ORDER BY played DESC, rival_id LIMIT 8)
-        ) SELECT a.id, a.display_name AS name, played, wins, losses, s.rn AS rating,
-          CASE WHEN NOT a.is_demo_bot THEN a.registered_at + ${ratingProtectionMs} END AS "ratingAt" FROM top
-          JOIN accounts a ON a.id = top.rival_id JOIN player_stats s ON s.account_id = a.id ORDER BY played DESC, name
+          (SELECT * FROM rounds_by_rival ORDER BY played DESC, id LIMIT 12)
+          UNION (SELECT * FROM rounds_by_rival WHERE wins > losses ORDER BY played DESC, id LIMIT 8)
+          UNION (SELECT * FROM rounds_by_rival WHERE losses > wins ORDER BY played DESC, id LIMIT 8)
+        ) SELECT * FROM top ORDER BY played DESC, name
       `, [id]),
       getFastestReaction(id),
     ]);
     return {
-      id, name: row.display_name, demoBot: row.is_demo_bot, rating: row.rn, matches: row.matches, finished: row.finished, interrupted: row.interrupted,
-      ...(!row.is_demo_bot && row.registered_at != null && { ratingAt: Number(row.registered_at) + ratingProtectionMs }),
+      id, name: row.display_name, rating: row.rn, matches: row.matches, finished: row.finished, interrupted: row.interrupted,
+      ...(row.registered_at != null && { ratingAt: Number(row.registered_at) + ratingProtectionMs }),
       ...(row.avatar_style != null && { avatarStyle: row.avatar_style }),
       ...(row.avatar_photo_id && { avatarPhotoId: row.avatar_photo_id }),
       victories: row.victories, rounds: row.rounds, roundWins: row.round_wins, scoreSum: Number(row.score_sum),
@@ -502,20 +530,13 @@ function createMatchStore(db, onRewards, onRankingChange) {
     return rows.map(({ id }) => id);
   }
 
-  async function listBots() {
-    const { rows } = await db.query(`
-      SELECT a.id, a.display_name AS name, s.matches, s.rn AS rating FROM accounts a JOIN player_stats s ON a.id = s.account_id
-      WHERE a.is_demo_bot ORDER BY a.display_name
-    `);
-    return rows;
-  }
-
   const recordDeparture = (id, seatId, reason) => db.query(
     "UPDATE match_seats SET departure = $3 WHERE match_id = $1 AND seat_id = $2 AND (departure IS NULL OR $3 = 'removed')", [id, seatId, reason]);
-  const getRating = async (id) => (await db.query("SELECT rn FROM player_stats WHERE account_id = $1", [id])).rows[0]?.rn;
+  const getRating = async (id) => (await db.query(`SELECT s.rn FROM player_stats s JOIN accounts a ON a.id = s.account_id
+    WHERE s.account_id = $1 AND NOT a.is_demo_bot`, [id])).rows[0]?.rn;
   const reportHistory = (reporter, target, now) => db.query(`
     INSERT INTO rating_reports (reporter_id, account_id, reported_at)
-    SELECT $1, id, $3::bigint FROM accounts WHERE id = $2 AND
+    SELECT $1, id, $3::bigint FROM accounts WHERE id = $2 AND NOT is_demo_bot AND
       (SELECT count(*) FROM rating_reports WHERE reporter_id = $1 AND reported_at > $3::bigint - 86400000) < 10
     ON CONFLICT (reporter_id, account_id) DO UPDATE SET reported_at = EXCLUDED.reported_at
     WHERE rating_reports.reported_at <= EXCLUDED.reported_at - 86400000
@@ -530,7 +551,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
   return { register, addSeat: (id, seat) => addSeats(db, id, [seat]), replaceBotSeat,
     hasSeat, nameReserved, checkpoint, finish, recordDeparture, getRating,
     recordRounds: (id, rounds, now, starts, names, unranked) => recordRatedRounds(db, id, rounds, now, starts, names, unranked), reportHistory,
-    getMatch, getRatingMovements, getTableSummary, getProfile, listPlayers, getRoundTotals, listSortedPlayers, listMatches, listBots, staleMatches };
+    getMatch, getRatingMovements, getTableSummary, getProfile, listPlayers, getRoundTotals, listSortedPlayers, listMatches, staleMatches };
 }
 
 function mountMatchRoutes(app, store, readAccount, acceptsOrigin, tournamentProfile) {
@@ -568,11 +589,8 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin, tournamentProf
     const { table: _table, ...report } = match;
     response.json({ ...report, ratingMovements: await store.getRatingMovements([match.id]) });
   });
-  app.get("/api/demo-bots", async (_request, response) => {
-    response.set("Cache-Control", "public, max-age=30").json(await store.listBots());
-  });
   app.get("/api/podium", async (_request, response) => {
-    const { players } = await podium.get("top", () => store.listPlayers("", null, 3, null, false, Date.now()));
+    const { players } = await podium.get("top", () => store.listPlayers("", null, 3, null, Date.now()));
     response.set("Cache-Control", "public, max-age=15").json(players);
   });
   app.post("/api/players/:id/report", async (request, response) => {
@@ -589,8 +607,7 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin, tournamentProf
     response.json({ ok: true });
   });
   app.get("/api/players", async (request, response) => {
-    const { q = "", after = "", sort, direction, bots, theme } = request.query;
-    const includeBots = bots === "1";
+    const { q = "", after = "", sort, direction } = request.query;
     if (typeof q !== "string" || !/^[\p{L}0-9]{0,15}$/u.test(q)) {
       return response.status(400).json({ error: "Saisis au plus 15 lettres ou chiffres." });
     }
@@ -600,24 +617,23 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin, tournamentProf
           typeof after !== "string" || !/^\d{0,10}$/.test(after) || offset > 2_147_483_617) {
         return response.status(400).json({ error: "Tri ou page de classement invalide." });
       }
-      const aliasTheme = includeBots && typeof theme === "string" && Object.hasOwn(botAliases, theme) ? theme : undefined;
       const query = q.toLowerCase();
-      const key = JSON.stringify([query, sort, direction, offset, includeBots, aliasTheme]);
+      const key = JSON.stringify([query, sort, direction, offset]);
       return sendRanking(response, await rankings.get(key, () =>
-        store.listSortedPlayers(query, sort, direction, offset, undefined, undefined, { includeBots, theme: aliasTheme })));
+        store.listSortedPlayers(query, sort, direction, offset)));
     }
     const parts = typeof after === "string" ? after.split("/") : [];
     const [rating, matches, roundWinRate] = parts.slice(0, 3).map(Number);
     const id = parts[3];
     if (after !== "" && (parts.length !== 4 || !parts.slice(0, 3).every((item) => item.trim() !== "") ||
-        !Number.isFinite(rating) || rating < 0 || rating > 99 || !Number.isInteger(matches) || matches < 0 || matches > 2_147_483_647 ||
+        !Number.isFinite(rating) || rating < 0 || rating > 100 || !Number.isInteger(matches) || matches < 0 || matches > 2_147_483_647 ||
         !Number.isFinite(roundWinRate) || roundWinRate < 0 || roundWinRate > 1 || !uuidPattern.test(id ?? ""))) {
       return response.status(400).json({ error: "Page de classement invalide." });
     }
     const query = q.toLowerCase();
-    const key = JSON.stringify([query, after, includeBots]);
+    const key = JSON.stringify([query, after]);
     sendRanking(response, await rankings.get(key, () => store.listPlayers(query,
-      after ? { rating, matches, roundWinRate, id } : null, undefined, undefined, includeBots)));
+      after ? { rating, matches, roundWinRate, id } : null)));
   });
   app.get("/api/players/:id", async (request, response) => {
     const profile = uuidPattern.test(request.params.id) && await store.getProfile(request.params.id);

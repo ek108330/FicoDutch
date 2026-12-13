@@ -421,7 +421,7 @@ export default function RoundScreen({
         management={!paused && !restarting && countdown === undefined ? management : undefined}
         roundNumber={roundNumber}
         ratingDeltas={!scene.isUnranked && roundRating?.number === roundNumber ? roundRating.deltas : undefined}
-        showProtectedRatings={!anonymousProfiles}
+        anonymousProfiles={anonymousProfiles}
         remaining={turn.remaining}
         waitingForNextRound={spectating}
         isHost={playerId === hostId}

@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ComponentProps
 import { ArrowLeft, ArrowLeftRight, Crosshair, Crown, Gift, ShieldX,
   Swords, Timer, TriangleAlert, Trophy } from "lucide-react";
 import type { Award, AwardId, DirectoryPlayer, MatchPlayer, Profile, SavedMatch } from "../../../shared/statistics";
-import { matchPath, readDemoBots, readMatch, readPlayers, readPodium, readProfile, readRecentMatches,
+import { matchPath, readMatch, readPlayers, readPodium, readProfile, readRecentMatches,
   readTableSummary, tableSummaryPath, type DirectorySort } from "../network/accountApi";
 import PlayerAvatar from "./PlayerAvatar";
 import { BotDifficultyBadge } from "./BotDifficultyBadge";
@@ -15,8 +15,6 @@ import RatingChange from "./RatingChange";
 import { describeCardFace, suits } from "./cardLabels";
 import type { CardRank } from "../game/cards";
 import { rankPlayers } from "../game/hands";
-import { botThemeName, usePersonalTheme } from "../config/personalTheme";
-import { GAME_CONFIG } from "../config/gameConfig";
 import type { OwnRewards } from "../network/useRewards";
 import RewardsPanel from "./RewardsPanel";
 import { TournamentMedal } from "./TournamentTiles";
@@ -114,10 +112,9 @@ function exchangeCard(id: string) {
 }
 
 function PlayerName({ player, navigate }: { player: MatchPlayer | undefined; navigate: Navigate }) {
-  const theme = usePersonalTheme();
   if (!player) return null;
-  return player.accountId
-    ? <ProfileLink accountId={player.accountId} navigate={navigate}>{player.botAlias ? player.name : botThemeName(theme, player.accountId, player.name)}</ProfileLink>
+  return player.accountId && !player.botAlias
+    ? <ProfileLink accountId={player.accountId} navigate={navigate}>{player.name}</ProfileLink>
     : player.name;
 }
 
@@ -172,8 +169,8 @@ function MatchRanking({ match, navigate }: { match: SavedMatch; navigate: Naviga
       <tbody>
         {rows.map(({ player: { record, delta }, rank }) => <tr key={record.id}>
           <td>{rank ?? "—"}</td><th scope="row"><PlayerName player={record} navigate={navigate} /></th>
-          <td className="archive-ranking-rn">{delta === undefined ? "—" : <RatingChange delta={delta} />}</td>
-          <td>{showStats ? record.scoreSum : record.total}</td>
+          {!record.botAlias && <td className="archive-ranking-rn">{delta === undefined ? "—" : <RatingChange delta={delta} />}</td>}
+          <td colSpan={record.botAlias ? 2 : undefined}>{showStats ? record.scoreSum : record.total}</td>
         </tr>)}
         {remainingMovements.map(({ accountId, name, delta }) => <tr key={`movement-${accountId}`}>
           {hasParticipants && <td>—</td>}
@@ -263,7 +260,6 @@ export function MatchArchive({ id, tableSummary, ...props }: RouteProps & { id: 
     <Load loader={loader}>{(match) => <MatchContent match={match} navigate={props.navigate} />}</Load>
   </ArchiveFrame>;
 }
-
 function ratingLevel(rating: number) {
   if (rating < 30) return "Débutant";
   if (rating < 60) return "Challenger";
@@ -351,7 +347,6 @@ function RivalResults({ wins, losses }: Pick<Profile["rivals"][number], "wins" |
 function ProfileContent({ profile, navigate, viewerId, rewards, tournamentRewards }: {
   profile: Profile; navigate: Navigate; viewerId?: string; rewards?: OwnRewards; tournamentRewards?: TournamentRewardsProps;
 }) {
-  const theme = usePersonalTheme();
   const [ratingDays, setRatingDays] = useState<7 | 30>(7);
   const [today] = useState(Date.now);
   const record = profile.fastestReaction;
@@ -377,16 +372,15 @@ function ProfileContent({ profile, navigate, viewerId, rewards, tournamentReward
   return <>
     <div className="profile-overview">
       <div className="profile-identity">
-        <PlayerAvatar id={profile.id} name={profile.name} style={profile.avatarStyle} photoId={profile.avatarPhotoId} isBot={profile.demoBot} />
-        <h2>{profile.demoBot ? botThemeName(theme, profile.id, profile.name) : profile.name}<TournamentMedal accountId={profile.id} /></h2>
+        <PlayerAvatar id={profile.id} name={profile.name} style={profile.avatarStyle} photoId={profile.avatarPhotoId} />
+        <h2>{profile.name}<TournamentMedal accountId={profile.id} /></h2>
       </div>
       <dl className="archive-card profile-headline" aria-label="Indicateurs du profil">
         <div><dt>Indice RN</dt><dd><RatingBadge rating={rating} ratingAt={profile.ratingAt} /><small>{ratingLevel(rating)}</small></dd></div>
         <div><dt>Manches gagnées</dt><dd>{roundWinRate}</dd></div>
       </dl>
     </div>
-    <FriendProfileActions key={viewerId} id={viewerId && viewerId !== profile.id && !profile.demoBot ? profile.id : undefined}>
-    {profile.demoBot && <p className="archive-muted">Bot de {GAME_CONFIG.name}</p>}
+    <FriendProfileActions key={viewerId} id={viewerId && viewerId !== profile.id ? profile.id : undefined}>
     <div className="profile-stat-groups">
       {totals.map(({ title, played, wins, rate, rateTitle }) => <section key={title} className="archive-card profile-stat-group"
         aria-label={title}>
@@ -423,9 +417,11 @@ function ProfileContent({ profile, navigate, viewerId, rewards, tournamentReward
     </section>
     {groups.map(({ title, rivals, rate }) => <section key={title} className="archive-card profile-rival-group" aria-label={title}>
       <h2>{title}</h2>
-      {rivals.length ? <ul className="archive-list profile-rivals">{rivals.map((rival) => <li key={rival.id}>
-        <ProfileLink accountId={rival.id} navigate={navigate}>{botThemeName(theme, rival.id, rival.name)}</ProfileLink>
-        <span className="profile-rival-rating"><RatingBadge className="table-rn" rating={rival.rating} ratingAt={rival.ratingAt} /></span>
+      {rivals.length ? <ul className="archive-list profile-rivals">{rivals.map((rival) => <li key={`${rival.id}/${rival.name}`} data-bot={rival.rating === null || undefined}>
+        {rival.rating === null ? <span className="profile-rival-name">{rival.name}</span> : <>
+          <ProfileLink accountId={rival.id} navigate={navigate}>{rival.name}</ProfileLink>
+          <span className="profile-rival-rating"><RatingBadge className="table-rn" rating={rival.rating} ratingAt={rival.ratingAt} /></span>
+        </>}
         <span>{plural(rival.played, "manche")}</span>
         <div className="rival-record">
           <RivalResults wins={rival.wins} losses={rival.losses} />
@@ -438,7 +434,6 @@ function ProfileContent({ profile, navigate, viewerId, rewards, tournamentReward
     </FriendProfileActions>
   </>;
 }
-
 export function PublicProfile({ id, personal, viewerId, rewards, tournamentRewards, ...props }: RouteProps & {
   id: string; personal?: boolean; viewerId?: string; rewards?: OwnRewards; tournamentRewards?: TournamentRewardsProps;
 }) {
@@ -583,19 +578,6 @@ export function PlayersDirectory(props: RouteProps) {
         {pages.length > 1 && <button type="button" onClick={() => { resetScroll(); setPages(pages.slice(0, -1)); }}>Précédent</button>}
         {next && <button type="button" onClick={() => { resetScroll(); setPages([...pages, next]); }}>Suivant</button>}
       </nav>}
-    </section>}</Load>
-  </ArchiveFrame>;
-}
-
-export function DemoBots(props: RouteProps) {
-  const theme = usePersonalTheme();
-  return <ArchiveFrame title="Bots de test" {...props}>
-    <Load loader={readDemoBots}>{(bots) => <section className="archive-card">
-      <p className="archive-muted">Bots disponibles pour jouer dans les Hubs.</p>
-      <ul className="archive-list">{bots.map((bot) => <li key={bot.id}>
-        <ProfileLink accountId={bot.id} navigate={props.navigate}>{botThemeName(theme, bot.id, bot.name)}</ProfileLink>
-        <span>{plural(bot.matches, "partie")}</span>
-      </li>)}</ul>
     </section>}</Load>
   </ArchiveFrame>;
 }

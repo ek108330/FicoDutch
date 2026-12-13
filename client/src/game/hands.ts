@@ -105,8 +105,9 @@ export function getRoundResultView(state: GameState, includeHands = true) {
       ([id, { displayName, totalScore, anonymous }]) => ({
         id, totalScore, anonymous, name: state.anonymousProfiles && !anonymous ? "Joueur parti" : displayName ?? "Joueur parti",
       })) : [],
-    players: state.players.map(({ id, pseudo, roundScore, totalScore, cards, handLayout, previousRank }) => ({
+    players: state.players.map(({ id, pseudo, roundScore, totalScore, cards, handLayout, previousRank, isBot }) => ({
       id, pseudo, roundScore, totalScore, penaltyPoints: includeHands ? roundScore - handPoints(cards) : 0,
+      ...(!state.anonymousProfiles && isBot && { isBot: true }),
       cards: includeHands ? cards.map(getCardFace) : [],
       ...(includeHands && handLayout && { handLayout }), ...(previousRank !== undefined && { previousRank }),
     })),

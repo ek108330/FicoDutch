@@ -57,6 +57,32 @@ async function finishWithDutch(first: Page, last: Page) {
   await discardDrawn(last);
 }
 
+for (const final of [false, true]) {
+  test(`les résultats de ${final ? "partie" : "manche"} restent lisibles sans les deux titres`, async ({ page: host, browser, baseURL }, testInfo) => {
+    test.setTimeout(55_000);
+    const guest = await browser.newPage({ baseURL, viewport: { width: 360, height: final ? 800 : 640 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+    try {
+      await fixDeckOrder(host);
+      const start = await openTwoPlayerHub(host, guest, "HoteResultats", "InviteResultats");
+      await host.getByRole("slider").press("Home");
+      await expect(guest.getByRole("slider")).toHaveValue("0");
+      if (final) {
+        await sixCards(host).click();
+        await expect(sixCards(guest)).toHaveAttribute("aria-pressed", "true");
+      }
+      await start.click();
+      await finishWithDutch(guest, host);
+      await expect(resultTitle(guest)).toHaveText(final ? "Fin de la partie" : "Manche 1");
+      await expect(guest.getByRole("heading", { name: "Détail de la manche", exact: true })).toHaveCount(0);
+      await expect(ranking(guest).locator("caption")).toHaveCount(0);
+      await expect(results(guest).locator(".result-hand")).toHaveCount(2);
+      await expect(ranking(guest).locator("tbody tr")).toHaveCount(2);
+      await expectScreenFits(guest);
+      await guest.screenshot({ path: testInfo.outputPath(final ? "fin-de-partie-mobile.png" : "fin-de-manche-mobile.png"), scale: "css" });
+    } finally { await guest.close(); }
+  });
+}
+
 test("les quatre variantes sont sur une seule rangée avant la première distribution", async ({ page: host, browser, baseURL }, testInfo) => {
   const guest = await browser.newPage({ baseURL, viewport: { width: 320, height: 568 }, hasTouch: true });
   try {

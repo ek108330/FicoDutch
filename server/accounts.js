@@ -72,7 +72,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
     const now = Date.now();
     const { rows } = await db.query(`
       SELECT a.id, a.handle, a.display_name, a.avatar_style, a.avatar_photo_id, a.registered_at, s.expires_at FROM account_sessions s
-      JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = $1 AND s.expires_at > $2
+      JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = $1 AND s.expires_at > $2 AND NOT a.is_demo_bot
     `, [token, now]);
     const row = rows[0];
     if (!row) return null;
@@ -171,7 +171,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
 
   app.get("/api/session", async (request, response) => {
     response.set("Cache-Control", "no-store").json({
-      enabled: true, demo: process.env.FICODUTCH_DEMO === "1", tournamentPublicAt,
+      enabled: true, tournamentPublicAt,
       account: (await readAccount(request.headers, response))?.account ?? null,
     });
   });

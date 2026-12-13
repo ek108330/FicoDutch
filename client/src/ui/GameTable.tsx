@@ -262,7 +262,7 @@ export default function GameTable({
         const profile = anonymousProfiles?.[player.id];
         const pseudo = profile?.pseudo ?? (!anonymous && member?.isBot ? hubPlayerName(theme, member) : player.pseudo);
         const name = anonymous || member?.isBot ? pseudo : tablePlayerName(pseudo, member?.accountId);
-        const rating = anonymous ? profile?.rating : member?.rating;
+        const rating = anonymous ? profile?.rating : member?.isBot ? undefined : member?.rating;
         const showCredentials = anonymous || !disconnected && (member?.accountId || member?.isBot || member?.initials);
         const connectionNotice = disconnected && <span className="table-disconnected" role="img" aria-label="Déconnecté" title="Déconnecté">
           <WifiOff size={15} aria-hidden="true" />
@@ -282,7 +282,7 @@ export default function GameTable({
                   <PlayerAvatar id={anonymous ? player.id : member?.accountId ?? player.id} name={anonymous ? pseudo : member?.canonicalName ?? player.pseudo}
                     style={anonymous ? profile?.avatarStyle : member?.avatarStyle} photoId={anonymous ? undefined : member?.avatarPhotoId}
                     initials={anonymous ? undefined : member?.initials}
-                    isBot={!anonymous && member?.isBot} mini />
+                    isBot={!anonymous && member?.isBot} botIndex={anonymous ? undefined : member?.botIndex} mini />
                   {rating !== undefined && <RatingBadge className="table-rn" rating={rating} ratingAt={anonymous ? undefined : member?.ratingAt} />}
                   {connectionNotice}
                 </span> : connectionNotice}

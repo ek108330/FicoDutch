@@ -6,6 +6,7 @@ import { Anchor, Bell, Bird, Candy, CandyCane, Carrot, Cat, Cloud, Coffee, Compa
 import { avatarPhotoUrl } from "../network/accountApi";
 import { botThemeIndex, botThemeName, usePersonalTheme } from "../config/personalTheme";
 import { getAvatarStyle } from "./playerAvatarConfig";
+import { accountPrefix } from "../../../shared/botThemes.json";
 
 const shapes = {
   clubs: "M10 22h4l-1-5a5 5 0 1 0 3-7.5 5 5 0 1 0-8 0 5 5 0 1 0 3 7.5Z",
@@ -26,16 +27,17 @@ const themeIcons = {
     Heart, Mountain, Gem, Compass, Cloud, Leaf, TreePine, Footprints, Ghost, Bird],
 };
 
-export default function PlayerAvatar({ id, name, style, photoId, initials: guestInitials, mini = false, isBot = false }: {
-  id: string; name: string; style?: number | null; photoId?: string | null; initials?: string; mini?: boolean; isBot?: boolean;
+export default function PlayerAvatar({ id, name, style, photoId, initials: guestInitials, mini = false, isBot = false, botIndex: profileIndex }: {
+  id: string; name: string; style?: number | null; photoId?: string | null; initials?: string; mini?: boolean; isBot?: boolean; botIndex?: number;
 }) {
   const [failedPhoto, setFailedPhoto] = useState<string>();
   const theme = usePersonalTheme();
-  const choice = getAvatarStyle(guestInitials ?? id, style);
+  const avatarKey = isBot && profileIndex !== undefined ? accountPrefix + String(profileIndex + 1).padStart(12, "0") : id;
+  const choice = getAvatarStyle(guestInitials ?? avatarKey, style);
   const mark = isBot ? "robot" : choice.symbol;
-  const botIndex = isBot ? botThemeIndex(id, name) : undefined;
+  const botIndex = isBot ? profileIndex ?? botThemeIndex(avatarKey, name) : undefined;
   const ThemeIcon = theme !== "standard" && theme !== "presidentielle" && botIndex !== undefined ? themeIcons[theme][botIndex] : undefined;
-  const initials = Array.from(isBot ? botThemeName(theme, id, name, true) : name).slice(0, 2).join("").toLocaleUpperCase("fr");
+  const initials = Array.from(isBot ? botThemeName(theme, avatarKey, name, true) : name).slice(0, 2).join("").toLocaleUpperCase("fr");
   return <span className={`player-avatar${mini ? " player-avatar-mini" : ""}`} aria-hidden="true"
     data-bot-theme={ThemeIcon ? theme : undefined}
     style={ThemeIcon ? undefined : { backgroundColor: choice.background, color: choice.ink }}>

@@ -139,10 +139,7 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   assert.deepEqual(ranking.map(({ name, rating }) => [name, rating]), [["Alice22", 52], ["Bobby", 48]]);
   assert.deepEqual((await store.listPlayers("", ranking[0])).players, [ranking[1]]);
 
-  const bot = { id: randomUUID(), accountId: randomUUID(), pseudo: "BotChrono" };
-  await db.query("INSERT INTO accounts (id, handle, display_name, password_hash, is_demo_bot) VALUES ($1, $2, $2, '', true)",
-    [bot.accountId, bot.pseudo]);
-  await db.query("INSERT INTO player_stats (account_id) VALUES ($1)", [bot.accountId]);
+  const bot = { id: randomUUID(), accountId: randomUUID(), pseudo: "BotChrono", isBot: true };
   const botHub = { id: randomUUID(), gameNumber: 1, players: [bot] };
   const botDate = Date.now();
   await store.register(botHub, botDate - 5_000);
@@ -151,16 +148,13 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
     players: [{ id: bot.id, reactions: 2, reactionTimings: [200, 240].map((durationMs) => ({ durationMs, date: botDate })) }],
     awards: { luckyLuke: [{ players: [bot.id], value: 200 }] },
   }, botDate + 1_000);
-  const botRecord = (await store.getProfile(bot.accountId)).fastestReaction;
-  assert.equal(botRecord.date, botDate);
-  assert.ok(Math.abs(botRecord.topPercent - 100 / 3) < 1e-10);
-  assert.ok(Math.abs((await store.getProfile(players[0].accountId)).fastestReaction.topPercent - 200 / 3) < 1e-10);
-  await db.query("DELETE FROM reaction_timings WHERE match_id = $1", [matchId(botHub)]);
+  assert.equal(await store.getProfile(bot.accountId), null);
+  assert.equal((await store.getProfile(players[0].accountId)).fastestReaction.topPercent, 50);
+  await db.query("DELETE FROM reaction_timings WHERE match_id = $1", [second]);
   const schema = readFileSync(join(__dirname, "schema.sql"), "utf8");
   await db.migrate(schema);
   await db.migrate(schema);
-  const migrated = (await store.getProfile(bot.accountId)).fastestReaction;
-  assert.deepEqual(migrated, { ...botRecord, date: botDate + 1_000, dateIsMatchEnd: true });
+  assert.deepEqual((await db.query("SELECT * FROM reaction_timings WHERE match_id = $1", [matchId(botHub)])).rows, []);
 });
 
 test("un ancien bilan reconstitue le score des participants absents de la dernière partie", async (t) => {

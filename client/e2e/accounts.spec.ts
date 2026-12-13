@@ -141,18 +141,22 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     const result = page.waitForResponse((response) => new URL(response.url()).searchParams.get("q") === "ChaBotté");
     await search.fill("ChaBotté");
     expect(await (await result).json()).toEqual({ players: [], next: null });
-    await page.goto("/joueurs/" + botThemes.accountPrefix + "000000000001");
+    const formerBot = botThemes.accountPrefix + "000000000001";
+    expect((await page.request.get("http://127.0.0.1:15301/api/players/" + formerBot)).status()).toBe(404);
+    await signIn(guest, "ProfilTemoin", true);
+    const { account: { id: profileId } } = await (await guest.request.get("http://127.0.0.1:15301/api/session")).json();
+    await page.goto("/joueurs/" + profileId);
     const profileHeader = page.locator(".archive-header-inline");
     await expect(profileHeader.getByRole("link", { name: "Retour à l’accueil" })).toBeVisible();
     await expect(profileHeader.getByRole("heading", { name: "Profil public" })).toBeVisible();
     await expect(page.locator(".archive-card").first()).toHaveCSS("background-color", "rgba(35, 93, 67, 0.5)");
-    await expect(page.getByText("Bot de NokNokDutch")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "ProfilTemoin" })).toBeVisible();
     await expect(page.locator(".profile-identity .player-avatar")).toBeVisible();
-    await expect(page.locator(".profile-identity [data-avatar-mark='robot']")).toBeVisible();
+    await expect(page.locator(".profile-identity [data-avatar-mark='robot']")).toHaveCount(0);
     await expect(page.locator(".profile-headline")).toContainText("Manches gagnées");
     await expect(page.getByRole("heading", { name: "Historique des confrontations" })).toHaveCount(0);
     await expect(page.getByText("Aucune manche classée.")).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath("profil-bot.png") });
+    await page.screenshot({ path: testInfo.outputPath("profil-humain.png") });
 
     await page.route("**/api/players/*", async (route) => {
       const response = await route.fetch();
@@ -238,20 +242,16 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     const firstIdentity = await guestIdentity(page).innerText();
     await create(page).click();
     await expect(game(page)).toBeVisible();
-    await openAsGuest(guest);
-    await expect(guestIdentity(guest)).not.toHaveText(firstIdentity);
+    const otherGuest = await browser.newPage({ baseURL });
+    try {
+      await openAsGuest(otherGuest);
+      await expect(guestIdentity(otherGuest)).not.toHaveText(firstIdentity);
+    } finally { await otherGuest.close(); }
     for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Ajouter un bot" }).click();
     await expect(game(page)).toBeEnabled();
     const hubRoster = page.getByRole("list", { name: "Joueurs présents" });
     const hubRatings = hubRoster.locator(".lobby-rn");
-    await expect(hubRatings).toHaveCount(5);
-    for (const rating of await hubRatings.all()) {
-      await expect(rating).toHaveText(/^\d+$/);
-      await expect(rating).toHaveAttribute("data-rn-band", String(Math.floor(Number(await rating.innerText()) / 10)));
-      const rightInset = await rating.evaluate((badge) =>
-        badge.parentElement!.getBoundingClientRect().right - badge.getBoundingClientRect().right);
-      expect(rightInset).toBeCloseTo(6);
-    }
+    await expect(hubRatings).toHaveCount(0);
     for (const name of await hubRoster.locator(".lobby-player-name").all()) {
       await expect(name).toHaveCSS("white-space", "nowrap");
       await expect(name).toHaveCSS("text-overflow", "ellipsis");
@@ -275,7 +275,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await expect(page.locator(".position-bottom .guest-avatar-initials")).toHaveCount(1);
     await expect(page.locator(".position-top .player-avatar-mini")).toHaveCount(1);
     await expect(page.locator(".position-top [data-avatar-mark='robot']")).toBeVisible();
-    await expect(page.locator(".player-credentials .table-rn")).toHaveCount(5);
+    await expect(page.locator(".player-credentials .table-rn")).toHaveCount(0);
     for (const [width, height] of [[320, 568], [740, 360]]) {
       await page.setViewportSize({ width, height });
       await expectScreenFits(page);
@@ -1042,7 +1042,7 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
     await expect(anonymous(host)).toHaveAttribute("aria-pressed", "true");
     await expect(anonymous(guest)).toHaveAttribute("aria-pressed", "true");
     await expect(guest.getByRole("heading", { name: hubName })).toBeVisible();
-    await expect(players.locator("li > strong")).toHaveText(["HoteAnonyme", "InviteAnonyme"]);
+    await expect(players.locator(".lobby-player-name")).toHaveText(["HoteAnonyme", "InviteAnonyme"]);
     await expect(host.getByRole("log")).toContainText("InviteAnonyme");
 
     await game(host).click();
@@ -1082,6 +1082,7 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
     await host.getByRole("button", { name: "Remplacer la carte 1", exact: true }).click();
     for (const page of [host, guest]) {
       const ranking = page.getByRole("table", { name: "Classement cumulé" });
+      await expect(ranking.locator(".ranking-rn .rn-badge")).toHaveText([anonymousRating, anonymousRating]);
       await expect(ranking.getByRole("rowheader", { name: /HoteAnonyme/ })).toBeVisible();
       await expect(ranking.getByRole("rowheader", { name: /InviteAnonyme/ })).toBeVisible();
       await expect(page.getByRole("region", { name: "Main de HoteAnonyme" })).toBeVisible();

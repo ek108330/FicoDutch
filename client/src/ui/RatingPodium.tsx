@@ -42,6 +42,6 @@ export function PlayerPodium<Player extends {
 }
 
 export default function RatingPodium({ players, navigate }: { players: DirectoryPlayer[]; navigate: (path: string) => void }) {
-  return <PlayerPodium players={players.filter(({ demoBot }) => !demoBot)} navigate={navigate} label="Podium RN"
+  return <PlayerPodium players={players} navigate={navigate} label="Podium RN"
     renderScore={({ rating }) => <RatingBadge className="podium-rating" rating={rating} showLabel />} />;
 }

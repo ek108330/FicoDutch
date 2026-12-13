@@ -43,7 +43,9 @@ Ouvrez ensuite `http://localhost:3000`. Sans configuration de base de données, 
 
 Avec PostgreSQL, un invité peut aussi jouer avec un pseudo libre. Les identifiants et pseudos des comptes sont réservés, tout comme le pseudo d’un invité déjà à une table. Un invité retrouve le bilan dans l’onglet de sa partie.
 
-Avec une base de données, cinq bots sont disponibles dans les Hubs. Définissez `FICODUTCH_DEMO=1` sur une base de test pour ajouter quinze profils de démonstration et leur historique simulé. Le chargement conserve les profils et les bilans au redémarrage.
+Les cinq bots ajoutables dans les Hubs sont des participants temporaires. Leur nom de table et leurs résultats restent dans les bilans. Le RN des manches classées se calcule entre les comptes humains, y compris lorsqu’un bot finit devant eux. Les parties anonymes affichent un RN fictif de 40 à 60 pour chaque place.
+
+La migration des anciens comptes bots détache leurs sièges archivés avant de supprimer les comptes. Les historiques RN, les statistiques et les récompenses des humains sont conservés sans recalcul. Sur Render, cette migration s’exécute après le basculement du trafic.
 
 L’appareil hôte conserve le journal privé et calcule les récompenses. Pendant la partie, il envoie un point de reprise sans données de cartes secrètes au plus une fois toutes les vingt secondes en cas de changement. La clôture enregistre le bilan calculé avant de fermer le Hub. Après une disparition de l’hôte, le bilan récupéré signale les données manquantes. Les bilans sont réservés aux participants connectés. Les profils publics présentent les statistiques et l’historique des confrontations. L’indice compare les participants humains présents du début à la fin d’une partie terminée et repose sur la validation de l’hôte.
 

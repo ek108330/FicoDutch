@@ -177,17 +177,16 @@ test("une erreur donne une pénalité même lorsqu’une pose en réaction a dé
     await react(guest, 4);
     await expectLocalTurn(host);
     await expect(discard(host)).toHaveAccessibleName("Défausse, 6 de pique");
-    await expect(discard(host).getByText("Pose déjà jouée")).toBeVisible();
+    await expect(discard(host).getByText("Pose déjà jouée")).toHaveCount(0);
     await expect(reactiveCards(host)).toHaveCount(4);
     await expect(drawDeck(host)).toBeEnabled();
-    await expect(drawDeck(host)).toHaveAccessibleDescription("Une pose a déjà réussi sur cette défausse. Une erreur reste pénalisée.");
     await expect(host.locator(".discard-cover")).toHaveCount(0);
     await expectTableFits(host);
     await react(host, 1);
     await expect(ownCards(host)).toHaveCount(5);
     await expect(host.getByText(`${guestName("AlicePose")} reçoit une carte de pénalité.`)).toHaveCount(1);
     await expect(discard(host)).toHaveAccessibleName("Défausse, 6 de pique");
-    await expect(discard(host).getByText("Pose déjà jouée")).toBeVisible();
+    await expect(discard(host).getByText("Défausse", { exact: true })).toBeVisible();
     await expect(host.locator(".flying-card")).toHaveCount(0);
     await host.screenshot({ path: testInfo.outputPath("penalite-apres-une-pose-mobile.png") });
 
@@ -196,7 +195,7 @@ test("une erreur donne une pénalité même lorsqu’une pose en réaction a dé
     await expect(discard(host)).toHaveAccessibleName("Défausse, 6 de pique");
 
     await host.setViewportSize({ width: 740, height: 360 });
-    await expect(discard(host).getByText("Pose déjà jouée")).toBeInViewport({ ratio: 1 });
+    await expect(discard(host).getByText("Défausse", { exact: true })).toBeInViewport({ ratio: 1 });
     await expectTableFits(host);
     await host.screenshot({ path: testInfo.outputPath("penalite-apres-une-pose-paysage.png") });
 

@@ -110,11 +110,11 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts
     const statsByAccount = new Map();
     if (validated.length) {
       const { rows } = await tx.query(`
-        SELECT s.account_id, s.rn, s.rn_rounds, a.registered_at, a.is_demo_bot
+        SELECT s.account_id, s.rn, s.rn_rounds, a.registered_at
         FROM player_stats s JOIN accounts a ON a.id = s.account_id
-        WHERE s.account_id = ANY($1::uuid[])
+        WHERE s.account_id = ANY($1::uuid[]) AND NOT a.is_demo_bot
         ORDER BY s.account_id FOR UPDATE OF s
-      `, [registered.flatMap(({ account_id }) => account_id ? [account_id] : [])]);
+      `, [registered.flatMap(({ account_id, bot_alias }) => account_id && !bot_alias ? [account_id] : [])]);
       for (const row of rows) statsByAccount.set(row.account_id, row);
     }
     for (const round of validated) {
@@ -126,10 +126,11 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts
       const stats = round.scores.flatMap(({ id }) => statsByAccount.get(seats.get(id).account_id) ?? []);
       const at = referenceTime ?? Date.now();
       const started = roundStarts?.get(round.number) ?? Number(match.started_at);
-      const protectedAccounts = new Set(roundStarts ? stats.filter(({ registered_at, is_demo_bot }) =>
-        !is_demo_bot && registered_at != null && Number(registered_at) + ratingProtectionMs > started)
+      const protectedAccounts = new Set(roundStarts ? stats.filter(({ registered_at }) =>
+        registered_at != null && Number(registered_at) + ratingProtectionMs > started)
         .map(({ account_id }) => account_id) : []);
-      const rated = players.filter(({ accountId }) => !protectedAccounts.has(accountId));
+      const humans = new Set(stats.map(({ account_id }) => account_id));
+      const rated = players.filter(({ accountId }) => humans.has(accountId) && !protectedAccounts.has(accountId));
       const ids = rated.map(({ accountId }) => accountId);
       const encounters = new Map(ids.map((id) => [id, new Map()]));
       const byAccount = new Map(rated.map((player) => [player.accountId, player.forfeited ? 713 : player.score]));
@@ -161,7 +162,6 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts
       const snapshot = new Map(stats.map(({ account_id, rn, rn_rounds }) =>
         [account_id, { rating: rn, ratedRounds: rn_rounds }]));
       const changes = calculateRatings(rated.map((player) => ({ ...player, ...snapshot.get(player.accountId) })), encounters);
-      const humans = new Set(stats.filter(({ is_demo_bot }) => !is_demo_bot).map(({ account_id }) => account_id));
       const actions = Object.fromEntries(round.scores.flatMap(({ id }) => {
         if (!humans.has(seats.get(id).account_id)) return [];
         const { discards, duo, magnet } = rewardCardCounts(round.activity?.cards?.[id]);
@@ -222,6 +222,7 @@ async function creditTournamentRatings(tx, tournamentId, podium, at) {
     WITH locked AS MATERIALIZED (
       SELECT s.account_id, s.rn, p.award
       FROM player_stats s JOIN unnest($2::uuid[], $3::smallint[]) p(id, award) ON s.account_id = p.id
+      JOIN accounts a ON a.id = s.account_id AND NOT a.is_demo_bot
       ORDER BY s.account_id FOR UPDATE OF s
     ), credits AS (
       INSERT INTO tournament_rating_entries (tournament_id, account_id, at, award, before_rn, after_rn)

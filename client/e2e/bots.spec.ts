@@ -5,6 +5,26 @@ import { activeTurn, closeSettings, discard, discardDrawn, drawDeck, expectScree
 
 const difficultyOrder = ["standard", "expert", "stratégiste", "débutant", "facile"];
 
+test("les bots affichent le même RN fictif que les humains sur une table anonyme", async ({ browser, baseURL }, testInfo) => {
+  const page = await browser.newPage({ baseURL, viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+  try {
+    await openLobby(page, "BotAnonyme");
+    await page.getByRole("button", { name: "Créer un Hub" }).click();
+    await page.getByRole("button", { name: "Ajouter un bot" }).click();
+    await expect(page.getByRole("list", { name: "Joueurs présents" }).locator(".lobby-rn")).toHaveCount(0);
+    await showHubOptions(page);
+    await page.getByRole("button", { name: "Partie anonyme" }).click();
+    await page.getByRole("button", { name: "Lancer la partie" }).click();
+    await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 12_000 });
+    const table = page.locator(".game-table");
+    const ratings = table.locator(".table-rn");
+    await expect(ratings).toHaveText([/^(?:[45]\d|60)$/, /^(?:[45]\d|60)$/]);
+    await expect(table.locator("[data-avatar-mark='robot']")).toHaveCount(0);
+    await expectScreenFits(page);
+    await page.screenshot({ path: testInfo.outputPath("rn-anonymes-mobile.png"), scale: "css" });
+  } finally { await page.close(); }
+});
+
 async function selectDifficulty(page: Page, difficulty: string) {
   for (const previous of difficultyOrder) {
     if (previous === difficulty) break;

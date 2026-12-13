@@ -4,7 +4,7 @@ const endThresholds = require("../shared/endThresholds.json");
 const optionLabels = require("../shared/hubOptions.json");
 const { botDifficulty: _botDifficulties, ...booleanOptions } = optionLabels;
 const { BOT_DIFFICULTIES: botLevels, DEFAULT_BOT_DIFFICULTY, LEGACY_DEFAULT_BOT_DIFFICULTY, botDifficultyLabel } = require("../shared/botDifficulty.ts");
-const { validTheme, resolveBotNames } = require("./botNames");
+const { gameBots, validTheme, resolveBotNames } = require("./botNames");
 
 const hubs = new Map();
 const connectedSeats = new Map();
@@ -198,6 +198,8 @@ function attachSocket(hub, player, socketId) {
 
 function deleteHub(hub) {
   for (const player of hub.players) forgetSocket(player);
+  botParticipants.delete(hub);
+  botDifficultyHistory.delete(hub);
   hubs.delete(hub.id);
 }
 
@@ -234,8 +236,9 @@ function getHubStatus(hub) {
 function getPublicHub(hub) {
   return {
     ...hub,
-    players: hub.players.map(({ id, pseudo, accountId, avatarStyle, avatarPhotoId, rating, ratingAt, initials, isHost, isBot, canonicalName, connected, connectionVersion, waitingForBot }) => ({
-      id, pseudo, isHost, connected, connectionVersion, ...(isBot && { isBot, namedInHub: true, canonicalName }), ...(accountId && { accountId, avatarStyle, avatarPhotoId, rating, ratingAt }),
+    players: hub.players.map(({ id, pseudo, accountId, avatarStyle, avatarPhotoId, rating, ratingAt, initials, isHost, isBot, botIndex, canonicalName, connected, connectionVersion, waitingForBot }) => ({
+      id, pseudo, isHost, connected, connectionVersion, ...(isBot ? { isBot, botIndex, namedInHub: true, canonicalName }
+        : accountId && { accountId, avatarStyle, avatarPhotoId, rating, ratingAt }),
       ...(initials && { initials }), ...(waitingForBot && { waitingForBot }),
     })),
     status: getHubStatus(hub),
@@ -458,7 +461,7 @@ function updateHubSettings(socketId, settings) {
   return getPublicHub(hub);
 }
 
-function addHubBot(socketId, hubId, profiles = []) {
+function addHubBot(socketId, hubId, namedProfiles = false) {
   const current = findPlayerHub(socketId);
   if (!current?.player.isHost || current.hub.id !== hubId || current.hub.gameFinished ||
       current.hub.hostPause || current.hub.restartAt) return false;
@@ -468,11 +471,11 @@ function addHubBot(socketId, hubId, profiles = []) {
   const used = new Set([...namesUsedInGame ?? [], ...hub.players.filter(({ isBot }) => isBot).map(({ canonicalName }) => canonicalName)]);
   let number = 1;
   while (used.has(`Bot ${number}`)) number++;
-  const candidates = profiles.filter(({ name }) => !used.has(name));
+  const candidates = namedProfiles ? gameBots.filter(({ name }) => !used.has(name)) : [];
   const profile = candidates[Math.floor(Math.random() * candidates.length)];
   const bot = {
     id: randomUUID(), pseudo: profile?.name ?? `Bot ${number}`, canonicalName: profile?.name ?? `Bot ${number}`,
-    ...(profile && { accountId: profile.id, rating: profile.rating, avatarStyle: profile.avatarStyle }),
+    botIndex: profile?.index,
     isHost: false, isBot: true, connected: true, connectionVersion: 0,
   };
   hub.players.push(bot);

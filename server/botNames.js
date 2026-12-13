@@ -1,12 +1,13 @@
-const { accountPrefix, themes } = require("../shared/botThemes.json");
+const { themes } = require("../shared/botThemes.json");
+
+const gameBots = ["Botterfly", "Botanic", "Botarion", "BotFantom", "BotMarin"]
+  .map((name, index) => ({ name, index: index + 15 }));
 
 const nameKey = (name) => name.toLowerCase();
 const validTheme = (theme) => theme === "standard" || Object.hasOwn(themes, theme);
 
 function originalBotName(bot, theme) {
-  const index = bot.accountId?.startsWith(accountPrefix)
-    ? Number(bot.accountId.slice(accountPrefix.length)) - 1
-    : Number(/^Bot (\d+)$/.exec(bot.canonicalName)?.[1]) - 1;
+  const index = bot.botIndex ?? Number(/^Bot (\d+)$/.exec(bot.canonicalName)?.[1]) - 1;
   return themes[theme]?.[index] ?? bot.canonicalName;
 }
 
@@ -36,4 +37,4 @@ function resolveBotNames(hub) {
   }
 }
 
-module.exports = { validTheme, resolveBotNames };
+module.exports = { gameBots, validTheme, resolveBotNames };

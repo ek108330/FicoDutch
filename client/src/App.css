@@ -2580,11 +2580,6 @@ button[data-look-card] { cursor: pointer; touch-action: manipulation; }
   white-space: nowrap;
 }
 
-.discard-reaction-spent {
-  color: #ffebac;
-  text-shadow: 0 1px 2px #14271e;
-}
-
 .table-piles .pile-card {
   display: flex;
   align-items: center;
@@ -4425,8 +4420,10 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
 }
-.profile-rivals a { min-width: 0; overflow-wrap: anywhere; }
+.profile-rivals li[data-bot] { grid-template-columns: minmax(0, 1fr) 4rem 6.2rem; }
+.profile-rivals a, .profile-rivals .profile-rival-name { min-width: 0; overflow-wrap: anywhere; }
 .profile-rivals span { text-align: right; white-space: nowrap; }
+.profile-rivals .profile-rival-name { text-align: left; white-space: normal; }
 .profile-rival-rating .table-rn { font-size: 0.9em; padding-inline: 5px; }
 .rival-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 .rival-results span { display: flex; justify-content: flex-end; align-items: center; gap: 3px; }

@@ -144,6 +144,25 @@ test("seul l’hôte peut ajouter des bots dans les places libres de son Hub", (
   assert.equal(cardCounts[getHub(hub.id).players.at(-1).id], undefined);
 });
 
+test("un bot nommé reste au Hub entre deux parties et ne porte aucun compte ni RN", () => {
+  const socket = "bot-temp-host";
+  const { hub } = createHub(socket, "Alice");
+  assert.ok(addHubBot(socket, hub.id, true));
+  const bot = getHub(hub.id).players.find(({ isBot }) => isBot);
+  assert.ok(bot.botIndex >= 15);
+  assert.ok(bot.canonicalName);
+  assert.equal(bot.accountId, undefined);
+  assert.equal(bot.rating, undefined);
+  const cardCounts = Object.fromEntries(getHub(hub.id).players.map(({ id }) => [id, 4]));
+  const config = { hubId: hub.id, gameNumber: 1, variants: hub.variants, endThreshold: hub.endThreshold };
+  assert.ok(startHubGame(socket, { ...config, cardCounts }).hub);
+  assert.ok(finishHubGame(socket, 1));
+  assert.ok(restartHubGame(socket, config));
+  assert.equal(getHub(hub.id).players.find(({ isBot }) => isBot), bot);
+  assert.deepEqual(interruptHub(socket, hub.id), [socket]);
+  assert.equal(getHub(hub.id), undefined);
+});
+
 test("un ami vérifié prend la place d’un bot uniquement à la fin de la manche", (t) => {
   const { hub, session } = createHub("friend-seat-host", "Alice", "owner");
   t.after(() => removePlayer("friend-seat-host"));
