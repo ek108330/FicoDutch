@@ -92,11 +92,15 @@ export function TournamentHomeTile({ snapshot, pending, asGuest, onOpen }: {
   const { player, week, now } = data;
   if (week.resultsDay) {
     const winner = data.history.find(({ id }) => id === week.id)?.podium[0];
+    const outcome = winner ? `Roi de la semaine : ${winner.name}` : "Aucun vainqueur cette semaine";
     return <button className="tournament-home-tile tournament-home-winner" type="button" onClick={onOpen}
-      aria-label="Ouvrir les résultats définitifs du tournoi">
-      {winner ? <PlayerAvatar id={winner.id} name={winner.name} style={winner.avatarStyle} photoId={winner.avatarPhotoId} mini />
+      data-winner={!!winner} aria-label="Ouvrir les résultats définitifs du tournoi" aria-description={outcome}>
+      {winner ? <span className="tournament-winner-portrait">
+        <PlayerAvatar id={winner.id} name={winner.name} style={winner.avatarStyle} photoId={winner.avatarPhotoId} mini />
+        <span className="tournament-winner-cup"><Trophy size={18} aria-hidden="true" /></span>
+      </span>
         : <Trophy size={20} aria-hidden="true" />}
-      <span><strong>{week.name}</strong><b>{winner?.name ?? "Aucun vainqueur cette semaine"}</b>
+      <span><strong>{week.name}</strong><b>{outcome}</b>
         {nextStartsAt !== undefined && <NextTournament startsAt={nextStartsAt} now={now} />}</span>
     </button>;
   }

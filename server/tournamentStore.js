@@ -154,11 +154,24 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     return podium;
   }
 
-  async function closePhases(tx, week, now) {
+  async function finalComplete(tx, week) {
+    const finalists = await all(tx, `SELECT p.account_id AS id,
+      count(a.id) FILTER (WHERE a.status NOT IN ('active', 'incident'))::int AS played,
+      coalesce(bool_or(a.status = 'active'), false) AS active
+      FROM tournament_players p
+      LEFT JOIN tournament_attempts a ON a.tournament_id = p.tournament_id AND a.account_id = p.account_id AND a.phase = 2
+      WHERE p.tournament_id = $1 AND p.phase = 2 AND NOT p.withdrew GROUP BY p.account_id`, [week.id]);
+    const remaining = finalists.filter(({ id }) => allowedId(id));
+    return remaining.length > 0 && remaining.every(({ played, active }) => !active && played >= week.config.maximum);
+  }
+
+  async function closePhases(tx, week, now, allowEarlyCompletion = false) {
     const resolved = [];
-    while (week.status === "open" && now >= closesAt(week)) {
+    while (week.status === "open") {
       const phase = week.phase;
-      const at = week.config.boundaries[phase + 1];
+      const deadline = closesAt(week);
+      if (now < deadline && !(allowEarlyCompletion && week.config.weeklyV3 && phase === 2 && await finalComplete(tx, week))) break;
+      const at = Math.min(now, deadline);
       const active = await all(tx, `SELECT * FROM tournament_attempts
         WHERE tournament_id = $1 AND phase = $2 AND status = 'active' ORDER BY id FOR UPDATE`, [week.id, phase]);
       for (const attempt of active) resolved.push(await resolve(tx, week, attempt, "closing", at));
@@ -186,9 +199,10 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
         }
       }
       week.phase++;
+      if (week.status === "finished" || (week.end_at === null && week.status !== "open")) week.end_at = at;
       await tx.query(`UPDATE weekly_tournaments SET phase = $2, status = $3, standings = $4, podium = $5,
-        end_at = CASE WHEN end_at IS NULL AND $3 <> 'open' THEN $6 ELSE end_at END WHERE id = $1`,
-      [week.id, week.phase, week.status, JSON.stringify(week.standings), JSON.stringify(week.podium), at]);
+        end_at = $6 WHERE id = $1`,
+      [week.id, week.phase, week.status, JSON.stringify(week.standings), JSON.stringify(week.podium), week.end_at]);
     }
     return resolved;
   }
@@ -269,11 +283,11 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
         week.config.boundaries[week.phase + 1] ??= now;
         await tx.query("UPDATE weekly_tournaments SET config = $2 WHERE id = $1", [week.id, week.config]);
       }
-      if (week?.status === "open") resolved.push(...await closePhases(tx, week, now));
+      if (week?.status === "open") resolved.push(...await closePhases(tx, week, now, true));
       return { week, resolved, changed: manualAdvance || stale.length > 0 || resolved.length > 0 };
     });
     publish(output.resolved);
-    const stamp = output.week && `${output.week.id}/${resultsDay(output.week, now)}/${withdrawalOpen(output.week, now)}`;
+    const stamp = output.week && `${output.week.id}/${output.week.status}/${output.week.phase}/${resultsDay(output.week, now)}/${withdrawalOpen(output.week, now)}`;
     if (output.changed || stamp !== publishedWeek) onUpdate();
     publishedWeek = stamp;
     return output.week;

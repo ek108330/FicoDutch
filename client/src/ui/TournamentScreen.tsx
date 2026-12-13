@@ -55,7 +55,7 @@ function Rules({ week }: { week: TournamentData["week"] }) {
     <p>Bonus {rules.bonuses.map(({ key, value }) => `${tournamentBonusLabels[key]} +${value}`).join(" · ")}. Perfect-0 utilise le score des cartes avant la pénalité Dutch.</p>
     <p>Départage par moyenne, victoires retenues, manches normales, moyenne globale, phase précédente, total de victoires, scores retenus dans l’ordre décroissant, abandons et déconnexions, puis tirage serveur enregistré.</p>
     <p>Abandon, déconnexion définitive et fermeture de phase consomment une tentative à zéro. Un incident serveur confirmé libère la tentative. Le repêchage est déclenché par un désistement dans les {rules.rescueHours} premières heures, avant la première manche du qualifié.</p>
-    {week.weeklyV3 && <p>Le désistement est possible pendant les {rules.rescueHours} premières heures de la phase.</p>}
+    {week.weeklyV3 && <p>Le désistement est possible pendant les {rules.rescueHours} premières heures de la phase. La finale se termine dès que tous les finalistes encore en lice ont joué le maximum de manches.</p>}
     <p>{week.weeklyV3 ? "Chaque manche terminée normalement compte immédiatement pour les récompenses. Les qualifications et le podium comptent après leur validation officielle."
       : "Les récompenses classiques restent disponibles. Les badges du tournoi sont attribués à la clôture des phases et les médailles au dernier podium valide."}</p>
   </section>;

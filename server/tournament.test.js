@@ -434,13 +434,64 @@ async function completeTournamentRound(db, store, attempt, account, now) {
   }
   await db.query("UPDATE tournament_attempts SET state = $2 WHERE id = $1",
     [attempt.id, { ...saved.state, game: presentDiscard(game, [{ id: "hearts-K", rank: "K", suit: "hearts" }], now) }]);
-  const action = { type: "turn-action", clockVersion: 1, roundNumber: 1, turnNumber: 1,
+  const action = { type: "turn-action", clockVersion: 1, roundNumber: game.roundNumber, turnNumber: 1,
     action: { kind: "reaction", reference: 1, position: 0, handVersion: 0 } };
   await Promise.all(Array.from({ length: 2 }, () => store.updateAttempt(attempt.id, account.id, action, "action")));
   const finished = await store.attempt(attempt.id, account.id);
   assert.equal(finished.status, "normal");
   return finished.result;
 }
+
+test("une finale attend la dernière tentative comptabilisée de chaque finaliste, puis se clôt une seule fois", async () => {
+  const db = await openDatabase({ local: "memory://", url: "" });
+  try {
+    await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
+    let now = Date.parse("2026-12-14T08:00:00Z");
+    const calendar = tournamentWeek(now, true);
+    const kevin = { id: randomUUID(), name: "Kevin" };
+    const rival = { id: randomUUID(), name: "Naya" };
+    const accounts = [kevin, rival];
+    for (const account of accounts) await db.query("INSERT INTO accounts VALUES ($1,$2,$2,'unused')", [account.id, account.name]);
+    const options = { schedule: () => ({}), newCalendarFrom: firstNewWeek, allowedId: () => true, time: () => now };
+    const store = createTournamentStore(db, options);
+    assert.equal((await store.advance()).id, calendar.id);
+    now = calendar.boundaries[2] + DAY;
+    await db.query("UPDATE weekly_tournaments SET phase = 2 WHERE id = $1", [calendar.id]);
+    for (const account of accounts) {
+      await db.query("INSERT INTO tournament_players (tournament_id,account_id,phase,phases) VALUES ($1,$2,2,'[0,1,2]')", [calendar.id, account.id]);
+      const completed = account === kevin ? 20 : 19;
+      const points = (account === kevin ? 12 : 8) * POINT;
+      await db.query(`INSERT INTO tournament_attempts (id,tournament_id,account_id,phase,number,bots,status,started_at,changed_at,ended_at,result)
+        SELECT gen_random_uuid(), $1, $2, 2, number, (number - 1) % 5 + 1, 'normal', $3, $3, $3, $4
+        FROM generate_series(1, $5) AS number`, [calendar.id, account.id, now - 60_000, { points, first: 1, won: true }, completed]);
+    }
+    const incident = await store.start(rival);
+    await db.query("UPDATE tournament_attempts SET state = NULL WHERE id = $1", [incident.id]);
+    await store.updateAttempt(incident.id, rival.id, null, "tick");
+    assert.equal((await store.attempt(incident.id, rival.id)).status, "incident");
+    assert.equal((await store.advance()).status, "open");
+    const last = await store.start(rival);
+    assert.equal(last.number, 20);
+    assert.equal((await store.advance()).status, "open");
+    await completeTournamentRound(db, store, last, rival, now);
+    const [closed, concurrent] = await Promise.all([store.advance(), store.advance()]);
+    assert.equal(closed.status, "finished");
+    assert.equal(concurrent.status, "finished");
+    const result = await store.overview(kevin);
+    assert.equal(result.week.resultsDay, false);
+    assert.equal(result.history[0].end, now);
+    assert.equal(result.history[0].podium[0].id, kevin.id);
+    await assert.rejects(() => store.start(kevin), { status: 404 });
+    now = calendar.boundaries[3];
+    const restarted = createTournamentStore(db, options);
+    await restarted.recover();
+    const sunday = await restarted.overview(kevin);
+    assert.equal(sunday.week.resultsDay, true);
+    assert.equal(sunday.tournamentWins, 1);
+    assert.equal(sunday.history[0].end, result.history[0].end);
+    assert.equal((await db.query("SELECT * FROM tournament_awards WHERE category = 'victories'")).rows.length, 1);
+  } finally { await db.close(); }
+});
 
 test("les quatre collections V3, la finale du dimanche et l’édition suivante utilisent les résultats officiels", async () => {
   const db = await openDatabase({ local: "memory://", url: "" });

@@ -34,8 +34,40 @@
 .tournament-home-announcement { grid-template-columns: auto minmax(0, 1fr); min-height: 64px; cursor: default; }
 .tournament-home-tile .tournament-next-countdown { margin-top: 3px; }
 .tournament-next-countdown time { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tournament-home-winner .player-avatar { width: 34px; height: 34px; }
 .tournament-home-winner b { display: block; margin-top: 3px; overflow-wrap: anywhere; }
+.tournament-home-winner[data-winner="true"] {
+  gap: 12px;
+  padding-inline: 12px;
+  background: radial-gradient(ellipse at 9% 50%, #736936, transparent 48%), #244f3e;
+}
+.tournament-winner-portrait {
+  position: relative;
+  display: grid;
+  place-items: center start;
+  min-width: 62px;
+  min-height: 60px;
+}
+.tournament-winner-portrait .player-avatar {
+  width: 50px;
+  height: 50px;
+  border-color: #e8ca76;
+  outline: 1px solid var(--tournament-gold);
+  outline-offset: 3px;
+}
+.tournament-winner-portrait .avatar-symbol { width: 1.9em; height: 1.9em; }
+.tournament-winner-cup {
+  position: absolute;
+  inset: auto 0 0 auto;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid #fff0ae;
+  border-radius: 50%;
+  background: linear-gradient(140deg, #fff1b1, #d6a649);
+  color: #3c3017;
+}
+.tournament-home-winner[data-winner="true"] b { font-size: clamp(.86rem, 4vw, 1.12rem); }
 .tournament-notification-count { min-width: 22px; border-radius: 12px; text-align: center; padding: 2px 5px; background: #953f3a; color: #fff; font-size: .7rem; }
 html:has(.tournament-page) { overflow: clip; }
 #root:has(.screen-content:not([hidden]) > .tournament-page) { min-height: 0; }

@@ -328,7 +328,7 @@ test.describe("édition V3 du tournoi", () => {
   test.skip(!clock, "Calendrier du tournoi simulé");
   test.use({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
 
-  test("les badges en collection, le vainqueur dimanche et la nouvelle édition lundi s’actualisent", async ({ page, baseURL }, testInfo) => {
+  test("les badges, la finale clôturée samedi et le portrait du dimanche s’actualisent", async ({ page, browser, baseURL }, testInfo) => {
     await page.context().addCookies([cookie(baseURL!, "k")]);
     await page.goto("/");
     await page.getByRole("button", { name: "Récompenses", exact: true }).click();
@@ -366,13 +366,39 @@ test.describe("édition V3 du tournoi", () => {
     const normalTile = page.getByRole("button", { name: "Ouvrir le tournoi hebdomadaire" });
     const sundayTile = page.getByRole("button", { name: "Ouvrir les résultats définitifs du tournoi" });
     await expect(normalTile).toBeVisible();
+    const finalist = await browser.newContext({ baseURL });
+    try {
+      await finalist.addCookies([cookie(baseURL!, "t")]);
+      const before = await (await finalist.request.get("/api/tournament")).json();
+      expect(before.week).toMatchObject({ status: "open", phase: 2, resultsDay: false });
+      expect(before.next.number).toBe(20);
+      const headers = { Origin: baseURL! };
+      const start = await finalist.request.post("/api/tournament/start", { headers });
+      expect(start.ok()).toBe(true);
+      const { id } = await start.json();
+      expect((await finalist.request.post(`/api/tournament/attempt/${id}/abandon`, { headers })).ok()).toBe(true);
+      await expect.poll(async () => (await (await page.request.get("/api/tournament")).json()).week.status,
+        { timeout: 12_000 }).toBe("finished");
+      const closed = await (await page.request.get("/api/tournament")).json();
+      expect(closed.week.resultsDay).toBe(false);
+      expect(closed.history[0].end).toBeLessThan(closed.week.dates[3]);
+      expect(closed.history[0].podium[0].name).toBe("Kevin");
+      await expect(sundayTile).toHaveCount(0);
+    } finally { await finalist.close(); }
     writeFileSync(clock!, "2026-12-19T23:00:00Z");
-    await expect(sundayTile).toContainText("Kevin", { timeout: 12_000 });
+    await expect(sundayTile).toContainText("Roi de la semaine : Kevin", { timeout: 12_000 });
     await expect(sundayTile).toContainText("Prochain tournoi dans 24 h 00 min");
     await expect(sundayTile).not.toContainText(/manches|pts|Finale/);
     await expect(sundayTile.locator(".player-avatar")).toHaveCount(1);
+    await expect(sundayTile.locator(".tournament-winner-cup svg")).toBeVisible();
+    for (const [width, height] of [[320,540], [360,640], [360,800], [780,360], [1280,800]]) {
+      await page.setViewportSize({ width, height });
+      expect(await sundayTile.locator(".player-avatar").evaluate((avatar) => avatar.getBoundingClientRect().width)).toBeGreaterThanOrEqual(44);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+    }
+    await page.setViewportSize({ width: 360, height: 780 });
     await sundayTile.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: testInfo.outputPath("b1-vainqueur-dimanche.png"), scale: "css" });
+    await sundayTile.screenshot({ path: testInfo.outputPath("portrait-medaille-mobile.png"), scale: "css" });
     await sundayTile.click();
     await expect(page.getByRole("region", { name: "Podium final" })).toBeVisible();
     await expect(page.getByRole("table", { name: "Classement définitif" })).toBeVisible();
@@ -394,7 +420,7 @@ test.describe("édition V3 du tournoi", () => {
     await expect(sundayTile).toContainText("Prochain tournoi dans 24 h 00 min");
     await expect(sundayTile.locator(".player-avatar")).toHaveCount(0);
     await sundayTile.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: testInfo.outputPath("b1-dimanche-sans-vainqueur.png"), scale: "css" });
+    await sundayTile.screenshot({ path: testInfo.outputPath("dimanche-sans-vainqueur-mobile.png"), scale: "css" });
   });
 });
 

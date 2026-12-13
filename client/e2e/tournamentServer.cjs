@@ -77,7 +77,7 @@ async function seedWeeklyFinal(db) {
   await db.query("UPDATE weekly_tournaments SET phase = 2 WHERE id = $1", [week.id]);
   for (const { id, points } of accounts) {
     await db.query("INSERT INTO tournament_players (tournament_id, account_id, phase, phases) VALUES ($1,$2,2,'[0,1,2]')", [week.id, id]);
-    for (let number = 1; number <= 10; number++) {
+    for (let number = 1; number <= (id === kevin ? 20 : 19); number++) {
       await db.query(`INSERT INTO tournament_attempts (id,tournament_id,account_id,phase,number,bots,status,started_at,changed_at,ended_at,result)
         VALUES ($1,$2,$3,2,$4,$5,'normal',$6,$6,$6,$7)`,
       [randomUUID(), week.id, id, number, (number - 1) % 5 + 1, dates[2] + number, { points, first: 1, won: true }]);
@@ -131,7 +131,7 @@ seed().then(() => {
   process.env.TOURNAMENT_PREVIEW_HANDLES = presentation ? "Kevin,TestPC,Partenaire" : "Kevin,TestPC";
   process.env.TOURNAMENT_PREVIEW_EDITION = calendarClock ? "" : "essai-2026-12";
   process.env.TOURNAMENT_PREVIEW_PHASE = presentation ? "2" : "1";
-  process.env.TOURNAMENT_PUBLIC_FROM = publicClock ? "2026-12-13T23:00:00Z" : "";
+  process.env.TOURNAMENT_PUBLIC_FROM = controlledClock ? "2026-12-13T23:00:00Z" : "";
   process.env.TOURNAMENT_ALLOWED_ACCOUNT_IDS = `${kevin},${second}`;
   require("../../server/index");
 }).catch((error) => { console.error(error); process.exitCode = 1; });
