@@ -3,7 +3,7 @@ import type { Friendship, FriendsList } from "../../../shared/friends";
 import type { RewardKey, Rewards } from "../../../shared/rewardTypes";
 import { SERVER_URL } from "./socket";
 
-export type AccountSession = { enabled: boolean; account: Account | null; tournamentPublicAt?: number };
+export type AccountSession = { enabled: boolean; account: Account | null; tournamentPublicAt?: number; expiresAt?: number };
 type PersonalSummary = { accountId: string; friends: FriendsList; rewards: Rewards };
 export type RecentMatch = { id: string; date: number; status: MatchStatus };
 

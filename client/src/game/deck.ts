@@ -1,6 +1,8 @@
 
 import type { Card, Suit } from "./cards";
 import type { GameVariants } from "./variants";
+import type { GameState } from "./gameTypes.ts";
+import { seededRandom } from "./seededRandom.ts";
 
 const SUITS: Suit[] = ["hearts", "diamonds", "clubs", "spades"];
 
@@ -45,10 +47,11 @@ export function shuffleDeck<T>(cards: T[], random = Math.random): T[] {
 
 export function takeFromPile(
   drawPile: Card[],
-  discardPile: Card[]
+  discardPile: Card[],
+  random = Math.random,
 ) {
   if (!drawPile.length && discardPile.length > 1) {
-    drawPile = shuffleDeck(discardPile.slice(0, -1));
+    drawPile = shuffleDeck(discardPile.slice(0, -1), random);
     discardPile = discardPile.slice(-1);
   }
 
@@ -60,4 +63,10 @@ export function takeFromPile(
     drawPile: drawPile.slice(0, -1),
     discardPile,
   };
+}
+
+export function takeGameCard(state: GameState) {
+  const random = state.deckSeed && !state.drawPile.length && state.discardPile.length > 1
+    ? seededRandom(state.deckSeed, state.reaction.reference + 1) : undefined;
+  return takeFromPile(state.drawPile, state.discardPile, random);
 }

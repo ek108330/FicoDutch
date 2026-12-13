@@ -5,6 +5,9 @@ const { POINT, newRewards, tournamentWeek, readConfig, performance, rankPhase } 
 const { RECONNECT_MS, createGame, updateGame, resultFromGame, roundView } = require("./tournamentGame");
 const { recordRoundRewards, rewardCardCounts, invalidateRewardReads } = require("./rewards");
 const { creditTournamentRatings } = require("./roundRating");
+const { permitBatch, signPermit, readPermit, readDeviceKey, verifyJournal } = require("./tournamentLocal");
+const { replayTournament, localTournamentResult } = require("../client/src/game/localTournament.ts");
+const { tournamentEngineVersion } = require("../shared/tournamentLocalProtocol.ts");
 
 class TournamentError extends Error {
   constructor(message, status = 409) {
@@ -21,9 +24,11 @@ const closesAt = (week, phase = week.phase) => week.config.boundaries[phase + 1]
 const resultsDay = (week, now) => !!week?.config.weeklyV3 && now >= closesAt(week, 2);
 const withdrawalOpen = (week, now) => week.status === "open" && now < closesAt(week) &&
   (!week.config.weeklyV3 || now < week.config.boundaries[week.phase] + week.config.rescueHours * 3_600_000);
+const localIntakeDrainMs = 5_000;
+const executionFor = (config, phase, number) => config.offlinePilot && !config.onlineRounds?.[phase]?.includes(number) ? "local" : "server";
 
 function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarFrom, allowedId, canSeeTrial = allowedId,
-  time = Date.now, onRewards = () => {}, onUpdate = () => {}, onRatings = () => {} }) {
+  offlineKey, hasLocalIntake = () => false, time = Date.now, onRewards = () => {}, onUpdate = () => {}, onRatings = () => {} }) {
   const warnedWeeks = new Set();
   let publishedWeek;
 
@@ -175,6 +180,11 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
       const phase = week.phase;
       const deadline = closesAt(week);
       if (now < deadline && !(allowEarlyCompletion && week.config.weeklyV3 && phase === 2 && await finalComplete(tx, week))) break;
+      // Stop play at the official deadline and let already-received HTTP requests finish admission before freezing.
+      if (week.config.offlinePilot && now >= deadline &&
+        (now < deadline + localIntakeDrainMs || hasLocalIntake(deadline))) break;
+      if (week.config.offlinePilot && await one(tx, `SELECT id FROM tournament_local_permits
+        WHERE tournament_id = $1 AND phase = $2 AND status = 'received' AND official LIMIT 1`, [week.id, phase])) break;
       const at = Math.min(now, deadline);
       const active = await all(tx, `SELECT * FROM tournament_attempts
         WHERE tournament_id = $1 AND phase = $2 AND status = 'active' ORDER BY id FOR UPDATE`, [week.id, phase]);
@@ -238,11 +248,13 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
       warnedWeeks.add(window.id);
       return null;
     }
-    const release = window.weeklyV3 && published && await one(tx, "SELECT released_at FROM tournament_reward_epoch WHERE version = 4");
+    const pilot = !!offlineKey && !published && !window.manual && selected.offlinePilot;
+    const release = window.weeklyV3 && (published || pilot) && await one(tx, "SELECT released_at FROM tournament_reward_epoch WHERE version = 4");
     const progressionV4 = release?.released_at != null && window.boundaries[0] >= Number(release.released_at);
     const config = { ...selected, ...window, difficulty: DEFAULT_BOT_DIFFICULTY,
       difficultyLabel: botDifficultyLabel(DEFAULT_BOT_DIFFICULTY), ...(window.weeklyV3 && { ruleVersion: progressionV4 ? "4.0" : "3.0" }),
-      ...(progressionV4 && { progressionV4 }) };
+      ...(progressionV4 && { progressionV4 }),
+      ...(pilot && { offlinePilot: true }) };
     const created = await one(tx, `INSERT INTO weekly_tournaments (id, start_at, end_at, config)
       VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING *`, [window.id, window.boundaries[0], window.boundaries[3], config]);
     if (!created) return getWeek(tx, window.id, true);
@@ -314,7 +326,8 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     const eliminated = phase !== currentPhase || latest.status !== "open" && !mine?.eligible && !!player;
     const canPlay = latest.status === "open" && !eliminated && !player?.withdrew &&
       (!!player || currentPhase === 0) && !active && summary.count < config.maximum && now < closesAt(latest, currentPhase);
-    const next = canPlay ? { number: summary.count + 1, bots: config.bots[currentPhase][summary.count] } : null;
+    const next = canPlay ? { number: summary.count + 1, bots: config.bots[currentPhase][summary.count],
+      execution: executionFor(config, currentPhase, summary.count + 1) } : null;
     const visibleRanking = !eliminated && !player?.withdrew && (player || currentPhase === 0 || latest.status !== "open") ? ranking : [];
     const completedPhase = eliminated ? phase : phase - 1;
     const closedResult = latest.status === "open" && player && !player.withdrew &&
@@ -355,9 +368,10 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     const sunday = resultsDay(latest, now);
     const nextStartsAt = publicFrom !== undefined && now < publicFrom ? publicFrom : sunday ? calendar.nextStartsAt : undefined;
     return {
-      now, nextStartsAt, refreshAt: nextStartsAt ?? (weeklyV3 ? Math.min(closesAt(latest), config.boundaries[3]) : undefined),
+      now, viewer: account.id, nextStartsAt, refreshAt: nextStartsAt ?? (weeklyV3 ? Math.min(closesAt(latest), config.boundaries[3]) : undefined),
       week: { id: latest.id, name: config.name, week: config.week, year: config.year, dates: config.boundaries, manual: !!config.manual,
-        weeklyV3, resultsDay: sunday, progressionV4: !!config.progressionV4,
+        weeklyV3, resultsDay: sunday, progressionV4: !!config.progressionV4, offlinePilot: !!config.offlinePilot,
+        ...(config.offlinePilot && { botSchedule: config.bots[currentPhase], serverRounds: config.onlineRounds?.[currentPhase] ?? [] }),
         phase: eliminated && latest.status === "open" ? phase : currentPhase, status: latest.status,
         rules: { version: config.ruleVersion, minimum: config.minimum, maximum: config.maximum, minimumPlayers: config.minimumPlayers,
           qualifications: config.qualifications, rescueHours: config.rescueHours, positionMaximum: config.positionMaximum,
@@ -401,6 +415,10 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
         tournament_id = $1 AND account_id = $2 AND phase = $3 AND status <> 'incident'`, [week.id, account.id, phase]);
       if (played >= config.maximum) throw new TournamentError("Toutes les manches de cette phase ont été jouées.");
       const number = played + 1;
+      if (config.offlinePilot && await one(tx, `SELECT id FROM tournament_local_permits
+        WHERE tournament_id = $1 AND account_id = $2 AND phase = $3 AND number = $4`, [week.id, account.id, phase, number])) {
+        throw new TournamentError("Cette manche est réservée à l’appareil Android qui a reçu son autorisation.");
+      }
       const bots = config.bots[phase][played];
       const state = createGame(account, number, bots, config, now);
       return one(tx, `INSERT INTO tournament_attempts
@@ -410,6 +428,133 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     });
     onUpdate(account.id, attempt.id, "active");
     return roundView(attempt, time());
+  }
+
+  async function prepareLocal(account, device, version) {
+    if (!offlineKey || version !== tournamentEngineVersion || !readDeviceKey(device)) throw unavailable();
+    const week = await advance();
+    if (!week?.config.offlinePilot) throw unavailable();
+    return db.transaction(async (tx) => {
+      const current = await getWeek(tx, week.id, true);
+      const now = time();
+      const { phase, config } = current;
+      if (current.status !== "open" || now < config.boundaries[phase] || now >= closesAt(current)) throw unavailable();
+      if (await one(tx, "SELECT id FROM tournament_attempts WHERE account_id = $1 AND status = 'active'", [account.id])) {
+        throw new TournamentError("Une manche est déjà en cours.");
+      }
+      if (phase === 0) await tx.query(`INSERT INTO tournament_players (tournament_id, account_id) VALUES ($1, $2)
+        ON CONFLICT DO NOTHING`, [week.id, account.id]);
+      const entry = await one(tx, "SELECT phase, withdrew FROM tournament_players WHERE tournament_id = $1 AND account_id = $2", [week.id, account.id]);
+      if (!entry || entry.withdrew || entry.phase !== phase) throw new TournamentError("Cette phase du tournoi est verrouillée.");
+      const { played } = await one(tx, `SELECT count(*)::int AS played FROM tournament_attempts
+        WHERE tournament_id = $1 AND account_id = $2 AND phase = $3 AND status <> 'incident'`, [week.id, account.id, phase]);
+      if (played < config.maximum && executionFor(config, phase, played + 1) === "server") {
+        throw new TournamentError("Cette manche nécessite une connexion au serveur.");
+      }
+      const existing = await all(tx, `SELECT number, device_key, token FROM tournament_local_permits WHERE
+        tournament_id = $1 AND account_id = $2 AND phase = $3 AND number > $4 ORDER BY number`, [week.id, account.id, phase, played]);
+      if (existing.some(({ device_key }) => device_key !== device)) {
+        throw new TournamentError("Les prochaines manches sont autorisées sur un autre appareil.");
+      }
+      const permits = [];
+      for (let number = played + 1; number <= Math.min(config.maximum, played + permitBatch); number++) {
+        if (executionFor(config, phase, number) === "server") break;
+        const previous = existing.find((row) => row.number === number);
+        if (previous) {
+          permits.push({ permit: readPermit(previous.token, offlineKey), token: previous.token });
+          continue;
+        }
+        const signed = signPermit(current, account, number, now, offlineKey);
+        await tx.query(`INSERT INTO tournament_local_permits (id, tournament_id, account_id, phase, number, device_key, token)
+          VALUES ($1,$2,$3,$4,$5,$6,$7)`, [signed.permit.id, week.id, account.id, phase, number, device, signed.token]);
+        permits.push(signed);
+      }
+      return { now, permits };
+    });
+  }
+
+  async function receiveLocal(account, { token, journal, signature } = {}, receivedAt = time()) {
+    if (!offlineKey || typeof token !== "string" || token.length > 4096) throw unavailable();
+    const permit = readPermit(token, offlineKey);
+    if (!permit || permit.player.id !== account.id || permit.version !== tournamentEngineVersion) throw unavailable();
+    const issued = await one(db, "SELECT device_key, token FROM tournament_local_permits WHERE id = $1", [permit.id]);
+    if (!issued || issued.token !== token || !verifyJournal(issued.device_key, token, journal, signature)) throw unavailable();
+    let proof;
+    try { proof = JSON.parse(journal); }
+    catch { throw new TournamentError("Journal de manche invalide.", 422); }
+    if (!proof || !["normal", "abandoned", "disconnected"].includes(proof.outcome) ||
+        !Number.isSafeInteger(proof.elapsed) || proof.elapsed < 0 || proof.elapsed > receivedAt - permit.issuedAt + 5_000) {
+      throw new TournamentError("Durée ou résultat de manche invalide.", 422);
+    }
+    await db.transaction(async (tx) => {
+      const week = await getWeek(tx, permit.tournamentId, true);
+      if (!week?.config.offlinePilot) throw unavailable();
+      const row = await one(tx, "SELECT status, received_at FROM tournament_local_permits WHERE id = $1 FOR UPDATE", [permit.id]);
+      if (!["reserved", "invalid"].includes(row.status)) return;
+      const previous = await one(tx, `SELECT id FROM tournament_local_permits WHERE tournament_id = $1 AND account_id = $2
+        AND phase = $3 AND number < $4 AND status NOT IN ('official', 'late') LIMIT 1`,
+      [week.id, account.id, permit.phase, permit.number]);
+      if (previous) throw new TournamentError("La manche précédente doit être validée en premier.");
+      const entry = await one(tx, "SELECT phase, withdrew FROM tournament_players WHERE tournament_id = $1 AND account_id = $2", [week.id, account.id]);
+      const official = week.status === "open" && week.phase === permit.phase && entry.phase === permit.phase && !entry.withdrew &&
+        receivedAt < closesAt(week, permit.phase);
+      await tx.query(`UPDATE tournament_local_permits SET received_at = $2, official = $3, journal = $4,
+        outcome = $5, status = 'received' WHERE id = $1`, [permit.id, receivedAt, official, proof, proof.outcome]);
+    });
+    return settleLocal(permit.id);
+  }
+
+  const settling = new Map();
+  function settleLocal(id) {
+    const previous = settling.get(id);
+    if (previous) return previous;
+    const pending = finishLocal(id).finally(() => settling.delete(id));
+    settling.set(id, pending);
+    return pending;
+  }
+
+  async function finishLocal(id) {
+    const stored = await one(db, "SELECT * FROM tournament_local_permits WHERE id = $1", [id]);
+    if (stored.status !== "received") return { status: stored.status, result: stored.result };
+    const permit = readPermit(stored.token, offlineKey);
+    let state;
+    if (permit) {
+      try { state = replayTournament(permit, stored.journal).state; }
+      catch { /* Invalid journals cannot change the standings or award any progress. */ }
+    }
+    const outcome = await db.transaction(async (tx) => {
+      const week = await getWeek(tx, stored.tournament_id, true);
+      const row = await one(tx, "SELECT * FROM tournament_local_permits WHERE id = $1 FOR UPDATE", [id]);
+      if (row.status !== "received" || row.received_at !== stored.received_at) return { status: row.status, result: row.result };
+      const at = Number(row.received_at);
+      let updates;
+      let result = null;
+      const status = !state ? "invalid" : row.official ? "official" : "late";
+      if (status === "official") {
+        await tx.query(`INSERT INTO tournament_attempts
+          (id, tournament_id, account_id, phase, number, bots, status, started_at, changed_at)
+          VALUES ($1,$2,$3,$4,$5,$6,'active',$7,$7)`,
+        [id, week.id, row.account_id, row.phase, row.number, permit.bots, at]);
+        updates = await resolve(tx, week, row, row.outcome, at, state);
+        result = updates.result;
+      } else if (status === "late" && row.outcome === "normal") {
+        const { round, reactions, result: scored } = localTournamentResult(permit, { state, at: 0, sequence: 0 });
+        const rewardUpdates = await creditClassicRound(tx, row, round, scored, reactions, at);
+        result = { ...scored, rewards: rewardUpdates.unlocked.filter(({ accountId }) => accountId === row.account_id) };
+        updates = { accountId: row.account_id, id, status: "normal", rewardUpdates };
+      }
+      await tx.query("UPDATE tournament_local_permits SET status = $2, result = $3, journal = NULL WHERE id = $1", [id, status, result]);
+      return { status, result, updates };
+    });
+    if (outcome.updates) publish([outcome.updates]);
+    return { status: outcome.status, result: outcome.result };
+  }
+
+  async function recoverLocal() {
+    if (!offlineKey) return;
+    const rows = await all(db, `SELECT id FROM tournament_local_permits WHERE status = 'received'
+      ORDER BY official DESC, received_at LIMIT 32`);
+    for (const { id } of rows) await settleLocal(id);
   }
 
   async function readActive(accountId) {
@@ -487,6 +632,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
   }
 
   async function recover() {
+    await recoverLocal();
     const now = time();
     // At startup sockets from the earlier process are unavailable. Keep their saved distribution and allow resumption.
     await db.query(`UPDATE tournament_attempts SET disconnected_at = $1, due_at = $2, version = version + 1
@@ -542,10 +688,12 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
   async function roundTotals(now = time()) {
     return one(db, `SELECT count(*)::int AS "roundsTotal",
       count(*) FILTER (WHERE ended_at > $1)::int AS "rounds24h"
-      FROM tournament_attempts WHERE status = 'normal'`, [now - 86_400_000]);
+      FROM (SELECT ended_at FROM tournament_attempts WHERE status = 'normal'
+        UNION ALL SELECT received_at FROM tournament_local_permits WHERE status = 'late' AND outcome = 'normal') AS rounds`, [now - 86_400_000]);
   }
 
-  return { advance, overview, start, readActive, hasActive, attempt, updateAttempt, resume, due, recover, withdraw, seen, classicStats, roundTotals };
+  return { advance, overview, start, prepareLocal, receiveLocal, recoverLocal, readActive, hasActive, attempt, updateAttempt,
+    resume, due, recover, withdraw, seen, classicStats, roundTotals };
 }
 
 module.exports = { createTournamentStore, TournamentError };

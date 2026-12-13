@@ -71,6 +71,7 @@ export type AnonymousProfiles = Record<string, { pseudo: string; avatarStyle: nu
 type TableScores = Record<string, Pick<GamePlayer, "totalScore" | "scoreHistory"> & { displayName?: string; anonymous?: true }>;
 
 export type GameState = {
+  deckSeed?: string;
   matchId?: string;
   journal?: MatchJournal;
   roundNumber: number;

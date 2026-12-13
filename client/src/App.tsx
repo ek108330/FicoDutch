@@ -48,6 +48,8 @@ import { completedRoundsAfter, logDeal, logMatch, matchEntries } from "./game/ma
 import type { HostRound } from "./game/roundBackup";
 import { matchStatistics } from "./game/matchStatistics";
 import { tournamentPath, useTournament } from "./network/tournamentApi";
+import { readTournamentSnapshot, saveTournamentSnapshot, syncLocalTournament, watchTournamentStorage,
+  type SavedTournament } from "./network/localTournamentStorage";
 import { TournamentHomeTile, TournamentMedal } from "./ui/TournamentTiles";
 import { TournamentMedalContext } from "./ui/tournamentPresentation";
 import { clearHandoff, hasGuestResults, linkGuestResults, makeOfflineTable, offlineGuest, offlineIdentity, readHandoff, readOfflineTable,
@@ -155,11 +157,17 @@ function App() {
   const startingRound = useRef(false);
   const playerId = session?.playerId;
   const account = accountSession?.account ?? null;
+  const [isAndroid, setIsAndroid] = useState(() => "noknokDutchNativeOnline" in window || import.meta.env.MODE === "android");
+  const [cachedTournament, setCachedTournament] = useState<SavedTournament>();
+  const cachedTournamentOwner = isAndroid ? account?.id ?? (!accountSession && offlineAvailable ? offlineIdentity().accountId : undefined) : undefined;
   const tournamentPublicAt = accountSession?.tournamentPublicAt;
   const tournament = useTournament(account?.tournaments || tournamentPublicAt !== undefined ? account?.id ?? "public" : undefined,
     path === tournamentPath);
-  const tournamentData = tournament.data?.week ? tournament.data : undefined;
-  const canEnterTournament = !!account && (!!account.tournaments || !!tournamentData);
+  const cached = cachedTournamentOwner && cachedTournament?.account.id === cachedTournamentOwner ? cachedTournament : undefined;
+  const tournamentSnapshot = networkReady ? tournament.data ?? cached?.snapshot : cached?.snapshot ?? tournament.data;
+  const tournamentData = tournamentSnapshot?.week ? tournamentSnapshot : undefined;
+  const tournamentAccount = account ?? (offlineAvailable ? cached?.account : undefined);
+  const canEnterTournament = !!tournamentAccount && (!!tournamentAccount.tournaments || !!tournamentData || isAndroid && offlineAvailable);
   const guestAccess = guestMode || !!session || !!currentHub || accountSession?.enabled === false;
   const needsGuest = !!accountSession && !account && guestAccess;
   const waitingForAccount = onlineSignal && !serverUnavailable && !accountSession && !sessionNotice && !session && !currentHub;
@@ -185,7 +193,10 @@ function App() {
     void readOfflineTable().then((table) => {
       if (active && table) setOfflineTable((opened) => opened ?? table);
     }).catch(() => {});
-    const connection = () => setOnlineSignal(deviceOnline());
+    const connection = () => {
+      setOnlineSignal(deviceOnline());
+      if ("noknokDutchNativeOnline" in window) setIsAndroid(true);
+    };
     window.addEventListener("online", connection);
     window.addEventListener("offline", connection);
     window.addEventListener("ficodutch:native-network", connection);
@@ -199,25 +210,53 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!cachedTournamentOwner) return;
+    let active = true;
+    void readTournamentSnapshot(cachedTournamentOwner).then((value) => {
+      const elapsed = value ? Date.now() - value.savedAt : -1;
+      if (active) setCachedTournament(value && elapsed >= 0 && value.snapshot.now + elapsed < value.expiresAt ? value : undefined);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [cachedTournamentOwner]);
+
+  useEffect(() => {
+    if (!isAndroid || !account || !accountSession?.expiresAt || tournament.data?.week == null || tournament.data.viewer !== account.id) return;
+    const saved = { account, expiresAt: accountSession.expiresAt, snapshot: tournament.data, savedAt: Date.now() };
+    void saveTournamentSnapshot(account, saved.expiresAt, saved.snapshot).then(() => setCachedTournament(saved)).catch(() => {});
+  }, [account, accountSession?.expiresAt, isAndroid, tournament.data]);
+
+  useEffect(() => {
     if (!account || !networkReady) return;
     const controller = new AbortController();
     const owner = account;
     const guest = offlineGuest();
+    let synchronizing = false;
     rememberOfflineIdentity({ ...owner, accountId: owner.id });
     function sync() {
-      if (controller.signal.aborted) return;
-      void syncOfflineResults(owner.id, controller.signal).catch(() => {});
+      if (controller.signal.aborted || synchronizing) return;
+      synchronizing = true;
+      void (async () => {
+        if (isAndroid) await syncLocalTournament(owner.id, controller.signal).catch(() => {});
+        await syncOfflineResults(owner.id, controller.signal);
+      })().catch(() => {}).finally(() => { synchronizing = false; });
       void hasGuestResults(guest.id).then((pending) => {
         if (!controller.signal.aborted) setGuestResults(pending ? guest.id : undefined);
       }).catch(() => {});
     }
     sync();
     window.addEventListener("ficodutch:offline-results", sync);
+    const unwatch = isAndroid ? watchTournamentStorage(sync) : undefined;
+    const whenVisible = () => { if (!document.hidden) sync(); };
+    if (isAndroid) document.addEventListener("visibilitychange", whenVisible);
+    const retry = isAndroid ? window.setInterval(whenVisible, 15_000) : undefined;
     return () => {
       controller.abort();
       window.removeEventListener("ficodutch:offline-results", sync);
+      document.removeEventListener("visibilitychange", whenVisible);
+      window.clearInterval(retry);
+      unwatch?.();
     };
-  }, [account, networkReady]);
+  }, [account, isAndroid, networkReady]);
 
   useEffect(() => {
     const heardInvitations = new Set<string>();
@@ -316,11 +355,14 @@ function App() {
     });
     load();
     window.addEventListener("online", load);
+    const nativeNetwork = (event: Event) => { if ((event as CustomEvent<boolean>).detail) load(); };
+    window.addEventListener("ficodutch:native-network", nativeNetwork);
     window.addEventListener("popstate", onHistory);
     window.addEventListener("ficodutch:back", onAndroidBack);
     return () => {
       controller.abort();
       window.removeEventListener("online", load);
+      window.removeEventListener("ficodutch:native-network", nativeNetwork);
       window.removeEventListener("popstate", onHistory);
       window.removeEventListener("ficodutch:back", onAndroidBack);
     };
@@ -999,11 +1041,14 @@ function App() {
       playSound={playSound} playCue={playCue} vibrate={vibrate} settings={settings} navigate={navigate} publish={publishOffline}
       endGameRef={offlineEndGame} />);
     if (path === tournamentPath) {
-      if (account && canEnterTournament) return deferScreen(<TournamentScreen key={account.id} account={account} connected={networkReady}
-        data={tournamentData} unavailable={!!tournament.data && !tournamentData} error={tournament.error}
+      if (tournamentAccount && canEnterTournament) return deferScreen(<TournamentScreen key={tournamentAccount.id}
+        account={tournamentAccount} connected={networkReady} android={isAndroid}
+        savedAt={cached?.savedAt} sessionExpiresAt={accountSession?.expiresAt ?? cached?.expiresAt}
+        data={tournamentData} unavailable={!!tournamentSnapshot && !tournamentData} error={networkReady ? tournament.error : undefined}
         navigate={navigate} refresh={tournament.refresh} playSound={playSound} playCue={playCue} vibrate={vibrate}
         onAudioMode={setTournamentAudio} onScoresVisible={setScoreRound} settingsDialog={settingsDialog} />);
-      return <main className="archive-screen account-loading"><p role="status">{waitingForAccount ? "Vérification de la connexion…" : "Cette page est indisponible."}</p>
+      return <main className="archive-screen account-loading"><p role="status">{waitingForAccount ? "Vérification de la connexion…" :
+        isAndroid && offlineAvailable ? "Connecte-toi au jeu pour consulter le tournoi et autoriser une première manche." : "Cette page est indisponible."}</p>
         <button type="button" onClick={() => navigate("/")}>Retour à l’accueil</button></main>;
     }
     const tableMatch = routeId(path, "/bilans/");
@@ -1214,9 +1259,10 @@ function App() {
                   </div>
                 </section>
               </div>}
-              {(tournamentPublicAt !== undefined || account?.tournaments) && <TournamentHomeTile snapshot={tournament.data}
+              {(tournamentPublicAt !== undefined || account?.tournaments || isAndroid && offlineAvailable) && <TournamentHomeTile snapshot={tournamentSnapshot}
                 pending={tournamentPublicAt !== undefined && !tournament.data}
-                asGuest={!account} onOpen={() => navigate(account ? tournamentPath : "/compte")} />}
+                offline={isAndroid && offlineAvailable} asGuest={!tournamentAccount}
+                onOpen={() => navigate(tournamentAccount || isAndroid && offlineAvailable ? tournamentPath : "/compte")} />}
             </div>
           )}
         </div>

@@ -30,16 +30,18 @@ export function TournamentPosition({ attempt }: { attempt: TournamentAttempt }) 
   return tied > 1 ? <span title="Ex æquo">{first}–{first + tied - 1}</span> : <TournamentRank rank={first} />;
 }
 
-export function TournamentRoundResults({ attempt, data, onBack, onNext, canPlay }: {
+export function TournamentRoundResults({ attempt, data, onBack, onNext, canPlay, verification }: {
   attempt: TournamentAttempt;
   data: TournamentData;
   onBack: () => void;
   onNext: () => void;
   canPlay: boolean;
+  verification?: "official" | "late" | "invalid";
 }) {
   const { result } = attempt;
   const retained = data.attempts.find(({ id, status }) => id === attempt.id && status === attempt.status)?.retained ?? result?.retained;
   const official = result?.provisional === false;
+  const excluded = verification === "late" || verification === "invalid";
   const previousAverage = result?.previousAverage ?? (official && result.average != null && result.gain != null
     ? result.average - result.gain : null);
   const rankChange = result?.rank != null && result.previousRank != null ? result.previousRank - result.rank : 0;
@@ -51,8 +53,8 @@ export function TournamentRoundResults({ attempt, data, onBack, onNext, canPlay 
         <RoundRewards badges={result.rewards ?? []} tournamentBadge={result.tournamentBadge} />}
       {result?.hands && <div className="tournament-panel tournament-standard-result"><ResultHands result={result.hands} showHeading /></div>}
       <section className="tournament-panel tournament-result">
-        <div className="tournament-section-heading"><h2>Score du tournoi</h2>
-          {attempt.status === "normal" ? retained
+        <div className="tournament-section-heading"><h2>{excluded ? "Score de la manche" : "Score du tournoi"}</h2>
+          {excluded ? <small>{verification === "late" ? "Hors délai" : "Résultat non validé"}</small> : attempt.status === "normal" ? retained
             ? <strong className="tournament-top-ten"><Check size={15} aria-hidden="true" /> Top {data.week.rules.minimum}{result?.provisional ? " provisoire" : ""}</strong>
             : <small>Non retenue</small> : <small>{tournamentAttemptLabels[attempt.status]}</small>}
         </div>
@@ -70,7 +72,7 @@ export function TournamentRoundResults({ attempt, data, onBack, onNext, canPlay 
             </span>}
           </strong>
         </div>}
-        <TournamentProgress count={count} minimum={data.week.rules.minimum} maximum={data.week.rules.maximum} />
+        {!excluded && <TournamentProgress count={count} minimum={data.week.rules.minimum} maximum={data.week.rules.maximum} />}
       </section>
     </div>
     <footer className="tournament-result-actions">

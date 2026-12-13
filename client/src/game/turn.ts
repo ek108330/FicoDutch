@@ -1,5 +1,5 @@
 import { getCardFace, type Card, type CardFace } from "./cards.ts";
-import { takeFromPile } from "./deck.ts";
+import { takeGameCard } from "./deck.ts";
 import type { HandLayout } from "./handLayout";
 import type { GameState, GamePlayer, PublicCardMove, ReactionNotice, Turn } from "./gameTypes";
 import { changeHand, finishRound, recordCardMove } from "./hands.ts";
@@ -136,7 +136,7 @@ function completeTurn(state: GameState, turn: Turn, now: number, discarded: bool
 
 function draw(state: GameState, turn: Turn, playerId: string, now: number): GameState {
   if (turn.drawnCard) return state;
-  const drawn = takeFromPile(state.drawPile, state.discardPile);
+  const drawn = takeGameCard(state);
   if (!drawn) return state;
 
   const { card, ...piles } = drawn;

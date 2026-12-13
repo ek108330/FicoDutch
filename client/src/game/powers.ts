@@ -1,5 +1,5 @@
 import { getCardFace, type Card, type CardFace, type CardRank } from "./cards.ts";
-import { takeFromPile } from "./deck.ts";
+import { takeGameCard } from "./deck.ts";
 import { appendCard, changeHand, recordCardMove } from "./hands.ts";
 import { getHandLayout } from "./handLayout.ts";
 import { journalCard, logMatch } from "./matchJournal.ts";
@@ -151,7 +151,7 @@ export function resolveBlindSwap(state: GameState, power: Power | null, now: num
 function giveCard(state: GameState, actorId: string, recipient: unknown, now: number): GameState | null {
   const target = state.players.find(({ id }) => id === recipient);
   if (!target || !canTargetCard("give-card", actorId, target.id, state.dutch?.announcerId)) return null;
-  const drawn = takeFromPile(state.drawPile, state.discardPile);
+  const drawn = takeGameCard(state);
   if (!drawn) return null;
 
   const { card, ...piles } = drawn;

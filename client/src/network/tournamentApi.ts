@@ -39,7 +39,8 @@ export type TournamentRound = {
 };
 type Week = {
   id: string; name: string; week: number; year: number; dates: [number, number | null, number | null, number | null]; phase: Phase;
-  manual: boolean; weeklyV3?: boolean; resultsDay?: boolean; progressionV4?: boolean;
+  manual: boolean; weeklyV3?: boolean; resultsDay?: boolean; progressionV4?: boolean; offlinePilot?: boolean;
+  botSchedule?: number[]; serverRounds?: number[];
   status: "open" | "cancelled" | "finished";
   rules: { version: string; minimum: number; maximum: number; minimumPlayers: number; qualifications: [number, number, number];
     rescueHours: number; positionMaximum: number; difficulty: BotDifficulty; difficultyEngine?: BotDifficulty; difficultyLabel?: string;
@@ -55,12 +56,12 @@ export type TournamentHistoryEntry = {
   status: "cancelled" | "finished"; podium: Standing[]; finalists: Standing[]; personal?: Standing;
 };
 export type TournamentData = {
-  now: number; nextStartsAt?: number; refreshAt?: number; week: Week; player: {
+  now: number; nextStartsAt?: number; refreshAt?: number; week: Week; viewer?: string; player: {
     count: number; average: number | null; normal: number; abandoned: number; disconnected: number;
     closing: number; incidents: number; retained: number[]; wins: number; improveAbove: number | null;
     eligible: boolean; rank: number | null; phase: Phase; status: TournamentStatus; canWithdraw: boolean; registered: boolean;
   };
-  ranking: Standing[]; active: string | null; next: { number: number; bots: number } | null;
+  ranking: Standing[]; active: string | null; next: { number: number; bots: number; execution?: "local" | "server" } | null;
   attempts: TournamentAttempt[]; events: TournamentEvent[]; history: TournamentHistoryEntry[];
   phaseOutcome?: { phase: Phase; rank: number | null; average: number | null; nextPhase: Phase | null; rescued: boolean };
   rewards: { category: BadgeCategory; thresholds: number[]; total: number; population: number[] }[];

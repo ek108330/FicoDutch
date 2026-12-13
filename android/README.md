@@ -4,7 +4,7 @@ L’application installe NokNokDutch sur Android 10 et versions ultérieures. En
 
 ## Installer l’APK
 
-1. Transfère `NokNokDutch-1.0.11.apk` sur ton téléphone Android, puis ouvre-le dans **Fichiers**.
+1. Transfère `NokNokDutch-1.0.12.apk` sur ton téléphone Android, puis ouvre-le dans **Fichiers**.
 2. Si Android le demande, autorise l’installation depuis **Fichiers** pour terminer l’installation.
 3. Ouvre **NokNokDutch** depuis l’écran des applications.
 
@@ -26,3 +26,7 @@ Le script génère et vérifie l’APK signé dans `android/build/distribution/`
 Ouvre le dossier `android` dans Android Studio pour lancer la version de développement sur un émulateur ou un téléphone. La version de développement utilise la clé de débogage d’Android Studio.
 
 GitHub Actions compile le projet et vérifie sur un émulateur Android 15 que l’application démarre en mode avion, lance une manche avec un bot et retrouve la table après fermeture. Chaque exécution joint les captures d’écran.
+
+## Essai privé du tournoi hors ligne
+
+L’essai requiert une base de tournoi isolée, `FICODUTCH_PRIVATE_TOURNAMENTS=1`, une clé secrète `TOURNAMENT_OFFLINE_KEY` d’au moins 32 caractères et `offlinePilot: true` dans le calendrier de l’édition. Prépare la première manche en ligne depuis le compte autorisé. Le serveur réserve jusqu’à trois manches consécutives pour l’appareil et contrôle leur journal à la reconnexion.

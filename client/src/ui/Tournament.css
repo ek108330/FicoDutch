@@ -188,6 +188,9 @@ body:has(.tournament-page) > :is(.flying-card, .discard-cover) { display: none; 
 .tournament-next { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 3px 5px 3px 7px; border: 1px solid #79a58d; border-radius: 7px; background: #193d2d; }
 .tournament-next > span { display: inline-flex; align-items: center; gap: 3px; }
 .tournament-next .tournament-primary { min-width: 70px; }
+.tournament-prepare { margin-top: 4px; justify-self: start; }
+.tournament-ranking-column { min-width: 0; }
+.tournament-cached-note { display: block; padding: 2px 6px 4px; }
 .tournament-table-scroll { max-height: min(41dvh, 360px); overflow: auto; min-width: 0; border-radius: 5px; scrollbar-width: thin; }
 .tournament-log .tournament-table-scroll { max-height: 72dvh; }
 .tournament-ranks, .tournament-round-log { font-variant-numeric: tabular-nums; }

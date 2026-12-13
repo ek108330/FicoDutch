@@ -69,23 +69,23 @@ function NextTournament({ startsAt, now, announcement = false }: { startsAt: num
   </small>;
 }
 
-export function TournamentHomeTile({ snapshot, pending, asGuest, onOpen }: {
-  snapshot?: TournamentSnapshot; pending?: boolean; asGuest: boolean; onOpen: () => void;
+export function TournamentHomeTile({ snapshot, pending, asGuest, offline, onOpen }: {
+  snapshot?: TournamentSnapshot; pending?: boolean; asGuest: boolean; offline?: boolean; onOpen: () => void;
 }) {
   const data = snapshot?.week ? snapshot : undefined;
   const nextStartsAt = snapshot?.nextStartsAt;
-  if (snapshot && nextStartsAt !== undefined && !data?.week.resultsDay) {
+  if (!offline && snapshot && nextStartsAt !== undefined && !data?.week.resultsDay) {
     return <aside className="tournament-home-tile tournament-home-announcement" aria-label="Tournoi hebdomadaire">
       <Trophy size={20} aria-hidden="true" />
       <span><strong>Tournoi hebdomadaire</strong><NextTournament startsAt={nextStartsAt} now={snapshot.now} announcement /></span>
     </aside>;
   }
-  if (pending) return <aside className="tournament-home-tile tournament-home-announcement" aria-label="Tournoi hebdomadaire">
+  if (pending && !offline) return <aside className="tournament-home-tile tournament-home-announcement" aria-label="Tournoi hebdomadaire">
     <Trophy size={20} aria-hidden="true" /><strong>Tournoi hebdomadaire</strong>
   </aside>;
   if (asGuest) return <button className="tournament-home-tile" type="button" onClick={onOpen}>
     <Trophy size={20} aria-hidden="true" />
-    <span><strong>Tournoi hebdomadaire</strong><small>Connecte-toi pour participer</small></span><ChevronRight size={17} aria-hidden="true" />
+    <span><strong>Tournoi hebdomadaire</strong><small>{offline ? "Hors ligne" : "Connecte-toi pour participer"}</small></span><ChevronRight size={17} aria-hidden="true" />
   </button>;
   if (!data) return <button className="tournament-home-tile" type="button" onClick={onOpen}><Trophy size={20} aria-hidden="true" />
     <strong>Tournoi hebdomadaire</strong><ChevronRight size={17} aria-hidden="true" /></button>;
@@ -108,7 +108,7 @@ export function TournamentHomeTile({ snapshot, pending, asGuest, onOpen }: {
   const personal = ["eliminated", "unranked", "withdrawn"].includes(player.status);
   return <button className="tournament-home-tile" type="button" onClick={onOpen} aria-label="Ouvrir le tournoi hebdomadaire">
     <Trophy size={20} aria-hidden="true" />
-    <span><strong>{week.name}</strong><small>{phaseNames[player.phase]} {week.status === "open" && !personal &&
+    <span><strong>{week.name}</strong><small>{phaseNames[player.phase]} {offline ? "· Hors ligne" : week.status === "open" && !personal &&
       <>· <TournamentCountdown until={week.dates[week.phase + 1]} now={now} /></>}</small></span>
     {data.events.length ? <span className="tournament-notification-count" aria-label={`${data.events.length} notifications`}>{data.events.length}</span>
       : <ChevronRight size={17} aria-hidden="true" />}

@@ -44,6 +44,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS tournament_one_counted ON tournament_attempts
 CREATE INDEX IF NOT EXISTS tournament_phase_attempts ON tournament_attempts (tournament_id, phase, account_id);
 CREATE INDEX IF NOT EXISTS tournament_due_attempts ON tournament_attempts (due_at) WHERE status = 'active';
 
+CREATE TABLE IF NOT EXISTS tournament_local_permits (
+  id uuid PRIMARY KEY,
+  tournament_id text NOT NULL,
+  account_id uuid NOT NULL,
+  phase smallint NOT NULL CHECK (phase BETWEEN 0 AND 2),
+  number smallint NOT NULL CHECK (number BETWEEN 1 AND 20),
+  device_key text NOT NULL,
+  token text NOT NULL,
+  received_at bigint,
+  official boolean,
+  journal jsonb,
+  outcome text CHECK (outcome IN ('normal', 'abandoned', 'disconnected')),
+  status text NOT NULL DEFAULT 'reserved' CHECK (status IN ('reserved', 'received', 'official', 'late', 'invalid')),
+  result jsonb,
+  UNIQUE (tournament_id, account_id, phase, number),
+  FOREIGN KEY (tournament_id, account_id) REFERENCES tournament_players(tournament_id, account_id)
+);
+CREATE INDEX IF NOT EXISTS tournament_local_received ON tournament_local_permits (tournament_id, phase, number, received_at)
+  WHERE status = 'received';
+
 CREATE TABLE IF NOT EXISTS tournament_events (
   tournament_id text NOT NULL REFERENCES weekly_tournaments(id),
   account_id uuid NOT NULL REFERENCES accounts(id),

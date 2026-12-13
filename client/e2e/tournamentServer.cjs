@@ -12,6 +12,7 @@ const testPC = "fc0d0000-0000-4000-8000-000000000004";
 const local = mkdtempSync(path.join(tmpdir(), "nkd-tournament-e2e-"));
 const actualClock = Date.now.bind(Date);
 const isolated = process.env.TEST_TOURNAMENT_ISOLATED === "1";
+const offlinePilot = process.env.TEST_TOURNAMENT_OFFLINE === "1";
 const presentation = process.env.TEST_TOURNAMENT_PRESENTATION === "1";
 const calendarClock = process.env.TEST_TOURNAMENT_CALENDAR_CLOCK;
 const publicClock = process.env.TEST_TOURNAMENT_PUBLIC_CLOCK;
@@ -108,7 +109,7 @@ async function seed() {
     if (publicClock) {
       await db.query("UPDATE tournament_reward_epoch SET released_at = $1 WHERE version = 4", [Date.now()]);
     }
-    const config = { ...require("../../server/tournamentRules").defaults, ...tournamentWeek(Date.now()) };
+    const config = { ...require("../../server/tournamentRules").defaults, ...tournamentWeek(Date.now()), ...(offlinePilot && { offlinePilot }) };
     if (!calendarClock) await db.query("INSERT INTO weekly_tournaments (id, start_at, end_at, config) VALUES ($1,$2,$3,$4)",
       [config.id, config.boundaries[0], config.boundaries[3], config]);
     const previous = { ...config, ...tournamentWeek(Date.now() - 7 * 86_400_000) };
@@ -137,5 +138,6 @@ seed().then(() => {
   process.env.TOURNAMENT_PREVIEW_PHASE = presentation ? "2" : "1";
   process.env.TOURNAMENT_PUBLIC_FROM = controlledClock ? "2026-12-13T23:00:00Z" : "";
   process.env.TOURNAMENT_ALLOWED_ACCOUNT_IDS = `${kevin},${second}`;
+  if (offlinePilot) process.env.TOURNAMENT_OFFLINE_KEY = "local-e2e-signing-key-not-for-production";
   require("../../server/index");
 }).catch((error) => { console.error(error); process.exitCode = 1; });

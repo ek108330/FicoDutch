@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ArrowLeft, Bell, Bot, History, List, ScrollText, Settings, Timer, TriangleAlert } from "lucide-react";
 import type { Account } from "../../../shared/statistics";
 import type { RewardRound } from "../../../shared/rewardTypes";
+import { performance as tournamentPerformance } from "../../../shared/tournamentScoring";
 import { botDifficultyLabel } from "../../../shared/botDifficulty";
 import { BotDifficultyBadge } from "./BotDifficultyBadge";
 import { VARIANT_LABELS } from "../game/variants";
@@ -22,9 +23,13 @@ import { InterruptConfirmation } from "./HubManagement";
 import { useTournamentNavigation } from "./useTournamentNavigation";
 import type { PlayAudioCue, PlayGameSound } from "./useGameAudio";
 import type { PlayHaptic } from "./useGameHaptics";
+import { prepareLocalTournament, readLocalAttempts, watchTournamentStorage, type SavedAttempt } from "../network/localTournamentStorage";
+import type { Command } from "../game/tournamentEngine";
+import { useLocalTournamentRound } from "./useLocalTournamentRound";
 
 type Props = {
-  account: Account; connected: boolean; data?: TournamentData; unavailable: boolean; error?: string;
+  account: Account; connected: boolean; android?: boolean; savedAt?: number; sessionExpiresAt?: number;
+  data?: TournamentData; unavailable: boolean; error?: string;
   navigate: (path: string) => void; refresh: () => void; playSound: PlayGameSound; playCue: PlayAudioCue; vibrate: PlayHaptic;
   onAudioMode: (mode: "game" | "score" | null) => void;
   onScoresVisible: (round: RewardRound | null) => void;
@@ -58,14 +63,18 @@ function Rules({ week }: { week: TournamentData["week"] }) {
     {week.weeklyV3 && <p>Le désistement est possible pendant les {rules.rescueHours} premières heures de la phase. La finale peut se terminer plus tôt quand chaque finaliste encore en lice a joué toutes ses manches obligatoires et facultatives.</p>}
     {week.progressionV4 && <p>Les manches jouées comptent immédiatement pour les récompenses de tournoi, y compris les abandons et les déconnexions définitives. Les qualifications, podiums et victoires comptent à leur validation officielle.</p>}
     {week.progressionV4 && <p>À la clôture du tournoi, le classement attribue 3 RN à la première place, 2 RN à la deuxième et 1 RN à la troisième, dans la limite de 100 RN par joueur.</p>}
+    {week.offlinePilot && <p>Les résultats des manches locales doivent parvenir au serveur avant la fin de la phase pour compter au classement. Au-delà du délai, les manches terminées et validées comptent pour les statistiques et récompenses standard.</p>}
   </section>;
 }
 
-export default function TournamentScreen({ account, connected, data, unavailable, error, navigate, refresh, playSound, playCue, vibrate, onAudioMode, onScoresVisible, settingsDialog }: Props) {
+export default function TournamentScreen({ account, connected, android, savedAt, sessionExpiresAt, data: snapshot, unavailable, error,
+  navigate, refresh, playSound, playCue, vibrate, onAudioMode, onScoresVisible, settingsDialog }: Props) {
   const theme = usePersonalTheme();
   const { view: storedView, detail, modal, open, toggleDetail, openModal, closeModal, back } = useTournamentNavigation(navigate);
   const [round, setRound] = useState<TournamentRound | null>(null);
   const [lastResult, setLastResult] = useState<TournamentAttempt | null>(null);
+  const [savedAttempts, setSavedAttempts] = useState<SavedAttempt[]>([]);
+  const [timeSample, setTimeSample] = useState(Date.now);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const [withdrawFailure, setWithdrawFailure] = useState("");
@@ -78,10 +87,43 @@ export default function TournamentScreen({ account, connected, data, unavailable
   const closingId = useRef<string | null>(null);
   const listeners = useRef(new Set<Listener>());
   const heard = useRef<string | null>(null);
+  const data = useMemo(() => {
+    if (!snapshot) return undefined;
+    const matches = savedAttempts.filter(({ signed: { permit } }) =>
+      permit.tournamentId === snapshot.week.id && permit.phase === snapshot.player.phase);
+    const official = new Set(snapshot.attempts.map(({ id }) => id));
+    const completed = matches.filter(({ result, submitted }) => result && submitted !== "late" && submitted !== "invalid" && !official.has(result.id));
+    if (!completed.length) return snapshot;
+    const attempts = [...snapshot.attempts, ...completed.map(({ result }) => result!)].sort((a, b) => a.number - b.number);
+    const summary = tournamentPerformance(attempts, snapshot.week.rules.minimum);
+    const nextNumber = summary.count + 1;
+    const localNext = matches.find(({ signed: { permit }, result }) => permit.number === nextNumber && !result);
+    return { ...snapshot, attempts: attempts.map((entry) => ({ ...entry, retained: summary.retained.includes(entry.number) })),
+      player: { ...snapshot.player, ...summary, eligible: snapshot.player.eligible, registered: true },
+      next: snapshot.next && (localNext ? { number: nextNumber, bots: localNext.signed.permit.bots, execution: "local" as const }
+        : nextNumber <= snapshot.week.rules.maximum
+          ? { ...snapshot.next, number: nextNumber, bots: snapshot.week.botSchedule?.[nextNumber - 1] ?? snapshot.next.bots,
+            execution: snapshot.week.serverRounds?.includes(nextNumber) ? "server" as const : "local" as const }
+          : null),
+    };
+  }, [snapshot, savedAttempts]);
+  const localEnabled = !!android && !!data?.week.offlinePilot && !!navigator.locks;
+  const localMode = localEnabled && data?.next?.execution === "local";
+  const localNext = localMode && savedAttempts.find(({ signed: { permit }, result }) =>
+    permit.tournamentId === data?.week.id && permit.phase === data.week.phase && permit.number === data.next?.number && !result);
+  const logicalNow = data ? data.now + Math.max(0, timeSample - (savedAt ?? timeSample)) : timeSample;
+  const mayStartLocal = !!sessionExpiresAt && logicalNow < sessionExpiresAt &&
+    (localNext ? logicalNow < localNext.signed.permit.closesAt : !!connected);
   const resultsDay = !!data?.week.resultsDay;
   const view = resultsDay ? "overview" : storedView;
   const resultId = view === "result" ? detail : undefined;
-  const result = !round && resultId && lastResult?.id === resultId ? lastResult : null;
+  const storedResult = savedAttempts.find(({ id }) => id === resultId);
+  const cachedResult = !round && resultId ? storedResult?.result ?? (lastResult?.id === resultId ? lastResult : null) : null;
+  const result = cachedResult?.result && data && storedResult && !storedResult.submitted ? {
+    ...cachedResult,
+    result: { ...cachedResult.result, provisional: true, average: data.player.average,
+      count: data.player.count, retained: data.player.retained.includes(cachedResult.number) },
+  } : cachedResult;
   const audioMode = round ? "game" : result ? "score" : null;
 
   useLayoutEffect(() => {
@@ -109,13 +151,13 @@ export default function TournamentScreen({ account, connected, data, unavailable
 
   const cachedResultId = lastResult?.id;
   useEffect(() => {
-    if (!resultId || resultId === cachedResultId || round) return;
+    if (!resultId || resultId === cachedResultId || round || !connected || storedResult?.result) return;
     let active = true;
     void getTournamentAttempt(resultId).then((attempt) => {
       if (active) setLastResult(attempt);
     }, (failure) => { if (active) setNotice(failure.message); });
     return () => { active = false; };
-  }, [resultId, cachedResultId, round]);
+  }, [resultId, cachedResultId, round, connected, storedResult]);
 
   const setActive = useCallback((next: TournamentRound) => {
     const previous = roundRef.current;
@@ -124,9 +166,41 @@ export default function TournamentScreen({ account, connected, data, unavailable
     setRound(next);
   }, []);
 
+  const { start: startLocal, advance: advanceLocal, active: localActive, localId } = useLocalTournamentRound(setActive, (attempt) => {
+    roundRef.current = null;
+    setRound(null);
+    setLastResult(attempt);
+    open("result", attempt.id);
+  }, setNotice);
+
+  useEffect(() => {
+    if (!android) return;
+    let active = true;
+    const load = () => void readLocalAttempts(account.id).then((rows) => { if (active) setSavedAttempts(rows); }).catch(() => {});
+    load();
+    const unwatch = watchTournamentStorage(load);
+    return () => { active = false; unwatch(); };
+  }, [account.id, android]);
+
+  useEffect(() => {
+    if (!android) return;
+    const timer = window.setInterval(() => setTimeSample(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [android]);
+
+  const resumed = useRef<string>(null);
+  useEffect(() => {
+    if (!localEnabled || roundRef.current) return;
+    const current = savedAttempts.find(({ startedAt, proof, submitted }) => startedAt !== undefined && !proof && !submitted);
+    if (!current || resumed.current === current.id) return;
+    resumed.current = current.id;
+    void startLocal(current).catch((failure) => setNotice(failure.message));
+  }, [localEnabled, startLocal, savedAttempts]);
+
   useEffect(() => {
     let active = true;
     function receive(event: RoundEvent) {
+      if (localActive.current) return;
       if ("view" in event) {
         setActive(event);
       } else if (roundRef.current?.id === event.id) {
@@ -145,10 +219,10 @@ export default function TournamentScreen({ account, connected, data, unavailable
     if (connected) socket.timeout(6_000).emit("tournament:watch", (failure: Error | null, snapshot?: TournamentRound) => {
       if (!active || failure) return;
       if (snapshot) setActive(snapshot);
-      else if (roundRef.current) receive({ id: roundRef.current.id, status: "closed" });
+      else if (roundRef.current && !localActive.current) receive({ id: roundRef.current.id, status: "closed" });
     });
     return () => { active = false; socket.off("tournament:round", receive); };
-  }, [connected, refresh, setActive, open]);
+  }, [connected, refresh, setActive, open, localActive]);
 
   useEffect(() => {
     if (round) for (const listener of listeners.current) listener(authority, roundPacket(1, round.version, round.view));
@@ -160,26 +234,28 @@ export default function TournamentScreen({ account, connected, data, unavailable
   }, [audioMode, onAudioMode]);
 
   useLayoutEffect(() => {
-    if (result?.status !== "normal") return;
-    onScoresVisible({ matchId: `tournoi:${result.id}`, number: result.number });
+    if (cachedResult?.status !== "normal") return;
+    onScoresVisible({ matchId: `tournoi:${cachedResult.id}`, number: cachedResult.number });
     return () => onScoresVisible(null);
-  }, [result, onScoresVisible]);
+  }, [cachedResult, onScoresVisible]);
 
   useEffect(() => {
-    if (!result?.result || heard.current === result.id ||
-      (!result.result.won && !result.result.announcedDutch)) return;
-    heard.current = result.id;
-    if (result.result.won) vibrate(38);
-    return playCue(result.result.won ? "round-win" : "dutch-loss");
-  }, [result, playCue, vibrate]);
+    if (!cachedResult?.result || heard.current === cachedResult.id ||
+      (!cachedResult.result.won && !cachedResult.result.announcedDutch)) return;
+    heard.current = cachedResult.id;
+    if (cachedResult.result.won) vibrate(38);
+    return playCue(cachedResult.result.won ? "round-win" : "dutch-loss");
+  }, [cachedResult, playCue, vibrate]);
 
   const send = useCallback((_target: string, message: unknown) => {
     const attempt = roundRef.current;
-    if (!socket.connected || !attempt || !message || typeof message !== "object" || !("type" in message) ||
+    if (!attempt || !message || typeof message !== "object" || !("type" in message) ||
       !["memorize", "memorization-ready", "turn-action"].includes(String(message.type))) return false;
+    if (localActive.current) return advanceLocal(message as Command);
+    if (!socket.connected) return false;
     socket.emit("tournament:action", { id: attempt.id, command: message });
     return true;
-  }, []);
+  }, [localActive, advanceLocal]);
   const subscribe = useCallback((listener: Listener) => {
     listeners.current.add(listener);
     const snapshot = roundRef.current;
@@ -198,7 +274,17 @@ export default function TournamentScreen({ account, connected, data, unavailable
   }
 
   function launch() {
-    void run(async () => setActive(await startTournamentRound()));
+    void run(async () => {
+      if (!localMode) return setActive(await startTournamentRound());
+      let permit = localNext || undefined;
+      if (!permit && connected) {
+        await prepareLocalTournament(account.id);
+        permit = (await readLocalAttempts(account.id)).find(({ signed, result }) => !result &&
+          signed.permit.tournamentId === data?.week.id && signed.permit.phase === data.week.phase && signed.permit.number === data.next?.number);
+      }
+      if (!permit) throw new Error("Connecte-toi pour autoriser cette manche.");
+      await startLocal(permit);
+    });
   }
 
   function mark(events: TournamentEvent[]) {
@@ -217,18 +303,23 @@ export default function TournamentScreen({ account, connected, data, unavailable
   }
 
   if (round) {
+    const isLocal = localId === round.id;
     return <>
       {notice && <p className="tournament-game-error" role="alert">{notice}</p>}
       <RoundScreen key={round.id} hubId={round.id} gameNumber={1} hostId={authority} playerId={account.id}
         deadline={0} members={round.members} roundRating={undefined}
         botDifficulty={data?.week.rules.difficultyEngine ?? data?.week.rules.difficulty} botDifficultyLabel={data?.week.rules.difficultyLabel}
-        gameFinished={false} hostRound={null} peers={{ hostConnected: connected, connectedPeers: [authority], relayedPeers: [], send, subscribe }}
+        gameFinished={false} hostRound={null} peers={{ hostConnected: connected || isLocal, connectedPeers: [authority], relayedPeers: [], send, subscribe }}
         updateHostRound={ignoreHostUpdate} onRestart={ignoreHostUpdate} onLeave={() => navigate("/tournoi")}
-        restarting={false} playSound={playSound} playCue={playCue} vibrate={vibrate} connected={connected} clockVersion={round.view.clockVersion}
-        pause={!connected || round.pausedAt !== null ? { reason: "local" } : null} practice
+        restarting={false} playSound={playSound} playCue={playCue} vibrate={vibrate} connected={connected || isLocal} clockVersion={round.view.clockVersion}
+        pause={!isLocal && (!connected || round.pausedAt !== null) ? { reason: "local" } : null} practice
         tournamentLabel={`${round.phase === 1 ? "Demies" : phaseNames[round.phase]} · Manche ${round.number}/${data?.week.rules.maximum ?? 20}`}
         settings={<button className="table-settings tournament-abandon" type="button" disabled={pending}
-          onClick={() => { if (window.confirm("Abandonner cette manche ? La tentative sera comptabilisée à zéro.")) void run(() => abandonTournamentRound(round.id)); }}>
+          onClick={() => {
+            if (!window.confirm("Abandonner cette manche ? La tentative sera comptabilisée à zéro.")) return;
+            if (isLocal) advanceLocal(null, "abandoned");
+            else void run(() => abandonTournamentRound(round.id));
+          }}>
           Abandonner
         </button>} />
     </>;
@@ -238,7 +329,7 @@ export default function TournamentScreen({ account, connected, data, unavailable
   const personal = data && (withdrawn || ["eliminated", "unranked", "not-qualified"].includes(data.player.status));
   const finished = data && (resultsDay || data.week.status === "finished") ? data.history.find(({ id }) => id === data.week.id) : undefined;
   const qualification = data?.week.status === "open" && data.week.phase < 2 ? data.week.rules.qualifications[data.week.phase] : undefined;
-  const canPlay = connected && !pending && !withdrawn && !resultsDay && !!data?.next;
+  const canPlay = (localMode ? mayStartLocal : connected) && !pending && !withdrawn && !resultsDay && !!data?.next;
   const backLabel = view === "overview" ? "Retour à l’accueil" : detail && view === "history"
     ? "Retour à l’historique" : detail && view === "rounds" ? "Retour aux manches" : "Retour à la vue du tournoi";
   return <main className="archive-screen tournament-page" data-theme={theme}>
@@ -255,7 +346,8 @@ export default function TournamentScreen({ account, connected, data, unavailable
         onClick={() => openModal("settings")}><Settings size={21} aria-hidden="true" /></button>}
     </header>
     {(notice || error) && <p className="tournament-error" role="status">{notice || error}</p>}
-    {!data && <section className="tournament-panel"><p>{unavailable ? "Aucun tournoi disponible." : "Chargement du tournoi…"}</p></section>}
+    {!data && <section className="tournament-panel"><p>{!connected && android ? "Connecte-toi pour récupérer les informations du tournoi." :
+      unavailable ? "Aucun tournoi disponible." : "Chargement du tournoi…"}</p></section>}
     {data && view === "result" && !result && !notice && <section className="tournament-panel"><p>Chargement du résultat…</p></section>}
     {data && view !== "result" && <div className="tournament-body" key={view}>
       {view === "overview" && <>
@@ -265,7 +357,7 @@ export default function TournamentScreen({ account, connected, data, unavailable
             <div className="tournament-phase-heading">
               <h2>{data.week.status === "cancelled" ? "Quarts" : data.week.phase === 1 ? "Demies" : phaseNames[data.week.phase]}</h2>
               {data.week.status === "open" && !personal ? <span className="tournament-deadline"><Timer size={15} aria-hidden="true" />
-                <TournamentCountdown until={data.week.dates[data.week.phase + 1]} now={data.now} /></span>
+                <TournamentCountdown until={data.week.dates[data.week.phase + 1]} now={connected ? data.now : logicalNow} /></span>
                 : (withdrawn || !data.phaseOutcome) && <strong>{withdrawn ? "Désisté" : tournamentStatus[data.player.status]}</strong>}
             </div>
             {!personal && <TournamentPhases week={data.week} />}
@@ -281,12 +373,21 @@ export default function TournamentScreen({ account, connected, data, unavailable
               <button type="button" className="tournament-primary" disabled={!canPlay}
                 aria-label={`Jouer la manche ${data.next.number}`} onClick={launch}>Jouer</button>
             </div>}
+            {!personal && localMode && connected && !localNext && data.next?.number === 1 &&
+              <button type="button" className="tournament-prepare" disabled={pending}
+                onClick={() => void run(() => prepareLocalTournament(account.id))}>Autoriser le jeu hors ligne</button>}
+            {!personal && data.next && !connected && !canPlay && <small>{localMode
+              ? "Connecte-toi pour autoriser la prochaine manche." : data.week.offlinePilot
+                ? "Cette manche nécessite une connexion Internet." : "Les manches de ce tournoi sont uniquement accessibles en ligne."}</small>}
             {!data.next && !personal && data.week.status === "open" &&
               <p>{data.active ? "Manche en cours" : tournamentStatus[data.player.status]}</p>}
             {!personal && data.next && data.player.improveAbove !== null &&
               <small>Score à dépasser · <strong>{points(data.player.improveAbove)} pts</strong></small>}
           </section>
-          {!personal && <TournamentStandings players={data.ranking} accountId={account.id} qualification={qualification} />}
+          {!personal && <div className="tournament-ranking-column">
+            {!connected && <small className="tournament-cached-note">Classement enregistré le {new Date(data.now).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}</small>}
+            <TournamentStandings players={data.ranking} accountId={account.id} qualification={qualification} />
+          </div>}
         </div>}
       </>}
       {view === "rounds" && <TournamentRounds data={data} detail={detail} onToggle={toggleDetail} />}
@@ -297,7 +398,7 @@ export default function TournamentScreen({ account, connected, data, unavailable
         {data.events.length ? <><ul>{data.events.map((event) => <li key={`${event.tournamentId}/${event.key}`}>
           {event.payload.rnGain ? tournamentRnNotice(event.payload.rnGain) : noticeLabels[event.kind]}
           {event.payload.phase !== undefined && ` · ${phaseNames[event.payload.phase]}`}</li>)}</ul>
-          <button type="button" onClick={() => mark(data.events)}>Marquer comme lues</button></>
+          <button type="button" disabled={!connected} onClick={() => mark(data.events)}>Marquer comme lues</button></>
           : <p>Aucune nouvelle notification.</p>}
       </section>}
     </div>}
@@ -308,14 +409,14 @@ export default function TournamentScreen({ account, connected, data, unavailable
         onClick={() => open("rules")}><ScrollText size={15} aria-hidden="true" /> Règles</button>}
       <button type="button" aria-current={view === "history" ? "page" : undefined} onClick={() => open("history")}>
         <History size={15} aria-hidden="true" /> Historique</button>
-      {view === "overview" && data.player.canWithdraw && !withdrawn && <button type="button" className="tournament-danger"
+      {view === "overview" && data.player.canWithdraw && connected && !withdrawn && <button type="button" className="tournament-danger"
         aria-haspopup="dialog" disabled={pending} onClick={() => {
           withdrawalWeek.current = data.week;
           setWithdrawFailure("");
           openModal("withdraw");
         }}>Se désister</button>}
     </nav>}
-    {data && result && <TournamentRoundResults attempt={result} data={data} onBack={back} onNext={launch}
+    {data && result && <TournamentRoundResults attempt={result} data={data} onBack={back} onNext={launch} verification={storedResult?.submitted}
       canPlay={canPlay && data.week.id === result.tournamentId && data.week.phase === result.phase} />}
     <dialog ref={withdrawDialog} className="hub-management tournament-withdraw-dialog" aria-labelledby={withdrawTitle}
       onClose={() => { if (!withdrawDialog.current?.open) closeModal("withdraw"); }}

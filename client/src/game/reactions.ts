@@ -1,5 +1,5 @@
 import { getCardFace, type Card, type CardRank } from "./cards.ts";
-import { takeFromPile } from "./deck.ts";
+import { takeGameCard } from "./deck.ts";
 import type { GameState, ReactionNotice } from "./gameTypes";
 import { appendCard, finishRound, recordCardMove, removeCard } from "./hands.ts";
 import { getHandLayout } from "./handLayout.ts";
@@ -77,7 +77,7 @@ export function reactToDiscard(
       isPowerTargetLocked(state.turn?.power ?? null, card.id, state.dutch?.announcerId)) return state;
 
   if (!matchesDiscard(card.rank, top.rank, state.variants.plusMinusOne)) {
-    const drawn = takeFromPile(state.drawPile, state.discardPile);
+    const drawn = takeGameCard(state);
     const notice: ReactionNotice = { playerId, outcome: drawn ? "penalty" : "empty-pile" };
     const reaction = { ...state.reaction, played: wasPlacedByReaction(state.reaction), notice };
     const attempted = logMatch({ ...state, reaction }, now, {

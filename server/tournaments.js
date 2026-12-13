@@ -47,6 +47,7 @@ function tournamentOptions(env = process.env) {
   catch { config = null; }
   return {
     database, ids, handles, publicFrom, preview: edition ? { id: edition, phase: phase - 1 } : undefined,
+    offlineKey: isolated && (env.TOURNAMENT_OFFLINE_KEY?.length ?? 0) >= 32 ? env.TOURNAMENT_OFFLINE_KEY : undefined,
     schedule: (id) => config?.weeks?.[id] ?? config?.default,
   };
 }
@@ -63,10 +64,12 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
   const calendarRoom = "tournament:calendar";
   const hidden = (_request, response) => response.status(404).json({ error: "Cette page est indisponible." });
   const pendingAvailability = new Map();
+  const pendingLocalReceipts = new Map();
   const cachedTotals = createReadCache({ maxEntries: 1, ttlMs: 30_000 });
   let timer;
   let scanning = false;
   let scanAgain = false;
+  let transitioning = false;
 
   function push(accountId, event, data) {
     if (allowedId(accountId)) io.to(profileRoom(accountId)).emit(event, data);
@@ -88,7 +91,9 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
   }
 
   const store = createTournamentStore(db, { schedule: options.schedule, preview: options.preview, publicFrom: options.publicFrom,
-    newCalendarFrom: firstNewWeek, allowedId, canSeeTrial: (id) => options.ids.has(id), onRewards, onUpdate, onRatings });
+    newCalendarFrom: firstNewWeek, allowedId, canSeeTrial: (id) => options.ids.has(id), offlineKey: options.offlineKey,
+    hasLocalIntake: (deadline) => [...pendingLocalReceipts.values()].some((at) => at < deadline),
+    onRewards, onUpdate, onRatings });
   const week = await store.recover();
   if (options.preview && week) console.info(`Tournoi d’essai ${week.id} · ${phaseNames[week.phase] ?? "Clos"} · ${week.status}`);
 
@@ -123,24 +128,30 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
     }
   }
 
-  setInterval(() => {
-    void store.advance().catch((error) => console.error("Transition des tournois différée", error.code ?? error.name));
+  setInterval(async () => {
+    if (transitioning) return;
+    transitioning = true;
+    try { await store.recoverLocal(); await store.advance(); }
+    catch (error) { console.error("Transition des tournois différée", error.code ?? error.name); }
+    finally { transitioning = false; }
   }, 4_000).unref();
   schedule();
 
-  function route(handler) {
+  function route(handler, localReceipt = false) {
     return async (request, response, next) => {
+      const receivedAt = Date.now();
       response.set("Cache-Control", "no-store");
-      const session = await readAccount(request.headers);
-      if (!isAllowed(session?.account)) return hidden(request, response);
       if (request.method !== "GET" && (!request.headers.origin || !acceptsOrigin(request.headers.origin))) return hidden(request, response);
+      if (localReceipt && options.offlineKey) pendingLocalReceipts.set(request, receivedAt);
       try {
-        const answer = await handler(session.account, request);
+        const session = await readAccount(request.headers);
+        if (!isAllowed(session?.account)) return hidden(request, response);
+        const answer = await handler(session.account, request, receivedAt);
         response.json(answer ?? {});
       } catch (error) {
         if (error instanceof TournamentError) response.status(error.status).json({ error: error.message });
         else next(error);
-      }
+      } finally { if (localReceipt) pendingLocalReceipts.delete(request); }
     };
   }
 
@@ -169,6 +180,11 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
     if (inClassic(account.id)) throw new TournamentError("Quitte ton Hub avant de lancer une manche de tournoi.");
     return store.start(account);
   }));
+  app.post("/api/tournament/local/prepare", route((account, request) => {
+    if (inClassic(account.id)) throw new TournamentError("Quitte ton Hub avant de préparer une manche de tournoi.");
+    return store.prepareLocal(account, request.body?.device, request.body?.version);
+  }));
+  app.post("/api/tournament/local/result", route((account, request, receivedAt) => store.receiveLocal(account, request.body, receivedAt), true));
   app.get("/api/tournament/attempt/:id", route((account, request) => {
     if (!uuidPattern.test(request.params.id)) throw new TournamentError("Cette manche est indisponible.", 404);
     return store.attempt(request.params.id, account.id);

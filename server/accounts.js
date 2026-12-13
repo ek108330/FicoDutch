@@ -96,10 +96,11 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
   async function openSession(response, row) {
     const rawToken = randomBytes(32).toString("base64url");
     const hash = hashToken(rawToken);
+    const expiresAt = Date.now() + sessionLength;
     await db.query("INSERT INTO account_sessions (token_hash, account_id, expires_at) VALUES ($1, $2, $3)",
-      [hash, row.id, Date.now() + sessionLength]);
+      [hash, row.id, expiresAt]);
     response.cookie(cookie, rawToken, { ...cookieOptions, maxAge: sessionLength });
-    response.json({ enabled: true, account: sessionAccount(publicAccount(row)), tournamentPublicAt });
+    response.json({ enabled: true, account: sessionAccount(publicAccount(row)), tournamentPublicAt, expiresAt });
   }
 
   function requireOrigin(request, response, next) {
@@ -170,9 +171,10 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
   }
 
   app.get("/api/session", async (request, response) => {
+    const session = await readAccount(request.headers, response);
     response.set("Cache-Control", "no-store").json({
       enabled: true, tournamentPublicAt,
-      account: (await readAccount(request.headers, response))?.account ?? null,
+      account: session?.account ?? null, expiresAt: session?.expiresAt,
     });
   });
   app.post("/api/accounts", requireOrigin, limited, (request, response) => authenticate(request, response, true));
