@@ -11,7 +11,16 @@ test("le hub ouvert hors ligne retrouve sa table et se publie à la reconnexion"
   await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false }));
   await page.goto("/");
   await expect(page.getByRole("status").filter({ hasText: /^Hors ligne$/ })).toBeVisible();
+  const shortcuts = page.getByRole("navigation", { name: "Raccourcis" });
+  await expect(shortcuts.getByRole("button")).toHaveText(["Mes stats", "Médailles", "Classement", "Thèmes"]);
+  await expect(shortcuts).toBeInViewport({ ratio: 1 });
+  await expect(shortcuts).toHaveCSS("height", "31px");
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(780);
   await page.screenshot({ path: testInfo.outputPath("01-accueil-hors-ligne.png") });
+  await shortcuts.getByRole("button", { name: "Médailles", exact: true }).click();
+  await expect(page).toHaveURL("/recompenses");
+  await expect(page.getByRole("heading", { name: "Connexion" })).toBeVisible();
+  await page.getByRole("link", { name: "Accueil", exact: true }).click();
   await page.getByRole("button", { name: "Créer un hub hors ligne" }).click();
   await page.getByRole("button", { name: "Ajouter un bot" }).click();
   await expect(page.getByRole("list", { name: "Joueurs présents" }).getByRole("listitem")).toHaveCount(2);

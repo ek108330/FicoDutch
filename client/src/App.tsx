@@ -175,6 +175,7 @@ function App() {
   const signInEntry = path === "/" && !account && !guestAccess && accountSession?.enabled === true;
   const homeEntry = path === "/" && !currentHub && !offlineTable &&
     (!signInEntry || !onlineSignal || serverUnavailable) && !waitingForAccount;
+  const showAccountShortcuts = accountSession?.enabled ?? offlineAvailable;
   const { hubs, preview: previewHub, setPreviewId: setPreviewHubId } = useHubDirectory(homeEntry && !session);
   const homeIdentity = account ?? guest;
   const guestPresenceToken = account ? undefined : guest?.token;
@@ -1079,8 +1080,9 @@ function App() {
     if (waitingForAccount && (path === "/" || path === "/compte")) {
       return <main className="archive-screen account-loading"><p role="status">Vérification de la connexion…</p></main>;
     }
-    if ((signInEntry && onlineSignal && !serverUnavailable) || path === "/compte" || path === registrationPath || (accountSession?.enabled && !account &&
-        ((match && !guestMatchToken(match)) || ["/mes-parties", "/mes-stats", "/recompenses"].includes(path)))) {
+    const needsAccount = !account && ((showAccountShortcuts && ["/mes-stats", "/recompenses"].includes(path)) ||
+      (accountSession?.enabled && (path === "/mes-parties" || (match && !guestMatchToken(match)))));
+    if ((signInEntry && onlineSignal && !serverUnavailable) || path === "/compte" || path === registrationPath || needsAccount) {
       return <AccountScreen key={path} account={account} onChange={changeAccount} navigate={navigate}
         entry={signInEntry} onGuest={signInEntry || path === "/compte" ? enterAsGuest : undefined}
         registrationPath={signInEntry || path === "/compte" || path === registrationPath ? registrationPath : undefined}
@@ -1278,13 +1280,13 @@ function App() {
           {accountSession?.enabled && account &&
             <FriendsPanel key={account.id} navigate={navigate} connected={networkReady} directory={friends} />}
           <nav className="home-stats" aria-label="Raccourcis">
-            {accountSession?.enabled && <>
+            {showAccountShortcuts && <>
               <button type="button" onClick={() => navigate("/mes-stats")}>
                 <span>Mes stats</span>
               </button>
-              <button type="button" className="home-rewards-tile" aria-label="Récompenses"
+              <button type="button" className="home-rewards-tile" aria-label="Médailles"
                 aria-description={unseenRewards ? "Nouvelles récompenses à consulter" : undefined} onClick={() => navigate("/recompenses")}>
-                <span>Récompenses</span>{unseenRewards && <RewardDot />}
+                <span>Médailles</span>{unseenRewards && <RewardDot />}
               </button>
               <button type="button" onClick={() => navigate("/joueurs")}>
                 <span>Classement</span>

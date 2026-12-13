@@ -249,7 +249,7 @@ input {
   display: grid;
   justify-items: center;
   gap: 5px;
-  padding: 4px var(--home-edge) 1px;
+  padding: 1px var(--home-edge);
 }
 
 .home-footer .home-friends { width: min(100%, var(--home-panel-width)); }
@@ -4573,7 +4573,7 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   display: grid;
   place-items: center;
   align-content: center;
-  height: 28px;
+  height: 31px;
   padding: 0 2px;
   font: 700 clamp(0.64rem, 3.65cqi, 0.9rem)/1.15 var(--sans);
   letter-spacing: normal;

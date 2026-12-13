@@ -85,14 +85,14 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await page.getByRole("button", { name: "Retour à l’historique" }).click();
   await expect(page.getByRole("heading", { name: "Podium final" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("retour-historique.png"), scale: "css" });
-  await expect(page.getByRole("button", { name: "Récompenses", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Médailles", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Retour à la vue du tournoi" }).click();
   await page.getByRole("button", { name: "Règlement" }).click();
   await nativeBack();
   await expect(page.getByRole("button", { name: "Retour à l’accueil" })).toBeVisible();
   await nativeBack();
   await tile.waitFor();
-  await page.getByRole("button", { name: "Récompenses", exact: true }).click();
+  await page.getByRole("button", { name: "Médailles", exact: true }).click();
   await expect(page.getByText("0 / 28 récompenses débloquées")).toBeVisible();
   await page.getByRole("button", { name: /Podiums/ }).click();
   await expect(page.getByRole("group", { name: "Sept paliers" }).getByRole("button")).toHaveCount(7);
@@ -331,7 +331,7 @@ test.describe("édition V3 du tournoi", () => {
   test("les badges, la finale clôturée samedi et le portrait du dimanche s’actualisent", async ({ page, browser, baseURL }, testInfo) => {
     await page.context().addCookies([cookie(baseURL!, "k")]);
     await page.goto("/");
-    await page.getByRole("button", { name: "Récompenses", exact: true }).click();
+    await page.getByRole("button", { name: "Médailles", exact: true }).click();
     const collection = page.getByRole("region", { name: "Tournois", exact: true });
     const wins = collection.getByRole("group", { name: "Victoires", exact: true });
     const rounds = collection.getByRole("button", { name: "Manche de tournois" });
@@ -423,7 +423,7 @@ test.describe("édition V3 du tournoi", () => {
     expect((await page.request.post("/api/tournament/start", { headers: { Origin: baseURL! } })).status()).toBe(404);
     await page.screenshot({ path: testInfo.outputPath("b1-resultats-definitifs.png"), scale: "css" });
     await page.goBack();
-    await page.getByRole("button", { name: "Récompenses", exact: true }).click();
+    await page.getByRole("button", { name: "Médailles", exact: true }).click();
     await expect(wins.locator(".tournament-wins-count")).toHaveText("1");
     await expect(wins).toHaveAttribute("data-gold", "true");
     await expect(wins).toHaveCSS("background-image", /linear-gradient/);

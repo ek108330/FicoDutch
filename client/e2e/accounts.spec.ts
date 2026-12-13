@@ -85,7 +85,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await expect(page.getByRole("button", { name: "Créer un Hub", exact: true })).toHaveCSS("min-height", "38px");
     const statistics = page.getByRole("navigation", { name: "Raccourcis" });
     const shortcuts = statistics.getByRole("button");
-    await expect(shortcuts).toHaveText(["Mes stats", "Récompenses", "Classement", "Thèmes"]);
+    await expect(shortcuts).toHaveText(["Mes stats", "Médailles", "Classement", "Thèmes"]);
     await expect(page.getByRole("dialog", { name: "Thèmes" })).toHaveCount(0);
     const podium = page.getByRole("region", { name: "Podium RN" });
     await expect(podium).toHaveCount(0);
@@ -99,16 +99,20 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
       expect(buttons.y).toBeGreaterThanOrEqual(panel.y + panel.height);
       const tiles = await shortcuts.evaluateAll((items) => items.map((item) => ({
         ...item.getBoundingClientRect().toJSON(),
-        labelWidth: item.querySelector("span")!.getBoundingClientRect().width,
+        label: item.querySelector("span")!.getBoundingClientRect().toJSON(),
         fontSize: parseFloat(getComputedStyle(item).fontSize),
       })));
-      for (const tile of tiles) {
+      for (const [index, tile] of tiles.entries()) {
         expect(tile.y).toBeCloseTo(buttons.y, 0);
-        expect(tile.height).toBe(28);
+        expect(tile.height).toBe(31);
         expect(tile.width).toBeCloseTo(tiles[0].width, 1);
-        expect(tile.labelWidth).toBeLessThan(tile.width);
+        expect(tile.label.width).toBeLessThan(tile.width);
+        expect(tile.label.x + tile.label.width / 2).toBeCloseTo(tile.x + tile.width / 2, 1);
+        expect(tile.label.y + tile.label.height / 2).toBeCloseTo(tile.y + tile.height / 2, 1);
+        if (index > 0) expect(tile.x - tiles[index - 1].right).toBeCloseTo(5, 1);
         expect(tile.fontSize).toBeGreaterThanOrEqual(10.5);
       }
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
       expect(tiles[0].x).toBeCloseTo(buttons.x, 0);
       expect(tiles[3].right).toBeCloseTo(buttons.x + buttons.width, 0);
       await expect(statistics.locator("svg")).toHaveCount(0);
@@ -714,7 +718,7 @@ test("les barres de progression des récompenses restent alignées et les compte
   } }));
   await page.setViewportSize({ width: 320, height: 568 });
   await signIn(page, "FormatBadges", true);
-  await page.getByRole("button", { name: "Récompenses", exact: true }).click();
+  await page.getByRole("button", { name: "Médailles", exact: true }).click();
   const panel = page.getByRole("region", { name: "Récompenses", exact: true });
   const duo = panel.getByRole("button", { name: "Duo", exact: true });
   const penalty = panel.getByRole("button", { name: "Pénalité", exact: true });
@@ -776,7 +780,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
   const guest = await browser.newPage({ baseURL });
   const mobile = await browser.newPage({ baseURL, viewport: { width: 360, height: 640 } });
   const viewer = await browser.newPage({ baseURL });
-  const rewardHome = (page: Page) => page.getByRole("button", { name: "Récompenses", exact: true });
+  const rewardHome = (page: Page) => page.getByRole("button", { name: "Médailles", exact: true });
   const panel = (page: Page) => page.getByRole("region", { name: "Récompenses", exact: true });
   const dot = ".reward-dot";
   const category = (page: Page, name: string) => panel(page).getByRole("button", { name, exact: true });
@@ -810,7 +814,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await soundSettings.getByRole("slider", { name: "Volume des effets sonores" }).press("Home");
     await soundSettings.getByRole("button", { name: "Fermer les paramètres" }).click();
     await expect(mobile.getByRole("navigation", { name: "Raccourcis" }).getByRole("button"))
-      .toHaveText(["Mes stats", "Récompenses", "Classement", "Thèmes"]);
+      .toHaveText(["Mes stats", "Médailles", "Classement", "Thèmes"]);
     await expect(rewardHome(mobile).locator(dot)).toHaveCount(0);
     await rewardHome(mobile).click();
     await expect(panel(mobile).getByRole("progressbar", { name: "Progression globale des récompenses" })).toHaveAttribute("max", "105");
