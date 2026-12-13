@@ -52,7 +52,7 @@ import { readTournamentSnapshot, saveTournamentSnapshot, syncLocalTournament, wa
   type SavedTournament } from "./network/localTournamentStorage";
 import { TournamentHomeTile, TournamentMedal } from "./ui/TournamentTiles";
 import { TournamentMedalContext } from "./ui/tournamentPresentation";
-import { TournamentPilotGrant, TournamentPilotSignIn } from "./ui/TournamentPilotAccess";
+import { TournamentPilotSignIn } from "./ui/TournamentPilotAccess";
 import { clearHandoff, hasGuestResults, linkGuestResults, makeOfflineTable, offlineGuest, offlineIdentity, readHandoff, readOfflineTable,
   rememberOfflineIdentity, saveHandoff, syncOfflineResults, type OfflineTable } from "./network/offlineGames";
 
@@ -1272,7 +1272,6 @@ function App() {
                 pending={tournamentPublicAt !== undefined && !tournament.data}
                 offline={isAndroid && offlineAvailable} asGuest={!tournamentAccount}
                 onOpen={() => navigate(tournamentAccount || isAndroid && offlineAvailable ? tournamentPath : "/compte")} />}
-              {account?.tournamentPilotAccess && networkReady && <TournamentPilotGrant />}
             </div>
           )}
         </div>

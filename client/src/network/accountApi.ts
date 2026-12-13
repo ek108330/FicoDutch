@@ -113,7 +113,6 @@ export const signIn = (handle: string, password: string, create: boolean, avatar
     method: "POST", body: JSON.stringify({ handle, password, ...(create && { avatarStyle }) }),
   }).then(rememberAccount);
 export const signOut = () => request<AccountSession>("/session", { method: "DELETE" });
-export const tournamentPilotGrant = () => request<{ code: string; origin: string }>("/tournament/pilot-grant", { method: "POST" });
 export const signInTournamentPilot = (code: string) => request<AccountSession>("/session", {
   method: "POST", body: JSON.stringify({ code }),
 }).then(rememberAccount);
