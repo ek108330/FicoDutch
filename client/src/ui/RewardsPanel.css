@@ -216,13 +216,29 @@ body:has(.reward-detail[open]) { overflow: hidden; }
 .archive-card .tournament-collection-heading h2 { margin: 0; }
 .tournament-collection-heading strong { color: var(--tile-muted); font-size: clamp(.67rem, 2.8vw, .86rem); }
 .tournament-reward-collection .reward-progress > span { max-width: 100%; }
-.rewards-panel .tournament-wins { grid-template-rows: auto 1fr; }
-.tournament-wins-zero {
-  display: grid;
-  place-items: center;
-  width: min(96%, 63px);
-  aspect-ratio: 108 / 138;
-  font-size: clamp(1.45rem, 6vw, 2rem);
+.rewards-panel .tournament-wins {
+  container-type: inline-size;
+  grid-template-rows: auto 1fr;
+  padding-block: clamp(5px, 1.6vw, 9px);
+}
+.rewards-panel .tournament-wins[data-gold] {
+  grid-template-rows: auto 1fr auto;
+  color: #271d12;
+  border-color: #ffe4a0;
+  background: linear-gradient(141deg, transparent 27%, #ffffff70 28% 42%, transparent 43%),
+    linear-gradient(147deg, #fff4ad 4%, #edc979 34%, #b67a23 72%, #f5d686 96%);
+  box-shadow: inset 0 0 0 2px #fff0ae9c, inset 0 0 0 4px #8552124a;
+}
+.tournament-wins-count {
+  font-size: clamp(1.45rem, 8vw, 2.6rem);
+  font-size: clamp(.55rem, min(8vw, 125cqi / var(--wins-length)), 2.6rem);
   font-weight: 850;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tournament-wins-cup {
+  display: block;
+  width: 32px;
+  width: clamp(26px, 65cqi, 42px);
 }

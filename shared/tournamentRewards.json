@@ -1,6 +1,6 @@
 {
-  "rounds": { "name": "Manche de tournois", "icon": "rounds", "description": "Terminer des manches de tournoi", "thresholds": [1, 25, 100, 250, 500, 1000, 2500] },
-  "semifinals": { "name": "Demi-finale", "icon": "duo", "description": "Accéder officiellement aux demi-finales", "thresholds": [1, 5, 10, 25, 50, 100, 250] },
-  "finals": { "name": "Finale", "icon": "domination", "description": "Accéder officiellement à la finale", "thresholds": [1, 5, 10, 25, 50, 100, 200] },
-  "podiums": { "name": "Podiums", "icon": "invincible", "description": "Terminer parmi les trois premiers d’un tournoi", "thresholds": [1, 5, 10, 25, 50, 100, 200] }
+  "rounds": { "name": "Manche de tournois", "icon": "tournament-rounds", "description": "Terminer des manches de tournoi", "thresholds": [1, 25, 100, 250, 500, 1000, 2500] },
+  "semifinals": { "name": "Demi-finale", "icon": "tournament-semifinals", "description": "Accéder officiellement aux demi-finales", "thresholds": [1, 5, 10, 25, 50, 100, 250] },
+  "finals": { "name": "Finale", "icon": "tournament-finals", "description": "Accéder officiellement à la finale", "thresholds": [1, 5, 10, 25, 50, 100, 200] },
+  "podiums": { "name": "Podiums", "icon": "tournament-podiums", "description": "Terminer parmi les trois premiers d’un tournoi", "thresholds": [1, 5, 10, 25, 50, 100, 200] }
 }

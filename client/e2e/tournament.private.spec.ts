@@ -338,10 +338,17 @@ test.describe("édition V3 du tournoi", () => {
     await expect(collection.getByRole("button")).toHaveCount(4);
     await expect(collection.getByRole("progressbar")).toHaveCount(4);
     await expect(wins).toContainText("0");
-    await expect(wins.locator(".reward-card")).toHaveCount(0);
+    await expect(wins).not.toHaveAttribute("data-gold");
+    await expect(wins.locator(".tournament-wins-cup")).toHaveCount(0);
     await expect(collection).toContainText("4 / 28 récompenses débloquées");
     await expect(rounds).toHaveAttribute("aria-description", /Argent · 25.*Nouvelles/);
     await expect(collection.getByRole("button", { name: "Podiums" })).toHaveAttribute("aria-description", /Verrouillé/);
+    for (const [name, icon] of [
+      ["Manche de tournois", "clipboard-list"], ["Demi-finale", "flag-triangle-right"],
+      ["Finale", "swords"], ["Podiums", "medal"],
+    ]) {
+      await expect(collection.getByRole("button", { name, exact: true }).locator(`.lucide-${icon}`)).toBeVisible();
+    }
     await collection.screenshot({ path: testInfo.outputPath("tournoi-victoires-zero-mobile.png"), scale: "css" });
     for (const [width, height] of [[360,640], [360,780], [360,800], [320,540], [780,360], [1280,800]]) {
       await page.setViewportSize({ width, height });
@@ -358,6 +365,7 @@ test.describe("édition V3 du tournoi", () => {
     const tiers = page.getByRole("dialog", { name: "Manche de tournois" });
     await expect(tiers.getByRole("group", { name: "Sept paliers" }).getByRole("button")).toHaveCount(7);
     await expect(tiers.getByRole("button", { name: "Légende · 2 500 · Verrouillé" })).toBeVisible();
+    await expect(tiers.locator(".reward-featured .lucide-clipboard-list")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("d1-sept-paliers.png"), scale: "css" });
     await page.goBack();
     await expect(tiers).toHaveCount(0);
@@ -416,9 +424,16 @@ test.describe("édition V3 du tournoi", () => {
     await page.screenshot({ path: testInfo.outputPath("b1-resultats-definitifs.png"), scale: "css" });
     await page.goBack();
     await page.getByRole("button", { name: "Récompenses", exact: true }).click();
-    await expect(wins).toContainText("1");
-    await expect(wins.locator("use")).toHaveAttribute("href", "/reward-icons.svg#wins");
-    await expect(wins.locator("stop").first()).toHaveAttribute("stop-color", "#FFF2A1");
+    await expect(wins.locator(".tournament-wins-count")).toHaveText("1");
+    await expect(wins).toHaveAttribute("data-gold", "true");
+    await expect(wins).toHaveCSS("background-image", /linear-gradient/);
+    await expect(wins.locator(".tournament-wins-cup .lucide-trophy")).toBeVisible();
+    await expect(wins.locator(".tournament-wins-cup .lucide-leaf")).toHaveCount(2);
+    for (const [width, height] of [[320,540], [360,640], [360,800], [780,360], [1280,800]]) {
+      await page.setViewportSize({ width, height });
+      expect(await wins.evaluate((tile) => tile.scrollWidth <= tile.clientWidth)).toBe(true);
+    }
+    await page.setViewportSize({ width: 360, height: 780 });
     await wins.scrollIntoViewIfNeeded();
     await collection.screenshot({ path: testInfo.outputPath("cinq-recompenses-tournoi.png"), scale: "css" });
     await wins.click();

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
+import { Leaf, Trophy } from "lucide-react";
 import definitions from "../../../shared/tournamentRewards.json";
 import { seeTournamentEvents, type BadgeCategory, type TournamentData } from "../network/tournamentApi";
 import { RewardCategoryTile, RewardTierDialog } from "./RewardsPanel";
-import { CollectibleCard } from "./RewardBadge";
 import { rewardNumber } from "./rewardLabels";
 
 const compactNames: Partial<Record<BadgeCategory, ReactNode>> = {
@@ -41,6 +41,8 @@ export default function TournamentRewards({ data, refresh }: { data: TournamentD
   }, [data, expanded, refresh]);
   const total = collections.reduce((sum, { thresholds }) => sum + thresholds.length, 0);
   const unlocked = collections.reduce((sum, { badges }) => sum + badges.length, 0);
+  const wonTournament = data.tournamentWins > 0;
+  const wins = rewardNumber.format(data.tournamentWins);
 
   return <section className="archive-card rewards-panel tournament-reward-collection" aria-label="Tournois">
     <div className="tournament-collection-heading">
@@ -61,12 +63,18 @@ export default function TournamentRewards({ data, refresh }: { data: TournamentD
             setOpenedDot(unread);
           }} />;
       })}
-      <div className="reward-tile tournament-wins" role="group" aria-label="Victoires">
-        {data.tournamentWins > 0
-          ? <><CollectibleCard icon="wins" tier={2} threshold={data.tournamentWins} counter />
-            <strong className="sr-only">{rewardNumber.format(data.tournamentWins)}</strong></>
-          : <strong className="tournament-wins-zero">0</strong>}
+      <div className="reward-tile tournament-wins" data-gold={wonTournament || undefined} role="group" aria-label="Victoires">
         <strong className="reward-category-name" aria-hidden="true">Victoires</strong>
+        <strong className="tournament-wins-count" style={{ "--wins-length": wins.length } as CSSProperties}>{wins}</strong>
+        {wonTournament && <svg className="tournament-wins-cup" viewBox="0 0 42 29" aria-hidden="true">
+          <Trophy x="10" y="1" size={22} />
+          <g transform="translate(7 20) scale(-1 1) rotate(-30)">
+            <Leaf x="-6" y="-6" size={12} />
+          </g>
+          <g transform="translate(35 20) rotate(-30)">
+            <Leaf x="-6" y="-6" size={12} />
+          </g>
+        </svg>}
       </div>
     </div>
     {selected && <RewardTierDialog key={selected.category} collection={selected} id={detailId}
