@@ -44,6 +44,7 @@ function tournamentWeek(now, newRules = false) {
   const firstMonday = jan4 - (new Date(jan4).getUTCDay() + 6) % 7 * DAY;
   const week = 1 + (monday - firstMonday) / (7 * DAY);
   return { id: `${year}-W${String(week).padStart(2, "0")}`, year, week,
+    nextStartsAt: parisMidnight(monday + 7 * DAY),
     boundaries: (newRules ? [0, 2, 4, 6] : [0, 3, 5, 7]).map((offset) => parisMidnight(monday + offset * DAY)) };
 }
 

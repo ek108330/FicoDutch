@@ -21,7 +21,8 @@ const resultsDay = (week, now) => !!week?.config.weeklyV3 && now >= closesAt(wee
 const withdrawalOpen = (week, now) => week.status === "open" && now < closesAt(week) &&
   (!week.config.weeklyV3 || now < week.config.boundaries[week.phase] + week.config.rescueHours * 3_600_000);
 
-function createTournamentStore(db, { schedule, preview, newCalendarFrom, allowedId, time = Date.now, onRewards = () => {}, onUpdate = () => {} }) {
+function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarFrom, allowedId, canSeeTrial = allowedId,
+  time = Date.now, onRewards = () => {}, onUpdate = () => {} }) {
   const warnedWeeks = new Set();
   let publishedWeek;
 
@@ -192,12 +193,25 @@ function createTournamentStore(db, { schedule, preview, newCalendarFrom, allowed
     return resolved;
   }
 
-  async function activateWeek(tx, now) {
+  async function retireTrial(tx, trial, resolved) {
+    const active = await all(tx, "SELECT * FROM tournament_attempts WHERE tournament_id = $1 AND status = 'active' ORDER BY id FOR UPDATE", [trial.id]);
+    for (const attempt of active) resolved.push(await resolve(tx, trial, attempt, "closing", publicFrom));
+    const ranking = await standings(tx, trial, trial.phase, true);
+    trial.standings[trial.phase] = ranking;
+    trial.config.boundaries[trial.phase + 1] = publicFrom;
+    for (const { id } of ranking) await addEvent(tx, trial, id, "end", "cancelled", publicFrom);
+    await tx.query(`UPDATE weekly_tournaments SET phase = phase + 1, status = 'cancelled', end_at = $2,
+      config = $3, standings = $4 WHERE id = $1`, [trial.id, publicFrom, trial.config, JSON.stringify(trial.standings)]);
+  }
+
+  async function activateWeek(tx, now, resolved) {
     const calendar = tournamentWeek(now);
     const weeklyV3 = !!newCalendarFrom && calendar.id >= newCalendarFrom;
+    const published = publicFrom !== undefined && now >= publicFrom;
     const trial = preview && await getWeek(tx, preview.id, true);
-    if (trial && (!weeklyV3 || trial.status === "open" || Number(trial.end_at) >= calendar.boundaries[0])) return trial;
-    const window = preview && !trial ? { ...calendar, id: preview.id, boundaries: [now, null, null, null], manual: true }
+    if (published && trial?.status === "open") await retireTrial(tx, trial, resolved);
+    if (!published && trial && (!weeklyV3 || trial.status === "open" || Number(trial.end_at) >= calendar.boundaries[0])) return trial;
+    const window = !published && preview && !trial ? { ...calendar, id: preview.id, boundaries: [now, null, null, null], manual: true }
       : weeklyV3 ? { ...tournamentWeek(now, true), weeklyV3: true } : calendar;
     const existing = await getWeek(tx, window.id, true);
     if (existing) return existing;
@@ -222,8 +236,13 @@ function createTournamentStore(db, { schedule, preview, newCalendarFrom, allowed
         await tx.query("DELETE FROM tournament_events WHERE kind = 'badge'");
       }
     }
-    const accounts = await all(tx, "SELECT id FROM accounts WHERE NOT is_demo_bot");
-    for (const { id } of accounts) if (allowedId(id)) await addEvent(tx, created, id, "open", "open", now);
+    if (published) {
+      await tx.query(`INSERT INTO tournament_events (tournament_id, account_id, event_key, kind, created_at, payload)
+        SELECT $1, id, 'open', 'open', $2, '{}' FROM accounts WHERE NOT is_demo_bot ON CONFLICT DO NOTHING`, [created.id, now]);
+    } else {
+      const accounts = await all(tx, "SELECT id FROM accounts WHERE NOT is_demo_bot");
+      for (const { id } of accounts) if (allowedId(id)) await addEvent(tx, created, id, "open", "open", now);
+    }
     return created;
   }
 
@@ -240,10 +259,11 @@ function createTournamentStore(db, { schedule, preview, newCalendarFrom, allowed
   async function advance(now = time()) {
     const output = await db.transaction(async (tx) => {
       const stale = await all(tx, `SELECT * FROM weekly_tournaments WHERE status = 'open' AND start_at <= $1 AND
-        (config->'boundaries'->>(phase + 1))::bigint <= $1 ORDER BY start_at FOR UPDATE`, [now]);
+        (config->'boundaries'->>(phase + 1))::bigint <= $1 AND id <> $2 ORDER BY start_at FOR UPDATE`,
+      [now, publicFrom !== undefined && now >= publicFrom ? preview?.id ?? "" : ""]);
       const resolved = [];
       for (const week of stale) resolved.push(...await closePhases(tx, week, now));
-      const week = await activateWeek(tx, now);
+      const week = await activateWeek(tx, now, resolved);
       const manualAdvance = week?.status === "open" && week.config.manual && week.phase + 1 === preview?.phase;
       if (manualAdvance) {
         week.config.boundaries[week.phase + 1] ??= now;
@@ -261,9 +281,12 @@ function createTournamentStore(db, { schedule, preview, newCalendarFrom, allowed
 
   async function overview(account) {
     const now = time();
-    const week = await advance(now);
-    if (!week) return { now, week: null };
-    const latest = await getWeek(db, week.id);
+    const calendar = tournamentWeek(now, true);
+    const publicEdition = publicFrom !== undefined && now >= publicFrom;
+    let latest = publicEdition ? await getWeek(db, calendar.id) : undefined;
+    if (!latest || latest.status === "open" && now >= closesAt(latest)) latest = await advance(now);
+    if (!latest) return { now, week: null, nextStartsAt: publicFrom !== undefined && now < publicFrom ? publicFrom : undefined };
+    const week = latest;
     const config = latest.config;
     if (latest.status === "open" && latest.phase === 0) await addEvent(db, latest, account.id, "open", "open", now);
     const player = await one(db, "SELECT * FROM tournament_players WHERE tournament_id = $1 AND account_id = $2", [week.id, account.id]);
@@ -289,7 +312,8 @@ function createTournamentStore(db, { schedule, preview, newCalendarFrom, allowed
       nextPhase: eliminated ? null : phase, rescued: player.rescued } : undefined;
     const history = await all(db, `SELECT w.id, w.config, w.end_at, w.status, w.podium, w.standings,
       (SELECT count(*)::int FROM tournament_players p WHERE p.tournament_id = w.id) AS participants
-      FROM weekly_tournaments w WHERE w.status <> 'open' ORDER BY w.start_at DESC LIMIT 30`);
+      FROM weekly_tournaments w WHERE w.status <> 'open' AND ($1 OR NOT COALESCE((w.config->>'manual')::boolean, false))
+      ORDER BY w.start_at DESC LIMIT 30`, [canSeeTrial(account.id)]);
     const personalHistory = history.map((entry) => ({
       id: entry.id, week: entry.config.week, year: entry.config.year, name: entry.config.name, manual: !!entry.config.manual,
       start: entry.config.boundaries[0], end: Number(entry.end_at), status: entry.status, participants: entry.participants,
@@ -319,9 +343,12 @@ function createTournamentStore(db, { schedule, preview, newCalendarFrom, allowed
         mine?.rank === 1 ? "winner" : "finished" : !player ? currentPhase === 0 ? "not-registered" : "not-qualified"
         : summary.count >= config.maximum ? "maximum" : summary.eligible ? "eligible" : summary.count ? "registered"
           : player.rescued ? "rescued" : phase === 2 ? "finalist" : phase ? "qualified" : "registered";
+    const sunday = resultsDay(latest, now);
+    const nextStartsAt = publicFrom !== undefined && now < publicFrom ? publicFrom : sunday ? calendar.nextStartsAt : undefined;
     return {
-      now, week: { id: latest.id, name: config.name, week: config.week, year: config.year, dates: config.boundaries, manual: !!config.manual,
-        weeklyV3, resultsDay: resultsDay(latest, now),
+      now, nextStartsAt, refreshAt: nextStartsAt ?? (weeklyV3 ? Math.min(closesAt(latest), config.boundaries[3]) : undefined),
+      week: { id: latest.id, name: config.name, week: config.week, year: config.year, dates: config.boundaries, manual: !!config.manual,
+        weeklyV3, resultsDay: sunday,
         phase: eliminated && latest.status === "open" ? phase : currentPhase, status: latest.status,
         rules: { version: config.ruleVersion, minimum: config.minimum, maximum: config.maximum, minimumPlayers: config.minimumPlayers,
           qualifications: config.qualifications, rescueHours: config.rescueHours, positionMaximum: config.positionMaximum,

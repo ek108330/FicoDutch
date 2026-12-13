@@ -4,13 +4,25 @@ const { uuidPattern } = require("./accounts");
 const { profileRoom } = require("./friends");
 const { createReadCache } = require("./readCache");
 const { createTournamentStore, TournamentError } = require("./tournamentStore");
-const { firstNewWeek, phaseNames } = require("./tournamentRules");
+const { firstNewWeek, phaseNames, tournamentWeek } = require("./tournamentRules");
+
+function isPublic(options, now = Date.now()) {
+  return options?.publicFrom !== undefined && now >= options.publicFrom;
+}
+
+function canPlayTournament(options, id, now = Date.now()) {
+  return !!id && (isPublic(options, now) || !!options?.ids.has(id));
+}
 
 function tournamentOptions(env = process.env) {
   const isolated = env.FICODUTCH_PRIVATE_TOURNAMENTS === "1";
   const handles = isolated ? [] : [...new Set((env.TOURNAMENT_PREVIEW_HANDLES ?? env.TOURNAMENT_PREVIEW_HANDLE ?? "")
     .split(",").map((handle) => handle.trim().toLowerCase()).filter(Boolean))];
-  if (!isolated && !handles.length) return null;
+  const publicFrom = !isolated && env.TOURNAMENT_PUBLIC_FROM ? Date.parse(env.TOURNAMENT_PUBLIC_FROM) : undefined;
+  if (publicFrom !== undefined && (!Number.isFinite(publicFrom) || publicFrom !== tournamentWeek(publicFrom).boundaries[0])) {
+    throw new Error("L’ouverture publique du tournoi doit correspondre à un lundi à minuit, heure de Paris.");
+  }
+  if (!isolated && !handles.length && publicFrom === undefined) return null;
   const edition = isolated ? undefined : env.TOURNAMENT_PREVIEW_EDITION?.trim();
   const phase = Number(env.TOURNAMENT_PREVIEW_PHASE ?? "1");
   if (edition && (!/^essai-[a-z0-9-]{1,14}$/.test(edition) || ![1, 2, 3, 4].includes(phase))) {
@@ -34,7 +46,7 @@ function tournamentOptions(env = process.env) {
   try { config = env.TOURNAMENT_CONFIG ? JSON.parse(env.TOURNAMENT_CONFIG) : { default: {} }; }
   catch { config = null; }
   return {
-    database, ids, handles, preview: edition ? { id: edition, phase: phase - 1 } : undefined,
+    database, ids, handles, publicFrom, preview: edition ? { id: edition, phase: phase - 1 } : undefined,
     schedule: (id) => config?.weeks?.[id] ?? config?.default,
   };
 }
@@ -46,8 +58,9 @@ async function findTournamentPreviewAccounts(db, handles) {
 
 async function mountTournaments(app, io, db, options, { readAccount, acceptsOrigin, inClassic, onRewards }) {
   await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
-  const allowedId = (id) => options.ids.has(id);
+  const allowedId = (id) => canPlayTournament(options, id);
   const isAllowed = (account) => !!account && allowedId(account.id);
+  const calendarRoom = "tournament:calendar";
   const hidden = (_request, response) => response.status(404).json({ error: "Cette page est indisponible." });
   const pendingAvailability = new Map();
   const cachedTotals = createReadCache({ maxEntries: 1, ttlMs: 30_000 });
@@ -66,13 +79,16 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
         push(accountId, "tournament:round", view ?? { id, status: status ?? "closed" });
       }).catch((error) => console.error("Projection de tournoi indisponible", error.code ?? error.name));
     }
-    if (status || !accountId) {
+    if (!accountId && options.publicFrom !== undefined) io.to(calendarRoom).emit("tournament:changed");
+    else if (accountId && status && isPublic(options)) push(accountId, "tournament:changed");
+    else if (status || !accountId) {
       for (const id of options.ids) push(id, "tournament:changed");
     }
     schedule();
   }
 
-  const store = createTournamentStore(db, { schedule: options.schedule, preview: options.preview, newCalendarFrom: firstNewWeek, allowedId, onRewards, onUpdate });
+  const store = createTournamentStore(db, { schedule: options.schedule, preview: options.preview, publicFrom: options.publicFrom,
+    newCalendarFrom: firstNewWeek, allowedId, canSeeTrial: (id) => options.ids.has(id), onRewards, onUpdate });
   const week = await store.recover();
   if (options.preview && week) console.info(`Tournoi d’essai ${week.id} · ${phaseNames[week.phase] ?? "Clos"} · ${week.status}`);
 
@@ -134,7 +150,21 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
     if (!isAllowed(session?.account)) return hidden(request, response);
     response.sendFile(join(__dirname, "../client/dist/index.html"));
   });
-  app.get("/api/tournament", route((account) => store.overview(account)));
+  app.get("/api/tournament", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    const session = await readAccount(request.headers);
+    if (isAllowed(session?.account)) {
+      try { return response.json(await store.overview(session.account)); }
+      catch (error) { return next(error); }
+    }
+    if (options.publicFrom === undefined) return hidden(request, response);
+    const now = Date.now();
+    const calendar = tournamentWeek(now, true);
+    const beforeOpening = now < options.publicFrom;
+    const sunday = !beforeOpening && now >= calendar.boundaries[3];
+    return response.json({ now, week: null, nextStartsAt: beforeOpening ? options.publicFrom : sunday ? calendar.nextStartsAt : undefined,
+      refreshAt: beforeOpening ? options.publicFrom : sunday ? calendar.nextStartsAt : calendar.boundaries[3] });
+  });
   app.post("/api/tournament/start", route((account) => {
     if (inClassic(account.id)) throw new TournamentError("Quitte ton Hub avant de lancer une manche de tournoi.");
     return store.start(account);
@@ -172,6 +202,7 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
 
   io.on("connection", (socket) => {
     const account = sessionAccount(socket);
+    if (socket.data.session?.account && options.publicFrom !== undefined) socket.join(calendarRoom);
     socket.on("tournament:watch", async (acknowledge) => {
       if (typeof acknowledge !== "function") return;
       const current = sessionAccount(socket);
@@ -207,4 +238,4 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
   return { isAllowed, store, profileStats, totals: () => cachedTotals.get("totals", store.roundTotals) };
 }
 
-module.exports = { tournamentOptions, findTournamentPreviewAccounts, mountTournaments };
+module.exports = { tournamentOptions, canPlayTournament, findTournamentPreviewAccounts, mountTournaments };

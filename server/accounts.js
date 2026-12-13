@@ -52,7 +52,7 @@ function sessionCookie(headers) {
 const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 
 function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved = () => false, onProfileChange = () => {},
-  canPlayTournament = () => false) {
+  canPlayTournament = () => false, tournamentPublicAt) {
   const sessionAccount = (account) => account && { ...account, ...(canPlayTournament(account.id) && { tournaments: true }) };
   const secure = Boolean(process.env.RENDER_EXTERNAL_URL || process.env.NODE_ENV === "production");
   const cookieOptions = { httpOnly: true, secure, sameSite: "strict", path: "/" };
@@ -99,7 +99,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
     await db.query("INSERT INTO account_sessions (token_hash, account_id, expires_at) VALUES ($1, $2, $3)",
       [hash, row.id, Date.now() + sessionLength]);
     response.cookie(cookie, rawToken, { ...cookieOptions, maxAge: sessionLength });
-    response.json({ enabled: true, account: sessionAccount(publicAccount(row)) });
+    response.json({ enabled: true, account: sessionAccount(publicAccount(row)), tournamentPublicAt });
   }
 
   function requireOrigin(request, response, next) {
@@ -171,7 +171,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
 
   app.get("/api/session", async (request, response) => {
     response.set("Cache-Control", "no-store").json({
-      enabled: true, demo: process.env.FICODUTCH_DEMO === "1",
+      enabled: true, demo: process.env.FICODUTCH_DEMO === "1", tournamentPublicAt,
       account: (await readAccount(request.headers, response))?.account ?? null,
     });
   });
@@ -184,7 +184,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
       await db.query("DELETE FROM account_sessions WHERE token_hash = $1", [token]);
       io.in("account:" + token).disconnectSockets(true);
     }
-    response.clearCookie(cookie, cookieOptions).json({ enabled: true, account: null });
+    response.clearCookie(cookie, cookieOptions).json({ enabled: true, account: null, tournamentPublicAt });
   });
   app.get("/api/account/name-availability", async (request, response) => {
     response.set("Cache-Control", "no-store");
@@ -217,7 +217,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
       `, [name, session.account.id]));
       if (rows.length) {
         onProfileChange();
-        return response.json({ enabled: true, account: sessionAccount(publicAccount(rows[0])) });
+        return response.json({ enabled: true, account: sessionAccount(publicAccount(rows[0])), tournamentPublicAt });
       }
     } catch (error) {
       if (error.code !== "23505") throw error;
@@ -240,7 +240,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
       }
     }
     if (seated) broadcastHubs();
-    response.set("Cache-Control", "no-store").json({ enabled: true, account });
+    response.set("Cache-Control", "no-store").json({ enabled: true, account, tournamentPublicAt });
   }
 
   app.patch("/api/account/avatar", requireOrigin, async (request, response) => {

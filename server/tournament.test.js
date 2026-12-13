@@ -7,7 +7,7 @@ const { join } = require("node:path");
 const { createTournamentStore } = require("./tournamentStore");
 const { DAY, POINT, defaults, firstNewWeek, performance, rankPhase, tournamentWeek, scoreRound, readConfig } = require("./tournamentRules");
 const { createGame, updateGame, RECONNECT_MS } = require("./tournamentGame");
-const { tournamentOptions, findTournamentPreviewAccounts } = require("./tournaments");
+const { tournamentOptions, canPlayTournament, findTournamentPreviewAccounts } = require("./tournaments");
 const { beginPlay, playTurn } = require("../client/src/game/turn.ts");
 const { matchEntries } = require("../client/src/game/matchJournal.ts");
 const { presentDiscard } = require("../client/src/game/reactions.ts");
@@ -388,6 +388,40 @@ test("le prochain lundi ouvre la V3 et réinitialise une seule fois les seuls ac
     const restart = createTournamentStore(db, { ...options, preview: trial });
     assert.equal((await restart.overview(account)).rewards[0].total, 1);
     assert.equal((await db.query("SELECT * FROM tournament_reward_epoch")).rows.length, 1);
+  } finally { await db.close(); }
+});
+
+test("l’ouverture publique ferme l’essai, préserve ses manches et reste privée dans l’historique", async () => {
+  const db = await openDatabase({ local: "memory://", url: "" });
+  try {
+    await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
+    const publicFrom = Date.parse("2026-12-13T23:00:00Z");
+    let now = publicFrom - 600_000;
+    const preview = { id: "essai-2026-12", phase: 0 };
+    const [tester, outsider] = ["Kevin", "Lou"].map((name) => ({ id: randomUUID(), name }));
+    for (const { id, name } of [tester, outsider]) await db.query("INSERT INTO accounts VALUES ($1,$2,$2,'unused')", [id, name]);
+    const options = tournamentOptions({ TOURNAMENT_PUBLIC_FROM: new Date(publicFrom).toISOString() });
+    options.ids.add(tester.id);
+    assert.throws(() => tournamentOptions({ TOURNAMENT_PUBLIC_FROM: "2026-12-14T01:00:00Z" }), /lundi à minuit/);
+    assert.equal(canPlayTournament(options, outsider.id, now), false);
+    assert.equal(canPlayTournament(options, tester.id, now), true);
+    const store = createTournamentStore(db, { schedule: options.schedule, preview, publicFrom, newCalendarFrom: firstNewWeek,
+      allowedId: (id) => canPlayTournament(options, id, now), canSeeTrial: (id) => options.ids.has(id), time: () => now });
+    const attempt = await store.start(tester);
+    assert.equal((await store.overview(tester)).nextStartsAt, publicFrom);
+    now = publicFrom;
+    assert.equal(canPlayTournament(options, outsider.id, now), true);
+    assert.equal(canPlayTournament(options, undefined, now), false);
+    const view = await store.overview(outsider);
+    assert.equal(view.week.id, "2026-W51");
+    assert.equal(view.week.rules.version, "3.0");
+    assert.equal(view.history.some(({ id }) => id === preview.id), false);
+    assert.equal((await store.attempt(attempt.id, tester.id)).status, "closing");
+    assert.equal((await store.overview(tester)).history.find(({ id }) => id === preview.id).status, "cancelled");
+    assert.equal((await store.start(outsider)).number, 1);
+    assert.equal((await store.start(tester)).number, 1);
+    now = tournamentWeek(now, true).boundaries[3];
+    assert.equal((await store.overview(outsider)).nextStartsAt, Date.parse("2026-12-20T23:00:00Z"));
   } finally { await db.close(); }
 });
 

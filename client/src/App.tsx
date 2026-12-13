@@ -142,8 +142,11 @@ function App() {
   const leaving = useRef(false);
   const playerId = session?.playerId;
   const account = accountSession?.account ?? null;
-  const tournament = useTournament(account?.tournaments ? account.id : undefined);
+  const tournamentPublicAt = accountSession?.tournamentPublicAt;
+  const tournament = useTournament(account?.tournaments || tournamentPublicAt !== undefined ? account?.id ?? "public" : undefined,
+    path === tournamentPath);
   const tournamentData = tournament.data?.week ? tournament.data : undefined;
+  const canEnterTournament = !!account && (!!account.tournaments || !!tournamentData);
   const guestAccess = guestMode || !!session || !!currentHub || accountSession?.enabled === false;
   const needsGuest = !!accountSession && !account && guestAccess;
   const waitingForAccount = !accountSession && !sessionNotice && !session && !currentHub;
@@ -853,7 +856,7 @@ function App() {
 
   function renderScreen() {
     if (path === tournamentPath) {
-      if (account?.tournaments) return deferScreen(<TournamentScreen key={account.id} account={account} connected={networkReady}
+      if (account && canEnterTournament) return deferScreen(<TournamentScreen key={account.id} account={account} connected={networkReady}
         data={tournamentData} unavailable={!!tournament.data && !tournamentData} error={tournament.error}
         navigate={navigate} refresh={tournament.refresh} playSound={playSound} playCue={playCue} vibrate={vibrate}
         onAudioMode={setTournamentAudio} onScoresVisible={setScoreRound} settingsDialog={settingsDialog} />);
@@ -1052,7 +1055,9 @@ function App() {
                   </div>
                 </section>
               </div>
-              {account?.tournaments && <TournamentHomeTile data={tournamentData} onOpen={() => navigate(tournamentPath)} />}
+              {(tournamentPublicAt !== undefined || account?.tournaments) && <TournamentHomeTile data={tournamentData}
+                nextStartsAt={tournament.data?.nextStartsAt} pending={tournamentPublicAt !== undefined && !tournament.data}
+                asGuest={!account} onOpen={() => navigate(account ? tournamentPath : "/compte")} />}
             </div>
           )}
         </div>

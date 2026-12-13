@@ -59,7 +59,33 @@ export function TournamentProgress({ count, minimum, maximum }: { count: number;
   </div>;
 }
 
-export function TournamentHomeTile({ data, onOpen }: { data: TournamentData | undefined; onOpen: () => void }) {
+const weeklyOpeningDate = new Intl.DateTimeFormat("fr-FR", {
+  weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris",
+});
+
+function NextTournament({ startsAt, announcement = false }: { startsAt: number; announcement?: boolean }) {
+  return <small className="tournament-next-date">{announcement ? "Début" : "Prochain tournoi"}{" "}
+    <time dateTime={new Date(startsAt).toISOString()}>{weeklyOpeningDate.format(startsAt)} à 00 h 00</time>{" "}
+    <span>(heure de Paris)</span>
+  </small>;
+}
+
+export function TournamentHomeTile({ data, nextStartsAt, pending, asGuest, onOpen }: {
+  data: TournamentData | undefined; nextStartsAt?: number; pending?: boolean; asGuest: boolean; onOpen: () => void;
+}) {
+  if (nextStartsAt !== undefined && !data?.week.resultsDay) {
+    return <aside className="tournament-home-tile tournament-home-announcement" aria-label="Tournoi hebdomadaire">
+      <Trophy size={20} aria-hidden="true" />
+      <span><strong>Tournoi hebdomadaire</strong><NextTournament startsAt={nextStartsAt} announcement /></span>
+    </aside>;
+  }
+  if (pending) return <aside className="tournament-home-tile tournament-home-announcement" aria-label="Tournoi hebdomadaire">
+    <Trophy size={20} aria-hidden="true" /><strong>Tournoi hebdomadaire</strong>
+  </aside>;
+  if (asGuest) return <button className="tournament-home-tile" type="button" onClick={onOpen}>
+    <Trophy size={20} aria-hidden="true" />
+    <span><strong>Tournoi hebdomadaire</strong><small>Connecte-toi pour participer</small></span><ChevronRight size={17} aria-hidden="true" />
+  </button>;
   if (!data) return <button className="tournament-home-tile" type="button" onClick={onOpen}><Trophy size={20} aria-hidden="true" />
     <strong>Tournoi hebdomadaire</strong><ChevronRight size={17} aria-hidden="true" /></button>;
   const { player, week, now } = data;
@@ -69,7 +95,8 @@ export function TournamentHomeTile({ data, onOpen }: { data: TournamentData | un
       aria-label="Ouvrir les résultats définitifs du tournoi">
       {winner ? <PlayerAvatar id={winner.id} name={winner.name} style={winner.avatarStyle} photoId={winner.avatarPhotoId} mini />
         : <Trophy size={20} aria-hidden="true" />}
-      <span><strong>{week.name}</strong><b>{winner?.name ?? "Aucun vainqueur cette semaine"}</b></span>
+      <span><strong>{week.name}</strong><b>{winner?.name ?? "Aucun vainqueur cette semaine"}</b>
+        {nextStartsAt !== undefined && <NextTournament startsAt={nextStartsAt} />}</span>
     </button>;
   }
   const personal = ["eliminated", "unranked", "withdrawn"].includes(player.status);

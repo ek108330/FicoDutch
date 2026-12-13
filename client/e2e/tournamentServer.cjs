@@ -14,10 +14,13 @@ const actualClock = Date.now.bind(Date);
 const isolated = process.env.TEST_TOURNAMENT_ISOLATED === "1";
 const presentation = process.env.TEST_TOURNAMENT_PRESENTATION === "1";
 const calendarClock = process.env.TEST_TOURNAMENT_CALENDAR_CLOCK;
-let offset = Date.parse(calendarClock ? "2026-12-19T22:55:00Z" : isolated ? "2026-12-07T10:00:00Z" : "2026-12-12T19:00:00Z") - actualClock();
+const publicClock = process.env.TEST_TOURNAMENT_PUBLIC_CLOCK;
+const controlledClock = calendarClock ?? publicClock;
+let offset = Date.parse(calendarClock ? "2026-12-19T22:55:00Z" : publicClock ? "2026-12-13T21:00:00Z" :
+  isolated ? "2026-12-07T10:00:00Z" : "2026-12-12T19:00:00Z") - actualClock();
 Date.now = () => actualClock() + offset;
-if (calendarClock) watchFile(calendarClock, { interval: 50, persistent: false }, () => {
-  const date = Date.parse(readFileSync(calendarClock, "utf8"));
+if (controlledClock) watchFile(controlledClock, { interval: 50, persistent: false }, () => {
+  const date = Date.parse(readFileSync(controlledClock, "utf8"));
   if (Number.isFinite(date)) offset = date - actualClock();
 });
 
@@ -128,6 +131,7 @@ seed().then(() => {
   process.env.TOURNAMENT_PREVIEW_HANDLES = presentation ? "Kevin,TestPC,Partenaire" : "Kevin,TestPC";
   process.env.TOURNAMENT_PREVIEW_EDITION = calendarClock ? "" : "essai-2026-12";
   process.env.TOURNAMENT_PREVIEW_PHASE = presentation ? "2" : "1";
+  process.env.TOURNAMENT_PUBLIC_FROM = publicClock ? "2026-12-13T23:00:00Z" : "";
   process.env.TOURNAMENT_ALLOWED_ACCOUNT_IDS = `${kevin},${second}`;
   require("../../server/index");
 }).catch((error) => { console.error(error); process.exitCode = 1; });

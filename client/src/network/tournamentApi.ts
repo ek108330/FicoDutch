@@ -53,7 +53,7 @@ export type TournamentHistoryEntry = {
   status: "cancelled" | "finished"; podium: Standing[]; finalists: Standing[]; personal?: Standing;
 };
 export type TournamentData = {
-  now: number; week: Week; player: {
+  now: number; nextStartsAt?: number; refreshAt?: number; week: Week; player: {
     count: number; average: number | null; normal: number; abandoned: number; disconnected: number;
     closing: number; incidents: number; retained: number[]; wins: number; improveAbove: number | null;
     eligible: boolean; rank: number | null; phase: Phase; status: TournamentStatus; canWithdraw: boolean; registered: boolean;
@@ -64,7 +64,7 @@ export type TournamentData = {
   rewards: { category: BadgeCategory; thresholds: number[]; total: number; population: number[] }[];
   rewardEvents: TournamentEvent[]; tournamentWins: number | null; medals: Record<string, Placement>;
 };
-type Snapshot = TournamentData | { week: null; now: number };
+type Snapshot = TournamentData | { week: null; now: number; nextStartsAt?: number; refreshAt?: number };
 const tournament = "/tournament";
 export const watchTournament = (signal: AbortSignal) => request<Snapshot>(tournament, { signal });
 export const startTournamentRound = () => request<TournamentRound>(`${tournament}/start`, { method: "POST" });
@@ -76,33 +76,42 @@ export const seeTournamentEvents = (events: TournamentEvent[]) => request(`${tou
   method: "POST", body: JSON.stringify({ events: events.map(({ tournamentId, key }) => ({ tournamentId, key })) }),
 });
 
-export function useTournament(accountId?: string) {
-  const [snapshot, setSnapshot] = useState<{ accountId: string; data: Snapshot } | null>(null);
-  const [error, setError] = useState<{ accountId: string; text: string } | null>(null);
+export function useTournament(viewer?: string, viewingTournament = false) {
+  const [snapshot, setSnapshot] = useState<{ viewer: string; data: Snapshot } | null>(null);
+  const [error, setError] = useState<{ viewer: string; text: string } | null>(null);
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((previous) => previous + 1), []);
   useEffect(() => {
-    if (!accountId) return;
+    if (!viewer) return;
     const request = new AbortController();
     void watchTournament(request.signal).then((data) => {
       if (request.signal.aborted) return;
-      setSnapshot({ accountId, data });
+      setSnapshot({ viewer, data });
       setError(null);
     }, (failure) => {
-      if (!request.signal.aborted) setError({ accountId, text: failure.message });
+      if (!request.signal.aborted) setError({ viewer, text: failure.message });
     });
     return () => request.abort();
-  }, [accountId, version]);
+  }, [viewer, version, viewingTournament]);
   useEffect(() => {
-    if (!accountId) return;
+    if (!viewer) return;
+    const whenVisible = () => { if (!document.hidden) refresh(); };
     socket.on("tournament:changed", refresh);
     socket.on("connect", refresh);
-    const timer = window.setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", whenVisible);
+    const timer = viewingTournament ? window.setInterval(whenVisible, 30_000) : undefined;
     return () => {
       socket.off("tournament:changed", refresh);
       socket.off("connect", refresh);
+      document.removeEventListener("visibilitychange", whenVisible);
       window.clearInterval(timer);
     };
-  }, [accountId, refresh]);
-  return { data: snapshot?.accountId === accountId ? snapshot?.data : undefined, error: error?.accountId === accountId ? error?.text : undefined, refresh };
+  }, [viewer, refresh, viewingTournament]);
+  const data = snapshot?.viewer === viewer ? snapshot?.data : undefined;
+  useEffect(() => {
+    if (data?.refreshAt === undefined) return;
+    const timer = window.setTimeout(refresh, Math.max(100, data.refreshAt - data.now + 100));
+    return () => window.clearTimeout(timer);
+  }, [data, refresh]);
+  return { data, error: error?.viewer === viewer ? error?.text : undefined, refresh };
 }

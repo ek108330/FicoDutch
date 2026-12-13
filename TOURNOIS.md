@@ -1,6 +1,8 @@
-# Aperçu privé des tournois hebdomadaires
+# Tournois hebdomadaires
 
-Sur `main`, [render.yaml](render.yaml) fixe `TOURNAMENT_PREVIEW_HANDLES=Kevin,TestPC`. Au démarrage, le serveur recherche ces identifiants de connexion dans les comptes humains de la base habituelle et retient leurs UUID. La tuile d’accueil, la page, les API et les événements de tournoi exigent une session autorisée. Les tables du tournoi sont distinctes et utilisent la même base que les comptes du jeu.
+Sur `main`, [render.yaml](render.yaml) annonce l’ouverture publique du lundi 14 décembre 2026 à 00 h 00, heure de Paris, via `TOURNAMENT_PUBLIC_FROM`. La date est visible dès le déploiement, y compris en mode invité. À l’ouverture, tout compte peut participer. Le mode invité affiche la tuile et permet de rejoindre la connexion au compte. Le serveur vérifie l’heure d’ouverture à chaque demande de participation.
+
+`TOURNAMENT_PREVIEW_HANDLES=Kevin,TestPC` désigne les comptes de l’essai. À l’ouverture publique, une édition d’essai encore active est close et ses manches et résultats restent dans l’historique de ses participants. Les comptes publics découvrent la nouvelle édition hebdomadaire.
 
 `TOURNAMENT_PREVIEW_EDITION=essai-2026-12` ouvre une édition distincte du calendrier hebdomadaire. Les quarts commencent au premier démarrage avec cette configuration et restent ouverts d’un redéploiement à l’autre tant que `TOURNAMENT_PREVIEW_PHASE=1`. Les valeurs `2` et `3` ouvrent les phases suivantes selon les qualifications. La valeur `4` clôture la finale. Conserver l’identifiant d’édition pour reprendre les résultats et le classement existants.
 
@@ -14,7 +16,7 @@ La configuration standard est ouverte automatiquement le lundi. `TOURNAMENT_CONF
 
 Toute nouvelle édition hebdomadaire utilise le nouveau Standard pour l’ensemble de ses bots. Le serveur fixe l’identifiant `standard-v2` à l’ouverture. Une édition déjà ouverte conserve son moteur et le libellé de ses règles jusqu’à sa clôture, y compris si le serveur redémarre.
 
-La V3 s’applique aux nouvelles éditions hebdomadaires à partir de `2026-W51`. Lorsqu’un essai manuel est en cours, la première édition hebdomadaire commence le lundi qui suit sa clôture. Les phases hebdomadaires commencent le lundi, le mercredi et le vendredi à minuit, heure de Paris. Les résultats définitifs occupent le dimanche. La première ouverture V3 réinitialise une seule fois les anciens badges et leurs notifications. Les 28 nouveaux badges et le compteur de victoires apparaissent dans la page Récompenses.
+La V3 s’applique aux nouvelles éditions hebdomadaires à partir de `2026-W51`. Les phases hebdomadaires commencent le lundi, le mercredi et le vendredi à minuit, heure de Paris. Les résultats définitifs occupent le dimanche et la tuile affiche la date du tournoi suivant. La première ouverture V3 réinitialise une seule fois les anciens badges et leurs notifications. Les 28 nouveaux badges et le compteur de victoires apparaissent dans la page Récompenses.
 
 Les statistiques et récompenses classiques acquises en tournoi sont calculées dans la base où il est activé. Les compteurs de tournoi sont ajoutés aux statistiques personnelles du testeur. Le RN et son classement utilisent les compteurs habituels du jeu classique. Les résultats historiques et les médailles sont conservés à la bascule.
 

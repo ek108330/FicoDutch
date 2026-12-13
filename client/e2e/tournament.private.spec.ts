@@ -368,6 +368,7 @@ test.describe("édition V3 du tournoi", () => {
     await expect(normalTile).toBeVisible();
     writeFileSync(clock!, "2026-12-19T23:00:00Z");
     await expect(sundayTile).toContainText("Kevin", { timeout: 12_000 });
+    await expect(sundayTile).toContainText("Prochain tournoi lundi 21 décembre à 00 h 00");
     await expect(sundayTile).not.toContainText(/manches|pts|Finale/);
     await expect(sundayTile.locator(".player-avatar")).toHaveCount(1);
     await sundayTile.scrollIntoViewIfNeeded();
@@ -390,8 +391,58 @@ test.describe("édition V3 du tournoi", () => {
     await expect(sundayTile).toHaveCount(0);
     writeFileSync(clock!, "2026-12-26T23:00:00Z");
     await expect(sundayTile).toContainText("Aucun vainqueur cette semaine", { timeout: 12_000 });
+    await expect(sundayTile).toContainText("Prochain tournoi lundi 28 décembre à 00 h 00");
     await expect(sundayTile.locator(".player-avatar")).toHaveCount(0);
     await sundayTile.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("b1-dimanche-sans-vainqueur.png"), scale: "css" });
+  });
+});
+
+test.describe("ouverture publique du tournoi", () => {
+  const clock = process.env.TEST_TOURNAMENT_PUBLIC_CLOCK;
+  test.skip(!clock, "Calendrier public simulé");
+  test.use({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+
+  test("l’annonce apparaît pour tous et un compte hors essai joue à minuit sans recharger", async ({ page, browser, baseURL }, testInfo) => {
+    const guestContext = await browser.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+    try {
+      const guest = await guestContext.newPage();
+      await guest.goto(baseURL!);
+      await guest.getByRole("button", { name: /Jouer en invité/ }).click();
+      const guestTile = guest.getByRole("complementary", { name: "Tournoi hebdomadaire" });
+      await expect(guestTile).toContainText("Début lundi 14 décembre à 00 h 00");
+      await guestTile.scrollIntoViewIfNeeded();
+      await guest.screenshot({ path: testInfo.outputPath("01-annonce-invite-360x640.png"), scale: "css" });
+      await page.context().addCookies([cookie(baseURL!, "v")]);
+      await page.goto("/");
+      const announcement = page.getByRole("complementary", { name: "Tournoi hebdomadaire" });
+      await expect(announcement).toContainText("Début lundi 14 décembre à 00 h 00");
+      await expect(announcement.locator("time")).toHaveAttribute("datetime", "2026-12-13T23:00:00.000Z");
+      for (const [width, height] of [[360,780], [360,800], [780,360], [1280,800]]) {
+        await page.setViewportSize({ width, height });
+        await announcement.scrollIntoViewIfNeeded();
+        await expect(announcement).toBeInViewport();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+        await page.screenshot({ path: testInfo.outputPath(`02-annonce-${width}x${height}.png`), scale: "css" });
+      }
+      const headers = { Origin: baseURL! };
+      expect((await page.request.get("/tournoi")).status()).toBe(404);
+      expect((await page.request.post("/api/tournament/start", { headers })).status()).toBe(404);
+      writeFileSync(clock!, "2026-12-13T23:00:00Z");
+      const tournament = page.getByRole("button", { name: "Ouvrir le tournoi hebdomadaire" });
+      await expect(tournament).toBeVisible({ timeout: 12_000 });
+      await page.setViewportSize({ width: 360, height: 780 });
+      await tournament.click();
+      const next = page.getByRole("button", { name: "Jouer la manche 1", exact: true });
+      await expect(next).toBeEnabled();
+      const overview = await (await page.request.get("/api/tournament")).json();
+      expect(overview.week.id).toBe("2026-W51");
+      expect(overview.week.rules.version).toBe("3.0");
+      expect(overview.history.map(({ id }: { id: string }) => id)).not.toContain("essai-2026-12");
+      expect((await guest.request.post("/api/tournament/start", { headers })).status()).toBe(404);
+      await page.screenshot({ path: testInfo.outputPath("03-premier-tournoi-public.png"), scale: "css" });
+      await next.click();
+      await expect(page.getByText("Quarts · Manche 1/20")).toBeVisible();
+    } finally { await guestContext.close(); }
   });
 });

@@ -1322,7 +1322,7 @@ io.on("connection", (socket) => {
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
 async function start() {
-  const tournaments = process.env.FICODUTCH_PRIVATE_TOURNAMENTS === "1" ||
+  const tournaments = process.env.FICODUTCH_PRIVATE_TOURNAMENTS === "1" || process.env.TOURNAMENT_PUBLIC_FROM ||
     (process.env.TOURNAMENT_PREVIEW_HANDLES ?? process.env.TOURNAMENT_PREVIEW_HANDLE)
     ? require("./tournaments") : null;
   const tournamentOptions = tournaments?.tournamentOptions();
@@ -1362,7 +1362,7 @@ async function start() {
     const readAccount = mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestSessions.reserved, () => {
       invalidateRankings();
       invalidateFriendProfiles();
-    }, (id) => tournamentOptions?.ids.has(id));
+    }, (id) => tournaments?.canPlayTournament(tournamentOptions, id), tournamentOptions?.publicFrom);
     await backfillRewards(db);
     // The previous server can still write old-format rounds while Render switches traffic.
     setTimeout(() => void backfillRewards(db).then((ids) => {
@@ -1373,7 +1373,7 @@ async function start() {
     const friends = mountFriends(app, io, db, readAccount, acceptsOrigin, (id) => playingAccounts.has(id));
     publishFriendPresence = friends.publishPresence;
     invalidateFriendProfiles = friends.invalidateProfiles;
-    if (tournamentOptions?.ids.size) tournamentService = await tournaments.mountTournaments(app, io, db, tournamentOptions, {
+    if (tournamentOptions && (tournamentOptions.ids.size || tournamentOptions.publicFrom !== undefined)) tournamentService = await tournaments.mountTournaments(app, io, db, tournamentOptions, {
       readAccount, acceptsOrigin, inClassic: (id) => !!findAccountHub(id), onRewards: notifyRewardBatch,
     });
     invalidateRankings = mountMatchRoutes(app, matchStore, readAccount, acceptsOrigin, tournamentService?.profileStats);
