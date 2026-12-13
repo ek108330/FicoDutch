@@ -2,9 +2,6 @@ package io.github.ek108330.ficodutch;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -15,8 +12,6 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Process;
-import android.provider.MediaStore;
 import android.view.DisplayCutout;
 import android.view.View;
 import android.view.Window;
@@ -24,8 +19,6 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
-import android.webkit.ValueCallback;
-import android.webkit.WebChromeClient;
 import android.webkit.WebMessage;
 import android.webkit.WebMessagePort;
 import android.webkit.WebResourceError;
@@ -36,7 +29,6 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import java.io.IOException;
@@ -48,7 +40,6 @@ public final class MainActivity extends Activity {
     private static final String GAME_URL = "https://" + GAME_HOST + "/";
     private static final String OFFLINE_PREFIX = "/__noknok_offline__/";
     private static final Uri GAME_ORIGIN = Uri.parse("https://" + GAME_HOST);
-    private static final int PICK_AVATAR = 1;
     private View screen;
     private FrameLayout browserContainer;
     private View loading;
@@ -56,7 +47,6 @@ public final class MainActivity extends Activity {
     private TextView errorMessage;
     private WebView browser;
     private OnBackInvokedCallback backCallback;
-    private ValueCallback<Uri[]> photoSelection;
     private Insets safeInsets = Insets.NONE;
     private Insets fullInsets = Insets.NONE;
     private int keyboardBottom;
@@ -248,74 +238,8 @@ public final class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams options) {
-                String page = view.getUrl();
-                if (page == null || !isGameUrl(Uri.parse(page)) || !"/compte".equals(Uri.parse(page).getPath())
-                        || options.getMode() != FileChooserParams.MODE_OPEN || options.isCaptureEnabled()) return false;
-                finishPhotoSelection(null);
-                photoSelection = callback;
-                if (!showPhotoPicker()) {
-                    finishPhotoSelection(null);
-                    Toast.makeText(MainActivity.this, R.string.photo_picker_unavailable, Toast.LENGTH_SHORT).show();
-                }
-                return true;
-            }
-        });
         webView.setWebViewClient(new GameClient());
         return webView;
-    }
-
-    @SuppressWarnings("deprecation")
-    private boolean showPhotoPicker() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            try {
-                startActivityForResult(new Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*"), PICK_AVATAR);
-                return true;
-            } catch (ActivityNotFoundException unavailable) {
-                // Fall back to the system document picker.
-            }
-        }
-        try {
-            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_AVATAR);
-            return true;
-        } catch (ActivityNotFoundException unavailable) {
-            return false;
-        }
-    }
-
-    @Override
-    @SuppressWarnings("deprecation")
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != PICK_AVATAR) return;
-        Uri[] photos = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
-        Uri uri = photos != null && photos.length == 1 ? photos[0] : null;
-        boolean valid = uri != null && isReadablePhoto(uri);
-        finishPhotoSelection(valid ? photos : null);
-        if (resultCode == RESULT_OK && !valid) {
-            Toast.makeText(this, R.string.photo_picker_unreadable, Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private boolean isReadablePhoto(Uri uri) {
-        if (!"content".equals(uri.getScheme()) ||
-                checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    != PackageManager.PERMISSION_GRANTED) return false;
-        try {
-            String type = getContentResolver().getType(uri);
-            return type != null && type.startsWith("image/");
-        } catch (SecurityException unavailable) {
-            return false;
-        }
-    }
-
-    private void finishPhotoSelection(Uri[] result) {
-        ValueCallback<Uri[]> callback = photoSelection;
-        photoSelection = null;
-        if (callback != null) callback.onReceiveValue(result);
     }
 
     private void showError(int message) {
@@ -369,7 +293,6 @@ public final class MainActivity extends Activity {
 
     private void destroyBrowser() {
         closeHomeLayout();
-        finishPhotoSelection(null);
         if (browser != null) {
             browserContainer.removeView(browser);
             browser.destroy();

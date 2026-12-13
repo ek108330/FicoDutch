@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useContext } from "react";
 import { Anchor, Bell, Bird, Candy, CandyCane, Carrot, Cat, Cloud, Coffee, Compass, CookingPot, Cookie, Cross,
   Dog, Droplets, Fish, Flame, FlameKindling, Flag, Flower2, Footprints, Gem, Ghost, Gift, Heart, Leaf, Mountain,
   Music, Orbit, PawPrint, Sailboat, Skull, Snowflake, Sparkles, Star, Stethoscope, Sunrise, Swords, Target,
   TreePine, Waves, Wrench, Zap } from "lucide-react";
-import { avatarPhotoUrl } from "../network/accountApi";
+import { usePixelAvatar } from "../network/pixelAvatarDirectory";
+import { AvatarOwnerContext, useLocalAvatar } from "../network/offlineAvatars";
+import { PixelAvatarImage } from "./PixelAvatarImage";
 import { botThemeIndex, botThemeName, usePersonalTheme } from "../config/personalTheme";
 import { getAvatarStyle } from "./playerAvatarConfig";
 import { accountPrefix } from "../../../shared/botThemes.json";
@@ -27,10 +29,13 @@ const themeIcons = {
     Heart, Mountain, Gem, Compass, Cloud, Leaf, TreePine, Footprints, Ghost, Bird],
 };
 
-export default function PlayerAvatar({ id, name, style, photoId, initials: guestInitials, mini = false, isBot = false, botIndex: profileIndex }: {
-  id: string; name: string; style?: number | null; photoId?: string | null; initials?: string; mini?: boolean; isBot?: boolean; botIndex?: number;
+export default function PlayerAvatar({ id, name, style, accountId, initials: guestInitials, mini = false, isBot = false, botIndex: profileIndex }: {
+  id: string; name: string; style?: number | null; accountId?: string; initials?: string; mini?: boolean; isBot?: boolean; botIndex?: number;
 }) {
-  const [failedPhoto, setFailedPhoto] = useState<string>();
+  const owner = useContext(AvatarOwnerContext);
+  const remote = usePixelAvatar(!isBot && !guestInitials ? accountId : undefined);
+  const local = useLocalAvatar(owner, !isBot && !guestInitials ? accountId : undefined);
+  const pixel = local?.conflict ? remote ?? local.conflict : local?.pending?.avatar ?? remote ?? local?.server;
   const theme = usePersonalTheme();
   const avatarKey = isBot && profileIndex !== undefined ? accountPrefix + String(profileIndex + 1).padStart(12, "0") : id;
   const choice = getAvatarStyle(guestInitials ?? avatarKey, style);
@@ -38,12 +43,13 @@ export default function PlayerAvatar({ id, name, style, photoId, initials: guest
   const botIndex = isBot ? profileIndex ?? botThemeIndex(avatarKey, name) : undefined;
   const ThemeIcon = theme !== "standard" && theme !== "presidentielle" && botIndex !== undefined ? themeIcons[theme][botIndex] : undefined;
   const initials = Array.from(isBot ? botThemeName(theme, avatarKey, name, true) : name).slice(0, 2).join("").toLocaleUpperCase("fr");
+  if (accountId && !isBot && !guestInitials) return <span className={`player-avatar player-avatar-pixel${mini ? " player-avatar-mini" : ""}`} aria-hidden="true">
+    {pixel ? <PixelAvatarImage avatar={pixel} /> : initials}
+  </span>;
   return <span className={`player-avatar${mini ? " player-avatar-mini" : ""}`} aria-hidden="true"
     data-bot-theme={ThemeIcon ? theme : undefined}
     style={ThemeIcon ? undefined : { backgroundColor: choice.background, color: choice.ink }}>
     {guestInitials ? <span className="guest-avatar-initials">{guestInitials}</span>
-      : !isBot && photoId && photoId !== failedPhoto
-      ? <img src={avatarPhotoUrl(photoId)} alt="" width={128} height={128} onError={() => setFailedPhoto(photoId)} />
       : <>
         {ThemeIcon ? <ThemeIcon className="avatar-symbol" data-avatar-mark={theme} strokeWidth={2.25} />
           : <svg className="avatar-symbol" viewBox="0 0 24 24" data-avatar-mark={mark} aria-hidden="true">

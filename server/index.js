@@ -162,7 +162,7 @@ function broadcastHubs() {
     }
   }
   for (const [hubId, queue] of queues) queues.set(hubId, queue.sort((a, b) => b.order - a.order)
-    .map(({ id, identity: { pseudo, initials, avatarStyle, avatarPhotoId } }) => ({ id, pseudo, initials, avatarStyle, avatarPhotoId })));
+    .map(({ id, identity: { id: accountId, pseudo, initials, avatarStyle } }) => ({ id, accountId, pseudo, initials, avatarStyle })));
   if (hubSync) {
     hubSync.publish(queues);
     return;
@@ -332,7 +332,7 @@ function accountIdentity(socket) {
   const session = socket.data.session;
   return session && session.expiresAt > Date.now()
     ? { id: session.account.id, pseudo: session.account.name, avatarStyle: session.account.avatarStyle,
-      avatarPhotoId: session.account.avatarPhotoId, ratingAt: session.account.registeredAt == null
+      ratingAt: session.account.registeredAt == null
         ? undefined : session.account.registeredAt + ratingProtectionMs } : null;
 }
 
@@ -569,7 +569,7 @@ async function processAutomaticAdmissions(hub) {
 }
 
 async function seatFriend(socket, hub, identity, rating, friendHostId, approved = false) {
-  const result = joinHub(hub.id, socket.id, identity.pseudo, identity.id, identity.avatarStyle, identity.avatarPhotoId,
+  const result = joinHub(hub.id, socket.id, identity.pseudo, identity.id, identity.avatarStyle,
     rating, approved, undefined, friendHostId, true, identity);
   if (!result) return false;
   const { replacedBot, botIndex, session } = result;
@@ -944,7 +944,7 @@ io.on("connection", (socket) => {
       }
       const rating = identity.id ? await matchStore?.getRating(identity.id) : undefined;
       if (!socket.connected) return;
-      const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle, identity.avatarPhotoId,
+      const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle,
         rating, { ...identity, theme: data?.theme });
       if (!membership) return socket.emit("hub:error", "Tu appartiens déjà à un Hub.");
       privateRequests.delete(socket.id);
@@ -984,7 +984,7 @@ io.on("connection", (socket) => {
       const rating = identity.id ? await matchStore?.getRating(identity.id) : undefined;
       if (!socket.connected) return;
       const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle,
-        identity.avatarPhotoId, rating, { ...identity, theme: data.theme, localHub: {
+        rating, { ...identity, theme: data.theme, localHub: {
           id, hostId, gameNumber, createdAt, round, bots, results: data.results === true,
           variants: Object.fromEntries(keys.map((key) => [key, data.variants[key]])),
           endThreshold: data.endThreshold, botDifficulty: data.botDifficulty, isPrivate: data.isPrivate === true,
@@ -1078,7 +1078,7 @@ io.on("connection", (socket) => {
         return;
       }
       const current = findPlayerHub(socket.id);
-      const membership = joinHub(hubId, socket.id, identity.pseudo, identity.id, identity.avatarStyle, identity.avatarPhotoId,
+      const membership = joinHub(hubId, socket.id, identity.pseudo, identity.id, identity.avatarStyle,
         rating, false, returnToken, friendHostId, false, identity);
       if (!membership) {
         socket.emit("hub:error", "Impossible de rejoindre ce Hub. Vérifie qu’il est disponible et que ce compte n’y occupe pas déjà une place.");
@@ -1640,7 +1640,7 @@ async function start() {
     }
     const rewardsStore = createRewardStore(db);
     matchStore = createMatchStore(db, notifyRewardBatch, () => invalidateRankings());
-    const readAccount = mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestSessions.reserved, () => {
+    const readAccount = mountAccounts(app, io, db, acceptsOrigin, guestSessions.reserved, () => {
       invalidateRankings();
       invalidateFriendProfiles();
     }, (id) => tournaments?.canPlayTournament(tournamentOptions, id), tournamentOptions?.publicFrom, pilot);

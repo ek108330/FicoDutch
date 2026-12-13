@@ -60,7 +60,7 @@ function FriendAvatar({ player, invitation }: { player: FriendPlayer; invitation
   if (invitation) return <span className="friend-invitation-avatar" data-state={invitation} aria-hidden="true">
     {invitation === "sent" ? <Check size={12} /> : <X size={12} />}
   </span>;
-  return <PlayerAvatar id={player.id} name={player.name} style={player.avatarStyle} photoId={player.avatarPhotoId} mini />;
+  return <PlayerAvatar id={player.id} name={player.name} accountId={player.id} mini />;
 }
 
 function invitationMark(invitation: OutgoingInvitation | undefined) {

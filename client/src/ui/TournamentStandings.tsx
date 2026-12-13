@@ -37,7 +37,7 @@ export function TournamentStandings({ players, accountId, qualification, final =
             data-place={player.rank !== null && player.rank <= 3 ? player.rank : undefined}>
             <td><span className="directory-position"><TournamentRank rank={player.rank} /></span></td>
             <th scope="row"><span className="tournament-player-name">
-              <PlayerAvatar id={player.id} name={player.name} style={player.avatarStyle} photoId={player.avatarPhotoId} mini />
+              <PlayerAvatar id={player.id} name={player.name} accountId={player.id} mini />
               <span className="tournament-pseudo" title={player.name}>{player.name}</span>
               {player.id === accountId && <span className="sr-only"> (toi)</span>}
               <TournamentMedal accountId={player.id} />

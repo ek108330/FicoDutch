@@ -1161,6 +1161,71 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
   } finally { await guest.close(); }
 });
 
+test("l’avatar Pixel Art reste éditable hors ligne et demande un choix après un conflit entre appareils", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(60_000);
+  const phone = await browser.newContext({ baseURL, viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  const page = await phone.newPage();
+  const desktop = await browser.newPage({ baseURL, viewport: { width: 1280, height: 800 } });
+  const editor = (target: Page) => target.getByRole("region", { name: "Éditeur d’avatar" });
+  const openAccount = async (target: Page) => {
+    await (await openSettings(target)).getByRole("button", { name: "Mon compte" }).click();
+    await expect(editor(target).getByRole("img", { name: "Aperçu de l’avatar", exact: true })).toBeVisible();
+  };
+  const saveButton = (target: Page) => editor(target).getByRole("button", { name: "Enregistrer", exact: true });
+  try {
+    await signIn(page, "PixelAppareils", true);
+    await signIn(desktop, "PixelAppareils");
+    await openAccount(page);
+    await openAccount(desktop);
+    const palette = editor(page).getByRole("group", { name: "Palette de 21 couleurs" });
+    const cells = palette.getByRole("button");
+    await expect(cells).toHaveCount(21);
+    await expect(palette.getByRole("button", { name: "Bleu pétrole" })).toBeVisible();
+    for (const [width, height] of [[360, 640], [360, 780], [360, 800], [780, 360]]) {
+      await page.setViewportSize({ width, height });
+      const bounds = await cells.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
+      expect(new Set(bounds.map(({ y }) => y)).size).toBe(3);
+      expect(bounds[1].left - bounds[0].right).toBeLessThanOrEqual(1.05);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await page.screenshot({ path: testInfo.outputPath(`avatar-${width}x${height}.png`), fullPage: true, scale: "css" });
+    }
+    await page.setViewportSize({ width: 360, height: 780 });
+    await desktop.screenshot({ path: testInfo.outputPath("avatar-pc.png"), fullPage: true, scale: "css" });
+    await phone.setOffline(true);
+    await expect(page.getByText("Hors ligne", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Mon profil public" })).toBeDisabled();
+    const board = editor(page).getByLabel("Grille de dessin 12 par 12");
+    const preview = editor(page).getByRole("img", { name: "Aperçu de l’avatar", exact: true });
+    const initial = await preview.getAttribute("src");
+    await palette.getByRole("button", { name: "Bleu pétrole" }).click();
+    await board.press("Space");
+    await expect(preview).not.toHaveAttribute("src", initial!);
+    await editor(page).getByRole("button", { name: "Annuler le trait" }).click();
+    await expect(preview).toHaveAttribute("src", initial!);
+    await editor(page).getByRole("button", { name: "Rétablir le trait" }).click();
+    const local = await preview.getAttribute("src");
+    await saveButton(page).click();
+    await expect(page.getByText("Avatar enregistré.")).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("avatar-hors-ligne.png"), fullPage: true, scale: "css" });
+    const otherEditor = editor(desktop);
+    await otherEditor.getByRole("button", { name: "Rose" }).click();
+    await otherEditor.getByLabel("Grille de dessin 12 par 12").press("Space");
+    const remoteSaved = desktop.waitForResponse((response) => response.url().endsWith("/api/account/avatar/pixels") && response.ok());
+    await saveButton(desktop).click();
+    await remoteSaved;
+    await phone.setOffline(false);
+    const conflict = editor(page).getByRole("group", { name: "Conflit entre appareils" });
+    await expect(conflict).toBeVisible();
+    await expect(conflict.getByRole("img", { name: "Mon dessin", exact: true })).toHaveAttribute("src", local!);
+    await page.screenshot({ path: testInfo.outputPath("avatar-conflit.png"), fullPage: true, scale: "css" });
+    const resolved = page.waitForResponse((response) => response.url().endsWith("/api/account/avatar/pixels") && response.ok());
+    await conflict.getByRole("button", { name: "Utiliser mon dessin" }).click();
+    await resolved;
+    await expect(desktop.getByRole("region", { name: "Identité du joueur" }).locator("img")).toHaveAttribute("src", local!);
+    await expect(conflict).toHaveCount(0);
+  } finally { await phone.close(); await desktop.close(); }
+});
+
 test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnecte depuis les paramètres", async ({ page, baseURL }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await signIn(page, "profilMobile", true);
@@ -1198,30 +1263,22 @@ test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnec
   await expect(pseudo).toHaveValue("NouveauMobile");
   await expect(change).toBeDisabled();
 
-  const contents = await page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("2d")!;
-    context.fillStyle = "#f5d783";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/png").split(",")[1];
-  });
-  const pendingFile = page.waitForEvent("filechooser");
-  await page.getByLabel("Photo de profil").click();
-  await (await pendingFile).setFiles({
-    name: "portrait.png", mimeType: "image/png", buffer: Buffer.from(contents, "base64"),
-  });
-  await page.getByRole("button", { name: "Enregistrer la photo" }).click();
-  const avatar = page.getByRole("region", { name: "Icône du profil" });
-  const photo = avatar.locator(".player-avatar img");
-  await expect(photo).toHaveJSProperty("naturalWidth", 128);
-  await expect(page.locator(".account-card .player-avatar")).toHaveCount(1);
-  await page.screenshot({ path: testInfo.outputPath("photo-mon-compte-mobile.png") });
-  await avatar.getByRole("button", { name: "Générer une icône" }).click();
-  await expect(photo).toHaveCount(0);
-  await expect(avatar.locator(".avatar-symbol")).toBeVisible();
+  const editor = page.getByRole("region", { name: "Éditeur d’avatar" });
+  const avatar = page.getByRole("region", { name: "Identité du joueur" }).locator("img");
+  await expect(editor.getByRole("group", { name: "Palette de 21 couleurs" }).getByRole("button")).toHaveCount(21);
+  await expect(avatar).toHaveJSProperty("naturalWidth", 12);
+  const initial = await avatar.getAttribute("src");
+  await editor.getByRole("button", { name: "Aléatoire" }).click();
+  await expect(avatar).toHaveAttribute("src", initial!);
+  const saved = page.waitForResponse((response) => response.url().endsWith("/api/account/avatar/pixels") && response.ok());
+  await editor.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await saved;
+  await expect(avatar).not.toHaveAttribute("src", initial!);
+  const generated = await avatar.getAttribute("src");
+  await page.screenshot({ path: testInfo.outputPath("pixel-art-mon-compte-mobile.png"), fullPage: true });
   await page.reload();
-  await expect(avatar.locator(".avatar-symbol")).toBeVisible();
-  await expect(photo).toHaveCount(0);
+  await expect(avatar).toHaveAttribute("src", generated!);
+  await expect(page.locator('input[type="file"]')).toHaveCount(0);
 
   await page.getByRole("link", { name: "Accueil" }).click();
   await page.getByRole("button", { name: "Classement", exact: true }).click();
@@ -2122,65 +2179,30 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await signIn(guest, "BobbyCompte", true);
     await signIn(otherDevice, "bobbycompte");
     await (await openSettings(host)).getByRole("button", { name: "Mon compte", exact: true }).click();
-    const profileIcon = host.getByRole("region", { name: "Icône du profil" });
-    const renderedIcon = profileIcon.locator(".player-avatar");
-    const icon = () => renderedIcon.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return [element.querySelector("svg")?.getAttribute("data-avatar-mark"), style.backgroundColor, style.color];
-    });
-    const initial = await icon();
-    expect(initial[1]).not.toEqual(initial[2]);
-    await expect(renderedIcon.locator(".avatar-symbol path")).toHaveAttribute("stroke", "#000");
-    await expect(profileIcon.getByRole("combobox")).toHaveCount(0);
-    await profileIcon.getByRole("button", { name: "Générer une icône" }).click();
-    await expect(host.getByRole("status")).toHaveText("Icône enregistrée.");
-    const generated = await icon();
-    expect(generated).not.toEqual(initial);
+    const editor = host.getByRole("region", { name: "Éditeur d’avatar" });
+    const avatar = host.getByRole("region", { name: "Identité du joueur" }).locator("img");
+    await expect(avatar).toHaveJSProperty("naturalWidth", 12);
+    const initial = await avatar.getAttribute("src");
+    await editor.getByRole("button", { name: "Aléatoire" }).click();
+    const saved = host.waitForResponse((response) => response.url().endsWith("/api/account/avatar/pixels") && response.ok());
+    await editor.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await saved;
+    await expect(avatar).not.toHaveAttribute("src", initial!);
+    const generated = await avatar.getAttribute("src");
     await host.reload();
-    await expect(renderedIcon).toBeVisible();
-    expect(await icon()).toEqual(generated);
-    await host.screenshot({ path: testInfo.outputPath("icone-compte.png") });
-    const picture = await host.evaluate(() => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 400;
-      canvas.height = 240;
-      const context = canvas.getContext("2d")!;
-      context.fillStyle = "#256777";
-      context.fillRect(0, 0, 400, 240);
-      context.fillStyle = "#f5d783";
-      context.fillRect(143, 66, 114, 108);
-      return canvas.toDataURL("image/png").split(",")[1];
-    });
-    await host.getByLabel("Photo de profil").setInputFiles({
-      name: "avatar-de-test.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64"),
-    });
-    await host.getByRole("button", { name: "Enregistrer la photo" }).click();
-    await expect(host.getByRole("status")).toHaveText("Photo enregistrée.");
-    await host.reload();
-    const photo = profileIcon.locator(".player-avatar img");
-    await expect(photo).toHaveJSProperty("naturalWidth", 128);
-    await expect(photo).toHaveJSProperty("naturalHeight", 128);
-    const alpha = await photo.evaluate(async (image: HTMLImageElement) => {
-      const bitmap = await createImageBitmap(await (await fetch(image.src)).blob());
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 128;
-      const context = canvas.getContext("2d")!;
-      context.drawImage(bitmap, 0, 0);
-      return [context.getImageData(0, 0, 1, 1).data[3], context.getImageData(64, 64, 1, 1).data[3]];
-    });
-    expect(alpha).toEqual([0, 255]);
-    await host.screenshot({ path: testInfo.outputPath("photo-circulaire.png"), fullPage: true });
+    await expect(avatar).toHaveAttribute("src", generated!);
+    await host.screenshot({ path: testInfo.outputPath("pixel-art-compte.png"), fullPage: true });
     await host.getByRole("link", { name: "Accueil", exact: true }).click();
-    await expect(host.locator(".home-identity .player-avatar-mini img")).toHaveJSProperty("naturalWidth", 128);
+    await expect(host.locator(".home-identity .player-avatar-mini img")).toHaveAttribute("src", generated!);
     await host.screenshot({ path: testInfo.outputPath("avatar-accueil.png") });
     await host.getByRole("button", { name: "Créer un Hub" }).click();
     await expect(guest.locator(".hub-item").filter({ hasText: "Hub de AliceCompte" })
-      .locator(".hub-name .player-avatar-mini img")).toHaveJSProperty("naturalWidth", 128);
+      .locator(".hub-name .player-avatar-mini img")).toHaveAttribute("src", generated!);
     await join(guest, "AliceCompte");
     const roster = guest.getByRole("list", { name: "Joueurs présents" });
     const playerTile = (name: string) => roster.getByRole("listitem").filter({ hasText: name });
-    await expect(playerTile("AliceCompte").locator(".lobby-player-avatar img")).toHaveJSProperty("naturalWidth", 128);
-    await expect(playerTile("BobbyCompte").locator(".lobby-player-avatar .avatar-symbol")).toBeVisible();
+    await expect(playerTile("AliceCompte").locator(".lobby-player-avatar img")).toHaveAttribute("src", generated!);
+    await expect(playerTile("BobbyCompte").locator(".lobby-player-avatar img")).toBeVisible();
     await guest.screenshot({ path: testInfo.outputPath("avatars-hub-portrait.png") });
     await expect(game(host)).toBeEnabled({ timeout: 12_000 });
     const rejected = otherDevice.waitForEvent("dialog").then(async (dialog) => {
@@ -2195,7 +2217,7 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await expect(guest.getByRole("button", { name: "6 cartes", exact: true })).toHaveAttribute("aria-pressed", "true");
     await game(host).click();
     await expect(guest.locator(".position-top .player-name-text")).toHaveText("AliceCompt");
-    await expect(guest.locator(".position-top .player-avatar-mini img")).toHaveJSProperty("naturalWidth", 128);
+    await expect(guest.locator(".position-top .player-avatar-mini img")).toHaveAttribute("src", generated!);
     const badge = (await guest.locator(".position-top .player-credentials").boundingBox())!;
     const name = (await guest.locator(".position-top .player-name-label").boundingBox())!;
     expect(badge.y + badge.height).toBeLessThanOrEqual(name.y);

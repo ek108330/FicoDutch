@@ -1,5 +1,6 @@
 const { createHmac, randomUUID, timingSafeEqual } = require("node:crypto");
 const { uuidPattern } = require("./accounts");
+const { ensureAvatar } = require("./pixelAvatars");
 
 const pilotHandles = new Set(["kevin", "testpc"]);
 const grantLifetime = 10 * 60_000;
@@ -41,6 +42,7 @@ async function provisionPilotAccount(db, grant) {
       ON CONFLICT (id) DO UPDATE SET handle=EXCLUDED.handle, display_name=EXCLUDED.display_name, avatar_style=EXCLUDED.avatar_style`,
     [grant.id, grant.handle, grant.name, grant.avatarStyle ?? null]);
     await tx.query("INSERT INTO player_stats (account_id) VALUES ($1) ON CONFLICT DO NOTHING", [grant.id]);
+    await ensureAvatar(tx, grant.id);
     return (await tx.query("SELECT * FROM accounts WHERE id = $1", [grant.id])).rows[0];
   });
 }

@@ -1,6 +1,7 @@
 import type { Account, DirectoryPlayer, MatchStatus, Profile, SavedMatch } from "../../../shared/statistics";
 import type { Friendship, FriendsList } from "../../../shared/friends";
 import type { RewardKey, Rewards } from "../../../shared/rewardTypes";
+import type { PixelAvatar } from "../../../shared/pixelAvatar";
 import { SERVER_URL } from "./socket";
 
 export type AccountSession = { enabled: boolean; account: Account | null; tournamentPublicAt?: number; expiresAt?: number; tournamentPilot?: true };
@@ -9,10 +10,12 @@ export type RecentMatch = { id: string; date: number; status: MatchStatus };
 
 export class AccountRequestError extends Error {
   readonly status: number;
+  readonly data?: { avatar?: PixelAvatar };
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, data?: { avatar?: PixelAvatar }) {
     super(message);
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -33,13 +36,15 @@ function rememberAccount(session: AccountSession) {
 }
 
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const headers = new Headers(options?.headers);
+  if (options?.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   const response = await fetch(`${SERVER_URL}/api${path}`, {
     credentials: "include",
     ...options,
-    ...(options?.body && { headers: { "Content-Type": "application/json" } }),
+    headers,
   });
   const data = await response.json();
-  if (!response.ok) throw new AccountRequestError(data.error ?? "Cette page est momentanément indisponible.", response.status);
+  if (!response.ok) throw new AccountRequestError(data.error ?? "Cette page est momentanément indisponible.", response.status, data);
   return data as T;
 }
 
@@ -108,22 +113,35 @@ export const readFriendship = (id: string, signal?: AbortSignal) =>
 export const updateFriendship = (id: string, action: "request" | "accept" | "remove") =>
   request<{ relationship: Friendship }>(friendPath(id), action === "remove" ? { method: "DELETE" } :
     { method: "POST", body: JSON.stringify({ action }) });
-export const signIn = (handle: string, password: string, create: boolean, avatarStyle?: number) =>
+export const signIn = (handle: string, password: string, create: boolean) =>
   request<AccountSession>(create ? "/accounts" : "/session", {
-    method: "POST", body: JSON.stringify({ handle, password, ...(create && { avatarStyle }) }),
+    method: "POST", body: JSON.stringify({ handle, password }),
   }).then(rememberAccount);
-export const signOut = () => request<AccountSession>("/session", { method: "DELETE" });
+export const signOut = (accountId?: string) => request<AccountSession>("/session", {
+  method: "DELETE", ...(accountId && { body: JSON.stringify({ accountId }) }),
+});
 export const signInTournamentPilot = (code: string) => request<AccountSession>("/session", {
   method: "POST", body: JSON.stringify({ code }),
 }).then(rememberAccount);
 export const rename = (name: string) => request<AccountSession>("/account", { method: "PATCH", body: JSON.stringify({ name }) });
 export const checkNameAvailability = (name: string, signal: AbortSignal) =>
   request<{ available: boolean }>("/account/name-availability?" + new URLSearchParams({ name }), { signal });
-export const saveAvatar = (style: number | null) =>
-  request<AccountSession>("/account/avatar", { method: "PATCH", body: JSON.stringify({ style }) });
-export const saveAvatarPhoto = (image: string | null) =>
-  request<AccountSession>("/account/avatar/photo", { method: "PUT", body: JSON.stringify({ image }) });
-export const avatarPhotoUrl = (id: string) => `${SERVER_URL}/api/avatars/${encodeURIComponent(id)}`;
+export const readPixelAvatars = (ids: string[]) => request<Record<string, PixelAvatar>>(`/avatars?${new URLSearchParams({ ids: ids.join(",") })}`);
+export const writePixelAvatar = (accountId: string, avatar: PixelAvatar, operationId: string) =>
+  request<{ avatar: PixelAvatar }>("/account/avatar/pixels", {
+    method: "PUT", headers: { "If-Match": `"${avatar.revision}"` },
+    body: JSON.stringify({ accountId, pixels: avatar.pixels, palette: avatar.palette, operationId }),
+  });
+export const reportPixelAvatar = (id: string, revision: string, reason: number) =>
+  request<{ ok: boolean }>(`/players/${encodeURIComponent(id)}/avatar-report`, {
+    method: "POST", body: JSON.stringify({ revision, reason }),
+  });
+export type AvatarCase = { accountId: string; name: string; avatar: PixelAvatar; reasons: number[]; reports: number };
+export const readAvatarCases = (signal: AbortSignal) => request<AvatarCase[]>("/account/avatar-reports", { signal });
+export const decideAvatarCase = (id: string, revision: string, action: "dismiss" | "replace") =>
+  request<{ decision: string }>(`/account/avatar-reports/${encodeURIComponent(id)}`, {
+    method: "PATCH", body: JSON.stringify({ revision, action }),
+  });
 export function guestMatchToken(id: string) {
   try { return sessionStorage.getItem("ficodutch-match:" + id); }
   catch { return null; }

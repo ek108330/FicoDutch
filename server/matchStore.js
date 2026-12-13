@@ -11,7 +11,7 @@ const playerRanking = `
   SELECT a.id, a.display_name AS name, s.matches, s.rounds, s.rn AS rating,
     a.registered_at + ${ratingProtectionMs} AS "ratingAt",
     CASE WHEN s.rounds = 0 THEN 0 ELSE s.round_wins::double precision / s.rounds END AS "roundWinRate",
-    a.avatar_style AS "avatarStyle", a.avatar_photo_id AS "avatarPhotoId"
+    a.avatar_style AS "avatarStyle"
   FROM accounts a JOIN player_stats s ON a.id = s.account_id WHERE NOT a.is_demo_bot
 `;
 const playerOrder = 'rating DESC, matches DESC, "roundWinRate" DESC, id';
@@ -522,7 +522,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
 
   async function getProfile(id, now = Date.now()) {
     const { rows } = await db.query(`
-      SELECT a.display_name, a.avatar_style, a.avatar_photo_id, a.registered_at, s.*
+      SELECT a.display_name, a.avatar_style, a.registered_at, s.*
       FROM player_stats s JOIN accounts a ON a.id = s.account_id WHERE a.id = $1 AND NOT a.is_demo_bot
     `, [id]);
     const row = rows[0];
@@ -586,7 +586,6 @@ function createMatchStore(db, onRewards, onRankingChange) {
       id, name: row.display_name, rating: row.rn, matches: row.matches, finished: row.finished, interrupted: row.interrupted,
       ...(row.registered_at != null && { ratingAt: Number(row.registered_at) + ratingProtectionMs }),
       ...(row.avatar_style != null && { avatarStyle: row.avatar_style }),
-      ...(row.avatar_photo_id && { avatarPhotoId: row.avatar_photo_id }),
       victories: row.victories, rounds: row.rounds, roundWins: row.round_wins, scoreSum: Number(row.score_sum),
       bestScore: row.best_score, dutch: row.dutch, dutchWon: row.dutch_won, reactions: row.reactions, penalties: row.penalties,
       exchanges: row.exchanges, rivals: rivalry.rows.map(({ ratingAt, ...rival }) =>

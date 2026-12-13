@@ -15,14 +15,14 @@ function PodiumLaurels() {
 }
 
 export function PlayerPodium<Player extends {
-  id: string; name: string; avatarStyle?: number | null; avatarPhotoId?: string | null;
+  id: string; name: string; avatarStyle?: number | null;
 }>({ players, navigate, label, renderScore }: {
   players: readonly Player[]; navigate: (path: string) => void; label: string; renderScore: (player: Player) => ReactNode;
 }) {
   if (!players.length) return null;
   return <section className="rating-podium" aria-label={label}>
     <ol>{players.map((player, index) => {
-      const { id, name, avatarStyle, avatarPhotoId } = player;
+      const { id, name } = player;
       return (
       <PlayerTile className="podium-step" key={id} data-place={index + 1}>
         <ProfileLink accountId={id} navigate={navigate} className="player-tile-action">
@@ -30,7 +30,7 @@ export function PlayerPodium<Player extends {
             {index === 0 && <PodiumLaurels />}
             <span className="sr-only">Rang </span>{index + 1}
           </span>
-          <PlayerAvatar id={id} name={name} style={avatarStyle} photoId={avatarPhotoId} mini />
+          <PlayerAvatar id={id} name={name} accountId={id} mini />
           <span className="podium-player">
             <span className="podium-name" title={name}>{name}</span>
             {renderScore(player)}

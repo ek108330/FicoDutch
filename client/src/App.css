@@ -2964,7 +2964,6 @@ button.pile-slot:not(:disabled) .pile-card,
 .game-table .player-avatar-mini { width: 1.12em; height: 1.12em; font-size: inherit; }
 .game-table .player-avatar-mini .avatar-symbol { width: 1em; height: 1em; }
 .profile-identity, .directory-player { display: flex; align-items: center; gap: 9px; }
-.account-avatar-form .player-avatar { justify-self: center; }
 
 .leader-crown {
   position: absolute;
@@ -4447,7 +4446,7 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 .account-card { width: min(100%, 430px); display: grid; gap: 14px; margin: clamp(10px, 7vh, 55px) auto 0; }
 .account-card h1 { display: flex; align-items: center; gap: 8px; }
 .account-card form label { display: grid; gap: 6px; }
-.account-card :is(form, .account-avatar-form) { display: grid; gap: 13px; }
+.account-card form { display: grid; gap: 13px; }
 .account-card input { width: 100%; min-height: 40px; padding: 7px 10px; border-radius: 7px; border: 1px solid #aacbb5; }
 .access-screen { width: 100%; padding-block-start: clamp(24px, 8vh, 68px); }
 body[data-personal-theme="standard"] .access-screen { background: radial-gradient(ellipse at 50% 38%, #205440, transparent 72%), #102f29; }
@@ -4488,28 +4487,6 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
   background: #c1cac4;
   color: #31443a;
   cursor: default;
-}
-.account-photo-form { display: grid; gap: 7px; }
-.account-photo-name { overflow-wrap: anywhere; }
-.account-photo-picker {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-height: 42px;
-  padding: 7px 11px;
-  border: 1px solid #78aa93;
-  border-radius: 8px;
-  background: var(--tile-background);
-  color: var(--tile-ink);
-}
-.account-photo-picker:focus-within { outline: 2px solid #ffdf91; outline-offset: 3px; }
-.account-photo-picker input {
-  position: absolute;
-  inset: 0;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
 }
 .archive-screen .archive-primary { background: #f3de9a; color: #24190c; font-weight: 750; }
 .archive-error { color: #ffd4c6; }

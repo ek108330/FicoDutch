@@ -220,10 +220,10 @@ function getPlayingAccounts() {
   return accounts;
 }
 
-function newPlayer(socketId, pseudo, isHost = false, accountId, avatarStyle, avatarPhotoId) {
+function newPlayer(socketId, pseudo, isHost = false, accountId, avatarStyle) {
   return {
     id: randomUUID(), pseudo, isHost, connected: true, connectionVersion: 1,
-    socketId, token: randomBytes(32).toString("base64url"), accountId, avatarStyle, avatarPhotoId,
+    socketId, token: randomBytes(32).toString("base64url"), accountId, avatarStyle,
   };
 }
 
@@ -236,9 +236,9 @@ function getHubStatus(hub) {
 function getPublicHub(hub) {
   return {
     ...hub,
-    players: hub.players.map(({ id, pseudo, accountId, avatarStyle, avatarPhotoId, rating, ratingAt, initials, isHost, isBot, botIndex, canonicalName, connected, connectionVersion, waitingForBot }) => ({
+    players: hub.players.map(({ id, pseudo, accountId, avatarStyle, rating, ratingAt, initials, isHost, isBot, botIndex, canonicalName, connected, connectionVersion, waitingForBot }) => ({
       id, pseudo, isHost, connected, connectionVersion, ...(isBot ? { isBot, botIndex, namedInHub: true, canonicalName }
-        : accountId && { accountId, avatarStyle, avatarPhotoId, rating, ratingAt }),
+        : accountId && { accountId, avatarStyle, rating, ratingAt }),
       ...(initials && { initials }), ...(waitingForBot && { waitingForBot }),
     })),
     status: getHubStatus(hub),
@@ -367,10 +367,10 @@ function relayLobbyMessage(socketId, request, now = Date.now()) {
   };
 }
 
-function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, avatarPhotoId, rating, identity = {}) {
+function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, rating, identity = {}) {
   const local = identity.localHub;
   if (findPlayerHub(socketId) || local && hubs.has(local.id) || !accountId && guestNameInUse(pseudo)) return null;
-  const host = newPlayer(socketId, pseudo, true, accountId, avatarStyle, avatarPhotoId);
+  const host = newPlayer(socketId, pseudo, true, accountId, avatarStyle);
   if (local) host.id = local.hostId;
   host.rating = rating;
   Object.assign(host, { ratingAt: identity.ratingAt, initials: identity.initials, guestExpiresAt: identity.guestExpiresAt });
@@ -378,8 +378,7 @@ function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, av
     id: local?.id ?? randomUUID(),
     ...(tracked && { tracked: true }),
     name: `Hub de ${pseudo}`,
-    ...((accountId || identity.initials) && { creatorAvatar: { id: accountId ?? identity.guestId, style: avatarStyle,
-      photoId: avatarPhotoId, initials: identity.initials } }),
+    ...((accountId || identity.initials) && { creatorAvatar: { id: accountId ?? identity.guestId, style: avatarStyle, initials: identity.initials } }),
     hostId: host.id,
     hostPseudo: pseudo,
     theme: validTheme(identity.theme) ? identity.theme : "standard",
@@ -418,7 +417,7 @@ function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, av
   return membership(hub, host);
 }
 
-function joinHub(hubId, socketId, pseudo, accountId, avatarStyle, avatarPhotoId, rating,
+function joinHub(hubId, socketId, pseudo, accountId, avatarStyle, rating,
   approved = false, token, friendHostId, replaceBot = false, identity = {}) {
   const existing = findPlayerHub(socketId);
   if (existing) return existing.hub.id === hubId ? membership(existing.hub, existing.player) : null;
@@ -440,8 +439,8 @@ function joinHub(hubId, socketId, pseudo, accountId, avatarStyle, avatarPhotoId,
       (!accountId && !returning && guestNameInUse(pseudo))) return null;
   const player = returning
     ? { ...returning, socketId, pseudo, connected: true, isHost: false,
-      connectionVersion: returning.connectionVersion + 1, avatarStyle, avatarPhotoId }
-    : newPlayer(socketId, pseudo, false, accountId, avatarStyle, avatarPhotoId);
+      connectionVersion: returning.connectionVersion + 1, avatarStyle }
+    : newPlayer(socketId, pseudo, false, accountId, avatarStyle);
   player.rating = rating;
   if (waitingForBot) player.waitingForBot = true;
   else delete player.waitingForBot;

@@ -1,10 +1,9 @@
 const { randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } = require("node:crypto");
 const { promisify } = require("node:util");
-const { findPlayerHub, guestNameInUse, withPlayerName } = require("./hubManager");
-const { colors, legacyStyleCount } = require("../shared/avatarPalette.json");
+const { guestNameInUse, withPlayerName } = require("./hubManager");
+const { ensureAvatar, isAvatarModerator, mountPixelAvatars, publicAvatar, readAvatar } = require("./pixelAvatars");
 const { handle: handleRules, password: passwordRules } = require("../shared/accountRules.json");
 const { sessionLengthMs: sessionLength, helpForNewAccountMs } = require("../shared/accountTiming.json");
-const avatarStyleCount = legacyStyleCount + 4 * colors.length * (colors.length - 1);
 
 const derive = promisify(scrypt);
 const cookie = "ficodutch_account";
@@ -17,30 +16,11 @@ const capitalizeName = (name) => name[0].toUpperCase() + name.slice(1);
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const hashOptions = { N: 131_072, r: 8, p: 1, maxmem: 144 * 1024 * 1024 };
 const dummySalt = randomBytes(16);
-const pngSignature = Buffer.from("89504e470d0a1a0a", "hex");
 
 function publicAccount(row) {
   return row && { id: row.id, handle: row.handle, name: row.display_name,
     ...(row.registered_at != null && { registeredAt: Number(row.registered_at), helpUntil: Number(row.registered_at) + helpForNewAccountMs }),
-    ...(row.avatar_style != null && { avatarStyle: row.avatar_style }),
-    ...(row.avatar_photo_id && { avatarPhotoId: row.avatar_photo_id }) };
-}
-
-function readAvatarPhoto(data) {
-  if (typeof data !== "string" || data.length > 96_000 || data.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
-  const png = Buffer.from(data, "base64");
-  if (png.length < 45 || !png.subarray(0, 8).equals(pngSignature) || png.readUInt32BE(8) !== 13 ||
-      png.toString("ascii", 12, 16) !== "IHDR" || png.readUInt32BE(16) !== 128 || png.readUInt32BE(20) !== 128) return null;
-  let hasImage = false;
-  for (let offset = 33; offset + 12 <= png.length;) {
-    const type = png.toString("ascii", offset + 4, offset + 8);
-    const size = png.readUInt32BE(offset);
-    offset += 12 + size;
-    if (offset > png.length) return null;
-    if (type === "IDAT") hasImage ||= size > 0;
-    if (type === "IEND") return size === 0 && offset === png.length && hasImage ? png : null;
-  }
-  return null;
+    ...(row.avatar_style != null && { avatarStyle: row.avatar_style }), pixelAvatar: publicAvatar(row) };
 }
 
 function sessionCookie(headers) {
@@ -51,10 +31,10 @@ function sessionCookie(headers) {
 
 const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 
-function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved = () => false, onProfileChange = () => {},
+function mountAccounts(app, io, db, acceptsOrigin, guestReserved = () => false, onProfileChange = () => {},
   canPlayTournament = () => false, tournamentPublicAt, pilot = {}) {
   const sessionAccount = (account) => account && { ...account, ...(canPlayTournament(account.id) && { tournaments: true }),
-    ...(pilot.mayIssue?.(account) && { tournamentPilotAccess: true }) };
+    ...(pilot.mayIssue?.(account) && { tournamentPilotAccess: true }), ...(isAvatarModerator(account.id) && { avatarModerator: true }) };
   const secure = Boolean(process.env.RENDER_EXTERNAL_URL || process.env.NODE_ENV === "production");
   const cookieOptions = { httpOnly: true, secure, sameSite: "strict", path: "/" };
   const attempts = new Map();
@@ -72,8 +52,9 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
     const token = hashToken(rawToken);
     const now = Date.now();
     const { rows } = await db.query(`
-      SELECT a.id, a.handle, a.display_name, a.avatar_style, a.avatar_photo_id, a.registered_at, s.expires_at FROM account_sessions s
-      JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = $1 AND s.expires_at > $2 AND NOT a.is_demo_bot
+      SELECT a.id, a.handle, a.display_name, a.avatar_style, a.registered_at, s.expires_at, v.palette, v.revision, v.pixels
+      FROM account_sessions s JOIN accounts a ON a.id = s.account_id LEFT JOIN account_avatars v ON v.account_id=a.id
+      WHERE s.token_hash = $1 AND s.expires_at > $2 AND NOT a.is_demo_bot
     `, [token, now]);
     const row = rows[0];
     if (!row) return null;
@@ -101,7 +82,8 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
     await db.query("INSERT INTO account_sessions (token_hash, account_id, expires_at) VALUES ($1, $2, $3)",
       [hash, row.id, expiresAt]);
     response.cookie(cookie, rawToken, { ...cookieOptions, maxAge: sessionLength });
-    response.json({ enabled: true, account: sessionAccount(publicAccount(row)), tournamentPublicAt, expiresAt,
+    const account = { ...publicAccount(row), pixelAvatar: await readAvatar(db, row.id) };
+    response.json({ enabled: true, account: sessionAccount(account), tournamentPublicAt, expiresAt,
       ...(pilot.redeem && { tournamentPilot: true }) });
   }
 
@@ -136,7 +118,7 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
     let row;
     try {
       const { rows } = await db.query(
-        "SELECT id, handle, display_name, password_hash, avatar_style, avatar_photo_id, registered_at FROM accounts WHERE NOT is_demo_bot AND lower(handle) = lower($1)", [handle]);
+        "SELECT id, handle, display_name, password_hash, avatar_style, registered_at FROM accounts WHERE NOT is_demo_bot AND lower(handle) = lower($1)", [handle]);
       if (register) {
         if (rows.length) return response.status(409).json({ error: "Ce nom est déjà utilisé." });
         const salt = randomBytes(16);
@@ -145,12 +127,11 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
         row = await withPlayerName(handle, () => db.transaction(async (tx) => {
           if (guestNameInUse(handle) || guestReserved(handle)) return null;
           const { rows: created } = await tx.query(`
-            INSERT INTO accounts (id, handle, display_name, password_hash, avatar_style) VALUES ($1, $2, $2, $3, $4)
+            INSERT INTO accounts (id, handle, display_name, password_hash) VALUES ($1, $2, $2, $3)
             RETURNING id, handle, display_name, registered_at, avatar_style
-          `, [id, handle, salt.toString("hex") + ":" + key.toString("hex"),
-            Number.isInteger(request.body?.avatarStyle) && request.body.avatarStyle >= 0 && request.body.avatarStyle < avatarStyleCount
-              ? request.body.avatarStyle : null]);
+          `, [id, handle, salt.toString("hex") + ":" + key.toString("hex")]);
           await tx.query("INSERT INTO player_stats (account_id) VALUES ($1)", [id]);
+          await ensureAvatar(tx, id);
           return created[0];
         }));
         if (!row) return response.status(409).json({ error: "Ce nom est déjà utilisé." });
@@ -199,9 +180,16 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
   });
   app.delete("/api/session", requireOrigin, async (request, response) => {
     const rawToken = sessionCookie(request.headers);
+    const expected = request.body?.accountId;
+    if (expected !== undefined && (typeof expected !== "string" || !uuidPattern.test(expected))) {
+      return response.status(400).json({ error: "Identifiant de compte invalide." });
+    }
     if (rawToken) {
       const token = hashToken(rawToken);
-      await db.query("DELETE FROM account_sessions WHERE token_hash = $1", [token]);
+      if (expected) {
+        const { rows } = await db.query("DELETE FROM account_sessions WHERE token_hash = $1 AND account_id = $2 RETURNING account_id", [token, expected]);
+        if (!rows.length) return response.status(409).json({ error: "La session a changé." });
+      } else await db.query("DELETE FROM account_sessions WHERE token_hash = $1", [token]);
       io.in("account:" + token).disconnectSockets(true);
     }
     response.clearCookie(cookie, cookieOptions).json({ enabled: true, account: null, tournamentPublicAt,
@@ -234,11 +222,12 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
       const { rows } = await withPlayerName(name, () => guestNameInUse(name) || guestReserved(name) ? { rows: [] } : db.query(`
         UPDATE accounts SET display_name = $1 WHERE id = $2
         AND NOT EXISTS (SELECT 1 FROM accounts WHERE NOT is_demo_bot AND lower(handle) = lower($1) AND id <> $2)
-        RETURNING id, handle, display_name, avatar_style, avatar_photo_id, registered_at
+        RETURNING id, handle, display_name, avatar_style, registered_at
       `, [name, session.account.id]));
       if (rows.length) {
         onProfileChange();
-        return response.json({ enabled: true, account: sessionAccount(publicAccount(rows[0])), tournamentPublicAt });
+        const account = { ...publicAccount(rows[0]), pixelAvatar: await readAvatar(db, session.account.id) };
+        return response.json({ enabled: true, account: sessionAccount(account), tournamentPublicAt, expiresAt: session.expiresAt });
       }
     } catch (error) {
       if (error.code !== "23505") throw error;
@@ -246,58 +235,12 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
     response.status(409).json({ error: "Ce nom est déjà utilisé." });
   });
 
-  async function publishAvatar(response, account) {
-    account = sessionAccount(account);
-    onProfileChange();
-    let seated = false;
-    for (const socket of await io.in("profile:" + account.id).fetchSockets()) {
-      if (!socket.data.session) continue;
-      socket.data.session.account = account;
-      const current = findPlayerHub(socket.id);
-      if (current?.player.accountId === account.id) {
-        current.player.avatarStyle = account.avatarStyle;
-        current.player.avatarPhotoId = account.avatarPhotoId;
-        seated = true;
-      }
-    }
-    if (seated) broadcastHubs();
-    response.set("Cache-Control", "no-store").json({ enabled: true, account, tournamentPublicAt });
-  }
-
-  app.patch("/api/account/avatar", requireOrigin, async (request, response) => {
-    const session = await readAccount(request.headers);
-    if (!session) return response.status(401).json({ error: "Connecte-toi pour modifier ton icône." });
-    const style = request.body?.style;
-    if (style !== null && (!Number.isInteger(style) || style < 0 || style >= avatarStyleCount)) {
-      return response.status(400).json({ error: "Cette icône est invalide." });
-    }
-    const { rows } = await db.query(`
-      UPDATE accounts SET avatar_style = $1, avatar_photo = NULL, avatar_photo_id = NULL WHERE id = $2
-      RETURNING id, handle, display_name, avatar_style, avatar_photo_id, registered_at
-    `, [style, session.account.id]);
-    await publishAvatar(response, publicAccount(rows[0]));
-  });
-
-  app.put("/api/account/avatar/photo", requireOrigin, async (request, response) => {
-    const session = await readAccount(request.headers);
-    if (!session) return response.status(401).json({ error: "Connecte-toi pour modifier ta photo." });
-    const image = request.body?.image;
-    const photo = image === null ? null : readAvatarPhoto(image);
-    if (image !== null && !photo) return response.status(400).json({ error: "Envoie une image de profil valide." });
-    const { rows } = await db.query(`
-      UPDATE accounts SET avatar_photo = $1, avatar_photo_id = $2 WHERE id = $3
-      RETURNING id, handle, display_name, avatar_style, avatar_photo_id, registered_at
-    `, [photo, photo ? randomUUID() : null, session.account.id]);
-    await publishAvatar(response, publicAccount(rows[0]));
-  });
-
-  app.get("/api/avatars/:id", async (request, response) => {
-    if (!uuidPattern.test(request.params.id)) return response.sendStatus(404);
-    const { rows } = await db.query("SELECT avatar_photo FROM accounts WHERE avatar_photo_id = $1", [request.params.id]);
-    if (!rows[0]?.avatar_photo) return response.sendStatus(404);
-    response.set({ "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" })
-      .type("png").send(Buffer.from(rows[0].avatar_photo));
-  });
+  mountPixelAvatars(app, io, db, readAccount, requireOrigin, uuidPattern, onProfileChange);
+  const retiredAvatar = (_request, response) => response.set("Cache-Control", "no-store")
+    .status(410).json({ error: "Utilise l’éditeur Pixel Art de Mon compte." });
+  app.patch("/api/account/avatar", retiredAvatar);
+  app.put("/api/account/avatar/photo", retiredAvatar);
+  app.get("/api/avatars/:id", retiredAvatar);
 
   io.use((socket, next) => {
     readAccount(socket.request.headers).then((session) => {

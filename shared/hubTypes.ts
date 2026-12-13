@@ -10,7 +10,6 @@ export type HubPlayer = {
   id: string;
   accountId?: string;
   avatarStyle?: number;
-  avatarPhotoId?: string;
   rating?: number;
   ratingAt?: number;
   initials?: string;
@@ -25,14 +24,14 @@ export type HubPlayer = {
   waitingForBot?: true;
 };
 
-export type HubJoinRequest = Pick<HubPlayer, "id" | "pseudo" | "avatarStyle" | "avatarPhotoId" | "initials">;
+export type HubJoinRequest = Pick<HubPlayer, "id" | "pseudo" | "accountId" | "avatarStyle" | "initials">;
 
 export type Hub = {
   id: string;
   tracked?: true;
   authoritative?: true;
   name: string;
-  creatorAvatar?: { id: string; style?: number; photoId?: string; initials?: string };
+  creatorAvatar?: { id: string; style?: number; initials?: string };
   isPrivate?: true;
   isFriendsOnly?: true;
   isAnonymous?: true;

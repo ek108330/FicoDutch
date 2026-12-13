@@ -5,6 +5,7 @@ import type { Award, AwardId, DirectoryPlayer, MatchPlayer, Profile, SavedMatch 
 import { matchPath, readMatch, readPlayers, readPodium, readProfile, readRecentMatches,
   readTableSummary, tableSummaryPath, type DirectorySort } from "../network/accountApi";
 import PlayerAvatar from "./PlayerAvatar";
+import AvatarReport from "./AvatarReport";
 import { BotDifficultyBadge } from "./BotDifficultyBadge";
 import Link, { ProfileLink } from "./ScreenLink";
 import FriendProfileActions from "./FriendProfileActions";
@@ -168,13 +169,17 @@ function MatchRanking({ match, navigate }: { match: SavedMatch; navigate: Naviga
       </tr></thead>
       <tbody>
         {rows.map(({ player: { record, delta }, rank }) => <tr key={record.id}>
-          <td>{rank ?? "—"}</td><th scope="row"><PlayerName player={record} navigate={navigate} /></th>
+          <td>{rank ?? "—"}</td><th scope="row"><span className="archive-match-avatar">
+            {record.accountId && !record.botAlias && <PlayerAvatar id={record.accountId} accountId={record.accountId} name={record.name} mini />}
+            <PlayerName player={record} navigate={navigate} />
+          </span></th>
           {!record.botAlias && <td className="archive-ranking-rn">{delta === undefined ? "—" : <RatingChange delta={delta} />}</td>}
           <td colSpan={record.botAlias ? 2 : undefined}>{showStats ? record.scoreSum : record.total}</td>
         </tr>)}
         {remainingMovements.map(({ accountId, name, delta }) => <tr key={`movement-${accountId}`}>
           {hasParticipants && <td>—</td>}
-          <th scope="row"><ProfileLink accountId={accountId} navigate={navigate}>{name}</ProfileLink></th>
+          <th scope="row"><span className="archive-match-avatar"><PlayerAvatar id={accountId} accountId={accountId} name={name} mini />
+            <ProfileLink accountId={accountId} navigate={navigate}>{name}</ProfileLink></span></th>
           <td className="archive-ranking-rn"><RatingChange delta={delta} /></td>
           {hasParticipants && <td>—</td>}
         </tr>)}
@@ -372,7 +377,7 @@ function ProfileContent({ profile, navigate, viewerId, rewards, tournamentReward
   return <>
     <div className="profile-overview">
       <div className="profile-identity">
-        <PlayerAvatar id={profile.id} name={profile.name} style={profile.avatarStyle} photoId={profile.avatarPhotoId} />
+        <PlayerAvatar id={profile.id} name={profile.name} accountId={profile.id} />
         <h2>{profile.name}<TournamentMedal accountId={profile.id} /></h2>
       </div>
       <dl className="archive-card profile-headline" aria-label="Indicateurs du profil">
@@ -380,6 +385,7 @@ function ProfileContent({ profile, navigate, viewerId, rewards, tournamentReward
         <div><dt>Manches gagnées</dt><dd>{roundWinRate}</dd></div>
       </dl>
     </div>
+    {viewerId && viewerId !== profile.id && <AvatarReport key={profile.id} accountId={profile.id} />}
     <FriendProfileActions key={viewerId} id={viewerId && viewerId !== profile.id ? profile.id : undefined}>
     <div className="profile-stat-groups">
       {totals.map(({ title, played, wins, rate, rateTitle }) => <section key={title} className="archive-card profile-stat-group"
@@ -561,7 +567,7 @@ export function PlayersDirectory(props: RouteProps) {
           return <tr key={player.id} data-place={place}>
             <td><span className="directory-position">{player.position ?? "-"}</span></td>
             <th scope="row"><span className="directory-player">
-              <PlayerAvatar id={player.id} name={player.name} style={player.avatarStyle} photoId={player.avatarPhotoId} mini />
+              <PlayerAvatar id={player.id} name={player.name} accountId={player.id} mini />
               <ProfileLink accountId={player.id} navigate={viewProfile}>{player.name}<TournamentMedal accountId={player.id} /></ProfileLink>
             </span></th>
             <td>{number.format(player.rounds)}</td><td>{percent.format(player.roundWinRate)}</td>

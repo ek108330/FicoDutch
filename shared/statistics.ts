@@ -1,5 +1,6 @@
 import type { DiscardRewardCounts } from "./rewardTypes";
 import type { BotDifficulty } from "./hubTypes";
+import type { PixelAvatar } from "./pixelAvatar";
 
 export type MatchStatus = "finished" | "interrupted";
 export type ReactionTiming = { durationMs: number; date: number };
@@ -46,15 +47,14 @@ export type SavedMatch = MatchStats & { id: string; startedAt: number; endedAt: 
   botDifficulties?: { engine: BotDifficulty; label: string; round: number; game: number }[];
   games?: number; totalRounds?: number; playerCount?: number; scopeIncomplete?: boolean; ratingMovements?: RatingMovement[] };
 export type DirectoryPlayer = { id: string; name: string; matches: number; rating: number;
-  rounds: number; ratingWeekStart: number | null; roundWinRate: number; avatarStyle: number | null; avatarPhotoId?: string | null; ratingAt?: number | null };
+  rounds: number; ratingWeekStart: number | null; roundWinRate: number; avatarStyle: number | null; ratingAt?: number | null };
 
-export type Account = { id: string; handle: string; name: string; avatarStyle?: number; avatarPhotoId?: string; registeredAt?: number; helpUntil?: number; tournaments?: true; tournamentPilotAccess?: true };
+export type Account = { id: string; handle: string; name: string; avatarStyle?: number; pixelAvatar?: PixelAvatar; registeredAt?: number; helpUntil?: number; tournaments?: true; tournamentPilotAccess?: true; avatarModerator?: true };
 
 export type Profile = {
   id: string;
   name: string;
   avatarStyle?: number;
-  avatarPhotoId?: string;
   rating: number;
   ratingAt?: number;
   matches: number;

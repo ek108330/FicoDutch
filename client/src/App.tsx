@@ -33,6 +33,7 @@ import HomeActivity from "./ui/HomeActivity";
 import HomeLogo from "./ui/HomeLogo";
 import HomeThemes from "./ui/HomeThemes";
 import PlayerAvatar from "./ui/PlayerAvatar";
+import type { AvatarLeaveGuard } from "./ui/AvatarEditor";
 import DeferredScreen from "./ui/DeferredScreen";
 import { useGameAudio } from "./ui/useGameAudio";
 import { useGameHaptics } from "./ui/useGameHaptics";
@@ -44,6 +45,8 @@ import { RewardDot } from "./ui/RewardDot";
 import { RewardUnlocked } from "./ui/RewardBadge";
 import FriendHubInvitations from "./ui/FriendHubInvitations";
 import { guestMatchToken, matchPath, readAccount, readMatch, rememberGuestMatch, signOut, tableSummaryPath, type AccountSession } from "./network/accountApi";
+import { AvatarOwnerContext, cachedAvatarAccount, finishOfflineSignOut, isAvatarAccountLocked, loadLocalAvatar, lockAvatarAccount,
+  rememberAvatarAccount, syncAvatar, unlockAvatarAccount } from "./network/offlineAvatars";
 import { completedRoundsAfter, logDeal, logMatch, matchEntries } from "./game/matchJournal";
 import type { HostRound } from "./game/roundBackup";
 import { matchStatistics } from "./game/matchStatistics";
@@ -128,6 +131,9 @@ function App() {
   const [hostRound, setHostRound] = useState<HostRound | null>(null);
   const [restarting, setRestarting] = useState(false);
   const [accountSession, setAccountSession] = useState<AccountSession>();
+  const [cachedAccount, setCachedAccount] = useState(cachedAvatarAccount);
+  const avatarGuard = useRef<AvatarLeaveGuard>(null);
+  const accountVersion = useRef(0);
   const [path, setPath] = useState(() => window.location.pathname);
   const [scoreRound, setScoreRound] = useState<RewardRound | null>(null);
   const [tournamentAudio, setTournamentAudio] = useState<"game" | "score" | null>(null);
@@ -158,6 +164,27 @@ function App() {
   const startingRound = useRef(false);
   const playerId = session?.playerId;
   const account = accountSession?.account ?? null;
+  const accountForEditor = account ?? (offlineAvailable ? cachedAccount : undefined);
+  const avatarOwner = accountForEditor?.id;
+  useEffect(() => { if (avatarOwner) loadLocalAvatar(avatarOwner); }, [avatarOwner]);
+  const canEditOnline = !!account && onlineSignal && !serverUnavailable;
+  const avatarSyncAccount = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    avatarSyncAccount.current = canEditOnline ? account?.id : undefined;
+    return () => { avatarSyncAccount.current = undefined; };
+  }, [account?.id, canEditOnline]);
+  const startAvatarSync = useCallback(() => {
+    const id = avatarSyncAccount.current;
+    if (id) void syncAvatar(id, () => avatarSyncAccount.current === id && deviceOnline() && !isAvatarAccountLocked()).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!account?.id || !canEditOnline) return;
+    startAvatarSync();
+    const retry = window.setInterval(startAvatarSync, 20_000);
+    const whenVisible = () => { if (!document.hidden) startAvatarSync(); };
+    document.addEventListener("visibilitychange", whenVisible);
+    return () => { window.clearInterval(retry); document.removeEventListener("visibilitychange", whenVisible); };
+  }, [account?.id, canEditOnline, startAvatarSync]);
   const [isAndroid, setIsAndroid] = useState(() => "noknokDutchNativeOnline" in window || import.meta.env.MODE === "android");
   const [cachedTournament, setCachedTournament] = useState<SavedTournament>();
   const cachedTournamentOwner = isAndroid ? account?.id ?? (!accountSession && offlineAvailable ? offlineIdentity().accountId : undefined) : undefined;
@@ -312,13 +339,16 @@ function App() {
 
   const navigate = useCallback((destination: string) => {
     if (destination === pathRef.current) return;
-    const state = { ficoDutch: true, previous: pathRef.current };
-    if (pathRef.current === tournamentPath && window.history.state?.tournament?.modal) {
-      window.history.replaceState(state, "", destination);
-    } else window.history.pushState(state, "", destination);
-    pathRef.current = destination;
-    setPath(destination);
-    window.scrollTo(0, 0);
+    const go = () => {
+      const state = { ficoDutch: true, previous: pathRef.current };
+      if (pathRef.current === tournamentPath && window.history.state?.tournament?.modal) {
+        window.history.replaceState(state, "", destination);
+      } else window.history.pushState(state, "", destination);
+      pathRef.current = destination;
+      setPath(destination);
+      window.scrollTo(0, 0);
+    };
+    if (pathRef.current !== "/compte" || !avatarGuard.current?.(go)) go();
   }, []);
 
   const recordTutorialChapter = useCallback((id: string) => {
@@ -337,6 +367,11 @@ function App() {
       window.history.pushState({ ficoDutch: true, previous: "/" }, "", destination);
     }
     const onHistory = () => {
+      const destination = window.location.pathname;
+      if (pathRef.current === "/compte" && destination !== "/compte" && avatarGuard.current?.(() => window.history.back())) {
+        window.history.pushState({ ficoDutch: true, previous: destination }, "", "/compte");
+        return;
+      }
       pathRef.current = window.location.pathname;
       setPath(pathRef.current);
     };
@@ -349,12 +384,18 @@ function App() {
         onHistory();
       }
     };
-    const load = () => void readAccount(controller.signal).then((value) => {
-      setAccountSession(value);
-      setServerUnavailable(false);
-    }, () => {
-      if (!controller.signal.aborted) setServerUnavailable(true);
-    });
+    const load = () => {
+      const version = accountVersion.current;
+      void finishOfflineSignOut().then(() => readAccount(controller.signal)).then((value) => {
+        if (controller.signal.aborted || version !== accountVersion.current) return;
+        if (isAvatarAccountLocked()) value.account = null;
+        setAccountSession(value);
+        setServerUnavailable(false);
+        if (value.account) { rememberAvatarAccount(value.account); setCachedAccount(value.account); }
+      }, () => {
+        if (!controller.signal.aborted && version === accountVersion.current) setServerUnavailable(true);
+      });
+    };
     load();
     window.addEventListener("online", load);
     const nativeNetwork = (event: Event) => { if ((event as CustomEvent<boolean>).detail) load(); };
@@ -401,17 +442,39 @@ function App() {
   }, [guest, account, currentHub]);
 
   function changeAccount(next: AccountSession) {
+    accountVersion.current++;
+    if (next.account) {
+      unlockAvatarAccount();
+      rememberAvatarAccount(next.account);
+      setCachedAccount(next.account);
+    } else {
+      avatarSyncAccount.current = undefined;
+      setCachedAccount(undefined);
+    }
     setAccountSession(next);
-    if (account?.id === next.account?.id) return;
+    if (accountForEditor?.id === next.account?.id) return;
     sessionStorage.removeItem(guestModeKey);
     setGuestMode(false);
-    if (account && !next.account) {
+    if (accountForEditor && !next.account) {
       rememberOfflineIdentity(null);
       setGuestResults(undefined);
       clearTable();
     }
     setNetworkReady(false);
-    socket.disconnect().connect();
+    socket.disconnect();
+    if (deviceOnline() && !isAvatarAccountLocked()) connectToServer();
+  }
+
+  async function leaveAccount() {
+    const id = accountForEditor?.id;
+    if (!id) return { enabled: true, account: null };
+    if (!canEditOnline) {
+      lockAvatarAccount(id);
+      return { ...(accountSession ?? { enabled: true }), account: null };
+    }
+    const next = await signOut(id);
+    try { lockAvatarAccount(); } catch { /* The server has already revoked the session. */ }
+    return next;
   }
 
   function enterAsGuest() {
@@ -756,12 +819,24 @@ function App() {
     socket.on("hub:admission", onAdmission);
     socket.on("hub:created", acceptMembership);
     socket.on("hub:joined", acceptMembership);
-    window.addEventListener("online", connectToServer);
+    let active = true;
+    const connect = () => {
+      if (!deviceOnline()) return;
+      if (!isAvatarAccountLocked()) connectToServer();
+      else void finishOfflineSignOut().then(() => { if (active && deviceOnline()) connectToServer(); }, () => {});
+    };
+    const nativeNetwork = (event: Event) => {
+      if ((event as CustomEvent<boolean>).detail) connect();
+      else disconnectFromServer();
+    };
+    window.addEventListener("online", connect);
     window.addEventListener("offline", disconnectFromServer);
+    window.addEventListener("ficodutch:native-network", nativeNetwork);
     if (socket.connected) onConnect();
-    else connectToServer();
+    else connect();
 
     return () => {
+      active = false;
       socket.off("connect", onConnect);
       socket.off("connect_error", onConnectError);
       socket.off("disconnect", onDisconnect);
@@ -774,8 +849,9 @@ function App() {
       socket.off("hub:admission", onAdmission);
       socket.off("hub:created", acceptMembership);
       socket.off("hub:joined", acceptMembership);
-      window.removeEventListener("online", connectToServer);
+      window.removeEventListener("online", connect);
       window.removeEventListener("offline", disconnectFromServer);
+      window.removeEventListener("ficodutch:native-network", nativeNetwork);
       window.clearTimeout(resumeRetry);
       disconnectFromServer();
     };
@@ -1083,7 +1159,8 @@ function App() {
     const needsAccount = !account && ((showAccountShortcuts && ["/mes-stats", "/recompenses"].includes(path)) ||
       (accountSession?.enabled && (path === "/mes-parties" || (match && !guestMatchToken(match)))));
     if ((signInEntry && onlineSignal && !serverUnavailable) || path === "/compte" || path === registrationPath || needsAccount) {
-      return <AccountScreen key={path} account={account} onChange={changeAccount} navigate={navigate}
+      return <AccountScreen key={path} account={(path === "/compte" ? accountForEditor : account) ?? null} onChange={changeAccount} navigate={navigate}
+        online={canEditOnline} avatarGuard={avatarGuard} onAvatarSync={startAvatarSync} onSignOut={leaveAccount}
         entry={signInEntry} onGuest={signInEntry || path === "/compte" ? enterAsGuest : undefined}
         registrationPath={signInEntry || path === "/compte" || path === registrationPath ? registrationPath : undefined}
         forStats={path === "/mes-stats"} forRewards={path === "/recompenses"} startRegistration={path === registrationPath} />;
@@ -1226,8 +1303,8 @@ function App() {
                     {!accountSession ? <button type="button" onClick={() => {
                         void readAccount().then(setAccountSession, () => setSessionNotice("La connexion au compte est indisponible."));
                       }}>Vérifier la connexion</button> : homeIdentity ? <strong className="home-identity" title={homeIdentity.name}>
-                        <PlayerAvatar id={homeIdentity.id} name={homeIdentity.name} style={account?.avatarStyle}
-                          photoId={account?.avatarPhotoId} initials={account ? undefined : guest?.initials} mini />
+                        <PlayerAvatar id={homeIdentity.id} name={homeIdentity.name} accountId={account?.id}
+                          initials={account ? undefined : guest?.initials} mini />
                         <span>{homeIdentity.name}<TournamentMedal accountId={account?.id} /></span>
                       </strong> : <span role="status">Identité invité en préparation…</span>}
                     <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission}>
@@ -1304,6 +1381,7 @@ function App() {
 
   return (
     <PersonalThemeContext.Provider value={theme}>
+      <AvatarOwnerContext.Provider value={accountForEditor?.id}>
       <TournamentMedalContext.Provider value={tournamentData?.medals ?? {}}>
       <div className="screen-content" hidden={showTutorial}>{renderScreen()}</div>
       {rewards.toast && <RewardUnlocked badge={rewards.toast} />}
@@ -1318,12 +1396,13 @@ function App() {
         onEndGame={offlineTable ? () => offlineEndGame.current?.() : management ? interrupt : undefined}
         onTutorial={() => navigate(tutorialPath)}
         onLeave={currentHub?.gameStarted && networkReady ? leaveHub : undefined}
-        onAccount={accountSession?.enabled ? () => navigate("/compte") : undefined}
+        onAccount={accountSession?.enabled || accountForEditor ? () => navigate("/compte") : undefined}
         onSignOut={account && !offlineTable && !currentHub?.gameStarted ? async () => {
-          changeAccount(await signOut());
-          navigate("/");
+          const leave = async () => { changeAccount(await leaveAccount()); navigate("/"); };
+          if (!avatarGuard.current?.(() => void leave().catch(() => {}))) await leave();
         } : undefined} />
       </TournamentMedalContext.Provider>
+      </AvatarOwnerContext.Provider>
     </PersonalThemeContext.Provider>
   );
 }

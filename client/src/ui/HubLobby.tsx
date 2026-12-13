@@ -49,7 +49,7 @@ function PlayerConnectionNotice() {
     : "Connexion aux joueurs en cours…"}</p>;
 }
 
-function AdmissionTile({ request: { id, pseudo, avatarStyle, avatarPhotoId, initials }, connected, onDecision }: {
+function AdmissionTile({ request: { id, pseudo, avatarStyle, accountId, initials }, connected, onDecision }: {
   request: HubJoinRequest;
   connected: boolean;
   onDecision?: Props["onDecision"];
@@ -69,7 +69,7 @@ function AdmissionTile({ request: { id, pseudo, avatarStyle, avatarPhotoId, init
   }
 
   return <li>
-    <PlayerAvatar id={pseudo} name={pseudo} style={avatarStyle} photoId={avatarPhotoId} initials={initials} mini />
+    <PlayerAvatar id={pseudo} name={pseudo} style={avatarStyle} accountId={accountId} initials={initials} mini />
     <strong title={pseudo}>{pseudo}</strong>
     {onDecision && <>
       <button className="admission-accept" type="button" disabled={!connected || deciding} aria-label={`Accepter ${pseudo}`}
@@ -183,7 +183,7 @@ export default function HubLobby({ hub, playerId, connected, awaitingPeers, usin
                     {!player.connected ? <WifiOff className="lobby-disconnected" size={22} aria-hidden="true" />
                       : player.accountId || player.isBot || player.initials
                       ? <PlayerAvatar id={player.accountId ?? player.id} name={player.canonicalName ?? player.pseudo}
-                        style={player.avatarStyle} photoId={player.avatarPhotoId} initials={player.initials} isBot={player.isBot} botIndex={player.botIndex} mini />
+                        style={player.avatarStyle} accountId={player.accountId} initials={player.initials} isBot={player.isBot} botIndex={player.botIndex} mini />
                       : <UserRound className="lobby-guest-icon" size={22} aria-hidden="true" />}
                   </span>
                   {!canViewProfile ? <strong className="lobby-player-name" title={name}>{name}</strong>

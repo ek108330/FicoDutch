@@ -1,11 +1,13 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type RefObject } from "react";
 import { ArrowLeft, Check, Circle, UserRound } from "lucide-react";
 import type { Account } from "../../../shared/statistics";
 import accountRules from "../../../shared/accountRules.json";
-import { AccountRequestError, checkNameAvailability, profilePath, rememberedAccountHandle, rename, saveAvatar, saveAvatarPhoto, signIn, signOut, type AccountSession } from "../network/accountApi";
+import { AccountRequestError, checkNameAvailability, profilePath, rememberedAccountHandle, rename, signIn, type AccountSession } from "../network/accountApi";
 import HomeLogo from "./HomeLogo";
 import PlayerAvatar from "./PlayerAvatar";
-import { generateAvatarStyle, prepareAvatarPhoto } from "./playerAvatarConfig";
+import AvatarEditor, { type AvatarLeaveGuard } from "./AvatarEditor";
+import AvatarModeration from "./AvatarModeration";
+import "./AccountScreen.css";
 
 type Props = {
   account: Account | null;
@@ -17,6 +19,10 @@ type Props = {
   entry?: boolean;
   onGuest?: () => void;
   registrationPath?: string;
+  online: boolean;
+  avatarGuard: RefObject<AvatarLeaveGuard | null>;
+  onAvatarSync: () => void;
+  onSignOut: () => Promise<AccountSession>;
 };
 
 const { handle: handleRules, password: passwordRules } = accountRules;
@@ -40,13 +46,12 @@ function RegistrationRule({ valid, children }: { valid: boolean; children: strin
 }
 
 export default function AccountScreen({ account, onChange, navigate, forStats, forRewards, startRegistration = false,
-  entry, onGuest, registrationPath }: Props) {
+  entry, onGuest, registrationPath, online, avatarGuard, onAvatarSync, onSignOut }: Props) {
   const [creating, setCreating] = useState(startRegistration);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [registration, setRegistration] = useState(emptyRegistration);
-  const [registrationAvatar, setRegistrationAvatar] = useState(() => generateAvatarStyle("inscription"));
   const [submitted, setSubmitted] = useState(false);
   const [handleError, setHandleError] = useState("");
   const registrationCheck = registrationErrors(registration.handle, registration.passwordLength);
@@ -54,16 +59,15 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
   const passwordError = submitted ? registrationCheck.password : "";
   const [pseudo, setPseudo] = useState<string>();
   const [availability, setAvailability] = useState<{ name: string; available: boolean }>();
-  const [photo, setPhoto] = useState<File>();
   const name = pseudo ?? account?.name ?? "";
   const normalizedName = name.charAt(0).toUpperCase() + name.slice(1);
   const candidate = account && normalizedName !== account.name &&
     validLength(name.length, handleRules) && namePattern.test(name) ? normalizedName : "";
-  const canRename = !!candidate && availability?.name === candidate && availability.available;
+  const canRename = online && !!candidate && availability?.name === candidate && availability.available;
   const signingIn = !account && !creating;
 
   useEffect(() => {
-    if (!candidate) return;
+    if (!candidate || !online) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       void checkNameAvailability(candidate, controller.signal).then(({ available }) => {
@@ -74,7 +78,7 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [candidate, name]);
+  }, [candidate, name, online]);
 
   async function run(work: () => Promise<AccountSession>, changed?: () => void) {
     setBusy(true);
@@ -122,9 +126,51 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
         return;
       }
     }
-    void run(() => signIn(handle, password, creating, registrationAvatar),
+    void run(() => signIn(handle, password, creating),
       () => { if (!forStats && !forRewards && !/^\/(parties|bilans|mes-parties)(\/|$)/.test(location.pathname)) navigate("/"); });
   }
+
+  if (account) return <main className="archive-screen account-custom">
+    <div className="account-custom-body">
+      <header className="account-custom-header">
+        <a className="archive-back" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}>
+          <ArrowLeft size={17} aria-hidden="true" /> Accueil
+        </a>
+        <span className="account-wordmark">NokNok<span>Dutch</span></span>
+      </header>
+      <div className="account-custom-title"><h1>Mon compte</h1>{!online && <span>Hors ligne</span>}</div>
+      <section className="account-custom-identity" aria-label="Identité du joueur">
+        <PlayerAvatar id={account.id} accountId={account.id} name={account.name} />
+        <div><strong>{account.name}</strong><span>Avatar actuel</span></div>
+        {online ? <a href={profilePath(account.id)} onClick={(event) => { event.preventDefault(); navigate(profilePath(account.id)); }}>Mon profil public</a>
+          : <button type="button" disabled>Mon profil public</button>}
+      </section>
+      <AvatarEditor key={account.id} account={account} guardRef={avatarGuard} onSync={onAvatarSync} />
+      <section className="account-custom-details" aria-labelledby="account-identity-heading">
+        <h2 id="account-identity-heading">Identité et connexion</h2>
+        <div className="account-custom-login"><span>Identifiant de connexion</span><strong>{account.handle}</strong></div>
+        <form onSubmit={submit}>
+          <label htmlFor="account-pseudo">Pseudo</label>
+          <div className="account-pseudo-row">
+            <input id="account-pseudo" name="name" required pattern={handleRules.pattern} value={name} autoCapitalize="off"
+              disabled={!online || busy} aria-describedby="pseudo-format" onChange={(event) => {
+                setPseudo(event.target.value); setAvailability(undefined); setNotice("");
+              }} />
+            <button type="submit" disabled={busy || !canRename}>Changer</button>
+          </div>
+          <p id="pseudo-format">{candidate && availability?.name === candidate && !availability.available
+            ? "Ce pseudo est déjà utilisé." : `${handleRules.minLength} à ${handleRules.maxLength} lettres ou chiffres, avec une lettre au début.`}</p>
+        </form>
+        <button className="account-danger" type="button" disabled={busy} onClick={() => {
+          const leave = () => void run(onSignOut, () => navigate("/"));
+          if (!avatarGuard.current?.(leave)) leave();
+        }}>Se déconnecter</button>
+        {notice && <p role="status">{notice}</p>}
+        {error && <p className="archive-error" role="alert">{error}</p>}
+      </section>
+      {account.avatarModerator && <AvatarModeration online={online} />}
+    </div>
+  </main>;
 
   function switchAccountForm() {
     if (registrationPath) {
@@ -145,54 +191,11 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
         {!entry && <a className="archive-back" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}>
           <ArrowLeft size={17} aria-hidden="true" /> Accueil
         </a>}
-        <h1><UserRound aria-hidden="true" /> {account ? "Mon compte" : creating ? "Créer un compte" : "Connexion"}</h1>
+        <h1><UserRound aria-hidden="true" /> {creating ? "Créer un compte" : "Connexion"}</h1>
         {forStats && <p>Connecte-toi pour retrouver tes statistiques personnelles.</p>}
         {forRewards && <p>Connecte-toi pour retrouver tes récompenses.</p>}
-        {account && <section className="account-avatar-form" aria-label="Icône du profil">
-          <PlayerAvatar id={account.id} name={account.name} style={account.avatarStyle} photoId={account.avatarPhotoId} />
-          <button type="button" disabled={busy} onClick={() =>
-            void run(() => saveAvatar(generateAvatarStyle(account.id, account.avatarStyle)), () => {
-              setPhoto(undefined);
-              setNotice("Icône enregistrée.");
-            })}>
-            Générer une icône
-          </button>
-        </section>}
-        {account && <section className="account-photo-form">
-          <p id="photo-format">La photo publique est recadrée en cercle et réduite à 128 × 128 px.</p>
-          <div className="archive-actions">
-            <label className="account-photo-picker">
-              <span>Choisir une photo</span>
-              <input name="photo" type="file" accept="image/*" disabled={busy} aria-label="Photo de profil"
-                aria-describedby="photo-format" onChange={(event) => {
-                  if (event.currentTarget.files?.[0]) setPhoto(event.currentTarget.files[0]);
-                  event.currentTarget.value = "";
-                }} />
-            </label>
-            {photo && <button type="button" disabled={busy} onClick={() =>
-              void run(async () => saveAvatarPhoto(await prepareAvatarPhoto(photo)), () => {
-                setPhoto(undefined);
-                setNotice("Photo enregistrée.");
-              })}>Enregistrer la photo</button>}
-            {account.avatarPhotoId && <button type="button" disabled={busy}
-              onClick={() => void run(() => saveAvatarPhoto(null), () => setNotice("Photo retirée."))}>Retirer la photo</button>}
-          </div>
-          {photo && <p className="account-photo-name">{photo.name}</p>}
-        </section>}
-        <form onSubmit={submit} noValidate={!account && creating} key={account?.id ?? String(creating)}>
-          {account ? <>
-            <p>Identifiant de connexion <strong>{account.handle}</strong></p>
-            <label htmlFor="account-pseudo">Pseudo</label>
-            <div className="account-pseudo-row">
-              <input id="account-pseudo" name="name" required pattern={handleRules.pattern} value={name} autoCapitalize="off"
-                aria-describedby="pseudo-format" onChange={(event) => {
-                  setPseudo(event.target.value);
-                  setAvailability(undefined);
-                  setNotice("");
-                }} />
-              <button className="archive-primary" type="submit" disabled={busy || !canRename}>Changer</button>
-            </div>
-          </> : creating ? <>
+        <form onSubmit={submit} noValidate={creating} key={String(creating)}>
+          {creating ? <>
             <div className="registration-field">
               <label htmlFor="registration-handle">Pseudo</label>
               <input id="registration-handle" name="handle" required autoComplete="username" autoCapitalize="off" disabled={busy}
@@ -223,11 +226,6 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
               </ul>
               {passwordError && <p id="registration-password-error" className="archive-error" role="alert">{passwordError}</p>}
             </div>
-            <div className="archive-actions registration-avatar" aria-label="Icône du nouveau compte">
-              <PlayerAvatar id="inscription" name={registration.handle} style={registrationAvatar} mini />
-              <button type="button" disabled={busy} onClick={() =>
-                setRegistrationAvatar((previous) => generateAvatarStyle("inscription", previous))}>Changer d’icône</button>
-            </div>
           </> : <>
             <input name="handle" aria-label="Identifiant" placeholder="Identifiant" required pattern={handleRules.pattern}
               minLength={handleRules.minLength} maxLength={handleRules.maxLength} autoComplete="username" autoCapitalize="off"
@@ -235,26 +233,18 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
             <input name="password" aria-label="Mot de passe" placeholder="Mot de passe" type="password" required
               minLength={passwordRules.minLength} maxLength={passwordRules.maxLength} autoComplete="current-password" />
           </>}
-          {account && <p id="pseudo-format">
-            {candidate && availability?.name === candidate && !availability.available
-              ? "Ce pseudo est déjà utilisé." : `${handleRules.minLength} à ${handleRules.maxLength} lettres ou chiffres, avec une lettre au début.`}
-          </p>}
           {notice && <p role="status">{notice}</p>}
           {error && <p className="archive-error" role="alert">{error}</p>}
-          {!account && <button className="archive-primary" type="submit" disabled={busy}>
+          <button className="archive-primary" type="submit" disabled={busy}>
             {creating ? (busy ? "Création en cours…" : "Créer mon compte") : "Se connecter"}
-          </button>}
+          </button>
         </form>
-        {account ? <div className="archive-actions">
-          <a href={profilePath(account.id)} onClick={(event) => { event.preventDefault(); navigate(profilePath(account.id)); }}>Mon profil public</a>
-          <button className="account-danger" type="button" disabled={busy}
-            onClick={() => void run(signOut, () => navigate("/"))}>Se déconnecter</button>
-        </div> : <div className="account-access-actions">
+        <div className="account-access-actions">
           <button type="button" disabled={busy} onClick={switchAccountForm}>
             {creating ? "J’ai déjà un compte" : "S’inscrire"}
           </button>
           {signingIn && onGuest && <button type="button" disabled={busy} onClick={onGuest}>Jouer en invité</button>}
-        </div>}
+        </div>
       </section>
     </main>
   );

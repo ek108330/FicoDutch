@@ -62,7 +62,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
 
   async function standings(tx, week, phase, frozen = false) {
     const players = await all(tx, `SELECT p.account_id AS id, p.withdrew, p.phases, a.display_name AS name,
-      a.avatar_style AS "avatarStyle", a.avatar_photo_id AS "avatarPhotoId"
+      a.avatar_style AS "avatarStyle"
       FROM tournament_players p JOIN accounts a ON a.id = p.account_id WHERE p.tournament_id = $1`, [week.id]);
     const rounds = await all(tx, `SELECT account_id, number, status, result -> 'points' AS points, result -> 'won' AS won FROM tournament_attempts
       WHERE tournament_id = $1 AND phase = $2`, [week.id, phase]);
@@ -406,8 +406,8 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     };
   }
 
-  function publicStanding({ id, name, avatarStyle, avatarPhotoId, rank, count, wins, average, eligible, withdrew, rnGain }) {
-    return { id, name, avatarStyle, avatarPhotoId, rank, count, wins, average, eligible, withdrew, rnGain };
+  function publicStanding({ id, name, avatarStyle, rank, count, wins, average, eligible, withdrew, rnGain }) {
+    return { id, name, avatarStyle, rank, count, wins, average, eligible, withdrew, rnGain };
   }
 
   async function start(account) {

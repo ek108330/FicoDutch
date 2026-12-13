@@ -27,11 +27,31 @@ BEGIN
   END IF;
 END
 $$;
-ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar_photo_id uuid;
-ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar_photo bytea;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS registered_at bigint;
 ALTER TABLE accounts ALTER COLUMN registered_at SET DEFAULT (extract(epoch FROM clock_timestamp()) * 1000)::bigint;
-CREATE UNIQUE INDEX IF NOT EXISTS accounts_avatar_photo ON accounts (avatar_photo_id) WHERE avatar_photo_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS account_avatars (
+  account_id uuid PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  pixels bytea NOT NULL CHECK (octet_length(pixels) = 144),
+  palette smallint NOT NULL DEFAULT 1 CHECK (palette = 1),
+  revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+  operation_id uuid
+);
+
+CREATE TABLE IF NOT EXISTS avatar_reports (
+  reporter_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  revision bigint NOT NULL,
+  palette smallint NOT NULL,
+  pixels bytea NOT NULL CHECK (octet_length(pixels) = 144),
+  reason smallint NOT NULL CHECK (reason BETWEEN 0 AND 4),
+  reported_at bigint NOT NULL,
+  PRIMARY KEY (reporter_id, account_id, revision)
+);
+ALTER TABLE avatar_reports ADD COLUMN IF NOT EXISTS resolved_at bigint;
+ALTER TABLE avatar_reports ADD COLUMN IF NOT EXISTS resolution text CHECK (resolution IN ('dismiss', 'replace', 'changed'));
+ALTER TABLE avatar_reports ADD COLUMN IF NOT EXISTS resolved_by uuid;
+CREATE INDEX IF NOT EXISTS avatar_reports_recent ON avatar_reports (reported_at);
 
 CREATE TABLE IF NOT EXISTS account_sessions (
   token_hash text PRIMARY KEY,

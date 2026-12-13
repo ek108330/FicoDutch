@@ -20,7 +20,7 @@ test("l’ouverture du jeu renouvelle une session valide proche de son échéanc
   const app = { get(path, handler) { routes.set(path, handler); }, post() {}, delete() {}, patch() {}, put() {} };
   const room = new Map([["account:" + hash, new Set(["player"])]]);
   const cachedSession = { token: hash, expiresAt: now + 2 * day };
-  const io = { use() {}, sockets: { adapter: { rooms: room }, sockets: new Map([["player", { data: { session: cachedSession } }]]) } };
+  const io = { use() {}, on() {}, sockets: { adapter: { rooms: room }, sockets: new Map([["player", { data: { session: cachedSession } }]]) } };
   const readAccount = mountAccounts(app, io, db, () => true, () => {});
 
   const headers = { cookie: "ficodutch_account=" + token };

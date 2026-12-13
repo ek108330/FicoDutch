@@ -6,7 +6,6 @@ export type FriendPlayer = {
   rating: number;
   ratingAt?: number | null;
   avatarStyle: number | null;
-  avatarPhotoId: string | null;
 };
 
 export type FriendPresence = { id: string; online: boolean; playing: boolean; justConnected?: true };

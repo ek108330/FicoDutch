@@ -37,9 +37,9 @@ function signal(hubId, recipient, type, senderVersion = 1, recipientVersion = 1)
 test("le Hub garde le mode anonyme et les vrais pseudos lors des lancements et reconnexions", (t) => {
   const host = "anonymous-host";
   const guest = "anonymous-guest";
-  const { hub, session } = createHub(host, "NomHote", "compte-hote", true, 3, "photo-hote", 50);
+  const { hub, session } = createHub(host, "NomHote", "compte-hote", true, 3, 50);
   t.after(() => removePlayer(host));
-  const joined = joinHub(hub.id, guest, "NomInvite", "compte-invite", 7, "photo-invite", 60);
+  const joined = joinHub(hub.id, guest, "NomInvite", "compte-invite", 7, 60);
   const settings = { variants: hub.variants, endThreshold: hub.endThreshold };
   updateHubSettings(host, { ...settings, isAnonymous: true, isFriendsOnly: true });
   const listing = getAllHubs().find(({ id }) => id === hub.id);
@@ -61,7 +61,7 @@ test("le Hub garde le mode anonyme et les vrais pseudos lors des lancements et r
   const resumed = resumeHub("anonymous-resumed", joined.session, Date.now(), "compte-invite");
   assert.equal(resumed.hub.isAnonymous, true);
   assert.equal(resumed.hub.players.find(({ id }) => id === joined.session.playerId).pseudo, "NomInvite");
-  const late = joinHub(hub.id, "anonymous-late", "NouvelInvite", "compte-late", undefined, undefined, undefined,
+  const late = joinHub(hub.id, "anonymous-late", "NouvelInvite", "compte-late", undefined, undefined,
     false, undefined, session.playerId);
   assert.equal(late.hub.players.find(({ id }) => id === late.session.playerId).pseudo, "NouvelInvite");
 
@@ -82,7 +82,7 @@ test("le Hub privé rend sa place au joueur qui est parti et publie les variante
     cardCounts: { [session.playerId]: 4, [guest.playerId]: 4 } }).hub);
   assert.ok(removePlayer("return-guest", true));
   assert.equal(joinHub(hub.id, "return-wrong", "Bob"), null);
-  const returned = joinHub(hub.id, "return-guest", "Bob", undefined, undefined, undefined, undefined, false, guest.token);
+  const returned = joinHub(hub.id, "return-guest", "Bob", undefined, undefined, undefined, false, guest.token);
   assert.deepEqual(returned.session, guest);
   assert.equal(returned.hub.players.find(({ id }) => id === guest.playerId).connectionVersion, 2);
   const request = { hubId: hub.id, gameNumber: 1, roundNumber: 2, variants: { ...hub.variants, sixCards: true } };
@@ -90,7 +90,7 @@ test("le Hub privé rend sa place au joueur qui est parti et publie les variante
   assert.equal(publishRoundVariants(host, request), true);
   assert.equal(publishRoundVariants(host, { ...request, variants: hub.variants }), false);
   assert.equal(removeHubGuest(host, hub.id, guest.playerId).socketId, "return-guest");
-  assert.equal(joinHub(hub.id, "return-guest", "Bob", undefined, undefined, undefined, undefined, false, guest.token), null);
+  assert.equal(joinHub(hub.id, "return-guest", "Bob", undefined, undefined, undefined, false, guest.token), null);
 });
 
 test("seul l’hôte déclenche la pause et la reprise après trois secondes", (t) => {
@@ -171,7 +171,7 @@ test("un ami vérifié prend la place d’un bot uniquement à la fin de la manc
   const [originalBot] = live.players.filter(({ isBot }) => isBot);
   const cardCounts = Object.fromEntries(live.players.map(({ id }) => [id, 4]));
   assert.ok(startHubGame("friend-seat-host", { hubId: hub.id, cardCounts, variants: hub.variants, endThreshold: hub.endThreshold }).hub);
-  const join = (hostId, approved = false) => joinHub(hub.id, "friend-seat-guest", "Benoit", "friend", undefined, undefined,
+  const join = (hostId, approved = false) => joinHub(hub.id, "friend-seat-guest", "Benoit", "friend", undefined,
     undefined, approved, undefined, hostId, true);
   const pending = join(session.playerId);
   assert.equal(pending.replacedBot, undefined);

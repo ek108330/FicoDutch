@@ -15,8 +15,8 @@ android {
         applicationId 'io.github.ek108330.ficodutch'
         minSdk 29
         targetSdk 36
-        versionCode 13
-        versionName '1.0.12'
+        versionCode 14
+        versionName '1.0.13'
         if (pilotHost != null) {
             applicationIdSuffix '.tournois'
             versionNameSuffix '-tournoi'

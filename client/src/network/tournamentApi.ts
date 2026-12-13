@@ -30,7 +30,7 @@ export type TournamentAttempt = {
 };
 export type TournamentRnGain = { promised: number; credited: number };
 export type Standing = {
-  id: string; name: string; avatarStyle?: number; avatarPhotoId?: string;
+  id: string; name: string; avatarStyle?: number;
   rank: number | null; count: number; wins: number; average: number | null; eligible: boolean; withdrew: boolean;
   rnGain?: TournamentRnGain;
 };

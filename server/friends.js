@@ -26,7 +26,7 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
   function getRows(id) {
     return directory.get(id, async () => {
       const { rows } = await db.query(`
-        SELECT a.id, a.display_name AS name, a.avatar_style AS "avatarStyle", a.avatar_photo_id AS "avatarPhotoId",
+        SELECT a.id, a.display_name AS name, a.avatar_style AS "avatarStyle",
           s.rn AS rating, a.registered_at, f.accepted, f.requester_id
         FROM friendships f JOIN accounts a ON a.id = ${otherAccount}
         JOIN player_stats s ON s.account_id = a.id

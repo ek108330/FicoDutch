@@ -49,48 +49,5 @@ export function getAvatarStyle(id: string, style?: number | null) {
   };
 }
 
-export function generateAvatarStyle(id: string, style?: number) {
-  const current = styleIndex(id, style);
-  const draw = Math.floor(Math.random() * (combinations - 1));
-  return legacyStyleCount + draw + Number(draw >= current);
-}
-
 export const tablePlayerName = (name: string, accountId?: string) =>
   accountId ? Array.from(name).slice(0, 10).join("") : name;
-
-export async function prepareAvatarPhoto(file: File) {
-  if (!file.size || file.size > 12 * 1024 * 1024) {
-    throw new Error("Choisis une image de 12 Mo maximum.");
-  }
-  let image: ImageBitmap | HTMLImageElement | undefined;
-  let objectUrl: string | undefined;
-  try {
-    try {
-      image = await createImageBitmap(file);
-    } catch {
-      const photo = new Image();
-      objectUrl = URL.createObjectURL(file);
-      photo.src = objectUrl;
-      try { await photo.decode(); }
-      catch { throw new Error("Cette image ne peut pas être ouverte. Essaie un fichier JPEG, PNG ou WebP."); }
-      image = photo;
-    }
-    const size = 128;
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = size;
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("La réduction de l’image est indisponible.");
-    const width = image instanceof HTMLImageElement ? image.naturalWidth : image.width;
-    const height = image instanceof HTMLImageElement ? image.naturalHeight : image.height;
-    const crop = Math.min(width, height);
-    context.beginPath();
-    context.arc(size / 2, size / 2, size / 2, 0, 2 * Math.PI);
-    context.clip();
-    context.imageSmoothingQuality = "high";
-    context.drawImage(image, (width - crop) / 2, (height - crop) / 2, crop, crop, 0, 0, size, size);
-    return canvas.toDataURL("image/png").split(",")[1];
-  } finally {
-    if (image && "close" in image) image.close();
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-  }
-}

@@ -280,7 +280,7 @@ export default function GameTable({
               <span className="player-identity">
                 {showCredentials ? <span className="player-credentials">
                   <PlayerAvatar id={anonymous ? player.id : member?.accountId ?? player.id} name={anonymous ? pseudo : member?.canonicalName ?? player.pseudo}
-                    style={anonymous ? profile?.avatarStyle : member?.avatarStyle} photoId={anonymous ? undefined : member?.avatarPhotoId}
+                    style={anonymous ? profile?.avatarStyle : member?.avatarStyle} accountId={anonymous ? undefined : member?.accountId}
                     initials={anonymous ? undefined : member?.initials}
                     isBot={!anonymous && member?.isBot} botIndex={anonymous ? undefined : member?.botIndex} mini />
                   {rating !== undefined && <RatingBadge className="table-rn" rating={rating} ratingAt={anonymous ? undefined : member?.ratingAt} />}

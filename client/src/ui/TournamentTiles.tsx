@@ -96,7 +96,7 @@ export function TournamentHomeTile({ snapshot, pending, asGuest, offline, onOpen
     return <button className="tournament-home-tile tournament-home-winner" type="button" onClick={onOpen}
       data-winner={!!winner} aria-label="Ouvrir les résultats définitifs du tournoi" aria-description={outcome}>
       {winner ? <span className="tournament-winner-portrait">
-        <PlayerAvatar id={winner.id} name={winner.name} style={winner.avatarStyle} photoId={winner.avatarPhotoId} mini />
+        <PlayerAvatar id={winner.id} name={winner.name} accountId={winner.id} mini />
         <span className="tournament-winner-cup"><Trophy size={18} aria-hidden="true" /></span>
       </span>
         : <Trophy size={20} aria-hidden="true" />}

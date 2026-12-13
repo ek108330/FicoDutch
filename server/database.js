@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { migrateAvatars, purgeLegacyAvatarPhotos } = require("./pixelAvatars");
 
 async function openDatabase({ url = process.env.DATABASE_URL, local = process.env.FICODUTCH_LOCAL_DB, metrics } = {}) {
   let db;
@@ -42,7 +43,15 @@ async function openDatabase({ url = process.env.DATABASE_URL, local = process.en
         embedded.transaction.bind(embedded),
     };
   }
-  if (db) await db.migrate(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
+  if (db) {
+    await db.migrate(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
+    const migrated = await migrateAvatars(db);
+    if (migrated) console.info("Migration des avatars Pixel Art terminée", { comptes: migrated });
+    if (process.env.FICODUTCH_PURGE_LEGACY_AVATAR_PHOTOS === "1") {
+      const removed = await purgeLegacyAvatarPhotos(db);
+      if (removed) console.info("Photos de profil retirées après validation des avatars", removed);
+    }
+  }
   return db;
 }
 
