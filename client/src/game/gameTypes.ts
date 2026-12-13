@@ -29,7 +29,7 @@ export type GamePlayer = {
 };
 
 export type CardTarget = { playerId: string; position: number };
-export type BotObservation = { playerId: string; slot: number; cardId: string; face: CardFace };
+export type BotObservation = { playerId: string; slot: number; cardId: string; face: CardFace; followedPublicSwap?: true };
 export type PublicCardMove = { kind: "swap"; targets: [CardTarget, CardTarget] } |
   { kind: "gift" | "penalty"; target: CardTarget } |
   { kind: "reaction"; playerId: string; slot: number; face: CardFace } |

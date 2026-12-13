@@ -13,6 +13,7 @@ export type PowerAction =
   | { kind: "power-card"; target: CardTarget; handVersion: number }
   | { kind: "power-player"; playerId: string }
   | { kind: "power-swap" }
+  | { kind: "power-clear-selection" }
   | { kind: "power-hide" }
   | { kind: "power-pass" };
 
@@ -117,17 +118,21 @@ function swapCards(state: GameState, playerId: string, power: "blind-swap" | "lo
         if (player.id === second.playerId) cards[b.target.position] = a.card;
         next = changeHand(player, cards);
       }
-      if (player.id !== playerId || !player.botMemory) return next;
+      if (!player.botMemory?.length || (player.id !== playerId && !player.isBot)) return next;
+      const progress = player.id !== playerId ? { followedPublicSwap: true as const } : undefined;
+      let changed = false;
       const botMemory = player.botMemory.map((observation) => {
         if (observation.cardId === a.card.id && observation.playerId === a.target.playerId && observation.slot === a.slot) {
-          return { ...observation, playerId: b.target.playerId, slot: b.slot };
+          changed = true;
+          return { ...observation, ...progress, playerId: b.target.playerId, slot: b.slot };
         }
         if (observation.cardId === b.card.id && observation.playerId === b.target.playerId && observation.slot === b.slot) {
-          return { ...observation, playerId: a.target.playerId, slot: a.slot };
+          changed = true;
+          return { ...observation, ...progress, playerId: a.target.playerId, slot: a.slot };
         }
         return observation;
       });
-      return { ...next, botMemory };
+      return changed ? { ...next, botMemory } : next;
     }),
   }, now, { kind: "swap", playerId, cards: [
     { playerId: first.playerId, card: journalCard(a.card) },
@@ -136,8 +141,11 @@ function swapCards(state: GameState, playerId: string, power: "blind-swap" | "lo
 }
 
 export function resolveBlindSwap(state: GameState, power: Power | null, now: number): GameState | null {
-  if (power?.kind !== "blind-swap" || !power.pendingSwap || power.selected.length !== 2 || !state.currentPlayerId) return null;
-  return swapCards(state, state.currentPlayerId, power.kind, power.selected[0], power.selected[1], now);
+  const actorId = state.currentPlayerId;
+  if (power?.kind !== "blind-swap" || !power.pendingSwap || power.selected.length !== 2 || !actorId ||
+      power.selected[0].cardId === power.selected[1].cardId ||
+      power.selected.some(({ playerId }) => !canTargetCard(power.kind, actorId, playerId, state.dutch?.announcerId))) return null;
+  return swapCards(state, actorId, power.kind, power.selected[0], power.selected[1], now);
 }
 
 function giveCard(state: GameState, actorId: string, recipient: unknown, now: number): GameState | null {
@@ -171,6 +179,10 @@ export function applyPowerAction(
   const looking = isLookPower(power.kind) && power.selected.length === 1;
   if (action.kind === "power-pass") return looking ? null : { state, complete: true };
   if (action.kind === "power-hide") return looking ? { state, complete: true } : null;
+  if (action.kind === "power-clear-selection" && power.kind === "blind-swap" && power.selected.length === 1 &&
+      state.players.some(({ id, isBot }) => id === actorId && isBot)) {
+    return { state: { ...state, turn: { ...turn, power: { ...power, selected: [] } } }, complete: false };
+  }
 
   if (action.kind === "power-player" && power.kind === "give-card" && "playerId" in action) {
     const next = giveCard(state, actorId, action.playerId, now);

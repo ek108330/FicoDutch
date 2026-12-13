@@ -8,7 +8,8 @@ const { createTournamentStore } = require("./tournamentStore");
 const { POINT, defaults, performance, rankPhase, tournamentWeek, scoreRound, readConfig } = require("./tournamentRules");
 const { createGame, updateGame, RECONNECT_MS } = require("./tournamentGame");
 const { tournamentOptions, findTournamentPreviewAccounts } = require("./tournaments");
-const { beginPlay } = require("../client/src/game/turn.ts");
+const { beginPlay, playTurn } = require("../client/src/game/turn.ts");
+const { matchEntries } = require("../client/src/game/matchJournal.ts");
 const { presentDiscard } = require("../client/src/game/reactions.ts");
 
 test("les ouvertures utilisent minuit à Paris, y compris au changement d’heure et d’année", () => {
@@ -56,6 +57,31 @@ test("la distribution autoritaire à six places reste identique après sérialis
   assert.equal(tournamentOptions({}), null);
   assert.throws(() => tournamentOptions({ FICODUTCH_PRIVATE_TOURNAMENTS: "1",
     TOURNAMENT_DATABASE_URL: "postgres://same", DATABASE_URL: "postgres://same" }));
+});
+
+test("en tournoi à cinq bots, le 10 échange deux cartes adverses après reprise entre les sélections", () => {
+  const account = { id: randomUUID(), name: "Kevin" };
+  const now = 1_000_000;
+  const initial = createGame(account, 1, 5, defaults, now);
+  const bot = initial.game.players[1];
+  const game = beginPlay({ ...initial.game, phase: "memorization", openingPlayerId: bot.id,
+    players: initial.game.players.map((player) => player.id === bot.id ? { ...player, cards: [
+      { id: "test-king", rank: "K", suit: "spades" }, { id: "test-ace", rank: "A", suit: "spades" },
+    ] } : player),
+  }, now);
+  const armed = { ...game, turn: { ...game.turn, drawnCard: { id: "test-ten", rank: "10", suit: "clubs" } } };
+  const discarded = playTurn(armed, bot.id, 1, { kind: "discard" }, now);
+  const selected = updateGame({ ...initial, game: discarded }, null, account.id, now, now + 720, defaults);
+  assert.equal(selected.state.game.turn.power.selected.length, 1);
+  assert.notEqual(selected.state.game.turn.power.selected[0].playerId, bot.id);
+  const restored = JSON.parse(JSON.stringify(selected.state));
+  const finished = updateGame(restored, null, account.id, selected.at, now + 1_940, defaults);
+  const swaps = matchEntries(finished.state.game.journal).filter(({ kind }) => kind === "swap");
+  assert.equal(swaps.length, 1);
+  assert.equal(swaps[0].playerId, bot.id);
+  assert.equal(new Set(swaps[0].cards.map(({ playerId }) => playerId)).size, 2);
+  assert.ok(swaps[0].cards.every(({ playerId }) => playerId !== bot.id));
+  assert.equal(finished.state.game.turn.number, 2);
 });
 
 test("l’aperçu principal retient uniquement les identifiants des comptes humains autorisés", async () => {

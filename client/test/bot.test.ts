@@ -10,6 +10,7 @@ import { presentDiscard } from "../src/game/reactions.ts";
 import { startNextRound } from "../src/game/roundCycle.ts";
 import { finishRound } from "../src/game/hands.ts";
 import { observeCard } from "../src/game/memorization.ts";
+import { resolveBlindSwap } from "../src/game/powers.ts";
 import { applyDepartures, beginPlay, expireTurn, getTurnView, playTurn, SWAP_SETTLE_MS } from "../src/game/turn.ts";
 import { DEFAULT_VARIANTS } from "../src/game/variants.ts";
 
@@ -112,32 +113,124 @@ test("Expert tient compte du pouvoir et peut lancer une chaîne avec sa défauss
   assert.deepEqual(nextBot(power, "expert")?.action, { kind: "replace", position: 1, handVersion: 0 });
 });
 
-test("avec le 10, Expert améliore son avance par un échange adverse et respecte la protection Dutch", () => {
-  const state = withObservedRivals(table(["2", "3"], undefined, "blind-swap"), ["A", "2"], ["9", "9"]);
-  assert.deepEqual(nextBot(state, "standard")?.action,
-    { kind: "power-card", target: { playerId: "bot", position: 1 }, handVersion: 0 });
-  const first = nextBot(state, "expert")!;
-  assert.deepEqual(first.action, { kind: "power-card", target: { playerId: "alice", position: 0 }, handVersion: 0 });
-  const started = playBotStep(state, first, 720);
-  const second = nextBot(started, "expert")!;
-  assert.deepEqual(second.action, { kind: "power-card", target: { playerId: "bob", position: 0 }, handVersion: 0 });
-  const exchanged = expireTurn(playBotStep(started, second, 1_440), 1, 1_940);
-  assert.deepEqual(exchanged.players.map(({ cards }) => cards.map(({ rank }) => rank)), [["2", "3"], ["9", "2"], ["A", "9"]]);
-  const protectedTable = { ...state, dutch: { announcerId: "alice", announcedAt: 0, remainingPlayerIds: ["bot"] } };
-  assert.equal(nextBot(protectedTable, "expert")?.action.kind, "power-pass");
+const levels = ["beginner", "easy", "standard", "expert"] as const;
+
+function chooseSwap(state: GameState, level: typeof levels[number], random = () => 0, now = 0) {
+  const first = nextBot(state, level, random)!;
+  assert.equal(first.action.kind, "power-card");
+  const started = playBotStep(state, first, now + 720);
+  const second = nextBot(started, level, random)!;
+  assert.equal(second.action.kind, "power-card");
+  const pending = playBotStep(started, second, now + 1_440);
+  assert.equal(pending.turn?.power?.pendingSwap, true);
+  return { first: first.action, second: second.action, exchanged: expireTurn(pending, 1, pending.turn!.deadline) };
+}
+
+test("le 10 privilégie un échange personnel à tous les niveaux et choisit selon la difficulté", () => {
+  const state = withObservedRivals(table(["4", "Q"], undefined, "blind-swap"), ["2", "3"], ["A", "9"]);
+  for (const level of levels) {
+    const { first, second } = chooseSwap(state, level);
+    assert.deepEqual(first.target, { playerId: "bot", position: level === "beginner" ? 0 : 1 });
+    assert.deepEqual(second.target, level === "beginner" ? { playerId: "alice", position: 1 } : { playerId: "bob", position: 0 });
+  }
+});
+
+test("avec le 10, tous les niveaux pénalisent d’abord le rival au meilleur score estimé de manche", () => {
+  const board = withObservedRivals(table(["K", "A"], undefined, "blind-swap"), ["A", "2"], ["9", "9"]);
+  const state = { ...board, players: board.players.map((player) => ({ ...player, totalScore: player.id === "alice" ? 90 : 0 })) };
+  for (const level of levels) {
+    const { first, second, exchanged } = chooseSwap(state, level);
+    assert.deepEqual(first.target, { playerId: "alice", position: 0 });
+    assert.equal(second.target.playerId, "bob");
+    assert.deepEqual(exchanged.players.slice(0, 2).map(({ cards }) => cards.map(({ rank }) => rank)), [["K", "A"], ["9", "2"]]);
+    assert.equal(exchanged.players[2].cards[second.target.position].rank, "A");
+    const protectedTable = { ...state, dutch: { announcerId: "alice", announcedAt: 0, remainingPlayerIds: ["bot"] } };
+    assert.equal(nextBot(protectedTable, level)?.action.kind, "power-pass");
+  }
+});
+
+test("le 10 utilise les observations partielles puis échange à l’aveugle quand les mains sont inconnues", () => {
+  const board = withObservedRivals(table(["K", "A"], undefined, "blind-swap"), ["A", "2"], ["9", "9"]);
+  const [bot, alice, bob] = board.players;
+  const onlyOwn = bot.botMemory?.filter(({ playerId }) => playerId === bot.id);
+  const missing = { ...board, players: [{ ...bot, botMemory: onlyOwn }, alice, bob] };
+  const partial = { ...board, players: [{ ...bot, botMemory: [...onlyOwn!, observeCard(alice, 1)] }, alice, bob] };
+  const differentFaces = { ...missing, players: missing.players.map((player) => player.id === bot.id ? player
+    : { ...player, cards: player.cards.map((entry) => ({ ...entry, rank: "Q" as const })) }) };
+  for (const level of levels) {
+    const known = chooseSwap(partial, level);
+    assert.deepEqual(known.first.target, { playerId: "alice", position: 1 });
+    const lowRandom = chooseSwap(missing, level);
+    const highRandom = chooseSwap(missing, level, () => 0.99);
+    assert.deepEqual(lowRandom.first.target, { playerId: "alice", position: 0 });
+    assert.deepEqual(highRandom.first.target, { playerId: "bob", position: 1 });
+    assert.notEqual(lowRandom.first.target.playerId, lowRandom.second.target.playerId);
+    assert.notEqual(highRandom.first.target.playerId, highRandom.second.target.playerId);
+    assert.deepEqual(nextBot(differentFaces, level, () => 0.99), nextBot(missing, level, () => 0.99));
+  }
+});
+
+test("le 10 peut toujours échanger entre adversaires à égalité et passe si aucun échange demandé n’est légal", () => {
+  const board = withObservedRivals(table(["K", "A"], undefined, "blind-swap"), ["4", "4"], ["4", "4"]);
+  for (const level of levels) {
+    assert.equal(chooseSwap(board, level).exchanged.cardMotion?.move.kind, "swap");
+    assert.equal(nextBot({ ...board, players: board.players.slice(0, 2) }, level)?.action.kind, "power-pass");
+    const empty = { ...board, players: board.players.map((player) => player.isBot ? player : { ...player, cards: [] }) };
+    assert.equal(nextBot(empty, level)?.action.kind, "power-pass");
+    const departed = { ...board, players: board.players.map((player) => player.id === "bob" ? { ...player, hasLeft: true } : player) };
+    const { first, second } = chooseSwap(departed, level);
+    assert.equal(first.target.playerId, "alice");
+    assert.equal(second.target.playerId, "bob");
+  }
 });
 
 test("Expert peut casser une suite adverse avec le 10 même si la nouvelle carte vaut moins de points", () => {
-  const tableWithSwap = withObservedRivals(table(["K", "A", "2"], undefined, "blind-swap"), ["8", "9", "10"], ["8", "J", "Q", "K"]);
-  const [bot, alice, bob] = tableWithSwap.players;
-  const partiallyObserved = { ...tableWithSwap, players: [{ ...bot, botMemory: bot.botMemory?.filter(
-    ({ playerId, cardId }) => playerId !== bob.id || cardId === bob.cards[0].id) }, alice, bob] };
-  assert.equal(nextBot(partiallyObserved, "expert")?.action.kind, "power-pass");
-  const withChain = { ...partiallyObserved, variants: { ...DEFAULT_VARIANTS, infinitePose: true, plusMinusOne: true } };
-  assert.deepEqual(nextBot(withChain, "expert")?.action,
+  const board = withObservedRivals(table(["K", "A", "2"], undefined, "blind-swap"),
+    ["8", "9", "10"], ["8", "8", "8", "7", "7", "7"]);
+  assert.deepEqual(nextBot(board, "expert", () => 0)?.action,
+    { kind: "power-card", target: { playerId: "alice", position: 0 }, handVersion: 0 });
+  const withChain = { ...board, variants: { ...DEFAULT_VARIANTS, infinitePose: true, plusMinusOne: true } };
+  assert.deepEqual(nextBot(withChain, "expert", () => 0)?.action,
     { kind: "power-card", target: { playerId: "alice", position: 1 }, handVersion: 0 });
 });
 
+test("le 10 révise une sélection encore valide si une réaction fait disparaître le seul échange personnel", () => {
+  const board = withObservedRivals(table(["Q"], undefined, "blind-swap"), ["9", "Q"], ["Q", "Q"]);
+  const state = presentDiscard({ ...board, variants: { ...DEFAULT_VARIANTS, plusMinusOne: true } }, [card("10")], 0);
+  const clock = createBotScheduler(() => 4_000, () => 0);
+  const select = clock.plan(state, 0, "expert")!;
+  const first = select.take()!(state, select.at);
+  assert.equal(first.turn?.power?.selected[0]?.playerId, "bot");
+  const reacted = playTurn(first, "alice", 1, { kind: "reaction", position: 0, reference: 1, handVersion: 0 }, 850);
+  assert.equal(reacted.discardPile.at(-1)?.rank, "9");
+  assert.equal(nextBot(reacted, "expert", () => 0)?.action.kind, "power-clear-selection");
+  const finish = clock.plan(reacted, 850, "expert")!;
+  const reset = finish.take()!(reacted, finish.at);
+  assert.deepEqual(reset.turn?.power?.selected, []);
+  const { first: newFirst, second: newSecond } = chooseSwap(reset, "expert", () => 0, finish.at);
+  assert.equal(newFirst.target.playerId, "alice");
+  assert.equal(newSecond.target.playerId, "bob");
+  const stale = playTurn(reacted, "bot", 1,
+    { kind: "power-card", target: { playerId: "alice", position: 0 }, handVersion: 0 }, finish.at);
+  assert.equal(stale, reacted);
+});
+
+test("Expert suit les cartes déjà connues à travers un échange public sans découvrir les autres", () => {
+  const board = table(["9", "Q"], undefined, "blind-swap");
+  const [bot, alice, bob] = board.players;
+  const [from] = alice.cards;
+  const to = bob.cards[1];
+  const power = { kind: "blind-swap" as const, pendingSwap: true as const,
+    selected: [{ playerId: alice.id, cardId: from.id }, { playerId: bob.id, cardId: to.id }] };
+  const observed = { ...board, players: [{ ...bot, botMemory: [...bot.botMemory!, observeCard(alice, 0)] }, alice, bob] };
+  const moved = resolveBlindSwap({ ...observed, currentPlayerId: alice.id }, power, 500)!;
+  const memory = moved.players[0].botMemory!;
+  assert.deepEqual(memory.find(({ cardId }) => cardId === from.id),
+    { ...observeCard(moved.players[2], 1), followedPublicSwap: true });
+  assert.equal(memory.find(({ cardId }) => cardId === to.id), undefined);
+  const { second } = chooseSwap({ ...moved, currentPlayerId: bot.id }, "expert", () => 0, 500);
+  assert.deepEqual(second.target, { playerId: "bob", position: 1 });
+});
 test("Standard voit deux poses et Expert choisit la chaîne complète puis recalcule sur la nouvelle défausse", () => {
   const base = { ...table(["5", "6", "7", "9", "10"]), currentPlayerId: "alice",
     variants: { ...DEFAULT_VARIANTS, infinitePose: true, plusMinusOne: true } };

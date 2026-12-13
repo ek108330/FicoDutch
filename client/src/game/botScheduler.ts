@@ -1,5 +1,5 @@
 import type { BotDifficulty } from "../../../shared/hubTypes";
-import { getBotReactionCard, getBotReactionDelay, getBotTurnStep, playBotStep } from "./bot.ts";
+import { getBotReactionCard, getBotReactionDelay, getBotTurnDelay, getBotTurnStep, playBotStep } from "./bot.ts";
 import type { GameState } from "./gameTypes";
 import { BOT_REACTION_GRACE_MS } from "./reactions.ts";
 import { dutchAnnouncementRemaining, SWAP_SETTLE_MS } from "./turn.ts";
@@ -69,10 +69,10 @@ export function createBotScheduler(
     const announcement = dutchAnnouncementRemaining(state, now);
     const readyAt = announcement ? now + announcement : 0;
     if (state.cardMotion?.move.kind === "swap") swapSettlesAt = state.cardMotion.at + SWAP_SETTLE_MS;
-    const step = getBotTurnStep(state, difficulty);
-    if (!step) turn = undefined;
+    const delay = getBotTurnDelay(state, difficulty);
+    if (delay === undefined) turn = undefined;
     else if (!turn || !sameTurnStage(turn.state, state)) {
-      turn = { state, at: Math.max(now, readyAt) + step.delay, played: false };
+      turn = { state, at: Math.max(now, readyAt) + delay, played: false };
     } else {
       const previousDeadline = turn.state.turn!.deadline;
       if (state.turn.deadline !== previousDeadline) turn.at += state.turn.deadline - previousDeadline;
@@ -140,7 +140,7 @@ export function createBotScheduler(
         pending.played = true;
         return (latest, time) => {
           if (!sameTurnStage(state, latest)) return latest;
-          const current = getBotTurnStep(latest, difficulty);
+          const current = getBotTurnStep(latest, difficulty, random);
           return current ? playBotStep(latest, current, time) : latest;
         };
       } });

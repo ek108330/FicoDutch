@@ -1,3 +1,5 @@
+import { blindSwapValue } from "./botBlindSwap.ts";
+import { estimatedPoints, handPoints, linkedCards, type KnownHand } from "./botKnowledge.ts";
 import { getCardValue, type CardFace, type CardRank } from "./cards.ts";
 import type { GamePlayer, GameState, Power } from "./gameTypes";
 import { canTargetCard, startPower } from "./powers.ts";
@@ -5,24 +7,7 @@ import type { TurnAction } from "./turn.ts";
 import { matchesDiscard } from "./reactions.ts";
 import type { GameVariants } from "./variants";
 
-export type KnownHand = readonly (CardFace | undefined)[];
 export type StrategicLevel = "standard" | "expert";
-
-export const unknownPoints = 7;
-
-export function estimatedPoints(face: CardFace | undefined) {
-  return face ? getCardValue(face) : unknownPoints;
-}
-
-export function handPoints(hand: KnownHand) {
-  return hand.reduce((sum, face) => sum + estimatedPoints(face), 0);
-}
-
-export function linkedCards(hand: KnownHand, { plusMinusOne, infinitePose }: GameVariants) {
-  if (!plusMinusOne && !infinitePose) return 0;
-  return hand.filter((face, position) => face && hand.some((other, index) =>
-    index !== position && other && matchesDiscard(face.rank, other.rank, plusMinusOne))).length;
-}
 
 type Chain = { count: number; points: number };
 const emptyChain: Chain = { count: 0, points: 0 };
@@ -75,58 +60,10 @@ function handStrength(state: GameState, hand: KnownHand) {
   return handPoints(hand) - linkedCards(hand, state.variants) * (state.variants.infinitePose ? 1.5 : 0.5);
 }
 
-type SwapTarget = { player: GamePlayer; hand: KnownHand; position: number; face: CardFace | undefined };
-
-function chooseBlindSwap(
-  state: GameState, bot: GamePlayer, own: KnownHand, opponents: Opponent[], level: StrategicLevel,
-  selected?: Power["selected"][number],
-) {
-  const eligible = opponents.filter(({ player }) => canTargetCard("blind-swap", bot.id, player.id, state.dutch?.announcerId));
-  const targets = [{ player: bot, hand: own }, ...eligible].flatMap(({ player, hand }) =>
-    hand.flatMap((face, position): SwapTarget[] => face || (player === bot && level === "expert")
-      ? [{ player, hand, position, face }] : []));
-  const scores = new Map(opponents.map(({ player, hand }) => [player.id, handStrength(state, hand)]));
-  const ownStrength = handStrength(state, own);
-  const lead = Math.min(...scores.values()) - ownStrength;
-  const ownPoints = handPoints(own);
-  let best: { target: SwapTarget; gain: number } | undefined;
-
-  for (const [index, first] of targets.entries()) {
-    for (const second of targets.slice(index + 1)) {
-      if (first.player === second.player) continue;
-      const exchangeOwn = first.player === bot;
-      if (!exchangeOwn && level === "standard") continue;
-      const firstSelected = first.player.id === selected?.playerId && first.player.cards[first.position].id === selected?.cardId;
-      const secondSelected = second.player.id === selected?.playerId && second.player.cards[second.position].id === selected?.cardId;
-      if (selected && !firstSelected && !secondSelected) continue;
-
-      const pointGain = estimatedPoints(first.face) - estimatedPoints(second.face);
-      let gain = pointGain;
-      if (level === "expert") {
-        const firstHand = first.hand.map((face, position) => position === first.position ? second.face : face);
-        const secondHand = second.hand.map((face, position) => position === second.position ? first.face : face);
-        const firstStrength = handStrength(state, firstHand);
-        const secondStrength = handStrength(state, secondHand);
-        if (!exchangeOwn && ((firstStrength < scores.get(first.player.id)! && handPoints(firstHand) <= ownPoints) ||
-            (secondStrength < scores.get(second.player.id)! && handPoints(secondHand) <= ownPoints))) continue;
-        const strongest = Math.min(...opponents.map(({ player }) => player === first.player ? firstStrength
-          : player === second.player ? secondStrength : scores.get(player.id)!));
-        gain = strongest - (exchangeOwn ? firstStrength : ownStrength) - lead;
-      }
-      if (gain > (best?.gain ?? 0)) best = { target: firstSelected ? second : first, gain };
-    }
-  }
-  return best;
-}
-
 export function chooseStrategicPower(
   state: GameState, bot: GamePlayer, own: KnownHand, opponents: Opponent[], power: Power, level: StrategicLevel,
 ): TurnAction | undefined {
   const pass: TurnAction = { kind: "power-pass" };
-  if (power.kind === "blind-swap") {
-    const swap = chooseBlindSwap(state, bot, own, opponents, level, power.selected[0]);
-    return swap ? chooseCard(swap.target.player, swap.target.position) : pass;
-  }
   if (power.kind === "look-own" && !power.selected.length) {
     const position = own.findIndex((face) => !face);
     return position >= 0 ? chooseCard(bot, position) : pass;
@@ -168,7 +105,7 @@ function expertDiscardValue(state: GameState, bot: GamePlayer, choice: DiscardCh
   switch (power) {
     case "look-own": powerValue = hand.some((card) => !card) ? 2 : 0; break;
     case "look-other": powerValue = opponents.some(({ hand }) => hand.some((card) => !card)) ? 1.5 : 0; break;
-    case "blind-swap": powerValue = (chooseBlindSwap(state, bot, hand, opponents, "expert")?.gain ?? 0) * 0.6; break;
+    case "blind-swap": powerValue = blindSwapValue(state, bot, hand) * 0.6; break;
     case "look-and-swap": powerValue = Math.max(0, Math.max(...hand.map(estimatedPoints)) - 5) * 0.5; break;
     case "give-card": powerValue = opponents.some(({ hand }) => hand.length <= 1) ? 5 : 3; break;
   }

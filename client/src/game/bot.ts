@@ -1,9 +1,10 @@
 import hubOptions from "../../../shared/hubOptions.json" with { type: "json" };
 import type { BotDifficulty } from "../../../shared/hubTypes";
+import { chooseBotBlindSwap } from "./botBlindSwap.ts";
+import { knownFace, readHand, unknownPoints } from "./botKnowledge.ts";
 import { getCardValue } from "./cards.ts";
-import { canAnnounceDutch, chooseCard, chooseStrategicDiscard, chooseStrategicPower, reactionPlan, unknownPoints, type KnownHand } from "./botStrategy.ts";
+import { canAnnounceDutch, chooseCard, chooseStrategicDiscard, chooseStrategicPower, reactionPlan } from "./botStrategy.ts";
 import type { BotObservation, GamePlayer, GameState, Power, PowerKind } from "./gameTypes";
-import { getHandLayout } from "./handLayout.ts";
 import { observeCard } from "./memorization.ts";
 import { canTargetCard, getPowerView, isPowerTargetLocked } from "./powers.ts";
 import { canReactToDiscard, isDiscardReactionSpent, matchesDiscard } from "./reactions.ts";
@@ -11,17 +12,11 @@ import { playTurn, type TurnAction } from "./turn.ts";
 
 type BotAction = { playerId: string; action: TurnAction };
 type BotStep = BotAction & { delay: number };
+const powerStepDelay = 720;
 
 export function getBotReactionDelay(difficulty: BotDifficulty, random = Math.random) {
   const { minReactionDelay, maxReactionDelay } = hubOptions.botDifficulty[difficulty];
   return minReactionDelay + Math.floor(random() * (maxReactionDelay - minReactionDelay + 1));
-}
-
-function knownFace(bot: GamePlayer, player: GamePlayer, position: number) {
-  if (!bot.botMemory?.length) return undefined;
-  const slot = getHandLayout(player.cards.length, player.handLayout).slots[position];
-  return bot.botMemory.find((card) => card.playerId === player.id && card.slot === slot &&
-    card.cardId === player.cards[position].id)?.face;
 }
 
 function knownPoints(bot: GamePlayer, player: GamePlayer, position: number) {
@@ -37,10 +32,6 @@ function worstPosition(player: GamePlayer) {
   return player.cards.reduce((worst, _, position) =>
     (knownPoints(player, player, position) ?? unknownPoints) > (knownPoints(player, player, worst) ?? unknownPoints)
       ? position : worst, 0);
-}
-
-function readHand(bot: GamePlayer, player = bot): KnownHand {
-  return player.cards.map((_, position) => knownFace(bot, player, position));
 }
 
 function pickOpponentCard(bot: GamePlayer, opponents: GamePlayer[], kind: PowerKind, protectedId?: string) {
@@ -75,11 +66,10 @@ function playPower(state: GameState, bot: GamePlayer, opponents: GamePlayer[], w
   }
 
   const target = pickOpponentCard(bot, opponents, kind, state.dutch?.announcerId);
-  if (!target || ((kind === "blind-swap" || kind === "look-and-swap") && !bot.cards.length)) return pass;
+  if (!target || (kind === "look-and-swap" && !bot.cards.length)) return pass;
   if (kind === "look-other") return chooseCard(target.player, target.position);
   const ownPosition = selected.length ? bot.cards.findIndex(({ id }) => id === selected[0].cardId) : worst;
-  if (!bot.cards[ownPosition] || (kind === "blind-swap" &&
-    (knownPoints(bot, bot, ownPosition) ?? unknownPoints) <= (target.points ?? unknownPoints))) return pass;
+  if (!bot.cards[ownPosition]) return pass;
   return selected.length ? chooseCard(target.player, target.position) : chooseCard(bot, worst);
 }
 
@@ -99,12 +89,25 @@ export function getBotReactionCard(state: GameState, bot: GamePlayer, difficulty
   });
 }
 
-export function getBotTurnStep(state: GameState, difficulty: BotDifficulty = "easy"): BotStep | null {
+function activeBot(state: GameState) {
   const { turn } = state;
-  if (state.phase !== "playing" || !turn || turn.finalReaction || turn.completed || turn.power?.pendingSwap) return null;
-  const bot = state.players.find(({ id, isBot, hasLeft }) => id === state.currentPlayerId && isBot && !hasLeft);
-  if (!bot) return null;
+  if (state.phase !== "playing" || !turn || turn.finalReaction || turn.completed || turn.power?.pendingSwap) return;
+  return state.players.find(({ id, isBot, hasLeft }) => id === state.currentPlayerId && isBot && !hasLeft);
+}
+
+export function getBotTurnDelay(state: GameState, difficulty: BotDifficulty) {
+  if (state.turn?.power?.kind === "blind-swap") return activeBot(state) ? powerStepDelay : undefined;
+  return getBotTurnStep(state, difficulty)?.delay;
+}
+
+export function getBotTurnStep(state: GameState, difficulty: BotDifficulty = "easy", random = Math.random): BotStep | null {
+  const { turn } = state;
+  const bot = activeBot(state);
+  if (!bot || !turn) return null;
   const playerId = bot.id;
+  if (turn.power?.kind === "blind-swap") {
+    return { playerId, delay: powerStepDelay, action: chooseBotBlindSwap(state, bot, difficulty, turn.power.selected[0], random) };
+  }
   const opponents = state.players.filter(({ id, hasLeft }) => id !== playerId && !hasLeft)
     .sort((a, b) => a.cards.length - b.cards.length || estimatedScore(bot, a) - estimatedScore(bot, b) || a.totalScore - b.totalScore);
   const strategic = difficulty === "standard" || difficulty === "expert";
@@ -112,7 +115,7 @@ export function getBotTurnStep(state: GameState, difficulty: BotDifficulty = "ea
   if (turn.power) {
     const action = strategic ? chooseStrategicPower(state, bot, readHand(bot),
       opponents.map((player) => ({ player, hand: readHand(bot, player) })), turn.power, difficulty) : undefined;
-    return { playerId, action: action ?? playPower(state, bot, opponents, worst, turn.power), delay: 720 };
+    return { playerId, action: action ?? playPower(state, bot, opponents, worst, turn.power), delay: powerStepDelay };
   }
   if (!turn.drawnCard) return {
     playerId, delay: 650,

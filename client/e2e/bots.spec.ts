@@ -173,6 +173,62 @@ const timingScenarios = [
   { level: "débutant", sample: 0.65, reactionDelay: 3_300, turnDelay: 2_820 },
 ];
 
+const blindSwapScenarios = [
+  { level: "facile", viewport: { width: 360, height: 640 }, mobile: true },
+  { level: "standard", viewport: { width: 360, height: 780 }, mobile: true },
+  { level: "expert", viewport: { width: 360, height: 800 }, mobile: true },
+  { level: "débutant", viewport: { width: 640, height: 360 }, mobile: true },
+  { level: "expert", viewport: { width: 1280, height: 720 }, mobile: false },
+];
+
+for (const { level, viewport, mobile } of blindSwapScenarios) {
+  test(`le 10 du bot ${level} échange entre adversaires à six places (${viewport.width}×${viewport.height})`,
+    async ({ browser, baseURL }, testInfo) => {
+      test.setTimeout(45_000);
+      const page = await browser.newPage({ baseURL, viewport, deviceScaleFactor: mobile ? 3 : 1, hasTouch: mobile, isMobile: mobile });
+      try {
+        await openLobby(page, `Échange${level}${viewport.height}`);
+        await page.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+        const roster = page.getByRole("list", { name: "Joueurs présents" });
+        for (let count = 2; count <= 6; count++) {
+          await page.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
+          await expect(roster.getByRole("listitem")).toHaveCount(count);
+        }
+        await showHubOptions(page);
+        for (const previous of ["facile", "standard", "expert", "débutant"]) {
+          if (previous === level) break;
+          await page.getByRole("button", { name: `Bot ${previous}`, exact: true }).click();
+        }
+        await expect(page.getByRole("button", { name: `Bot ${level}`, exact: true })).toBeVisible();
+        await page.evaluate(() => {
+          // Bot 5 voit un Roi noir et un As, puis pioche le 10.
+          const positions = new Map([[46, 38], [40, 39], [27, 22]]);
+          let slot = 51;
+          Math.random = () => {
+            const current = slot--;
+            return current >= 1 ? ((positions.get(current) ?? current) + 0.5) / (current + 1) : 0.999;
+          };
+        });
+        const bot = await roster.getByRole("listitem").last().locator("strong").innerText();
+        await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
+        await expect(activeTurn(page)).toHaveText(`${bot} joue`, { timeout: 28_000 });
+        await expect(discard(page)).toHaveAccessibleName("Défausse, 10 de carreau");
+        const table = page.locator(".game-table");
+        const selected = table.locator('[data-exchange-selected="true"]');
+        await expect(selected).toHaveCount(2);
+        await expect(table.locator('.is-active-player [data-exchange-selected="true"]')).toHaveCount(0);
+        expect(await selected.evaluateAll((cards) => new Set(cards.map((card) =>
+          card.closest("[data-hand-player]")?.getAttribute("data-hand-player"))).size)).toBe(2);
+        await expectScreenFits(page);
+        await page.screenshot({ path: testInfo.outputPath("10-echange-entre-adversaires.png") });
+        await expectLocalTurn(page, 8_000);
+        await expect(drawDeck(page)).toBeEnabled();
+      } finally {
+        await page.close();
+      }
+    });
+}
+
 const strategyScenarios = [
   { name: "standard-portrait", expert: false, viewport: { width: 360, height: 640 }, mobile: true },
   { name: "expert-portrait", expert: true, viewport: { width: 360, height: 780 }, mobile: true },
