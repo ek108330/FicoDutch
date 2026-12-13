@@ -10,7 +10,7 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     await expect(page).toHaveTitle("NokNokDutch");
     await expect(page.locator(".home-page")).toHaveCSS("background-color", "rgb(16, 47, 41)");
     const logo = page.getByRole("img", { name: "NokNokDutch", exact: true });
-    await expect(logo).toHaveAttribute("src", "/noknokdutch-logo-transparent.png");
+    await expect(logo).toHaveAttribute("src", /\/noknokdutch-logo-transparent(?:-[\w-]+)?\.png$/);
     await expect(logo).toHaveJSProperty("naturalWidth", 864);
     await expect(logo).toHaveJSProperty("naturalHeight", 335);
     const [backgroundAlpha, cardAlpha] = await logo.evaluate((element) => {
@@ -171,7 +171,7 @@ test("l’accueil et le Hub tiennent à l’écran et les règles peuvent défil
     const back = table.locator(".position-bottom .playing-card.face-down .card-back-pattern > span").first();
     await expect(back).toBeVisible();
     await expect.poll(() => back.evaluate((element) => getComputedStyle(element, "::after").maskImage))
-      .toContain("/card-back-crowned-spade.svg");
+      .toMatch(/\/card-back-crowned-spade(?:-[\w-]+)?\.svg/);
     await expect.poll(() => back.evaluate((element) => getComputedStyle(element, "::after").backgroundColor))
       .toBe("rgb(255, 218, 81)");
     await expectScreenFits(page);

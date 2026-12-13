@@ -18,7 +18,7 @@ export async function observeAudio(page: Page) {
     (window as AudioTestWindow).audioObservation = observation;
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
-      observation.music = this;
+      if (!this.src.startsWith("data:audio/wav;")) observation.music = this;
       return play.call(this);
     };
     const createMediaSource = AudioContext.prototype.createMediaElementSource;
@@ -47,7 +47,7 @@ export async function observeAudio(page: Page) {
     const fetchResource = window.fetch;
     window.fetch = async (...args) => {
       const response = await fetchResource(...args);
-      if (!new URL(response.url).pathname.startsWith("/audio/")) return response;
+      if (!/\/audio\/[^/]+\.mp3$/.test(new URL(response.url).pathname)) return response;
       const read = response.arrayBuffer.bind(response);
       response.arrayBuffer = async () => {
         const bytes = await read();
@@ -84,7 +84,7 @@ export function musicState(page: Page) {
   return page.evaluate(() => {
     const music = (window as AudioTestWindow).audioObservation.music;
     return {
-      track: music?.currentSrc ? new URL(music.currentSrc).pathname.split("/").at(-1) : undefined,
+      track: music?.dataset.trackSource ? new URL(music.dataset.trackSource, location.href).pathname.split("/").at(-1) : undefined,
       loop: music?.loop,
       playing: !!music && !music.paused && music.currentTime > 0,
     };

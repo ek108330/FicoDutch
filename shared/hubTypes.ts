@@ -30,6 +30,7 @@ export type HubJoinRequest = Pick<HubPlayer, "id" | "pseudo" | "avatarStyle" | "
 export type Hub = {
   id: string;
   tracked?: true;
+  authoritative?: true;
   name: string;
   creatorAvatar?: { id: string; style?: number; photoId?: string; initials?: string };
   isPrivate?: true;

@@ -232,6 +232,19 @@ input {
   width: min(100%, var(--home-panel-width, 490px));
 }
 
+.home-offline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem;
+  flex-wrap: wrap;
+}
+
+.home-offline p {
+  margin: 0;
+  font-weight: 700;
+}
+
 .home-footer {
   display: grid;
   justify-items: center;
@@ -5108,7 +5121,7 @@ body[data-personal-theme] .hub-management:is(.table-management-panel, .home-them
   aspect-ratio: 5 / 6;
   color: #ffda51;
   background-color: currentColor;
-  mask: url("/card-back-crowned-spade.svg") center / contain no-repeat;
+  mask: url("./assets/card-back-crowned-spade.svg?no-inline") center / contain no-repeat;
 }
 
 .game-table .playing-card.face-down:is([data-selected="true"], [data-exchange-selected="true"], [data-look-card], [data-memorized]) .card-back-pattern > span::after {

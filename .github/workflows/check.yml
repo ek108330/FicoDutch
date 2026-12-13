@@ -33,6 +33,8 @@ jobs:
         working-directory: client
       - run: npm --prefix client run test:e2e
       - run: npm --prefix client run test:e2e:accounts
+      - run: npx playwright test --config playwright.offline.config.ts
+        working-directory: client
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

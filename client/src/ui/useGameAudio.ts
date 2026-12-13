@@ -28,9 +28,13 @@ export type PlayAudioCue = (kind: AudioCue, getOffset?: () => number) => (() => 
 const musicKey = "ficodutch-music-volume";
 const effectsKey = "ficodutch-effects-volume";
 const soundKey = "ficodutch-game-sound";
-const audioPath = `${import.meta.env.BASE_URL}audio/`;
+const audioFiles = import.meta.glob<string>("../assets/audio/*.mp3", {
+  eager: true, import: "default", query: "?url&no-inline",
+});
+const audioSource = (name: string) => audioFiles[`../assets/audio/${name}`];
 const scoreOpusType = 'audio/webm; codecs="opus"';
-const scoreFallback = `${audioPath}${musicTracks.score[0]}?v=2`;
+const scoreFallback = audioSource(musicTracks.score[0]);
+const silentAudio = "data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YRAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const musicFadeSeconds = 0.3;
 const maximumMusicGain = 0.5;
 type Tone = readonly [from: number, to: number, seconds: number, peak: number];
@@ -96,15 +100,15 @@ function createAudio() {
   const state = { context, music, fade, musicGain, effectsGain, foreground: true, musicScene: null as MusicScene | null,
     requestedScene: "menu" as MusicScene, switchTimer: undefined as number | undefined,
     selection: 0, scoreOpus: undefined as string | undefined,
+    musicRequest: undefined as AbortController | undefined, objectUrl: undefined as string | undefined,
+    mediaPermission: "unknown" as "unknown" | "checking" | "granted" | "blocked",
     previousTracks: new Map<MusicScene, string>(), buffers: new Map<AudioCue, Promise<AudioBuffer | null>>() };
   music.addEventListener("playing", () => {
     if (!state.foreground || document.hidden) music.pause();
     else if (state.switchTimer === undefined) fadeMusic(state, 1);
   });
   music.addEventListener("error", () => {
-    if (!state.scoreOpus || music.getAttribute("src") !== state.scoreOpus) return;
-    music.src = scoreFallback;
-    playMusic(state);
+    if (state.scoreOpus && music.dataset.trackSource === state.scoreOpus) loadMusic(state, scoreFallback, state.selection);
   });
   return state;
 }
@@ -161,6 +165,38 @@ function playMusic(state: ReturnType<typeof createAudio>) {
   }
 }
 
+function stopMusicLoad(state: ReturnType<typeof createAudio>) {
+  state.musicRequest?.abort();
+  state.musicRequest = undefined;
+  state.music.pause();
+  state.music.removeAttribute("src");
+  delete state.music.dataset.trackSource;
+  state.music.load();
+  if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+  state.objectUrl = undefined;
+}
+
+function loadMusic(state: ReturnType<typeof createAudio>, source: string, selection: number) {
+  if (state.selection !== selection) return;
+  stopMusicLoad(state);
+  const controller = new AbortController();
+  state.musicRequest = controller;
+  function ready(blob?: Blob) {
+    if (controller.signal.aborted || state.selection !== selection) return;
+    state.musicRequest = undefined;
+    state.objectUrl = blob && URL.createObjectURL(blob);
+    state.music.dataset.trackSource = source;
+    state.music.src = state.objectUrl ?? source;
+    playMusic(state);
+  }
+  // A complete response can be reused on the next launch, including by Chrome's media player.
+  void fetch(source, { cache: import.meta.env.PROD ? "force-cache" : "default", signal: controller.signal })
+    .then((response) => {
+      if (!response.ok) throw new Error("Musique indisponible");
+      return response.blob();
+    }).then(ready, () => ready());
+}
+
 function switchMusic(state: ReturnType<typeof createAudio>) {
   const { music, requestedScene, previousTracks } = state;
   const selection = ++state.selection;
@@ -173,22 +209,14 @@ function switchMusic(state: ReturnType<typeof createAudio>) {
   state.fade.gain.setValueAtTime(0, state.context.currentTime);
   music.loop = requestedScene !== "score";
   if (requestedScene === "score" && music.canPlayType(scoreOpusType)) {
-    music.pause();
-    music.removeAttribute("src");
-    music.load();
-    function selectScore(source: string) {
-      if (state.selection !== selection) return;
-      music.src = source;
-      playMusic(state);
-    }
+    stopMusicLoad(state);
     void import("../assets/score-the-battle.webm?url").then(({ default: source }) => {
       state.scoreOpus = source;
-      selectScore(source);
-    }, () => selectScore(scoreFallback));
+      loadMusic(state, source, selection);
+    }, () => loadMusic(state, scoreFallback, selection));
     return;
   }
-  music.src = requestedScene === "score" ? scoreFallback : audioPath + track;
-  playMusic(state);
+  loadMusic(state, requestedScene === "score" ? scoreFallback : audioSource(track), selection);
 }
 
 function syncMusic(state: ReturnType<typeof createAudio>, scene: MusicScene, volume: number, gesture = false) {
@@ -201,6 +229,24 @@ function syncMusic(state: ReturnType<typeof createAudio>, scene: MusicScene, vol
     return;
   }
   if (!gesture && context.state !== "running") return;
+  if (gesture || navigator.userActivation?.hasBeenActive) state.mediaPermission = "granted";
+  if (state.mediaPermission !== "granted") {
+    if (state.mediaPermission === "unknown") {
+      state.mediaPermission = "checking";
+      // Some browsers allow AudioContext but block media playback until a gesture.
+      // Check with a silent frame so a blocked launch does not download the music.
+      const probe = new Audio(silentAudio);
+      void probe.play().then(() => {
+        probe.pause();
+        if (state.mediaPermission !== "checking") return;
+        state.mediaPermission = "granted";
+        if (context.state === "running" && state.foreground && !document.hidden && state.musicGain.gain.value > 0) switchMusic(state);
+      }, () => {
+        if (state.mediaPermission === "checking") state.mediaPermission = "blocked";
+      });
+    }
+    return;
+  }
 
   if (scene === state.musicScene) {
     if (state.switchTimer !== undefined) {
@@ -223,7 +269,7 @@ function syncMusic(state: ReturnType<typeof createAudio>, scene: MusicScene, vol
 function prepareCue(audio: ReturnType<typeof createAudio>, kind: AudioCue) {
   const existing = audio.buffers.get(kind);
   if (existing) return existing;
-  const request = fetch(audioPath + cues[kind]).then((response) => {
+  const request = fetch(audioSource(cues[kind])).then((response) => {
     if (!response.ok) throw new Error("Audio indisponible");
     return response.arrayBuffer();
   }).then((bytes) => audio.context.decodeAudioData(bytes)).catch(() => {
@@ -315,9 +361,7 @@ export function useGameAudio(scene: MusicScene, inHub: boolean) {
     if (!state) return;
     state.selection++;
     cancelMusicSwitch(state);
-    state.music.pause();
-    state.music.removeAttribute("src");
-    state.music.load();
+    stopMusicLoad(state);
     void state.context.close().catch(() => {});
     audio.current = null;
   }, []);

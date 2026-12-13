@@ -6,6 +6,7 @@ const { ratingProtectionMs } = require("../shared/accountTiming.json");
 const { createReadCache } = require("./readCache");
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const WEEK_MS = 7 * DAY_MS;
+const invalidOfflineMatch = Symbol("invalid offline match");
 const playerRanking = `
   SELECT a.id, a.display_name AS name, s.matches, s.rounds, s.rn AS rating,
     a.registered_at + ${ratingProtectionMs} AS "ratingAt",
@@ -114,7 +115,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
     `, [id, starting, JSON.stringify(records)]);
   }
 
-  async function register(hub, now = Date.now(), botDifficulties) {
+  async function register(hub, now = Date.now(), botDifficulties, strict = false) {
     const id = matchId(hub);
     return db.transaction(async (tx) => {
       const checkpoint = hub.isUnranked || botDifficulties ? { status: "interrupted", partial: true, rounds: 0, awards: {},
@@ -122,8 +123,11 @@ function createMatchStore(db, onRewards, onRankingChange) {
           ...(isBot ? { botAlias: true } : accountId && { accountId }), rounds: 0, wins: 0, scoreSum: 0, bestScore: null, dutch: 0, dutchWon: 0,
           reactions: 0, penalties: 0, exchanges: 0 })),
         ...(hub.isUnranked && { includesUnranked: true }), ...(botDifficulties && { botDifficulties }) } : null;
-      await tx.query("INSERT INTO matches (id, started_at, checkpoint_at, checkpoint) VALUES ($1, $2, $2, $3) ON CONFLICT DO NOTHING", [id, now, checkpoint]);
+      const { rows } = await tx.query(`INSERT INTO matches (id, started_at, checkpoint_at, checkpoint)
+        VALUES ($1, $2, $2, $3) ON CONFLICT DO NOTHING RETURNING id`, [id, now, checkpoint]);
+      if (strict && !rows.length) return false;
       await addSeats(tx, id, hub.players, true);
+      return true;
     });
   }
 
@@ -278,6 +282,88 @@ function createMatchStore(db, onRewards, onRankingChange) {
       onRewards?.(rewardUpdates);
     }
     return saved;
+  }
+
+  async function importOffline(account, raw, now = Date.now()) {
+    const { id, startedAt, endedAt, players, ownerId, rounds, report, status } = raw ?? {};
+    if (ownerId !== account.id || !matchPattern.test(typeof id === "string" ? id : "") ||
+        !Number.isSafeInteger(startedAt) || startedAt <= 0 ||
+        !Number.isSafeInteger(endedAt) || endedAt < startedAt || endedAt > now + 60_000 || startedAt > now ||
+        !Array.isArray(players) || players.length < 2 || players.length > 6 ||
+        !Array.isArray(rounds) || rounds.length < 1 || rounds.length > 1000 || report?.rounds !== rounds.length ||
+        !["finished", "interrupted"].includes(status)) return false;
+    const roster = new Set(players.map((player) => player?.id));
+    if (roster.size !== players.length || players.some((player) => !uuidPattern.test(player?.id ?? "") ||
+        (player.isBot !== undefined && player.isBot !== true)) || players.filter(({ isBot }) => !isBot).length !== 1) return false;
+    const seats = players.map(({ id: seatId, pseudo, isBot }, index) => ({
+      id: seatId, pseudo: isBot ? typeof pseudo === "string" && pseudo.trim().slice(0, 40) || `Bot ${index}` : account.name,
+      isBot, accountId: isBot ? undefined : account.id,
+    }));
+    let previous = 0;
+    const starts = new Map();
+    const skipped = new Set();
+    const totals = new Map(seats.map(({ id }) => [id, { rounds: 0, wins: 0, scoreSum: 0, bestScore: null }]));
+    for (const round of rounds) {
+      if (!Number.isSafeInteger(round?.number) || round.number <= previous || round.number > 1000 ||
+          !Array.isArray(round.scores) || round.scores.length !== seats.length ||
+          new Set(round.scores.map((score) => score?.id)).size !== seats.length ||
+          round.scores.some((score) => !totals.has(score?.id) || !integer(score.score) || score.left !== false)) return false;
+      for (let missing = previous + 1; missing < round.number; missing++) skipped.add(missing);
+      starts.set(round.number, startedAt);
+      previous = round.number;
+      const best = Math.min(...round.scores.map(({ score }) => score));
+      const fewest = Math.min(...round.scores.filter(({ score }) => score === best).map(({ remainingCards }) => remainingCards ?? 0));
+      for (const { id, score, remainingCards } of round.scores) {
+        const total = totals.get(id);
+        total.rounds++;
+        if (score === best && (best !== 0 || (remainingCards ?? 0) === fewest)) total.wins++;
+        total.scoreSum += score;
+        total.bestScore = Math.min(total.bestScore ?? score, score);
+      }
+    }
+    if (!Array.isArray(report.players) || report.players.length !== seats.length ||
+        new Set(report.players.map((player) => player?.id)).size !== seats.length ||
+        report.players.some((player) => !totals.has(player?.id))) return false;
+    const standings = [...totals.values()].map(({ scoreSum }) => scoreSum).sort((a, b) => a - b);
+    const normalized = { ...report, players: report.players.map((player) => ({
+      ...player, ...totals.get(player.id),
+      ...(status === "finished" && { total: totals.get(player.id).scoreSum,
+        rank: standings.indexOf(totals.get(player.id).scoreSum) + 1,
+        eligible: !seats.find(({ id: seatId }) => seatId === player.id).isBot }),
+    })) };
+
+    try {
+      const unlocked = [];
+      let updated = false;
+      const saved = await db.transaction(async (tx) => {
+        await tx.query(`INSERT INTO matches (id, started_at, checkpoint_at, offline_owner_id)
+          VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [id, startedAt, now, account.id]);
+        const { rows: [existing] } = await tx.query(
+          "SELECT offline_owner_id, ended_at FROM matches WHERE id = $1 FOR UPDATE", [id]);
+        if (existing?.offline_owner_id !== account.id) return false;
+        if (existing.ended_at !== null) return true;
+        await addSeats(tx, id, seats, true);
+        const localDb = { query: tx.query.bind(tx), transaction: (work) => work(tx) };
+        for (let offset = 0; offset < rounds.length; offset += 20) {
+          const batch = await recordRatedRounds(localDb, id, rounds.slice(offset, offset + 20), endedAt, starts, undefined, skipped, "local");
+          if (!batch) throw invalidOfflineMatch;
+          unlocked.push(...batch.rewards.unlocked);
+        }
+        const store = createMatchStore(localDb);
+        if (!await store.finish(id, status, normalized, Math.min(endedAt, now))) throw invalidOfflineMatch;
+        updated = true;
+        return true;
+      });
+      if (updated) {
+        onRankingChange?.();
+        invalidateRewardReads(db, [account.id], unlocked.length > 0);
+        onRewards?.({ updated: [account.id], unlocked });
+      }
+      return saved;
+    } catch (error) {
+      if (error === invalidOfflineMatch) return false;
+      throw error;
+    }
   }
 
   async function getMatch(id, accountId, guestToken) {
@@ -548,9 +634,17 @@ function createMatchStore(db, onRewards, onRankingChange) {
     });
   }
 
-  return { register, addSeat: (id, seat) => addSeats(db, id, [seat]), replaceBotSeat,
+  async function takeOver(id, nextRound) {
+    const result = await db.query(`UPDATE matches SET server_from_round = $2
+      WHERE id = $1 AND ended_at IS NULL AND (server_from_round IS NULL OR server_from_round = $2)
+      RETURNING server_from_round`, [id, nextRound]);
+    return result.rows.length === 1;
+  }
+
+  return { register, importOffline, takeOver, addSeat: (id, seat) => addSeats(db, id, [seat]), replaceBotSeat,
     hasSeat, nameReserved, checkpoint, finish, recordDeparture, getRating,
-    recordRounds: (id, rounds, now, starts, names, unranked) => recordRatedRounds(db, id, rounds, now, starts, names, unranked), reportHistory,
+    recordRounds: (id, rounds, now, starts, names, unranked, source) =>
+      recordRatedRounds(db, id, rounds, now, starts, names, unranked, source), reportHistory,
     getMatch, getRatingMovements, getTableSummary, getProfile, listPlayers, getRoundTotals, listSortedPlayers, listMatches, staleMatches };
 }
 
@@ -575,6 +669,14 @@ function mountMatchRoutes(app, store, readAccount, acceptsOrigin, tournamentProf
       return response.status(400).json({ error: "Page d’historique invalide." });
     }
     response.json(await store.listMatches(session.account.id, cursor.length ? { date: Number(cursor[0]), id: cursor[1] } : null));
+  });
+  app.post("/api/matches/offline", async (request, response) => {
+    response.set("Cache-Control", "no-store");
+    if (!request.headers.origin || !acceptsOrigin(request.headers.origin)) return response.status(403).json({ error: "Origine non autorisée." });
+    const session = await readAccount(request.headers);
+    if (!session) return response.status(401).json({ error: "Connecte-toi pour enregistrer ces parties." });
+    if (!await store.importOffline(session.account, request.body)) return response.status(422).json({ error: "Résultats incohérents." });
+    response.json({ saved: true });
   });
   app.get("/api/matches/:id", async (request, response) => {
     const session = await readAccount(request.headers);

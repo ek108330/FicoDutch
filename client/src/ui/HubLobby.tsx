@@ -22,6 +22,7 @@ type Props = {
   connected: boolean;
   awaitingPeers: boolean;
   usingRelay: boolean;
+  offline?: boolean;
   isHost: boolean;
   canStart: boolean;
   navigate: (path: string) => void;
@@ -109,7 +110,7 @@ function AdmissionQueue({ requests, connected, onDecision }: {
   );
 }
 
-export default function HubLobby({ hub, playerId, connected, awaitingPeers, usingRelay, isHost, canStart, navigate, friendDirectory,
+export default function HubLobby({ hub, playerId, connected, awaitingPeers, usingRelay, offline, isHost, canStart, navigate, friendDirectory,
   onStart, onAddBot, onLeave, onUpdate, onCycleBotDifficulty, onRemove, onDecision }: Props) {
   const theme = usePersonalTheme();
   const playerActionsTitle = useId();
@@ -136,7 +137,7 @@ export default function HubLobby({ hub, playerId, connected, awaitingPeers, usin
     return () => window.removeEventListener("ficodutch:back", closePlayerActions);
   }, []);
 
-  return <div className="lobby-layout" ref={layout}>
+  return <div className="lobby-layout" data-offline={offline || undefined} ref={layout}>
     <section className="home-panel lobby-panel" aria-labelledby="lobby-title">
       <header className="lobby-heading">
         <h1 id="lobby-title">{hub.name}</h1>
@@ -204,9 +205,9 @@ export default function HubLobby({ hub, playerId, connected, awaitingPeers, usin
             })}
           </ul>
         </div>
-        {hub.isPrivate && <AdmissionQueue requests={hub.joinRequests ?? []} connected={connected}
+        {!offline && hub.isPrivate && <AdmissionQueue requests={hub.joinRequests ?? []} connected={connected}
           onDecision={isHost ? onDecision : undefined} />}
-        <LobbyChat key={hub.id} hubId={hub.id} connected={connected} playerId={playerId} players={hub.players} />
+        {!offline && <LobbyChat key={hub.id} hubId={hub.id} connected={connected} playerId={playerId} players={hub.players} />}
       </div>
       <footer className="lobby-footer">
         {awaitingPeers && <PlayerConnectionNotice />}

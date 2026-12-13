@@ -10,12 +10,29 @@ android {
         applicationId 'io.github.ek108330.ficodutch'
         minSdk 29
         targetSdk 36
-        versionCode 11
-        versionName '1.0.10'
+        versionCode 12
+        versionName '1.0.11'
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/game'))
 }
+
+def buildOfflineGame = tasks.register('buildOfflineGame', Exec) {
+    def npm = System.getProperty('os.name').startsWith('Windows') ? ['cmd', '/c', 'npm'] : ['npm']
+    workingDir = rootProject.projectDir.parentFile
+    commandLine npm + ['--prefix', 'client', 'run', 'build:android']
+    inputs.files(fileTree('../../client/src'), fileTree('../../client/public'), fileTree('../../shared'),
+        file('../../client/index.html'), file('../../client/vite.config.ts'), file('../../client/package-lock.json'))
+    inputs.property('gameRevision', providers.exec {
+        workingDir = rootProject.projectDir.parentFile
+        commandLine 'git', 'rev-parse', 'HEAD'
+    }.standardOutput.asText.map { it.trim() })
+    outputs.dir(layout.buildDirectory.dir('generated/game/offline'))
+}
+
+tasks.named('preBuild').configure { dependsOn(buildOfflineGame) }

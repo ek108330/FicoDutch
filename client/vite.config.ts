@@ -12,7 +12,9 @@ function buildRevision() {
   }
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  ...(mode === "android" && { base: "/__noknok_offline__/",
+    build: { outDir: "../android/app/build/generated/game/offline", emptyOutDir: true } }),
   define: { __BUILD_REVISION__: JSON.stringify(buildRevision()) },
-});
+}));

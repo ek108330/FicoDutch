@@ -27,6 +27,10 @@
   min-height: 100%;
 }
 
+.lobby-layout[data-offline] {
+  min-height: 0;
+}
+
 .lobby-layout .lobby-panel {
   display: flex;
   flex: 1 0 auto;

@@ -46,7 +46,7 @@ function snapshot(page) {
     .map(({ name, transferSize, encodedBodySize, decodedBodySize, entryType }) => {
       const path = new URL(name).pathname;
       const type = entryType === "navigation" ? "html" : /\.(?:js|css)$/.test(path) ? "code" :
-        /score-the-battle|\/(?:menu-|game-)/.test(path) ? "music" : path.startsWith("/audio/") ? "effects" :
+        /score-the-battle|\/(?:menu-|game-)/.test(path) ? "music" : /\.mp3$/.test(path) ? "effects" :
           /\.(?:webp|png|svg|ico|jpe?g)$/.test(path) ? "images" : "other";
       return { path, type, transferSize, encodedBodySize, decodedBodySize };
     }));

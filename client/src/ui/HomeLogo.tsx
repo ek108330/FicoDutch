@@ -1,6 +1,5 @@
 import { GAME_CONFIG } from "../config/gameConfig";
-
-const logoSource = "/noknokdutch-logo-transparent.png";
+import logoSource from "../assets/noknokdutch-logo-transparent.png";
 
 export default function HomeLogo() {
   return (

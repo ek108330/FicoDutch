@@ -72,6 +72,7 @@ type RoundScreenProps = {
   pause: { reason: "host" | "transfer" | "local" | "manual"; deadline?: number; startedAt?: number } | null;
   onTogglePause?: () => void;
   practice?: boolean;
+  remoteEngine?: boolean;
   tournamentLabel?: string;
 };
 
@@ -92,7 +93,7 @@ export default function RoundScreen({
   hubId, gameNumber = 1, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, botDifficulty, botDifficultyLabel, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
   peers, updateHostRound, onStartNextRound, nextRoundLocked, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariants, resultsRound, seatingFriends,
-  friendDirectory, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice, tournamentLabel,
+  friendDirectory, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice, tournamentLabel, remoteEngine,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
   const theme = usePersonalTheme();
@@ -120,7 +121,7 @@ export default function RoundScreen({
   const manualPause = pause?.reason === "manual" ? pause : null;
   const turn = useRoundTurn({ hubId, gameNumber, hostId, playerId, members, firstDeadline, gameFinished,
     hostRound, botDifficulty, peers, updateHostRound, onStartNextRound,
-    now: manualPause?.startedAt ?? now, paused, resultsRound, seatingFriends, practice, clockVersion });
+    now: manualPause?.startedAt ?? now, paused, resultsRound, seatingFriends, practice, clockVersion, remoteEngine });
   const { scene, deadline, spectating, receive: receiveTurn } = turn;
   const phase = scene?.phase;
   const latency = useNetworkLatency(connected && !practice && !!phase && phase !== "results");
@@ -138,7 +139,7 @@ export default function RoundScreen({
   const revealed = memorized.filter(({ position }) => localMemory.visible.includes(position));
   const limit = memorizationLimit(scene?.phase === "memorization" && scene.sixCards);
   const memorizing = phase === "memorization" && turn.remaining > 0;
-  const connectionReady = playerId === hostId ? !!hostRound : hostConnected;
+  const connectionReady = remoteEngine || playerId !== hostId ? hostConnected : !!hostRound;
   const canSelect = !spectating && !paused && !turn.waitingForClock && memorizing && connectionReady;
   const finished = !paused && scene?.phase === "results" && !!scene.result.gameWinnerIds.length;
   const ticking = !finished || !!turn.finalMotion || restartDeadline !== undefined;

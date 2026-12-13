@@ -368,12 +368,14 @@ function relayLobbyMessage(socketId, request, now = Date.now()) {
 }
 
 function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, avatarPhotoId, rating, identity = {}) {
-  if (findPlayerHub(socketId) || !accountId && guestNameInUse(pseudo)) return null;
+  const local = identity.localHub;
+  if (findPlayerHub(socketId) || local && hubs.has(local.id) || !accountId && guestNameInUse(pseudo)) return null;
   const host = newPlayer(socketId, pseudo, true, accountId, avatarStyle, avatarPhotoId);
+  if (local) host.id = local.hostId;
   host.rating = rating;
   Object.assign(host, { ratingAt: identity.ratingAt, initials: identity.initials, guestExpiresAt: identity.guestExpiresAt });
   const hub = {
-    id: randomUUID(),
+    id: local?.id ?? randomUUID(),
     ...(tracked && { tracked: true }),
     name: `Hub de ${pseudo}`,
     ...((accountId || identity.initials) && { creatorAvatar: { id: accountId ?? identity.guestId, style: avatarStyle,
@@ -395,6 +397,24 @@ function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, av
   };
   hubs.set(hub.id, hub);
   attachSocket(hub, host, socketId);
+  if (local) {
+    updateHubSettings(socketId, local);
+    if (botLevels.includes(local.botDifficulty)) hub.botDifficulty = local.botDifficulty;
+    hub.gameNumber = local.gameNumber;
+    hub.createdAt = local.createdAt;
+    for (const bot of local.bots) {
+      addHubBot(socketId, hub.id, tracked);
+      hub.players.at(-1).id = bot.id;
+    }
+    if (local.round) {
+      hub.gameStarted = true;
+      hub.memorizationEndsAt = Date.now();
+      publishedVariantRounds.set(hub, local.round);
+      if (local.results) hub.resultsRound = local.round;
+      rememberBots(hub);
+      rememberBotDifficulty(hub, local.round);
+    }
+  }
   return membership(hub, host);
 }
 
@@ -587,7 +607,7 @@ function resumeHub(socketId, request, now = Date.now(), accountId) {
   const hub = hubs.get(hubId);
   const player = hub?.players.find((entry) => entry.token === token);
   if (!player || (player.accountId && player.accountId !== accountId) || (hub.hostPause && now >= hub.hostPause.until) ||
-      (player.isHost && hub.gameStarted && hasHostState !== true && !hub.hostPause?.transfer)) return null;
+      (player.isHost && hub.gameStarted && !hub.authoritative && hasHostState !== true && !hub.hostPause?.transfer)) return null;
 
   const current = findPlayerHub(socketId);
   if (current && current.player !== player) return null;

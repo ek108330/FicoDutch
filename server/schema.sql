@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS matches (
   report jsonb
 );
 CREATE INDEX IF NOT EXISTS open_matches ON matches (checkpoint_at) WHERE ended_at IS NULL;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS offline_owner_id uuid;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS server_from_round integer;
 CREATE INDEX IF NOT EXISTS matches_table ON matches (id text_pattern_ops);
 ALTER TABLE matches ADD COLUMN IF NOT EXISTS reward_actions_counted boolean NOT NULL DEFAULT false;
 

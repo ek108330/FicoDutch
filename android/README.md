@@ -1,10 +1,10 @@
 # NokNokDutch pour Android
 
-L’application installe NokNokDutch sur Android 10 et versions ultérieures. Elle affiche le jeu en plein écran de l’application et se connecte aux mêmes Hubs que la version web. Un accès à Internet est nécessaire. Le jeu se met à jour avec le site de préproduction.
+L’application installe NokNokDutch sur Android 10 et versions ultérieures. En ligne, elle se connecte aux mêmes Hubs que la version web et utilise la version publiée sur le site. En mode avion, elle charge le jeu embarqué dans l’APK pour créer un Hub avec des bots et reprendre une table sauvegardée.
 
 ## Installer l’APK
 
-1. Transfère `NokNokDutch-1.0.10.apk` sur ton téléphone Android, puis ouvre-le dans **Fichiers**.
+1. Transfère `NokNokDutch-1.0.11.apk` sur ton téléphone Android, puis ouvre-le dans **Fichiers**.
 2. Si Android le demande, autorise l’installation depuis **Fichiers** pour terminer l’installation.
 3. Ouvre **NokNokDutch** depuis l’écran des applications.
 
@@ -12,11 +12,12 @@ L’écran reste allumé pendant que NokNokDutch est au premier plan. La mise en
 
 ## Compiler l’application
 
-Installe un JDK 17 et le SDK Android avec la plateforme **API 36** et les **Build Tools 35.0.0**. [Outils Android](https://developer.android.com/tools)
+Installe Node.js, un JDK 17 et le SDK Android avec la plateforme **API 36** et les **Build Tools 35.0.0**. [Outils Android](https://developer.android.com/tools)
 
 Depuis la racine du dépôt, lance la commande avec ton JDK et ton SDK Android configurés dans `JAVA_HOME` et `ANDROID_HOME`.
 
 ```powershell
+npm --prefix client ci --include=dev
 .\android\build-apk.ps1
 ```
 
@@ -24,4 +25,4 @@ Le script génère et vérifie l’APK signé dans `android/build/distribution/`
 
 Ouvre le dossier `android` dans Android Studio pour lancer la version de développement sur un émulateur ou un téléphone. La version de développement utilise la clé de débogage d’Android Studio.
 
-GitHub Actions compile le projet et vérifie sur un émulateur Android 15 que l’application s’installe, crée un Hub et démarre une manche avec un bot. Chaque exécution joint les captures d’écran.
+GitHub Actions compile le projet et vérifie sur un émulateur Android 15 que l’application démarre en mode avion, lance une manche avec un bot et retrouve la table après fermeture. Chaque exécution joint les captures d’écran.

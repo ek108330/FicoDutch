@@ -722,7 +722,7 @@ test("les barres de progression des récompenses restent alignées et les compte
   const icons = panel.locator(".reward-category .reward-card use");
   await expect(icons).toHaveCount(15);
   expect(await icons.evaluateAll((elements) => elements.map((element) => element.getAttribute("href"))))
-    .toEqual(categories.map((category) => `/reward-icons.svg#${category}`));
+    .toEqual(categories.map((category) => expect.stringMatching(new RegExp(`/reward-icons(?:-[\\w-]+)?\\.svg#${category}$`))));
   await expect.poll(() => icons.evaluateAll((elements) =>
     elements.filter((element) => (element as SVGUseElement).getBBox().width > 0).length)).toBe(15);
   await expect(penalty).toBeVisible();
@@ -767,7 +767,7 @@ test("les barres de progression des récompenses restent alignées et les compte
   await penalty.click();
   const penaltyDetails = page.getByRole("dialog", { name: "Pénalité", exact: true });
   await expect(penaltyDetails.locator(".reward-card use")).toHaveCount(8);
-  await expect(penaltyDetails.locator(".reward-featured use")).toHaveAttribute("href", "/reward-icons.svg#magnet");
+  await expect(penaltyDetails.locator(".reward-featured use")).toHaveAttribute("href", /\/reward-icons(?:-[\w-]+)?\.svg#magnet$/);
   await page.screenshot({ path: testInfo.outputPath("recompense-penalite-mobile.png") });
 });
 

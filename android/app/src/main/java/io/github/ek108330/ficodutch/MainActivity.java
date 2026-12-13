@@ -10,6 +10,9 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
@@ -36,10 +39,14 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 public final class MainActivity extends Activity {
     private static final String GAME_HOST = "ficodutch-preprod.onrender.com";
     private static final String GAME_URL = "https://" + GAME_HOST + "/";
+    private static final String OFFLINE_PREFIX = "/__noknok_offline__/";
     private static final Uri GAME_ORIGIN = Uri.parse("https://" + GAME_HOST);
     private static final int PICK_AVATAR = 1;
     private View screen;
@@ -56,6 +63,16 @@ public final class MainActivity extends Activity {
     private WebMessagePort homeLayout;
     private boolean homeBehindBars;
     private boolean foreground;
+    private ConnectivityManager connectivity;
+    private final ConnectivityManager.NetworkCallback connection = new ConnectivityManager.NetworkCallback() {
+        @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) {
+            runOnUiThread(() -> sendNetworkState(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)));
+        }
+
+        @Override public void onLost(Network network) {
+            runOnUiThread(MainActivity.this::sendNetworkState);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -71,6 +88,8 @@ public final class MainActivity extends Activity {
         configureSystemBars();
         screen.setOnApplyWindowInsetsListener((view, insets) -> applyWindowInsets(insets));
         screen.requestApplyInsets();
+        connectivity = getSystemService(ConnectivityManager.class);
+        connectivity.registerDefaultNetworkCallback(connection);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backCallback = this::goBackInGame;
@@ -316,6 +335,7 @@ public final class MainActivity extends Activity {
         foreground = true;
         if (browser != null) browser.onResume();
         sendAudioVisibility();
+        sendNetworkState();
     }
 
     @Override
@@ -325,6 +345,19 @@ public final class MainActivity extends Activity {
         sendAudioVisibility();
         if (browser != null) browser.onPause();
         super.onPause();
+    }
+
+    private void sendNetworkState() {
+        if (connectivity == null) return;
+        Network network = connectivity.getActiveNetwork();
+        NetworkCapabilities active = network == null ? null : connectivity.getNetworkCapabilities(network);
+        sendNetworkState(active != null && active.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED));
+    }
+
+    private void sendNetworkState(boolean online) {
+        if (browser == null || browser.getUrl() == null || !isGameUrl(Uri.parse(browser.getUrl()))) return;
+        browser.evaluateJavascript("window.noknokDutchNativeOnline=" + online
+                + ";window.dispatchEvent(new CustomEvent('ficodutch:native-network', {detail:" + online + "}))", null);
     }
 
     private void sendAudioVisibility() {
@@ -346,6 +379,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (connectivity != null) connectivity.unregisterNetworkCallback(connection);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
         }
@@ -362,6 +396,41 @@ public final class MainActivity extends Activity {
 
     private final class GameClient extends WebViewClient {
         @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            Uri url = request.getUrl();
+            String path = url.getPath();
+            if (!isGameUrl(url) || path == null || !path.startsWith(OFFLINE_PREFIX) ||
+                    !"GET".equals(request.getMethod())) return null;
+            String file = path.substring(OFFLINE_PREFIX.length());
+            if (file.isEmpty()) file = "index.html";
+            if (!file.matches("(?:[\\w-]+/)*[\\w.-]+\\.[\\w]+")) return null;
+            String type = switch (file.substring(file.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)) {
+                case "html" -> "text/html";
+                case "js" -> "text/javascript";
+                case "css" -> "text/css";
+                case "txt" -> "text/plain";
+                case "png" -> "image/png";
+                case "webp" -> "image/webp";
+                case "svg" -> "image/svg+xml";
+                case "mp3" -> "audio/mpeg";
+                case "webm" -> "audio/webm";
+                default -> "application/octet-stream";
+            };
+            try {
+                return new WebResourceResponse(type, StandardCharsets.UTF_8.name(), getAssets().open("offline/" + file));
+            } catch (IOException missingAsset) {
+                return null;
+            }
+        }
+
+        private boolean fallbackToOffline(WebView view, WebResourceRequest request) {
+            String path = request.getUrl().getPath();
+            if (view != browser || !isGameUrl(request.getUrl()) || path == null || path.startsWith(OFFLINE_PREFIX)) return false;
+            view.loadUrl(GAME_ORIGIN + OFFLINE_PREFIX);
+            return true;
+        }
+
+        @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             return request.isForMainFrame() && !isGameUrl(request.getUrl());
         }
@@ -377,17 +446,20 @@ public final class MainActivity extends Activity {
             if (view == browser && loadError.getVisibility() != View.VISIBLE && isGameUrl(Uri.parse(url))) {
                 connectHomeLayout(view);
                 sendAudioVisibility();
+                sendNetworkState();
             }
         }
 
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-            if (request.isForMainFrame()) showError(R.string.network_error);
+            if (request.isForMainFrame() && !fallbackToOffline(view, request)) showError(R.string.network_error);
         }
 
         @Override
         public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
-            if (request.isForMainFrame()) showError(R.string.server_error);
+            if (request.isForMainFrame() && (response.getStatusCode() < 500 || !fallbackToOffline(view, request))) {
+                showError(R.string.server_error);
+            }
         }
 
         @Override

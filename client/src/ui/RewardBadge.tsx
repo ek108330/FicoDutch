@@ -5,6 +5,7 @@ import tournamentRewards from "../../../shared/tournamentRewards.json";
 import type { RewardBadge, RewardKey } from "../../../shared/rewardTypes";
 import type { TournamentBadge } from "../network/tournamentApi";
 import { getThresholds, rewardNumber, tierLabel } from "./rewardLabels";
+import rewardIcons from "../assets/reward-icons.svg?no-inline";
 import "./RewardBadge.css";
 
 const ids = Object.keys(categories);
@@ -41,7 +42,7 @@ export function CollectibleCard({ icon, threshold, tier, locked }: { icon: strin
     <rect x="14" y="11" width="80" height="116" rx="7" fill="none" stroke="#fff" strokeOpacity=".61" />
     <circle cx="54" cy="48" r="27" fill="#fcfcff" fillOpacity=".59" stroke="#fff" strokeOpacity=".8" />
     {TournamentIcon ? <TournamentIcon x="34" y="28" size={40} color="#000" strokeWidth={2.25} />
-      : <use href={`/reward-icons.svg#${icon}`} x="31" y="25" width="46" height="46" />}
+      : <use href={`${rewardIcons}#${icon}`} x="31" y="25" width="46" height="46" />}
     {rare && <g fill={tier === 6 ? "#fff6ae" : foil[0]}>
       <path d={foilSparkle} transform="translate(85 22)" />
       <path d={foilSparkle} transform="translate(20 73) scale(.6)" />

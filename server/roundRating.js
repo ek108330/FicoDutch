@@ -78,7 +78,7 @@ function cleanRound(round, seats, previous) {
   return scores.map(({ id, score, left, remainingCards, blackKingsInHand }) => ({ id, score, left, remainingCards, blackKingsInHand }));
 }
 
-async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts, roundNames, unrankedRounds) {
+async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts, roundNames, unrankedRounds, source) {
   if (!Array.isArray(rounds) || !rounds.length || rounds.length > 20) return null;
   const saved = await db.transaction(async (tx) => {
     const { rows: [match] } = await tx.query("SELECT started_at, ended_at FROM matches WHERE id = $1 FOR UPDATE", [matchId]);
@@ -97,7 +97,7 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts
       let next = number + 1;
       while (unrankedRounds?.has(next)) next++;
       if (match.ended_at !== null || round.number !== next) return null;
-      if ((referenceTime ?? Date.now()) + 1_000 < Number(match.started_at) + round.number * minimumRoundMs) return null;
+      if (source !== "server" && (referenceTime ?? Date.now()) + 1_000 < Number(match.started_at) + round.number * minimumRoundMs) return null;
       const scores = cleanRound(round, seats, previous);
       if (!scores) return null;
       number = round.number;
@@ -130,7 +130,7 @@ async function recordRatedRounds(db, matchId, rounds, referenceTime, roundStarts
         registered_at != null && Number(registered_at) + ratingProtectionMs > started)
         .map(({ account_id }) => account_id) : []);
       const humans = new Set(stats.map(({ account_id }) => account_id));
-      const rated = players.filter(({ accountId }) => humans.has(accountId) && !protectedAccounts.has(accountId));
+      const rated = source === "local" ? [] : players.filter(({ accountId }) => humans.has(accountId) && !protectedAccounts.has(accountId));
       const ids = rated.map(({ accountId }) => accountId);
       const encounters = new Map(ids.map((id) => [id, new Map()]));
       const byAccount = new Map(rated.map((player) => [player.accountId, player.forfeited ? 713 : player.score]));
@@ -235,4 +235,4 @@ async function creditTournamentRatings(tx, tournamentId, podium, at) {
   return rows;
 }
 
-module.exports = { calculateRatings, recordRatedRounds, creditTournamentRatings };
+module.exports = { calculateRatings, cleanRound, recordRatedRounds, creditTournamentRatings };

@@ -15,11 +15,13 @@ import { readHubReturnToken, readHubSession, saveHubSession } from "./network/hu
 import { readGuest, type GuestIdentity } from "./network/guestIdentity";
 import { serverNow, syncServerClock } from "./network/serverClock";
 import type { Hub, HubAdmission, HubClosed, HubEnd, HubListing, HubMembership, HubSession, LegacyHubListing, LobbyChatMessage, RestartHubRequest, StartHubRequest } from "../../shared/hubTypes";
+import type { GameState } from "./game/gameTypes";
 import type { FriendHubInvitation, FriendPresence } from "../../shared/friends";
 import type { RewardRound } from "../../shared/rewardTypes";
 import { createRound } from "./game/createRound";
 import { anonymousThemeName, dealAnonymousProfiles } from "./game/anonymousProfiles";
-import { resumeGameClock } from "./game/gameClock";
+import { resumeGameClock, shiftGameClock } from "./game/gameClock";
+import { deserializeGame, serializeGame } from "./game/gamePersistence";
 import { scheduleNextRound } from "./game/roundCycle";
 import { applyDepartures } from "./game/turn";
 import type { UpdateHostRound } from "./game/useRoundTurn";
@@ -42,12 +44,14 @@ import { RewardDot } from "./ui/RewardDot";
 import { RewardUnlocked } from "./ui/RewardBadge";
 import FriendHubInvitations from "./ui/FriendHubInvitations";
 import { guestMatchToken, matchPath, readAccount, readMatch, rememberGuestMatch, signOut, tableSummaryPath, type AccountSession } from "./network/accountApi";
-import { completedRoundsAfter, logDeal, logMatch } from "./game/matchJournal";
+import { completedRoundsAfter, logDeal, logMatch, matchEntries } from "./game/matchJournal";
 import type { HostRound } from "./game/roundBackup";
 import { matchStatistics } from "./game/matchStatistics";
 import { tournamentPath, useTournament } from "./network/tournamentApi";
 import { TournamentHomeTile, TournamentMedal } from "./ui/TournamentTiles";
 import { TournamentMedalContext } from "./ui/tournamentPresentation";
+import { clearHandoff, hasGuestResults, linkGuestResults, makeOfflineTable, offlineGuest, offlineIdentity, readHandoff, readOfflineTable,
+  rememberOfflineIdentity, saveHandoff, syncOfflineResults, type OfflineTable } from "./network/offlineGames";
 
 const loadRoundScreen = () => import("./ui/RoundScreen");
 const loadArchive = () => import("./ui/MatchArchive");
@@ -59,6 +63,7 @@ const PublicProfile = lazy(() => loadArchive().then(({ PublicProfile }) => ({ de
 const RecentMatches = lazy(() => loadArchive().then(({ RecentMatches }) => ({ default: RecentMatches })));
 const RewardsScreen = lazy(() => loadArchive().then(({ RewardsScreen }) => ({ default: RewardsScreen })));
 const TournamentScreen = lazy(() => import("./ui/TournamentScreen"));
+const OfflineHub = lazy(() => import("./ui/OfflineHub"));
 
 type CurrentHub = Hub & { memorizationDeadline?: number; pauseDeadline?: number; manualResumeDeadline?: number;
   manualPauseClock?: number; restartDeadline?: number };
@@ -66,6 +71,7 @@ const registrationPath = "/compte/inscription";
 const guestModeKey = "ficodutch-guest-mode";
 const tutorialProgressKey = "ficodutch-tutorial-progress";
 const tutorialHiddenKey = "ficodutch-tutorial-hidden";
+const deviceOnline = () => (window as Window & { noknokDutchNativeOnline?: boolean }).noknokDutchNativeOnline ?? navigator.onLine;
 
 function readTutorialProgress(): string[] {
   try {
@@ -80,8 +86,7 @@ function prepareGame(hub: Hub) {
     hub.variants, hub.endThreshold);
   const state = { ...initial, isUnranked: hub.isUnranked,
     ...(hub.isAnonymous && { anonymousProfiles: dealAnonymousProfiles(initial.players) }) };
-  return hub.tracked
-    ? logDeal({ ...state, matchId: `${hub.id}:${hub.gameNumber}` }, performance.now()) : state;
+  return logDeal({ ...state, matchId: `${hub.id}:${hub.gameNumber}` }, performance.now());
 }
 
 function matchClosure(round: HostRound, hub: Hub, status: "finished" | "interrupted") {
@@ -109,6 +114,13 @@ function App() {
   const [currentHub, setCurrentHub] = useState<CurrentHub | null>(null);
   const [session, setSession] = useState(readHubSession);
   const [networkReady, setNetworkReady] = useState(false);
+  const [onlineSignal, setOnlineSignal] = useState(deviceOnline);
+  const [serverUnavailable, setServerUnavailable] = useState(false);
+  const offlineAvailable = !networkReady && (!onlineSignal || serverUnavailable);
+  const [offlineTable, setOfflineTable] = useState<OfflineTable>();
+  const offlineEndGame = useRef<(() => void) | null>(null);
+  const [offlineScene, setOfflineScene] = useState<"menu" | "game" | "score">("menu");
+  const [guestResults, setGuestResults] = useState<string>();
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [hostRound, setHostRound] = useState<HostRound | null>(null);
   const [restarting, setRestarting] = useState(false);
@@ -123,7 +135,8 @@ function App() {
   const isTournamentResult = path === tournamentPath && scoreRound?.matchId.startsWith("tournoi:");
   const visibleScoreRound = isHubResult || isTournamentResult ? scoreRound : null;
   const { musicVolume, effectsVolume, changeMusicVolume, changeEffectsVolume, playSound, playCue } =
-    useGameAudio(atGame ? visibleScoreRound ? "score" : "game" : path === tournamentPath && tournamentAudio ? tournamentAudio : "menu", inHub);
+    useGameAudio(offlineTable ? offlineScene : atGame ? visibleScoreRound ? "score" : "game"
+      : path === tournamentPath && tournamentAudio ? tournamentAudio : "menu", inHub || !!offlineTable);
   useEffect(() => {
     if (inHub) void loadRoundScreen().catch(() => {});
   }, [inHub]);
@@ -139,6 +152,7 @@ function App() {
   const hostRoundRef = useRef<HostRound | null>(null);
   const pausedAt = useRef<number | null>(null);
   const leaving = useRef(false);
+  const startingRound = useRef(false);
   const playerId = session?.playerId;
   const account = accountSession?.account ?? null;
   const tournamentPublicAt = accountSession?.tournamentPublicAt;
@@ -148,9 +162,10 @@ function App() {
   const canEnterTournament = !!account && (!!account.tournaments || !!tournamentData);
   const guestAccess = guestMode || !!session || !!currentHub || accountSession?.enabled === false;
   const needsGuest = !!accountSession && !account && guestAccess;
-  const waitingForAccount = !accountSession && !sessionNotice && !session && !currentHub;
+  const waitingForAccount = onlineSignal && !serverUnavailable && !accountSession && !sessionNotice && !session && !currentHub;
   const signInEntry = path === "/" && !account && !guestAccess && accountSession?.enabled === true;
-  const homeEntry = path === "/" && !currentHub && !signInEntry && !waitingForAccount;
+  const homeEntry = path === "/" && !currentHub && !offlineTable &&
+    (!signInEntry || !onlineSignal || serverUnavailable) && !waitingForAccount;
   const { hubs, preview: previewHub, setPreviewId: setPreviewHubId } = useHubDirectory(homeEntry && !session);
   const homeIdentity = account ?? guest;
   const guestPresenceToken = account ? undefined : guest?.token;
@@ -164,6 +179,45 @@ function App() {
   const [themePreference, setThemePreference] = useState<{ accountId?: string; theme: PersonalTheme }>(
     () => ({ theme: readPersonalTheme() }));
   const theme = themePreference.accountId === account?.id ? themePreference.theme : readPersonalTheme(account?.id);
+
+  useEffect(() => {
+    let active = true;
+    void readOfflineTable().then((table) => {
+      if (active && table) setOfflineTable((opened) => opened ?? table);
+    }).catch(() => {});
+    const connection = () => setOnlineSignal(deviceOnline());
+    window.addEventListener("online", connection);
+    window.addEventListener("offline", connection);
+    window.addEventListener("ficodutch:native-network", connection);
+    queueMicrotask(() => { if (active) connection(); });
+    return () => {
+      active = false;
+      window.removeEventListener("online", connection);
+      window.removeEventListener("offline", connection);
+      window.removeEventListener("ficodutch:native-network", connection);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!account || !networkReady) return;
+    const controller = new AbortController();
+    const owner = account;
+    const guest = offlineGuest();
+    rememberOfflineIdentity({ ...owner, accountId: owner.id });
+    function sync() {
+      if (controller.signal.aborted) return;
+      void syncOfflineResults(owner.id, controller.signal).catch(() => {});
+      void hasGuestResults(guest.id).then((pending) => {
+        if (!controller.signal.aborted) setGuestResults(pending ? guest.id : undefined);
+      }).catch(() => {});
+    }
+    sync();
+    window.addEventListener("ficodutch:offline-results", sync);
+    return () => {
+      controller.abort();
+      window.removeEventListener("ficodutch:offline-results", sync);
+    };
+  }, [account, networkReady]);
 
   useEffect(() => {
     const heardInvitations = new Set<string>();
@@ -211,7 +265,7 @@ function App() {
   }
 
   const peers = useHubPeers(currentHub, playerId, networkReady);
-  const awaitingPeers = !!currentHub && !currentHub.gameStarted &&
+  const awaitingPeers = import.meta.env.VITE_LEGACY_HUB_GAMEPLAY === "1" && !!currentHub && !currentHub.gameStarted &&
     currentHub.players.some(({ id, isBot }) => !isBot && id !== currentHub.hostId && (playerId === currentHub.hostId
       ? !peers.connectedPeers.includes(id) : !peers.hostConnected));
 
@@ -254,8 +308,11 @@ function App() {
         onHistory();
       }
     };
-    const load = () => void readAccount(controller.signal).then(setAccountSession, () => {
-      if (!controller.signal.aborted) setSessionNotice("Impossible de vérifier la connexion au compte. Réessaie.");
+    const load = () => void readAccount(controller.signal).then((value) => {
+      setAccountSession(value);
+      setServerUnavailable(false);
+    }, () => {
+      if (!controller.signal.aborted) setServerUnavailable(true);
     });
     load();
     window.addEventListener("online", load);
@@ -304,7 +361,11 @@ function App() {
     if (account?.id === next.account?.id) return;
     sessionStorage.removeItem(guestModeKey);
     setGuestMode(false);
-    if (account && !next.account) clearTable();
+    if (account && !next.account) {
+      rememberOfflineIdentity(null);
+      setGuestResults(undefined);
+      clearTable();
+    }
     setNetworkReady(false);
     socket.disconnect().connect();
   }
@@ -343,12 +404,14 @@ function App() {
     storeHostRound(null);
     pausedAt.current = null;
     leaving.current = false;
+    startingRound.current = false;
+    void clearHandoff().catch(() => {});
   }, [storeHub, storeHostRound, storeSession]);
 
   const updateHostRound = useCallback<UpdateHostRound>((hubId, update) => {
     const current = hostRoundRef.current;
     const hub = hubRef.current;
-    if (current?.hubId !== hubId || hub?.id !== hubId || current.gameNumber !== hub.gameNumber || !readyRef.current || leaving.current ||
+    if (current?.hubId !== hubId || hub?.id !== hubId || hub.authoritative || current.gameNumber !== hub.gameNumber || !readyRef.current || leaving.current ||
         pausedAt.current !== null || !socket.connected || sealed.current === current.state.matchId) return;
     const state = update(current.state, hub.players.filter(({ waitingForBot }) => !waitingForBot), hub.nextOptions?.isAnonymous ?? !!hub.isAnonymous);
     if (hub.seatingFriends && current.state.phase === "results" && state.phase !== "results") return;
@@ -358,15 +421,35 @@ function App() {
     if (state !== current.state) storeHostRound({ ...current, state });
   }, [storeHostRound]);
 
-  const startNextRound = useCallback((roundNumber: number) => {
+  const startNextRound = useCallback(async (roundNumber: number) => {
     const hub = hubRef.current;
     const state = hostRoundRef.current?.state;
-    if (!hub || !state || state.phase !== "results" || state.roundNumber !== roundNumber ||
+    if (startingRound.current || !hub || !state || state.phase !== "results" || state.roundNumber !== roundNumber ||
         state.startingNextRound || state.result?.gameWinnerIds.length || hub.resultsRound !== roundNumber) return;
-    const request = { hubId: hub.id, gameNumber: hub.gameNumber, roundNumber };
-    socket.timeout(5_000).emit("hub:round-start", request, (error: Error | null, settings?: { isUnranked: boolean }) => {
-      if (error || !settings || hubRef.current?.gameNumber !== request.gameNumber) return;
+    const mayTransfer = hub.players.filter(({ isBot }) => !isBot).length >= 2;
+    const request = { hubId: hub.id, gameNumber: hub.gameNumber, roundNumber,
+      ...(mayTransfer && { boundary: {
+        entries: matchEntries(state.journal).filter(({ kind }) => kind !== "look" && kind !== "match-end").map((entry) =>
+          entry.kind === "deal" ? { ...entry, players: entry.players.map((player) => ({
+            id: player.id, cards: player.cards.filter(({ blackKing }) => blackKing),
+          })) } : entry),
+        nextVariants: state.result?.nextVariants,
+      } }) };
+    startingRound.current = true;
+    if (mayTransfer) {
+      try {
+        await saveHandoff({ hubId: hub.id, gameNumber: hub.gameNumber, state: serializeGame(state), clock: performance.now() });
+      } catch {
+        startingRound.current = false;
+        return;
+      }
+    }
+    if (!socket.connected || hubRef.current?.id !== hub.id) { startingRound.current = false; return; }
+    socket.timeout(8_000).emit("hub:round-start", request, (error: Error | null, settings?: { isUnranked?: boolean; authoritative?: true }) => {
+      startingRound.current = false;
+      if (error || !settings || settings.authoritative || hubRef.current?.gameNumber !== request.gameNumber) return;
       updateHostRound(hub.id, (current) => scheduleNextRound(current, roundNumber, performance.now(), settings.isUnranked));
+      if (mayTransfer) void clearHandoff().catch(() => {});
     });
   }, [updateHostRound]);
 
@@ -384,7 +467,9 @@ function App() {
     const state = applyDepartures(setup, new Set(hub.players.map(({ id }) => id)), now);
     storeHostRound({ ...round, state });
   }, [storeHostRound]);
-  const createBackup = useHostTransfer(currentHub, playerId, hostRound, networkReady, peers, restorePromotion,
+  const peerBackupEnabled = import.meta.env.VITE_LEGACY_HUB_GAMEPLAY === "1" ||
+    (hostRound?.state.players.filter(({ isBot, hasLeft }) => !isBot && !hasLeft).length ?? 0) > 1;
+  const createBackup = useHostTransfer(currentHub, playerId, hostRound, networkReady && peerBackupEnabled, peers, restorePromotion,
     currentHub?.manualPauseClock);
 
   useEffect(() => {
@@ -424,7 +509,11 @@ function App() {
         ? previous.restartDeadline : receivedAt + Math.max(0, update.restartAt - serverTime);
 
       const round = hostRoundRef.current;
-      if (round?.hubId === update.id && update.gameStarted) {
+      if (update.authoritative && round?.hubId === update.id) {
+        pausedAt.current = null;
+        storeHostRound(null);
+        void clearHandoff().catch(() => {});
+      } else if (round?.hubId === update.id && update.gameStarted) {
         let state = round.state;
         let previousGames = round.previousGames;
         if (update.gameNumber > round.gameNumber) {
@@ -480,13 +569,22 @@ function App() {
 
     function onConnect() {
       console.log("FicoDutch connecté au serveur :", socket.id);
+      setServerUnavailable(false);
       const saved = sessionRef.current;
       if (!saved) {
         storeReady(true);
         return;
       }
       const connectionId = socket.id;
-      const tryResume = () => {
+      const tryResume = async () => {
+        if (saved.isHost && hostRoundRef.current?.hubId !== saved.hubId) {
+          const checkpoint = await readHandoff().catch(() => undefined);
+          if (checkpoint?.hubId === saved.hubId && (!saved.matchId || saved.matchId === `${saved.hubId}:${checkpoint.gameNumber}`) &&
+              socket.connected && socket.id === connectionId && sessionRef.current?.token === saved.token) {
+            const state = shiftGameClock(deserializeGame(checkpoint.state), performance.now() - checkpoint.clock);
+            storeHostRound({ hubId: checkpoint.hubId, gameNumber: checkpoint.gameNumber, state });
+          }
+        }
         if (!socket.connected || socket.id !== connectionId || sessionRef.current?.token !== saved.token) return;
         socket.timeout(5_000).emit("hub:resume", {
           hubId: saved.hubId,
@@ -509,7 +607,7 @@ function App() {
           }
         });
       };
-      tryResume();
+      void tryResume();
     }
 
     function onHubClosed({ hubId, successor, deleted }: HubClosed) {
@@ -569,6 +667,10 @@ function App() {
       console.log("FicoDutch déconnecté du serveur");
     }
 
+    function onConnectError() {
+      if (!hubRef.current) setServerUnavailable(true);
+    }
+
     function onHubError(message: string) {
       alert(message);
     }
@@ -599,6 +701,7 @@ function App() {
     }
 
     socket.on("connect", onConnect);
+    socket.on("connect_error", onConnectError);
     socket.on("disconnect", onDisconnect);
     socket.on("hubs:update", onLegacyHubs);
     socket.on("hub:state", onHubState);
@@ -616,6 +719,7 @@ function App() {
 
     return () => {
       socket.off("connect", onConnect);
+      socket.off("connect_error", onConnectError);
       socket.off("disconnect", onDisconnect);
       socket.off("hubs:update", onLegacyHubs);
       socket.off("hub:state", onHubState);
@@ -646,7 +750,7 @@ function App() {
     const round = hostRoundRef.current;
     const state = round?.state;
     const id = state?.matchId;
-    if (!hub || !round || !state || !id || round.hubId !== hub.id || round.gameNumber !== hub.gameNumber ||
+    if (!hub || !hub.tracked || hub.authoritative || !round || !state || !id || round.hubId !== hub.id || round.gameNumber !== hub.gameNumber ||
         !readyRef.current || !socket.connected || sealed.current === id) return;
     sealed.current = id;
     socket.timeout(8_000).emit(status === "finished" ? "hub:finish" : "hub:interrupt", {
@@ -675,7 +779,7 @@ function App() {
   }, [networkReady, roundNumber, roundPhase, roundVariants, roundHubId, roundGameNumber]);
   const pendingRatingMatch = hostRound?.state.matchId;
   useEffect(() => {
-    if (!networkReady || !pendingRatingMatch) return;
+    if (!networkReady || !pendingRatingMatch || !currentHub?.tracked || currentHub.authoritative) return;
     let sending = false;
     function saveRounds() {
       const hub = hubRef.current;
@@ -691,12 +795,12 @@ function App() {
     saveRounds();
     const retry = window.setInterval(saveRounds, 5_000);
     return () => window.clearInterval(retry);
-  }, [networkReady, pendingRatingMatch, roundNumber, roundPhase]);
+  }, [currentHub?.authoritative, currentHub?.tracked, networkReady, pendingRatingMatch, roundNumber, roundPhase]);
 
   useEffect(() => {
     if (!networkReady || !currentHub || currentHub.gameFinished || hostRound?.hubId !== currentHub.id ||
         hostRound.gameNumber !== currentHub.gameNumber || !hostRound.state.result?.gameWinnerIds.length) return;
-    if (!hostRound.state.journal) {
+    if (!currentHub.tracked) {
       socket.emit("hub:finish", currentHub.gameNumber);
       return;
     }
@@ -706,7 +810,8 @@ function App() {
   }, [currentHub, hostRound, networkReady, publishMatch]);
 
   const trackedGame = hostRound?.state.matchId;
-  const checkpointActive = networkReady && !!currentHub?.gameStarted && !currentHub.gameFinished;
+  const checkpointActive = networkReady && !!currentHub?.tracked && currentHub.gameStarted && !currentHub.gameFinished &&
+    !currentHub.authoritative && roundPhase === "results";
   useEffect(() => {
     if (!trackedGame || !checkpointActive) return;
     let sentSequence = 0;
@@ -724,9 +829,7 @@ function App() {
       });
     }
     checkpoint();
-    const interval = window.setInterval(checkpoint, 20_000);
-    return () => window.clearInterval(interval);
-  }, [trackedGame, checkpointActive]);
+  }, [trackedGame, checkpointActive, roundNumber]);
 
   async function guestToken() {
     if (account) return undefined;
@@ -734,6 +837,45 @@ function App() {
     const identity = await readGuest();
     setGuest(identity);
     return identity.token;
+  }
+
+  async function publishOffline(table: OfflineTable, signal: AbortSignal) {
+    if (!socket.connected || hubRef.current || sessionRef.current ||
+        (table.owner.accountId && table.owner.accountId !== account?.id)) return;
+    try {
+      const token = await guestToken();
+      if (signal.aborted || !socket.connected) return;
+      const { hub, game } = table;
+      const excluded = game?.entries.flatMap((entry) => entry.kind === "deal" && entry.isUnranked ? [entry.round] : []) ?? [];
+      const next = await new Promise<{ membership: HubMembership; at: number } | undefined>((resolve) => {
+        socket.timeout(10_000).emit("hub:publish-local", {
+          version: 1, id: hub.id, hostId: hub.hostId, ownerId: table.owner.accountId, gameNumber: hub.gameNumber,
+          createdAt: hub.createdAt, round: game?.roundNumber, results: game?.phase === "results", excluded,
+          bots: hub.players.filter(({ isBot }) => isBot).map(({ id }) => ({ id })), guestToken: token, theme,
+          variants: game?.variants ?? hub.variants, endThreshold: hub.endThreshold, botDifficulty: hub.botDifficulty,
+          isPrivate: hub.isPrivate, isFriendsOnly: hub.isFriendsOnly, isAnonymous: hub.isAnonymous,
+          isUnranked: game?.isUnranked ?? hub.isUnranked,
+        }, (error: Error | null, membership: HubMembership | null, at: number) => {
+          resolve(!error && membership ? { membership, at } : undefined);
+        });
+      });
+      if (!next || signal.aborted) return;
+      const { membership, at } = next;
+      return (state: GameState | null) => {
+        const joined = membership.hub;
+        const saved = membership.session;
+        const match = state?.matchId;
+        syncServerClock(at);
+        storeSession({ ...saved, matchId: joined.tracked ? match : undefined });
+        if (match && !account) rememberGuestMatch(match, saved.token);
+        if (state) storeHostRound({ hubId: joined.id, gameNumber: joined.gameNumber, state });
+        storeHub({ ...joined, memorizationDeadline: joined.gameStarted ? state?.phaseDeadline ?? performance.now() : undefined });
+        storeReady(true);
+        setSessionNotice(null);
+        setOfflineTable(undefined);
+        setOfflineScene("menu");
+      };
+    } catch { return; }
   }
 
   async function createHub() {
@@ -757,8 +899,6 @@ function App() {
     const state = prepareGame(hub);
     const preparedRound = { hubId: hub.id, gameNumber: hub.gameNumber, state };
     storeHostRound(preparedRound);
-    const backup = hub.players.some(({ id, isBot }) => id !== hub.hostId && !isBot)
-      ? await createBackup(preparedRound).catch(() => undefined) : undefined;
     if (hostRoundRef.current !== preparedRound || !socket.connected) {
       if (hostRoundRef.current === preparedRound) storeHostRound(null);
       return;
@@ -769,7 +909,6 @@ function App() {
       endThreshold: state.endThreshold,
       isAnonymous: hub.isAnonymous,
       isUnranked: hub.isUnranked,
-      backup,
       cardCounts: Object.fromEntries(
         state.players.map(({ id, cards }) => [id, cards.length])
       ),
@@ -785,9 +924,9 @@ function App() {
     const round = hostRoundRef.current;
     const result = round?.state.result;
     if (restarting || !readyRef.current || !hub?.gameFinished || hub.hostPause || hub.restartAt ||
-        round?.hubId !== hub.id || round.gameNumber !== hub.gameNumber || !result?.gameWinnerIds.length) return;
+        (!hub.authoritative && (round?.hubId !== hub.id || round?.gameNumber !== hub.gameNumber || !result?.gameWinnerIds.length))) return;
 
-    const request: RestartHubRequest = { hubId: hub.id, gameNumber: hub.gameNumber, variants: result.nextVariants, endThreshold };
+    const request: RestartHubRequest = { hubId: hub.id, gameNumber: hub.gameNumber, variants: result?.nextVariants ?? hub.variants, endThreshold };
     setRestarting(true);
     socket.timeout(10_000).emit("hub:restart", request, () => setRestarting(false));
   }
@@ -798,7 +937,7 @@ function App() {
     if (leaving.current) return;
     if (networkReady && hub?.gameStarted && !hub.gameFinished && hub.hostId === playerId) {
       leaving.current = true;
-      const backup = round && hub.players.some(({ id, connected, isBot }) => id !== playerId && connected && !isBot)
+      const backup = round && peerBackupEnabled && hub.players.some(({ id, connected, isBot }) => id !== playerId && connected && !isBot)
         ? await createBackup(round, pausedAt.current ?? undefined).catch(() => undefined) : undefined;
       if (!socket.connected || hubRef.current?.id !== hub.id) {
         leaving.current = false;
@@ -820,7 +959,8 @@ function App() {
   }
 
   const interrupt = currentHub?.gameStarted && networkReady && currentHub.hostId === playerId
-    ? () => hostRound?.state.journal ? publishMatch("interrupted") : socket.emit("hub:interrupt", { hubId: currentHub.id }) : undefined;
+    ? () => currentHub.tracked && !currentHub.authoritative && hostRound?.state.journal
+      ? publishMatch("interrupted") : socket.emit("hub:interrupt", { hubId: currentHub.id }) : undefined;
   const anonymousProfiles = hostRound?.state.anonymousProfiles;
   const management = currentHub && networkReady && currentHub.hostId === playerId && !currentHub.gameFinished &&
     !hostRound?.state.result?.gameWinnerIds.length ? {
@@ -854,6 +994,10 @@ function App() {
   }
 
   function renderScreen() {
+    if (path === "/" && offlineTable) return deferScreen(<OfflineHub initial={offlineTable} online={networkReady}
+      onClose={() => { setOfflineTable(undefined); setOfflineScene("menu"); }} onScene={setOfflineScene}
+      playSound={playSound} playCue={playCue} vibrate={vibrate} settings={settings} navigate={navigate} publish={publishOffline}
+      endGameRef={offlineEndGame} />);
     if (path === tournamentPath) {
       if (account && canEnterTournament) return deferScreen(<TournamentScreen key={account.id} account={account} connected={networkReady}
         data={tournamentData} unavailable={!!tournament.data && !tournamentData} error={tournament.error}
@@ -883,7 +1027,7 @@ function App() {
     if (waitingForAccount && (path === "/" || path === "/compte")) {
       return <main className="archive-screen account-loading"><p role="status">Vérification de la connexion…</p></main>;
     }
-    if (signInEntry || path === "/compte" || path === registrationPath || (accountSession?.enabled && !account &&
+    if ((signInEntry && onlineSignal && !serverUnavailable) || path === "/compte" || path === registrationPath || (accountSession?.enabled && !account &&
         ((match && !guestMatchToken(match)) || ["/mes-parties", "/mes-stats", "/recompenses"].includes(path)))) {
       return <AccountScreen key={path} account={account} onChange={changeAccount} navigate={navigate}
         entry={signInEntry} onGuest={signInEntry || path === "/compte" ? enterAsGuest : undefined}
@@ -923,6 +1067,7 @@ function App() {
           gameFinished={currentHub.gameFinished}
           hostRound={hostRound?.hubId === currentHub.id && hostRound.gameNumber === currentHub.gameNumber ? hostRound.state : null}
           peers={peers}
+          remoteEngine={currentHub.authoritative}
           updateHostRound={updateHostRound}
           onStartNextRound={startNextRound}
           nextRoundLocked={currentHub.startingRound !== undefined}
@@ -987,6 +1132,16 @@ function App() {
               }} />
           ) : (
             <div className="home-entry-layout">
+              {guestResults && account && networkReady && <section className="home-panel home-offline" aria-label="Parties invitées">
+                <p>Des parties invitées sont enregistrées sur cet appareil.</p>
+                <button type="button" onClick={() => {
+                  void linkGuestResults(guestResults, account.id).then(() => {
+                    rememberOfflineIdentity({ ...account, accountId: account.id });
+                    setGuestResults(undefined);
+                    window.dispatchEvent(new Event("ficodutch:offline-results"));
+                  });
+                }}>Ajouter à mon historique</button>
+              </section>}
               {!tutorialHidden && tutorialProgress.length < tutorialChapterIds.length && <div className="home-tutorial">
                 <button type="button" className="home-tutorial-open" onClick={() => navigate(tutorialPath)}>
                   <BookOpen size={16} aria-hidden="true" /> Didacticiel
@@ -999,7 +1154,13 @@ function App() {
                   setTutorialHidden(true);
                 }}><X size={17} aria-hidden="true" /></button>
               </div>}
-              <div className="home-panel home-entry">
+              {offlineAvailable ? <section className="home-panel home-offline" aria-label="Connexion">
+                <p role="status">{onlineSignal ? "Serveur indisponible" : "Hors ligne"}</p>
+                <button className="primary-button" type="button" onClick={() =>
+                  setOfflineTable(makeOfflineTable(account ? { ...account, accountId: account.id } : offlineIdentity()))}>
+                  Créer un hub hors ligne
+                </button>
+              </section> : <div className="home-panel home-entry">
                 {previewHub && previewListing && <HubPreview key={previewHub.id} hub={previewHub} canJoin={canJoinHub(previewListing)}
                   onClose={() => setPreviewHubId(null)} onJoin={() => joinHub(previewHub.id)} />}
                 <form className="home-create" onSubmit={(event) => {
@@ -1052,7 +1213,7 @@ function App() {
                     ))}
                   </div>
                 </section>
-              </div>
+              </div>}
               {(tournamentPublicAt !== undefined || account?.tournaments) && <TournamentHomeTile snapshot={tournament.data}
                 pending={tournamentPublicAt !== undefined && !tournament.data}
                 asGuest={!account} onOpen={() => navigate(account ? tournamentPath : "/compte")} />}
@@ -1079,7 +1240,7 @@ function App() {
               <span>Thèmes</span>
             </button>
           </nav>
-          <HomeActivity ready={networkReady && !!homeIdentity} guestToken={guestPresenceToken} />
+          {!offlineAvailable && <HomeActivity ready={networkReady && !!homeIdentity} guestToken={guestPresenceToken} />}
           <HomeThemes dialog={themeDialog} theme={theme} onThemeChange={changeTheme} />
         </footer>}
       </main>
@@ -1093,16 +1254,17 @@ function App() {
       {rewards.toast && <RewardUnlocked badge={rewards.toast} />}
       {showTutorial && deferScreen(<TutorialScreen key={path} section={routeId(path, `${tutorialPath}/`)} navigate={navigate}
         playSound={playSound} completed={tutorialProgress} onChapterComplete={recordTutorialChapter} />)}
-      <FriendHubInvitations available={!!account && networkReady && !tournamentData?.active && !(currentHub?.gameStarted && !currentHub.gameFinished)}
+      <FriendHubInvitations available={!!account && networkReady && !offlineTable && !tournamentData?.active && !(currentHub?.gameStarted && !currentHub.gameFinished)}
         onJoin={() => navigate("/")} />
       <GameSettings dialog={settingsDialog} musicVolume={musicVolume} onMusicVolumeChange={changeMusicVolume}
         effectsVolume={effectsVolume} onEffectsVolumeChange={changeEffectsVolume}
         hapticsEnabled={hapticsEnabled} onHapticsChange={changeHapticsEnabled}
-        theme={theme} onThemeChange={changeTheme} management={management} onEndGame={management ? interrupt : undefined}
+        theme={theme} onThemeChange={changeTheme} management={management}
+        onEndGame={offlineTable ? () => offlineEndGame.current?.() : management ? interrupt : undefined}
         onTutorial={() => navigate(tutorialPath)}
         onLeave={currentHub?.gameStarted && networkReady ? leaveHub : undefined}
         onAccount={accountSession?.enabled ? () => navigate("/compte") : undefined}
-        onSignOut={account && !currentHub?.gameStarted ? async () => {
+        onSignOut={account && !offlineTable && !currentHub?.gameStarted ? async () => {
           changeAccount(await signOut());
           navigate("/");
         } : undefined} />

@@ -6,12 +6,14 @@ import { setTimeout as wait } from "node:timers/promises";
 
 const appId = "io.github.ek108330.ficodutch";
 const adbPath = process.env.FICODUTCH_ANDROID_ADB ?? "adb";
+const device = process.env.ANDROID_SERIAL;
 const [apk, output = "android/build/screenshots"] = process.argv.slice(2);
 assert.ok(apk, "Usage : node android/smoke.mjs <apk> [captures]");
 mkdirSync(output, { recursive: true });
 
 function adb(...args) {
-  return execFileSync(adbPath, args, { timeout: 25_000, maxBuffer: 8 * 1024 * 1024 });
+  return execFileSync(adbPath, [...(device ? ["-s", device] : []), ...args],
+    { timeout: 25_000, maxBuffer: 8 * 1024 * 1024 });
 }
 
 function screen() {
@@ -54,64 +56,44 @@ function capture(name) {
   writeFileSync(join(output, `${name}.png`), image);
 }
 
-let playing = false;
 try {
+  const emulator = adb("shell", "getprop", "ro.kernel.qemu").toString().trim();
+  assert.equal(emulator, "1", "Le test de mode avion requiert un émulateur dédié.");
   assert.match(adb("install", "-r", apk).toString(), /Success/);
   adb("shell", "am", "force-stop", appId);
+  adb("shell", "cmd", "connectivity", "airplane-mode", "enable");
+  adb("shell", "svc", "wifi", "disable");
   adb("shell", "am", "start", "-W", "-n", `${appId}/.MainActivity`);
-  const playAsGuest = /^Jouer en tant qu[’']invité$/;
-  const welcome = await find(playAsGuest, 15_000).catch(() => null);
-  if (welcome) {
-    capture("00-invitation-compte-android");
-    await tap(playAsGuest);
-  }
-  await find("Créer un Hub", 120_000);
-  capture("01-accueil-android");
-  adb("shell", "input", "keyevent", "KEYCODE_BACK");
-  await find("Créer un Hub");
-  adb("shell", "input", "keyevent", "KEYCODE_BACK");
-  await find("Créer un Hub");
-  await tap("Mes stats");
-  await find("Identifiant");
-  adb("shell", "input", "keyevent", "KEYCODE_BACK");
-  await find("Créer un Hub");
-
-  await tap("Pseudo");
-  adb("shell", "input", "text", "TestFicoAndroid");
-  await tap("Créer un Hub");
+  await find("Hors ligne", 75_000);
+  capture("01-accueil-hors-ligne-android");
+  await tap("Créer un hub hors ligne");
   await tap("Ajouter un bot");
-  const botName = /^(?:Bot \d+|ChaBotté|BotEnTrain|HarryBotter|Botus|RobinDesBots|Botman|Botzilla|James Bot|SherlockBot|ValteriBotAs|Bottin|BotRoyal|Bipbipbot|Bottine|Bot27Lieues)$/;
-  await find(botName);
-  capture("02-hub-android");
+  await find("Bot 1");
+  capture("02-hub-hors-ligne-android");
   await tap("Lancer la partie");
-  playing = true;
   await find("Mémorisation");
-  capture("03-table-portrait");
-  adb("shell", "input", "keyevent", "KEYCODE_BACK");
-  await find("TestFicoAndroid");
-  adb("shell", "input", "keyevent", "KEYCODE_BACK");
-  await find("TestFicoAndroid");
-
+  capture("03-table-hors-ligne-portrait");
+  adb("shell", "am", "force-stop", appId);
+  adb("shell", "am", "start", "-W", "-n", `${appId}/.MainActivity`);
+  await find("Paramètres du jeu");
+  assert.doesNotMatch(screen(), /Créer un hub hors ligne/);
   adb("shell", "settings", "put", "system", "accelerometer_rotation", "0");
   adb("shell", "settings", "put", "system", "user_rotation", "1");
   await wait(1_000);
-  await find(botName);
-  capture("04-table-paysage");
+  await find("Paramètres du jeu");
+  capture("04-reprise-hors-ligne-paysage");
   assert.match(adb("shell", "dumpsys", "activity", "activities").toString(), /(?:topResumedActivity|mResumedActivity)[^\n]+ficodutch/);
-  console.log("APK Android installé, Hub créé et manche lancée avec un bot.");
+  console.log("Hub hors ligne sur Android : lancement et reprise de la table en mode avion.");
 } catch (error) {
   capture("echec-android");
   throw error;
 } finally {
   try {
     adb("shell", "settings", "put", "system", "user_rotation", "0");
-    if (playing) {
-      await tap("Paramètres du jeu");
-      await tap("Terminer la partie");
-      await tap("Confirmer la fin de la partie");
-    }
+    adb("shell", "cmd", "connectivity", "airplane-mode", "disable");
+    adb("shell", "svc", "wifi", "enable");
   } catch {
-    // This test owns its Hub. The server expires it after the host disconnects.
+    // The test emulator may already have shut down.
   }
   adb("shell", "am", "force-stop", appId);
 }

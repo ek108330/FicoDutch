@@ -34,6 +34,7 @@ type Options = {
   resultsRound?: number;
   seatingFriends?: boolean;
   practice?: boolean;
+  remoteEngine?: boolean;
   clockVersion: number;
   hostRound: GameState | null;
   botDifficulty?: BotDifficulty;
@@ -71,19 +72,20 @@ function acceptRoundView(current: ReceivedView | null, view: RoundView, received
 
 export function useRoundTurn({
   hubId, gameNumber, hostId, playerId, members, firstDeadline, paused, gameFinished, resultsRound, seatingFriends, practice,
-  clockVersion, hostRound, botDifficulty, updateHostRound, onStartNextRound, peers, now,
+  clockVersion, hostRound, botDifficulty, updateHostRound, onStartNextRound, peers, now, remoteEngine,
 }: Options) {
   const { connectedPeers, hostConnected, relayedPeers, send } = peers;
   const [received, setReceived] = useState<ReceivedView | null>(null);
   const [needsSnapshot, setNeedsSnapshot] = useState(false);
   const sentViews = useRef(new Map<string, SentView>());
   const incoming = useRef<{ link: string; version: RoundViewVersion } | null>(null);
-  const isHost = playerId === hostId;
+  const managesTable = playerId === hostId;
+  const isHost = managesTable && !remoteEngine;
   const [botScheduler] = useState(() => createBotScheduler());
   const [botClock, tickBotClock] = useReducer((tick: number) => tick + 1, 0);
   const ownVersion = members.find(({ id }) => id === playerId)?.connectionVersion;
   const hostVersion = members.find(({ id }) => id === hostId)?.connectionVersion;
-  const receiveLink = `${gameNumber}/${hostId}/${hostVersion}/${ownVersion}`;
+  const receiveLink = `${gameNumber}/${hostId}/${hostVersion}/${ownVersion}/${!!remoteEngine}`;
   const enoughPlayers = members.filter(({ connected }) => connected).length >= GAME_CONFIG.players.min;
   const hostDeadline = hostRound ? getDeadline(hostRound, firstDeadline) : null;
   const hostRoundNumber = hostRound?.roundNumber;
@@ -118,12 +120,13 @@ export function useRoundTurn({
   }, [connectedPeers, members, sendView]);
 
   useEffect(() => {
-    if (!needsSnapshot || paused || isHost || !hostConnected) return;
+    const needsServerView = remoteEngine && (!received || received.view.clockVersion < clockVersion);
+    if ((!needsSnapshot && !needsServerView) || paused || isHost || !hostConnected) return;
     const request = () => send(hostId, { type: "round-sync", game: gameNumber });
     request();
     const timer = window.setInterval(request, 1_000);
     return () => window.clearInterval(timer);
-  }, [gameNumber, hostConnected, hostId, isHost, needsSnapshot, paused, send]);
+  }, [clockVersion, gameNumber, hostConnected, hostId, isHost, needsSnapshot, paused, received, remoteEngine, send]);
 
   useLayoutEffect(() => botScheduler.reset, [botScheduler, gameFinished, gameNumber, hubId, isHost]);
 
@@ -241,7 +244,7 @@ export function useRoundTurn({
   const canReact = !spectating && !paused && announcementMs === 0 && !waitingForClock && !!view?.reaction.canAttempt &&
     (!view.finalReaction || remaining > 0) && (isHost || hostConnected);
   const startingNext = scene?.phase === "results" && !!scene.startingNextRound;
-  const showStartNext = !spectating && (isHost || remaining <= 0 || startingNext) &&
+  const showStartNext = !spectating && (managesTable || remaining <= 0 || startingNext) &&
     scene?.phase === "results" && !scene.result.gameWinnerIds.length;
   const canStartNext = showStartNext && !paused && !seatingFriends && !waitingForClock && enoughPlayers && !startingNext &&
     (practice || resultsRound === scene?.roundNumber) && (isHost || hostConnected);
@@ -295,11 +298,13 @@ export function useRoundTurn({
   }
 
   function toggleVariant(key: keyof GameVariants) {
-    if (!paused && isHost) updateHostRound(hubId, (state) => toggleNextVariant(state, roundNumber, key));
+    if (paused || !managesTable) return;
+    if (remoteEngine) send(hostId, { type: "variant-change", clockVersion, roundNumber, variant: key });
+    else updateHostRound(hubId, (state) => toggleNextVariant(state, roundNumber, key));
   }
 
   function proposeVariant(variant: keyof GameVariants) {
-    if (paused || isHost || scene?.phase !== "results") return;
+    if (paused || managesTable || scene?.phase !== "results") return;
     send(hostId, { type: "variant-proposal", roundNumber, variant, enabled: !scene.result.nextVariants[variant], clockVersion });
   }
 

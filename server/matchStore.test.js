@@ -8,6 +8,34 @@ const { dirname, join, resolve } = require("node:path");
 const { openDatabase } = require("./database");
 const { createMatchStore, matchId } = require("./matchStore");
 
+test("l’import hors ligne conserve l’historique, refuse un autre compte et ne crédite aucun RN", async (t) => {
+  const db = await openDatabase({ local: "memory://" });
+  t.after(() => db.close());
+  const store = createMatchStore(db);
+  const account = { id: randomUUID(), name: "AliceLocale" };
+  await db.query("INSERT INTO accounts (id, handle, display_name, password_hash) VALUES ($1, $2, $2, 'test')", [account.id, account.name]);
+  await db.query("INSERT INTO player_stats (account_id) VALUES ($1)", [account.id]);
+  const now = Date.now();
+  const players = [{ id: randomUUID(), pseudo: account.name }, { id: randomUUID(), pseudo: "Bot local", isBot: true }];
+  const scores = players.map(({ id }, index) => ({ id, base: 21 + index, score: 21 + index, left: false }));
+  const report = { rounds: 1, awards: {}, players: scores.map(({ id, score }, index) => ({
+    id, rounds: 1, wins: Number(index === 0), scoreSum: score, bestScore: score, rank: index + 1, total: score,
+  })) };
+  const result = { id: `${randomUUID()}:1`, ownerId: account.id, startedAt: now - 60_000, endedAt: now,
+    status: "finished", players, report, rounds: [{ number: 1, announcer: null, emptyHand: null, scores }] };
+  assert.equal(await store.importOffline({ id: randomUUID(), name: "Intrus" }, result, now), false);
+  assert.equal(await store.importOffline(account, { ...result, rounds: [{ ...result.rounds[0], scores: [scores[0]] }] }, now), false);
+  assert.equal(await store.getMatch(result.id, account.id), undefined);
+  assert.equal(await store.importOffline(account, result, now), true);
+  assert.equal(await store.importOffline(account, result, now), true);
+  const stats = await store.getProfile(account.id);
+  assert.equal(stats.rating, 50);
+  assert.equal(stats.rounds, 1);
+  assert.equal(stats.matches, 1);
+  assert.equal((await store.getMatch(result.id, account.id)).players[1].name, "Bot local");
+  assert.deepEqual(await store.getRatingMovements([result.id]), []);
+});
+
 test("les compteurs publics dédupliquent les manches et couvrent les bilans historiques, les invités et les parties en cours", async (t) => {
   const db = await openDatabase({ local: "memory://" });
   t.after(() => db.close());

@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      - 'client/**'
+      - 'shared/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
@@ -22,6 +24,12 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm --prefix client ci --include=dev
       - name: Repérer le SDK Android
         run: |
           sdkmanager_bin="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:android": "tsc -b && vite build --mode android",
     "lint": "oxlint",
     "test:unit": "node --test test/*.test.ts ../server/*.test.js",
     "test:e2e": "playwright test",

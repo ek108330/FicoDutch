@@ -123,7 +123,9 @@ test("la première interaction démarre la piste si le navigateur bloque la lect
     const page = await browser.newPage({ baseURL });
     await observeAudio(page);
     const requests: string[] = [];
-    page.on("request", (request) => requests.push(new URL(request.url()).pathname));
+    page.on("request", (request) => {
+      if (["fetch", "media"].includes(request.resourceType())) requests.push(new URL(request.url()).pathname);
+    });
     await openLobby(page, "AudioBloque");
     expect(await musicState(page)).toMatchObject({ playing: false });
     expect(requests.some((path) => menuTracks.test(path.split("/").at(-1)!))).toBe(false);
@@ -136,7 +138,9 @@ test("les quatre sons de manche se préchargent dans le Hub avec la musique coup
   const gameSounds = ["countdown-start", "countdown-end", "round-win", "dutch-loss"];
   const loaded = new Set<string>();
   const requested: string[] = [];
-  page.on("request", (request) => requested.push(new URL(request.url()).pathname));
+  page.on("request", (request) => {
+    if (["fetch", "media"].includes(request.resourceType())) requested.push(new URL(request.url()).pathname);
+  });
   page.on("response", (response) => {
     if (response.ok()) loaded.add(new URL(response.url()).pathname);
   });
@@ -144,10 +148,11 @@ test("les quatre sons de manche se préchargent dans le Hub avec la musique coup
   await openLobby(page, "AudioSansMusique");
   await openSettings(page);
   await closeSettings(page);
-  await expect.poll(() => loaded.has("/audio/chat-message.mp3")).toBe(true);
-  expect(gameSounds.some((name) => requested.includes(`/audio/${name}.mp3`))).toBe(false);
+  const matchesSound = (path: string, name: string) => path.endsWith(`/audio/${name}.mp3`);
+  await expect.poll(() => [...loaded].some((path) => matchesSound(path, "chat-message"))).toBe(true);
+  expect(gameSounds.some((name) => requested.some((path) => matchesSound(path, name)))).toBe(false);
   await page.getByRole("button", { name: "Créer un Hub" }).click();
   await expect(page.getByRole("list", { name: "Joueurs présents" })).toBeVisible();
-  await expect.poll(() => gameSounds.filter((name) => loaded.has(`/audio/${name}.mp3`))).toEqual(gameSounds);
+  await expect.poll(() => gameSounds.filter((name) => [...loaded].some((path) => matchesSound(path, name)))).toEqual(gameSounds);
   expect(requested.some((path) => /\/(?:menu-|game-|score-the-battle)/.test(path))).toBe(false);
 });
