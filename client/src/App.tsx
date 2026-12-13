@@ -215,7 +215,10 @@ function App() {
 
   const navigate = useCallback((destination: string) => {
     if (destination === pathRef.current) return;
-    window.history.pushState({ ficoDutch: true, previous: pathRef.current }, "", destination);
+    const state = { ficoDutch: true, previous: pathRef.current };
+    if (pathRef.current === tournamentPath && window.history.state?.tournament?.modal) {
+      window.history.replaceState(state, "", destination);
+    } else window.history.pushState(state, "", destination);
     pathRef.current = destination;
     setPath(destination);
     window.scrollTo(0, 0);
@@ -231,7 +234,7 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    if (["/compte", registrationPath, "/mes-stats", "/recompenses"].includes(pathRef.current) && !window.history.state?.ficoDutch) {
+    if (["/compte", registrationPath, "/mes-stats", "/recompenses", tournamentPath].includes(pathRef.current) && !window.history.state?.ficoDutch) {
       const destination = window.location.href;
       window.history.replaceState({ ficoDutch: true }, "", "/");
       window.history.pushState({ ficoDutch: true, previous: "/" }, "", destination);
@@ -852,7 +855,7 @@ function App() {
       if (account?.tournaments) return deferScreen(<TournamentScreen key={account.id} account={account} connected={networkReady}
         data={tournamentData} unavailable={!!tournament.data && !tournamentData} error={tournament.error}
         navigate={navigate} refresh={tournament.refresh} playSound={playSound} playCue={playCue} vibrate={vibrate}
-        onAudioMode={setTournamentAudio} onScoresVisible={setScoreRound} settings={settings} />);
+        onAudioMode={setTournamentAudio} onScoresVisible={setScoreRound} settingsDialog={settingsDialog} />);
       return <main className="archive-screen account-loading"><p role="status">{waitingForAccount ? "Vérification de la connexion…" : "Cette page est indisponible."}</p>
         <button type="button" onClick={() => navigate("/")}>Retour à l’accueil</button></main>;
     }
@@ -863,8 +866,9 @@ function App() {
       navigate, backToTable: !!currentHub,
       ...(currentHub?.gameFinished && { leaveTable: () => { leaveHub(); navigate("/"); } }),
     };
+    const previousPath = window.history.state?.previous;
     if (profile) return deferScreen(<PublicProfile key={profile} id={profile} viewerId={account?.id}
-      backToDirectory={window.history.state?.previous === "/joueurs" ? () => window.history.back() : undefined}
+      rankingPath={previousPath === "/joueurs" || previousPath === tournamentPath ? previousPath : undefined}
       rewards={profile === account?.id ? rewards : undefined} {...archiveProps} />);
     if (path === "/joueurs") return deferScreen(<PlayersDirectory {...archiveProps} />);
     if (path === "/bots") return deferScreen(<DemoBots {...archiveProps} />);

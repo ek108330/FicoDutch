@@ -16,8 +16,10 @@ const categories: Record<BadgeCategory, { name: string; icon: string }> = {
 };
 const handPositions = [[13,61,-20], [25,48,-13], [37.5,38,-7], [50,34,0], [62.5,38,7], [75,48,13], [87,61,20]];
 
-export default function TournamentRewards({ data, onSeen }: { data: TournamentData; onSeen: (events: TournamentEvent[]) => void }) {
-  const [category, setCategory] = useState<BadgeCategory>();
+export default function TournamentRewards({ data, onSeen, category, onOpen, onClose }: {
+  data: TournamentData; onSeen: (events: TournamentEvent[]) => void;
+  category?: BadgeCategory; onOpen: (category: BadgeCategory) => void; onClose: (category: BadgeCategory) => void;
+}) {
   const [selected, setSelected] = useState(0);
   const detail = useRef<HTMLDialogElement>(null);
   const title = useId();
@@ -25,7 +27,12 @@ export default function TournamentRewards({ data, onSeen }: { data: TournamentDa
   const relevant = (key: BadgeCategory, threshold?: number) => data.events.filter(({ kind, payload }) =>
     kind === "badge" && payload.category === key && (threshold === undefined || payload.threshold === threshold));
   const total = data.rewards.reduce((sum, { total }) => sum + data.thresholds.filter((threshold) => threshold <= total).length, 0);
-  useEffect(() => { if (category && detail.current && !detail.current.open) detail.current.showModal(); }, [category]);
+  useEffect(() => {
+    const dialog = detail.current;
+    if (!category || !dialog) return;
+    if (!dialog.open) dialog.showModal();
+    return () => dialog.close();
+  }, [category]);
   return <section className="tournament-panel tournament-rewards">
     <h2>Récompenses de tournoi</h2>
     <div className="reward-global"><strong>{total} / 42 récompenses débloquées</strong>
@@ -36,7 +43,7 @@ export default function TournamentRewards({ data, onSeen }: { data: TournamentDa
         const tier = Math.max(0, data.thresholds.findLastIndex((threshold) => threshold <= total));
         const next = data.thresholds.find((threshold) => threshold > total) ?? data.thresholds.at(-1)!;
         return <button type="button" className="reward-tile reward-category" key={key} aria-haspopup="dialog"
-          onClick={() => { setSelected(tier); setCategory(key); onSeen(relevant(key, data.thresholds[tier])); }}>
+          onClick={() => { setSelected(tier); onOpen(key); onSeen(relevant(key, data.thresholds[tier])); }}>
           {relevant(key).length > 0 && <RewardDot />}
           <CollectibleCard icon={definition.icon} threshold={data.thresholds[tier]} tier={tier} locked={total === 0} />
           <strong className="reward-category-name">{definition.name}</strong>
@@ -45,7 +52,7 @@ export default function TournamentRewards({ data, onSeen }: { data: TournamentDa
         </button>;
       })}
     </div>
-    {reward && <dialog ref={detail} className="reward-detail" aria-labelledby={title} onClose={() => setCategory(undefined)}
+    {reward && <dialog ref={detail} className="reward-detail" aria-labelledby={title} onClose={() => onClose(reward.category)}
       onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
       <div className="reward-dialog-content">
         <header className="reward-detail-heading"><h2 id={title} className="reward-dialog-title">{categories[reward.category].name}</h2>

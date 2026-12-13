@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Bell, Bot, History, List, ScrollText, Timer, Trophy } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { ArrowLeft, Bell, Bot, History, List, ScrollText, Settings, Timer, Trophy } from "lucide-react";
 import type { Account } from "../../../shared/statistics";
 import type { RewardRound } from "../../../shared/rewardTypes";
 import hubOptions from "../../../shared/hubOptions.json";
@@ -18,6 +18,7 @@ import { TournamentRoundResults } from "./TournamentResults";
 import { TournamentFinal, TournamentHistory, TournamentRounds } from "./TournamentHistory";
 import { points, tournamentBonusLabels, tournamentDate, tournamentPhaseDates, tournamentStatus } from "./tournamentPresentation";
 import TournamentRewards from "./TournamentRewards";
+import { useTournamentNavigation } from "./useTournamentNavigation";
 import type { PlayAudioCue, PlayGameSound } from "./useGameAudio";
 import type { PlayHaptic } from "./useGameHaptics";
 
@@ -26,9 +27,8 @@ type Props = {
   navigate: (path: string) => void; refresh: () => void; playSound: PlayGameSound; playCue: PlayAudioCue; vibrate: PlayHaptic;
   onAudioMode: (mode: "game" | "score" | null) => void;
   onScoresVisible: (round: RewardRound | null) => void;
-  settings: ReactNode;
+  settingsDialog: RefObject<HTMLDialogElement | null>;
 };
-type View = "overview" | "rounds" | "rules" | "history" | "rewards" | "notices";
 type Listener = (senderId: string, message: unknown) => void;
 type RoundEvent = TournamentRound | { id: string; status: string };
 const authority = "tournament-authority";
@@ -56,18 +56,45 @@ function Rules({ week }: { week: TournamentData["week"] }) {
   </section>;
 }
 
-export default function TournamentScreen({ account, connected, data, unavailable, error, navigate, refresh, playSound, playCue, vibrate, onAudioMode, onScoresVisible, settings }: Props) {
+export default function TournamentScreen({ account, connected, data, unavailable, error, navigate, refresh, playSound, playCue, vibrate, onAudioMode, onScoresVisible, settingsDialog }: Props) {
   const theme = usePersonalTheme();
-  const [view, setView] = useState<View>("overview");
+  const { view, detail, modal, open, toggleDetail, openModal, closeModal, back } = useTournamentNavigation(navigate);
   const [round, setRound] = useState<TournamentRound | null>(null);
-  const [result, setResult] = useState<TournamentAttempt | null>(null);
+  const [lastResult, setLastResult] = useState<TournamentAttempt | null>(null);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const roundRef = useRef<TournamentRound | null>(null);
   const closingId = useRef<string | null>(null);
   const listeners = useRef(new Set<Listener>());
   const heard = useRef<string | null>(null);
+  const resultId = view === "result" ? detail : undefined;
+  const result = !round && resultId && lastResult?.id === resultId ? lastResult : null;
   const audioMode = round ? "game" : result ? "score" : null;
+
+  useLayoutEffect(() => {
+    const dialog = settingsDialog.current;
+    if (!dialog) return;
+    const close = () => { if (!dialog.open) closeModal("settings"); };
+    dialog.addEventListener("close", close);
+    return () => { dialog.removeEventListener("close", close); dialog.close(); };
+  }, [settingsDialog, closeModal]);
+
+  useLayoutEffect(() => {
+    const dialog = settingsDialog.current;
+    if (!dialog) return;
+    if (modal === "settings" && !dialog.open) dialog.showModal();
+    else if (modal !== "settings" && dialog.open) dialog.close();
+  }, [settingsDialog, modal]);
+
+  const cachedResultId = lastResult?.id;
+  useEffect(() => {
+    if (!resultId || resultId === cachedResultId || round) return;
+    let active = true;
+    void getTournamentAttempt(resultId).then((attempt) => {
+      if (active) setLastResult(attempt);
+    }, (failure) => { if (active) setNotice(failure.message); });
+    return () => { active = false; };
+  }, [resultId, cachedResultId, round]);
 
   const setActive = useCallback((next: TournamentRound) => {
     const previous = roundRef.current;
@@ -87,7 +114,8 @@ export default function TournamentScreen({ account, connected, data, unavailable
           closingId.current = attempt.id;
           roundRef.current = null;
           setRound(null);
-          setResult(attempt);
+          setLastResult(attempt);
+          open("result", attempt.id);
           refresh();
         }, (failure) => { if (active) setNotice(failure.message); });
       }
@@ -99,7 +127,7 @@ export default function TournamentScreen({ account, connected, data, unavailable
       else if (roundRef.current) receive({ id: roundRef.current.id, status: "closed" });
     });
     return () => { active = false; socket.off("tournament:round", receive); };
-  }, [connected, refresh, setActive]);
+  }, [connected, refresh, setActive, open]);
 
   useEffect(() => {
     if (round) for (const listener of listeners.current) listener(authority, roundPacket(1, round.version, round.view));
@@ -148,7 +176,7 @@ export default function TournamentScreen({ account, connected, data, unavailable
   }
 
   function launch() {
-    void run(async () => { const next = await startTournamentRound(); setResult(null); setActive(next); });
+    void run(async () => setActive(await startTournamentRound()));
   }
 
   function mark(events: TournamentEvent[]) {
@@ -176,22 +204,25 @@ export default function TournamentScreen({ account, connected, data, unavailable
   const finished = data?.week.status === "finished" ? data.history.find(({ id }) => id === data.week.id) : undefined;
   const qualification = data?.week.status === "open" && data.week.phase < 2 ? data.week.rules.qualifications[data.week.phase] : undefined;
   const canPlay = connected && !pending && !!data?.next;
-  const backToOverview = () => { setResult(null); setView("overview"); };
+  const backLabel = view === "overview" ? "Retour à l’accueil" : detail && view === "history"
+    ? "Retour à l’historique" : detail && view === "rounds" ? "Retour aux manches" : "Retour à la vue du tournoi";
   return <main className="archive-screen tournament-page" data-theme={theme}>
     <header className="tournament-heading">
-      <button type="button" className="tournament-icon-button" aria-label={view === "overview" && !result ? "Retour à l’accueil" : "Retour à la vue du tournoi"}
-        onClick={() => result || view !== "overview" ? backToOverview() : navigate("/")}><ArrowLeft size={20} aria-hidden="true" /></button>
+      <button type="button" className="tournament-icon-button" aria-label={backLabel}
+        onClick={back}><ArrowLeft size={20} aria-hidden="true" /></button>
       <h1>{result ? `Résultat de la manche ${result.number}` : data?.week.name ?? "Tournoi hebdomadaire"}</h1>
       {data && view === "overview" && !result && <button type="button" className="tournament-icon-button tournament-notices"
-        aria-label={`Notifications${data.events.length ? ` (${data.events.length})` : ""}`} onClick={() => setView("notices")}>
+        aria-label={`Notifications${data.events.length ? ` (${data.events.length})` : ""}`} onClick={() => open("notices")}>
         <Bell size={17} aria-hidden="true" />
         {data.events.length > 0 && <span className="tournament-notification-count" aria-hidden="true">{data.events.length}</span>}
       </button>}
-      {settings}
+      <button type="button" className="settings-trigger" aria-label="Paramètres du jeu" aria-haspopup="dialog"
+        onClick={() => openModal("settings")}><Settings size={21} aria-hidden="true" /></button>
     </header>
     {(notice || error) && <p className="tournament-error" role="status">{notice || error}</p>}
     {!data && <section className="tournament-panel"><p>{unavailable ? "Aucun tournoi disponible." : "Chargement du tournoi…"}</p></section>}
-    {data && !result && <div className="tournament-body" key={view}>
+    {data && view === "result" && !result && !notice && <section className="tournament-panel"><p>Chargement du résultat…</p></section>}
+    {data && view !== "result" && <div className="tournament-body" key={view}>
       {view === "overview" && <>
         {finished ? <TournamentFinal entry={finished} accountId={account.id} navigate={navigate} /> : <div className="tournament-overview-grid">
           <section className="tournament-panel tournament-overview">
@@ -227,10 +258,11 @@ export default function TournamentScreen({ account, connected, data, unavailable
           {!personal && <TournamentStandings players={data.ranking} accountId={account.id} qualification={qualification} />}
         </div>}
       </>}
-      {view === "rounds" && <TournamentRounds data={data} />}
+      {view === "rounds" && <TournamentRounds data={data} detail={detail} onToggle={toggleDetail} />}
       {view === "rules" && <Rules week={data.week} />}
-      {view === "history" && <TournamentHistory data={data} accountId={account.id} navigate={navigate} />}
-      {view === "rewards" && <TournamentRewards data={data} onSeen={mark} />}
+      {view === "history" && <TournamentHistory data={data} accountId={account.id} navigate={navigate} detail={detail} onToggle={toggleDetail} />}
+      {view === "rewards" && <TournamentRewards data={data} onSeen={mark} category={modal === "settings" ? undefined : modal}
+        onOpen={openModal} onClose={closeModal} />}
       {view === "notices" && <section className="tournament-panel">
         <h2>Notifications</h2>
         {data.events.length ? <><ul>{data.events.map((event) => <li key={`${event.tournamentId}/${event.key}`}>
@@ -239,17 +271,17 @@ export default function TournamentScreen({ account, connected, data, unavailable
           : <p>Aucune nouvelle notification.</p>}
       </section>}
     </div>}
-    {data && !result && <nav className="tournament-actions" aria-label="Détails du tournoi">
+    {data && view !== "result" && <nav className="tournament-actions" aria-label="Détails du tournoi">
       {data.player.registered && !personal && <button type="button" aria-label="Mes manches" aria-current={view === "rounds" ? "page" : undefined}
-        onClick={() => setView("rounds")}><List size={15} aria-hidden="true" /> Manches</button>}
+        onClick={() => open("rounds")}><List size={15} aria-hidden="true" /> Manches</button>}
       {!personal && <button type="button" aria-label="Règlement" aria-current={view === "rules" ? "page" : undefined}
-        onClick={() => setView("rules")}><ScrollText size={15} aria-hidden="true" /> Règles</button>}
-      <button type="button" aria-current={view === "history" ? "page" : undefined} onClick={() => setView("history")}>
+        onClick={() => open("rules")}><ScrollText size={15} aria-hidden="true" /> Règles</button>}
+      <button type="button" aria-current={view === "history" ? "page" : undefined} onClick={() => open("history")}>
         <History size={15} aria-hidden="true" /> Historique</button>
-      <button type="button" aria-label="Récompenses" aria-current={view === "rewards" ? "page" : undefined} onClick={() => setView("rewards")}>
+      <button type="button" aria-label="Récompenses" aria-current={view === "rewards" ? "page" : undefined} onClick={() => open("rewards")}>
         <Trophy size={15} aria-hidden="true" /> Récomp.</button>
     </nav>}
-    {data && result && <TournamentRoundResults attempt={result} data={data} onBack={backToOverview} onNext={launch}
+    {data && result && <TournamentRoundResults attempt={result} data={data} onBack={back} onNext={launch}
       canPlay={canPlay && data.week.id === result.tournamentId && data.week.phase === result.phase} />}
   </main>;
 }

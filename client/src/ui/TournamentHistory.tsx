@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { phaseNames, point, type TournamentAttempt, type TournamentData, type TournamentHistoryEntry } from "../network/tournamentApi";
 import { PlayerPodium } from "./RatingPodium";
@@ -9,8 +8,9 @@ import { points, tournamentAttemptLabels, tournamentDate } from "./tournamentPre
 const shortDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
 const month = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "Europe/Paris" });
 
-export function TournamentRounds({ data }: { data: TournamentData }) {
-  const [detail, setDetail] = useState<string>();
+type DetailProps = { detail?: string; onToggle: (id: string) => void };
+
+export function TournamentRounds({ data, detail, onToggle }: { data: TournamentData } & DetailProps) {
   const attempts = data.attempts.toReversed();
   return <section className="tournament-panel tournament-log">
     <div className="tournament-section-heading"><h2>Mes manches · {phaseNames[data.player.phase]}</h2>
@@ -28,7 +28,7 @@ export function TournamentRounds({ data }: { data: TournamentData }) {
             <tr className="tournament-round-row" data-status={status}>
               <th scope="row"><button type="button" className="tournament-detail-trigger" aria-expanded={open}
                 aria-label={`Détail de la manche ${number} · ${tournamentAttemptLabels[status]}`}
-                onClick={() => setDetail(open ? undefined : id)}>{number}</button></th>
+                onClick={() => onToggle(id)}>{number}</button></th>
               <td>{bots}</td><td><TournamentPosition attempt={attempt} /></td>
               <td>{result ? points(result.points / point) : "—"}</td>
               <td>{retained ? <span className="tournament-top-ten" aria-label={`Retenue dans le Top ${data.week.rules.minimum}`}><Check size={15} aria-hidden="true" /></span> : "—"}</td>
@@ -73,12 +73,11 @@ export function TournamentFinal({ entry, accountId, navigate }: {
   </div>;
 }
 
-export function TournamentHistory({ data, accountId, navigate }: {
+export function TournamentHistory({ data, accountId, navigate, detail, onToggle }: {
   data: TournamentData;
   accountId: string;
   navigate: (path: string) => void;
-}) {
-  const [selected, setSelected] = useState<string>();
+} & DetailProps) {
   const months = new Map<string, TournamentHistoryEntry[]>();
   for (const entry of data.history) {
     const label = month.format(entry.end);
@@ -92,11 +91,11 @@ export function TournamentHistory({ data, accountId, navigate }: {
       <section className="tournament-history-month" key={label} aria-label={label}>
         <h3>{label}</h3>
         <ul>{entries.map((entry) => {
-          const open = selected === entry.id;
+          const open = detail === entry.id;
           const Icon = open ? ChevronDown : ChevronRight;
           return <li key={entry.id}>
             <button type="button" className="tournament-history-row" aria-expanded={open}
-              onClick={() => setSelected(open ? undefined : entry.id)}>
+              onClick={() => onToggle(entry.id)}>
               <strong>{entry.manual ? "Édition d’essai" : `Semaine ${entry.week}`}</strong>
               <small>{shortDate.format(entry.start)} – {shortDate.format(entry.end)}</small>
               <span>{entry.status === "cancelled" ? "Annulé" : "Terminé"}</span>

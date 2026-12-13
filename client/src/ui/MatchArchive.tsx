@@ -21,7 +21,7 @@ import RewardsPanel from "./RewardsPanel";
 import { TournamentMedal } from "./TournamentTiles";
 
 type Navigate = (path: string) => void;
-type RouteProps = { navigate: Navigate; backToTable?: boolean; leaveTable?: () => void; backToDirectory?: () => void };
+type RouteProps = { navigate: Navigate; backToTable?: boolean; leaveTable?: () => void; rankingPath?: string };
 type Loader<T> = (signal: AbortSignal) => Promise<T>;
 const date = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
 const dayDate = new Intl.DateTimeFormat("fr", { dateStyle: "short" });
@@ -40,16 +40,16 @@ const interactions = [
   ["pire", "Pire échange", ArrowLeftRight], ["bourreau", "Bourreau des Dutch", ShieldX],
 ] as const;
 
-function ArchiveFrame({ title, children, navigate, backToTable, leaveTable, backToDirectory, className, compactHeader }: RouteProps & {
+function ArchiveFrame({ title, children, navigate, backToTable, leaveTable, rankingPath, className, compactHeader }: RouteProps & {
   title: string; children: ReactNode; className?: string; compactHeader?: boolean;
 }) {
   const leaveButton = leaveTable && <button type="button" onClick={leaveTable}>Quitter la table</button>;
-  const backLabel = backToDirectory ? "Retour au classement" :
+  const backLabel = rankingPath ? "Retour au classement" :
     backToTable ? "Retour à la table" : compactHeader ? "Retour à l’accueil" : "Accueil";
   return <main className={className ? `archive-screen ${className}` : "archive-screen"}>
     <header className={compactHeader ? "archive-header archive-header-inline" : "archive-header"}>
       <nav className="archive-actions" aria-label="Navigation">
-        <Link path={backToDirectory ? "/joueurs" : "/"} navigate={backToDirectory ?? navigate}>
+        <Link path={rankingPath ?? "/"} navigate={rankingPath ? () => window.history.back() : navigate}>
           <ArrowLeft size={17} aria-hidden="true" />
           {compactHeader ? <span className="sr-only">{backLabel}</span> : backLabel}
         </Link>
