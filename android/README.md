@@ -4,7 +4,7 @@ L’application installe NokNokDutch sur Android 10 et versions ultérieures. En
 
 ## Installer l’APK
 
-1. Transfère `NokNokDutch-1.0.12.apk` sur ton téléphone Android, puis ouvre-le dans **Fichiers**.
+1. Transfère `NokNokDutch-1.0.13.apk` sur ton téléphone Android, puis ouvre-le dans **Fichiers**.
 2. Si Android le demande, autorise l’installation depuis **Fichiers** pour terminer l’installation.
 3. Ouvre **NokNokDutch** depuis l’écran des applications.
 
@@ -34,3 +34,7 @@ L’essai requiert une base de tournoi isolée, `FICODUTCH_PRIVATE_TOURNAMENTS=1
 Pour le déploiement Render, le blueprint `render-tournaments.yaml` ouvre une édition d’essai dans un espace dédié. Configure la même clé `TOURNAMENT_PILOT_LINK_KEY` sur le jeu principal et le service d’essai, puis renseigne `TOURNAMENT_PILOT_ORIGIN` sur le jeu principal. Kevin et TestPC peuvent alors générer un code de connexion à usage unique depuis leur session habituelle.
 
 Pour compiler l’APK d’essai, définis `NOKNOKDUTCH_PILOT_HOST` avec le nom d’hôte Render de l’essai avant de lancer `build-apk.ps1`. Le paquet Android d’essai s’installe à côté de l’application principale.
+
+## Tournoi hors ligne dans l’application standard
+
+L’application Android standard permet aux comptes inscrits de préparer une première manche en ligne depuis la page du tournoi. L’autorisation s’applique aux éditions qui s’ouvrent à partir de `TOURNAMENT_OFFLINE_PUBLIC_FROM`. Chaque édition conserve le mode fixé à son ouverture. Conserve la clé Render `TOURNAMENT_OFFLINE_KEY` entre les déploiements pour que les autorisations déjà délivrées restent utilisables.

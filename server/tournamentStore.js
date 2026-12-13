@@ -28,7 +28,8 @@ const localIntakeDrainMs = 5_000;
 const executionFor = (config, phase, number) => config.offlinePilot && !config.onlineRounds?.[phase]?.includes(number) ? "local" : "server";
 
 function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarFrom, allowedId, canSeeTrial = allowedId,
-  offlineKey, offlineEdition, hasLocalIntake = () => false, time = Date.now, onRewards = () => {}, onUpdate = () => {}, onRatings = () => {} }) {
+  offlineKey, offlineEdition, offlinePublicFrom, hasLocalIntake = () => false,
+  time = Date.now, onRewards = () => {}, onUpdate = () => {}, onRatings = () => {} }) {
   const warnedWeeks = new Set();
   let publishedWeek;
 
@@ -258,13 +259,16 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
       warnedWeeks.add(window.id);
       return null;
     }
-    const pilot = !!offlineKey && !published && !window.manual && selected.offlinePilot;
+    const { offlinePilot: pilotRequested, ...rules } = selected;
+    const pilot = !!offlineKey && !published && !window.manual && pilotRequested;
+    const offline = pilot || (!!offlineKey && published && weeklyV3 &&
+      offlinePublicFrom !== undefined && window.boundaries[0] >= offlinePublicFrom);
     const release = window.weeklyV3 && (published || pilot) && await one(tx, "SELECT released_at FROM tournament_reward_epoch WHERE version = 4");
     const progressionV4 = release?.released_at != null && window.boundaries[0] >= Number(release.released_at);
-    const config = { ...selected, ...window, difficulty: DEFAULT_BOT_DIFFICULTY,
+    const config = { ...rules, ...window, difficulty: DEFAULT_BOT_DIFFICULTY,
       difficultyLabel: botDifficultyLabel(DEFAULT_BOT_DIFFICULTY), ...(window.weeklyV3 && { ruleVersion: progressionV4 ? "4.0" : "3.0" }),
       ...(progressionV4 && { progressionV4 }),
-      ...(pilot && { offlinePilot: true }) };
+      ...(offline && { offlinePilot: true }) };
     const created = await one(tx, `INSERT INTO weekly_tournaments (id, start_at, end_at, config)
       VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING *`, [window.id, window.boundaries[0], window.boundaries[3], config]);
     if (!created) return getWeek(tx, window.id, true);

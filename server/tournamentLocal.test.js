@@ -6,6 +6,7 @@ const { join } = require("node:path");
 const { openDatabase } = require("./database");
 const { createTournamentStore } = require("./tournamentStore");
 const { defaults, tournamentWeek } = require("./tournamentRules");
+const { canPlayTournament, tournamentOptions } = require("./tournaments");
 const { signPermit, readPermit } = require("./tournamentLocal");
 const {
   newTournamentRun, playTournamentRun, localTournamentResult, replayTournament,
@@ -58,6 +59,41 @@ function device() {
     },
   };
 }
+
+test("l’ouverture publique hors ligne s’applique aux nouvelles éditions et aux comptes hors essai", async () => {
+  const activation = "2026-12-13T23:00:00Z";
+  const env = { TOURNAMENT_PUBLIC_FROM: "2026-12-06T23:00:00Z", TOURNAMENT_OFFLINE_PUBLIC_FROM: activation };
+  assert.throws(() => tournamentOptions(env), /clé de signature/);
+  const key = randomBytes(32).toString("base64url");
+  assert.throws(() => tournamentOptions({ ...env, TOURNAMENT_OFFLINE_KEY: key,
+    TOURNAMENT_OFFLINE_PUBLIC_FROM: "2026-12-14T01:00:00Z" }), /lundi à minuit/);
+  const publicOptions = tournamentOptions({ ...env, TOURNAMENT_OFFLINE_KEY: key });
+  let now = Date.parse(activation) - 30_000;
+  const db = await openDatabase({ local: "memory://", url: "" });
+  const account = { id: randomUUID(), name: "PublicTest" };
+  try {
+    await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
+    await db.query("INSERT INTO accounts (id,handle,display_name,password_hash) VALUES ($1,$2,$2,'test')", [account.id, account.name]);
+    const options = { ...publicOptions, newCalendarFrom: "2026-W50", time: () => now,
+      allowedId: (id) => canPlayTournament(publicOptions, id, now) };
+    const store = createTournamentStore(db, options);
+    const previous = await store.advance();
+    assert.equal(previous.config.offlinePilot, undefined);
+    const testDevice = device();
+    await assert.rejects(() => store.prepareLocal(account, testDevice.key, tournamentEngineVersion), /indisponible/);
+    now = Date.parse(activation) + 1_000;
+    const opened = await store.advance();
+    assert.equal(opened.config.offlinePilot, true);
+    assert.equal(publicOptions.ids.has(account.id), false);
+    assert.equal(canPlayTournament(publicOptions, null, now), false);
+    assert.equal((await store.overview(account)).next.execution, "local");
+    const { permits } = await store.prepareLocal(account, testDevice.key, tournamentEngineVersion);
+    assert.equal(permits[0].permit.player.id, account.id);
+    assert.equal(permits[0].permit.number, 1);
+    const { rows } = await db.query("SELECT config FROM weekly_tournaments WHERE id = $1", [previous.id]);
+    assert.equal(rows[0].config.offlinePilot, undefined);
+  } finally { await db.close(); }
+});
 
 test("les cinq tailles de table partagent le résultat entre exécution locale, pauses et rejeu", () => {
   const now = Date.parse("2026-12-15T10:00:00Z");

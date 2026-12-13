@@ -25,6 +25,13 @@ function tournamentOptions(env = process.env) {
   if (publicFrom !== undefined && (!Number.isFinite(publicFrom) || publicFrom !== tournamentWeek(publicFrom).boundaries[0])) {
     throw new Error("L’ouverture publique du tournoi doit correspondre à un lundi à minuit, heure de Paris.");
   }
+  const offlinePublicFrom = !isolated && env.TOURNAMENT_OFFLINE_PUBLIC_FROM
+    ? Date.parse(env.TOURNAMENT_OFFLINE_PUBLIC_FROM) : undefined;
+  const offlineKey = (env.TOURNAMENT_OFFLINE_KEY?.length ?? 0) >= 32 ? env.TOURNAMENT_OFFLINE_KEY : undefined;
+  if (offlinePublicFrom !== undefined && (publicFrom === undefined || !Number.isFinite(offlinePublicFrom) ||
+      offlinePublicFrom < publicFrom || offlinePublicFrom !== tournamentWeek(offlinePublicFrom).boundaries[0] || !offlineKey)) {
+    throw new Error("L’ouverture du tournoi hors ligne requiert une clé de signature et un lundi à minuit après l’ouverture publique.");
+  }
   if (!isolated && !handles.length && publicFrom === undefined) return null;
   const edition = isolated ? undefined : env.TOURNAMENT_PREVIEW_EDITION?.trim();
   const phase = Number(env.TOURNAMENT_PREVIEW_PHASE ?? "1");
@@ -50,8 +57,8 @@ function tournamentOptions(env = process.env) {
   catch { config = null; }
   return {
     database, ids, handles, publicFrom, preview: edition ? { id: edition, phase: phase - 1 } : undefined,
-    offlineKey: isolated && (env.TOURNAMENT_OFFLINE_KEY?.length ?? 0) >= 32 ? env.TOURNAMENT_OFFLINE_KEY : undefined,
-    offlineEdition, linkKey,
+    offlineKey: isolated || offlinePublicFrom !== undefined ? offlineKey : undefined,
+    offlinePublicFrom, offlineEdition, linkKey,
     schedule: (id) => config?.weeks?.[id] ?? config?.default,
   };
 }
@@ -96,7 +103,7 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
 
   const store = createTournamentStore(db, { schedule: options.schedule, preview: options.preview, publicFrom: options.publicFrom,
     newCalendarFrom: firstNewWeek, allowedId, canSeeTrial: (id) => options.ids.has(id), offlineKey: options.offlineKey,
-    offlineEdition: options.offlineEdition,
+    offlineEdition: options.offlineEdition, offlinePublicFrom: options.offlinePublicFrom,
     hasLocalIntake: (deadline) => [...pendingLocalReceipts.values()].some((at) => at < deadline),
     onRewards, onUpdate, onRatings });
   const week = await store.recover();

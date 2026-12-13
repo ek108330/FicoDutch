@@ -5,7 +5,8 @@ test.use({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, isMobile
 test("Android ouvre sa première manche hors ligne, l’enregistre et transmet un seul forfait", async ({ page, context, baseURL }, artifacts) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await context.addCookies([{ name: "ficodutch_account", value: "k".repeat(43), url: baseURL! }]);
+  const accountToken = process.env.TEST_TOURNAMENT_OFFLINE_PUBLIC === "1" ? "v" : "k";
+  await context.addCookies([{ name: "ficodutch_account", value: accountToken.repeat(43), url: baseURL! }]);
   await page.addInitScript(() => { Object.assign(window, { noknokDutchNativeOnline: true }); });
   await page.goto("/");
   await page.getByRole("button", { name: "Ouvrir le tournoi hebdomadaire" }).click();
