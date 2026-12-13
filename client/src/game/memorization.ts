@@ -49,6 +49,23 @@ export function memorizeBotCards(state: GameState) {
   });
 }
 
+export function forgetMovedCards(before: GameState, after: GameState) {
+  if (before.players === after.players || after.phase !== "playing" ||
+      !after.players.some(({ botMemory }) => botMemory?.length)) return after;
+  const updated = new Map(after.players.filter((player, index) => player.handVersion !== before.players[index]?.handVersion ||
+    player.id !== before.players[index]?.id).map((player) => {
+    const { slots } = getHandLayout(player.cards.length, player.handLayout);
+    return [player.id, new Map(player.cards.map(({ id }, index) => [slots[index], id]))];
+  }));
+  if (!updated.size) return after;
+  return { ...after, players: after.players.map((player) => {
+    const memory = player.botMemory;
+    if (!memory?.length) return player;
+    const valid = memory.filter(({ playerId, slot, cardId }) => !updated.has(playerId) || updated.get(playerId)!.get(slot) === cardId);
+    return valid.length === memory.length ? player : { ...player, botMemory: valid };
+  }) };
+}
+
 export function getOtherMemorizedPositions(round: GameState, viewerId: string): Record<string, number[]> {
   if (round.phase !== "memorization") return {};
   return Object.fromEntries(round.players.filter(({ id, hasLeft }) => id !== viewerId && !hasLeft)

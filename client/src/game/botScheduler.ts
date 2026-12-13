@@ -89,7 +89,7 @@ export function createBotScheduler(
     const bots = state.players.filter(({ isBot, hasLeft }) => isBot && !hasLeft);
     for (const [id, reaction] of reactions) {
       const expiry = reactionExpiry(state, reaction.reference);
-      if ((difficulty === "expert" && reaction.reference !== reference) ||
+      if (((difficulty === "standard" || difficulty === "expert") && reaction.reference !== reference) ||
           now > expiry || (now === expiry && Math.max(reaction.at, readyAt) > expiry) ||
           !bots.some((bot) => bot.id === id && bot.cards.some(({ id: cardId }) => cardId === reaction.cardId))) {
         reactions.delete(id);
@@ -120,7 +120,7 @@ export function createBotScheduler(
         attempted.set(playerId, reaction.reference);
         return (latest, time) => {
           if (latest.roundNumber !== state.roundNumber || latest.phase !== "playing" ||
-              (difficulty === "expert" && latest.reaction.reference !== reaction.reference) ||
+              ((difficulty === "standard" || difficulty === "expert") && latest.reaction.reference !== reaction.reference) ||
               time > reactionExpiry(latest, reaction.reference)) return latest;
           const bot = latest.players.find(({ id, isBot, hasLeft }) => id === playerId && isBot && !hasLeft);
           if (!bot) return latest;

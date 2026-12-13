@@ -7,14 +7,21 @@ import type { GameVariants } from "./variants";
 export type KnownHand = readonly (CardFace | undefined)[];
 export const unknownPoints = 7;
 
-export function knownFace(bot: GamePlayer, player: GamePlayer, position: number) {
+export function knownFace(bot: GamePlayer, player: GamePlayer, position: number, followSwaps = false) {
   const slot = getHandLayout(player.cards.length, player.handLayout).slots[position];
-  return bot.botMemory?.find((card) => !card.followedPublicSwap && card.playerId === player.id &&
+  return bot.botMemory?.find((card) => (followSwaps || !card.followedPublicSwap) && card.playerId === player.id &&
     card.slot === slot && card.cardId === player.cards[position].id)?.face;
 }
 
-export function readHand(bot: GamePlayer, player = bot): KnownHand {
-  return player.cards.map((_, position) => knownFace(bot, player, position));
+export function readHand(bot: GamePlayer, player = bot, followSwaps = false): KnownHand {
+  const { slots } = getHandLayout(player.cards.length, player.handLayout);
+  const observations = new Map((bot.botMemory ?? []).filter((observation) =>
+    observation.playerId === player.id && (followSwaps || !observation.followedPublicSwap))
+    .map(({ slot, cardId, face }) => [slot, { cardId, face }]));
+  return player.cards.map(({ id }, position) => {
+    const observation = observations.get(slots[position]);
+    return observation?.cardId === id ? observation.face : undefined;
+  });
 }
 
 export function estimatedPoints(face: CardFace | undefined) {

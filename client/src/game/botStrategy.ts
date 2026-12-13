@@ -1,13 +1,13 @@
 import { blindSwapValue } from "./botBlindSwap.ts";
-import { estimatedPoints, handPoints, linkedCards, type KnownHand } from "./botKnowledge.ts";
+import type { KnownHand } from "./botKnowledge.ts";
+import { assessBotRound, jackSwapGain, jackTargets, jokerTarget, mostUsefulLook,
+  type BotRound, type StrategicLevel, type TacticSlot } from "./botTactics.ts";
 import { getCardValue, type CardFace, type CardRank } from "./cards.ts";
-import type { GamePlayer, GameState, Power } from "./gameTypes";
-import { canTargetCard, startPower } from "./powers.ts";
+import type { GamePlayer, Power } from "./gameTypes";
+import { canTargetCard, getPowerView, startPower } from "./powers.ts";
 import type { TurnAction } from "./turn.ts";
-import { matchesDiscard } from "./reactions.ts";
+import { isDiscardReactionSpent, matchesDiscard } from "./reactions.ts";
 import type { GameVariants } from "./variants";
-
-export type StrategicLevel = "standard" | "expert";
 
 type Chain = { count: number; points: number };
 const emptyChain: Chain = { count: 0, points: 0 };
@@ -54,98 +54,155 @@ export function chooseCard(player: GamePlayer, position: number): TurnAction {
   return { kind: "power-card", target: { playerId: player.id, position }, handVersion: player.handVersion };
 }
 
-type Opponent = { player: GamePlayer; hand: KnownHand };
-
-function handStrength(state: GameState, hand: KnownHand) {
-  return handPoints(hand) - linkedCards(hand, state.variants) * (state.variants.infinitePose ? 1.5 : 0.5);
-}
-
-export function chooseStrategicPower(
-  state: GameState, bot: GamePlayer, own: KnownHand, opponents: Opponent[], power: Power, level: StrategicLevel,
-): TurnAction | undefined {
+export function chooseStrategicPower(round: BotRound, power: Power): TurnAction {
+  const { state, own, rivals } = round;
   const pass: TurnAction = { kind: "power-pass" };
-  if (power.kind === "look-own" && !power.selected.length) {
-    const position = own.findIndex((face) => !face);
-    return position >= 0 ? chooseCard(bot, position) : pass;
+  const reference = isDiscardReactionSpent(state) ? undefined : state.discardPile.at(-1)?.rank;
+  const beforeClosing = (action: TurnAction, hand = own.cards) => {
+    if (state.dutch) return action;
+    const announce = canAnnounceDutch(round, { hand, face: state.discardPile.at(-1) });
+    return !!state.turn?.dutchArmed === announce ? action : { kind: "dutch-intent", enabled: announce } as const;
+  };
+  if (power.kind === "look-own" || power.kind === "look-other") {
+    if (power.selected.length) return beforeClosing({ kind: "power-hide" });
+    const target = mostUsefulLook(round, power.kind === "look-own" ? [own] : rivals, reference)?.slot;
+    return target ? chooseCard(target.hand.player, target.position) : beforeClosing(pass);
   }
-  if (power.kind === "look-other" && !power.selected.length) {
-    const candidates = opponents.filter(({ hand }) => hand.some((face) => !face));
-    if (level === "expert") {
-      // When looking for an exchange target, prioritize an opponent who can be swapped with.
-      const seekingExchange = Math.max(...own.map(estimatedPoints)) > 7;
-      candidates.sort((a, b) => Number(seekingExchange && !canTargetCard("blind-swap", bot.id, a.player.id, state.dutch?.announcerId)) -
-        Number(seekingExchange && !canTargetCard("blind-swap", bot.id, b.player.id, state.dutch?.announcerId)) ||
-        handStrength(state, a.hand) - handStrength(state, b.hand));
+  if (power.kind === "look-and-swap") {
+    if (power.selected.length === 2) {
+      const view = getPowerView(state, power, true).selection;
+      if (!view?.canSwap || view.revealed.length !== 2) return beforeClosing(pass);
+      const slots = view.revealed.flatMap(({ target, face }) => {
+        const hand = [own, ...rivals].find(({ player }) => player.id === target.playerId);
+        return hand ? [{ hand, position: target.position, face }] : [];
+      });
+      const [first, second] = slots;
+      if (!first || !second || jackSwapGain(round, first, second) <= (state.dutch ? 0 : 0.15)) return beforeClosing(pass);
+      const kept = first.hand === own ? first : second.hand === own ? second : undefined;
+      const obtained = kept === first ? second : first;
+      const hand = kept ? own.cards.map((face, index) => index === kept.position ? obtained.face : face) : own.cards;
+      return beforeClosing({ kind: "power-swap" }, hand);
     }
-    const target = candidates[0];
-    return target ? chooseCard(target.player, target.hand.findIndex((face) => !face)) : pass;
+    const first = power.selected[0];
+    let fixed: TacticSlot | undefined;
+    if (first) {
+      const hand = [own, ...rivals].find(({ player }) => player.id === first.playerId);
+      if (!hand) return beforeClosing(pass);
+      const position = hand.player.cards.findIndex(({ id }) => id === first.cardId);
+      if (position < 0) return beforeClosing(pass);
+      fixed = { hand, position, face: hand.cards[position] };
+    }
+    const pair = jackTargets(round, fixed, reference);
+    const target = pair && (fixed ? pair.second : pair.first);
+    return target ? chooseCard(target.hand.player, target.position) : beforeClosing(pass);
   }
-  if (power.kind === "give-card" && level === "expert") {
-    const candidates = opponents.filter(({ player }) => canTargetCard("give-card", bot.id, player.id, state.dutch?.announcerId));
-    candidates.sort((a, b) => Number(b.hand.length === 1) - Number(a.hand.length === 1) ||
-      handStrength(state, a.hand) - handStrength(state, b.hand));
-    return candidates[0] ? { kind: "power-player", playerId: candidates[0].player.id } : pass;
+  if (power.kind === "give-card") {
+    const target = jokerTarget(round);
+    return target ? { kind: "power-player", playerId: target.hand.player.id } : beforeClosing(pass);
   }
+  return pass;
 }
 
 type DiscardChoice = { position: number | null; hand: KnownHand; face: CardFace | undefined };
 
-function expertDiscardValue(state: GameState, bot: GamePlayer, choice: DiscardChoice, opponents: Opponent[]) {
-  const { hand, face } = choice;
-  const handValue = -handStrength(state, hand);
-  if (!face) return handValue;
-  const own = reactionPlan(hand, face.rank, state.variants, "expert");
-  const rivalRisk = Math.max(0, ...opponents.map(({ hand: rival }) => {
-    const chain = reactionPlan(rival, face.rank, state.variants, "expert");
-    return chain.points * 0.4 + chain.count + (chain.count === rival.length ? 12 : 0);
-  }));
+function immediatePower(round: BotRound, hand: KnownHand, face: CardFace) {
+  const { state, bot, expert, rivals, own } = round;
+  if (face.rank !== "J" && face.rank !== "8" && face.rank !== "9" && face.rank !== "10" && face.rank !== "JOKER") return 0;
   const previewCard = { ...face, id: "bot-discard-preview" };
+  if (face.rank === "JOKER" && !state.drawPile.length && !state.discardPile.length) return 0;
   const power = startPower({ ...state, discardPile: [...state.discardPile, previewCard] }, bot.id, previewCard)?.kind;
-  let powerValue = 0;
+  const board = { ...round, own: hand === own.cards ? own : round.describe(bot, hand) };
   switch (power) {
-    case "look-own": powerValue = hand.some((card) => !card) ? 2 : 0; break;
-    case "look-other": powerValue = opponents.some(({ hand }) => hand.some((card) => !card)) ? 1.5 : 0; break;
-    case "blind-swap": powerValue = blindSwapValue(state, bot, hand) * 0.6; break;
-    case "look-and-swap": powerValue = Math.max(0, Math.max(...hand.map(estimatedPoints)) - 5) * 0.5; break;
-    case "give-card": powerValue = opponents.some(({ hand }) => hand.length <= 1) ? 5 : 3; break;
+    case "look-own": return (mostUsefulLook(board, [board.own], face.rank)?.gain ?? 0) * (expert ? 0.9 : 0.52);
+    case "look-other": return (mostUsefulLook(board, rivals)?.gain ?? 0) * (expert ? 0.8 : 0.45);
+    case "blind-swap": return expert ? blindSwapValue(state, bot, hand) * 0.6 : 0;
+    case "look-and-swap": return (jackTargets(board, undefined, face.rank)?.gain ?? 0) * (expert ? 0.72 : 0.5);
+    case "give-card": return (jokerTarget(board)?.gain ?? 0) * (expert ? 0.85 : 0.55);
+    default: return 0;
   }
-  return handValue + own.points * 0.6 + own.count * 1.5 + (own.count === hand.length ? 18 : 0) + powerValue - rivalRisk;
 }
 
-export function chooseStrategicDiscard(
-  state: GameState, bot: GamePlayer, own: KnownHand, drawn: CardFace, opponents: Opponent[], level: StrategicLevel,
-) {
-  let choice: DiscardChoice = { position: null, hand: own, face: drawn };
-  let best = level === "expert" ? expertDiscardValue(state, bot, choice, opponents) : 0;
-  const hasKnownCard = own.some(Boolean);
-  for (const [position, face] of own.entries()) {
-    if (level === "standard" && !face && hasKnownCard) continue;
-    const hand = own.map((card, index) => position === index ? drawn : card);
-    const candidate = { position, hand, face };
-    let value: number;
-    if (level === "expert") {
-      value = expertDiscardValue(state, bot, candidate, opponents);
-    } else {
-      value = estimatedPoints(face) - getCardValue(drawn);
-      if (value <= 2 && linkedCards(hand, state.variants) < linkedCards(own, state.variants)) continue;
+function reserveValue(round: BotRound, face: CardFace, hand: KnownHand) {
+  const { rivals, future, expert, state, bot, threat } = round;
+  if (future < 0.28 || !rivals.length) return 0;
+  const unknown = hand.filter((card) => !card).length;
+  let opportunity: number;
+  switch (face.rank) {
+    case "8": opportunity = unknown ? 2.2 : 0; break;
+    case "9": opportunity = rivals.some((rival) => rival.unknown) ? 1.6 : 0; break;
+    case "10": opportunity = rivals.filter(({ player }) =>
+      canTargetCard("blind-swap", bot.id, player.id, state.dutch?.announcerId)).length > 1 ? 2.3 : 0; break;
+    case "J": opportunity = unknown >= 2 ? 3.1 : unknown || rivals.some((rival) => rival.unknown) ? 2.0 : 0; break;
+    case "JOKER": opportunity = jokerTarget(round) ? 2.1 : 0; break;
+    default: return 0;
+  }
+  const cost = Math.max(0, getCardValue(face) - round.unknown) * 0.16;
+  const exchangeRisk = expert && hand.length <= 2 && (threat?.cards.length ?? 4) <= 2 ? 0.65 : 1;
+  // A held power requires another draw and a replacement on a later turn.
+  return Math.max(0, opportunity - cost) * future * (expert ? 0.85 : 0.60) * exchangeRisk;
+}
+
+export function chooseStrategicDiscard(round: BotRound, drawn: CardFace) {
+  const { state, expert, own: { cards }, rivals, pressure, future, threat, points, score, links } = round;
+  const known = cards.some(Boolean);
+  const ownLinks = links(cards);
+  const opponentRisk = new Map<CardRank, number>();
+  function value({ position, hand, face }: DiscardChoice) {
+    const difference = position === null ? 0 : points(cards[position]) - getCardValue(drawn);
+    const power = face ? immediatePower(round, hand, face) : 0;
+    const held = position !== null ? reserveValue(round, drawn, hand) - (face ? reserveValue(round, face, cards) : 0) : 0;
+    const linkChange = links(hand) - ownLinks;
+    if (!expert) {
+      const brokenLink = !state.dutch && pressure < 0.65 && linkChange < 0 && difference <= 2 ? 2.1 : 0;
+      return difference + power + held - brokenLink;
     }
-    if (value > best) {
-      best = value;
+    const reference = face?.rank;
+    const ownReaction = reference && reactionPlan(hand, reference, state.variants, "expert");
+    const immediate = ownReaction ? ownReaction.points * 0.64 + ownReaction.count * 1.45 +
+      (ownReaction.count === hand.length && hand.length ? 18 : 0) : 0;
+    let rivalRisk = reference ? opponentRisk.get(reference) : 0;
+    if (reference && rivalRisk === undefined) {
+      rivalRisk = Math.max(0, ...rivals.map((rival) => {
+        const reaction = reactionPlan(rival.cards, reference, state.variants, "expert");
+        const hiddenRisk = Math.min(1, rival.unknown * round.chanceToReact(reference));
+        const threatWeight = rival === threat ? 1 + pressure * 0.28 : 0.81;
+        return (reaction.points * 0.40 + reaction.count + (reaction.count === rival.cards.length ? 14 : 0) +
+          hiddenRisk * (rival.cards.length === 1 ? 5 : 0.8)) * threatWeight;
+      }));
+      opponentRisk.set(reference, rivalRisk);
+    }
+    const finalScore = score(hand) - (ownReaction ? ownReaction.points * 0.6 : 0);
+    const pressureGain = state.dutch && threat ? Math.max(-2, Math.min(2, (threat.score - finalScore) / 3)) : 0;
+    const speculative = position !== null && !face ? 0.75 * pressure + 0.2 : 0;
+    return difference + power + held + linkChange * round.opportunity * future + immediate
+      - (rivalRisk ?? 0) + pressureGain - speculative;
+  }
+  let choice: DiscardChoice = { position: null, hand: cards, face: drawn };
+  let best = value(choice);
+  for (const [position, face] of cards.entries()) {
+    if (!expert && !face && known && !state.dutch) continue;
+    const candidate = { position, hand: cards.map((card, index) => position === index ? drawn : card), face };
+    const candidateValue = value(candidate);
+    if (candidateValue > best) {
+      best = candidateValue;
       choice = candidate;
     }
   }
   return choice;
 }
 
-export function canAnnounceDutch(state: GameState, choice: DiscardChoice, opponents: Opponent[], expert: boolean) {
-  if (state.dutch || state.turn?.dutchArmed || !opponents.length) return false;
-  const score = handPoints(choice.hand);
+export function canAnnounceDutch(round: BotRound, choice: Pick<DiscardChoice, "hand" | "face">) {
+  const { state, rivals, expert, points } = round;
+  if (state.dutch || !rivals.length) return false;
+  const score = round.score(choice.hand) + (expert ? 1.1 * choice.hand.filter((face) => !face).length : 0);
   if (score > (choice.hand.length <= 2 ? 10 : expert ? 8 : 6)) return false;
-  if (!expert) return opponents.every(({ hand }) => handPoints(hand) >= score + 5);
-  return opponents.every(({ hand }) => {
-    const reaction = choice.face && reactionPlan(hand, choice.face.rank, state.variants, "expert");
-    const replacement = Math.max(0, Math.max(...hand.map(estimatedPoints)) - 2);
+  if (!expert) return rivals.every((rival) => rival.score >= score + 5);
+  return rivals.every(({ cards, score: estimate, unknown }) => {
+    const reaction = choice.face && reactionPlan(cards, choice.face.rank, state.variants, "expert");
+    const replacement = Math.max(0, Math.max(...cards.map(points)) - 2);
     const likelyGain = Math.max(reaction ? reaction.points : 0, replacement);
-    return (!reaction || reaction.count < hand.length) && handPoints(hand) - likelyGain > score + 1;
+    return (!reaction || reaction.count < cards.length) && estimate - likelyGain - Math.min(2.2, unknown * 0.65) > score + 1;
   });
 }
+
+export { assessBotRound };

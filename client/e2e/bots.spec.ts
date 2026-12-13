@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createDeck } from "../src/game/deck.ts";
 import { activeTurn, closeSettings, discard, drawDeck, expectScreenFits, expectLocalTurn,
   chooseHomeTheme, fixDeckOrder, openLobby, openManagement, openSettings, openTwoPlayerHub, showHubOptions } from "./tableFlow";
 
@@ -181,6 +182,70 @@ const blindSwapScenarios = [
   { level: "expert", viewport: { width: 1280, height: 720 }, mobile: false },
 ];
 
+const jackScenarios = [
+  { level: "standard", width: 360, height: 640 }, { level: "expert", width: 360, height: 780 },
+  { level: "standard", width: 360, height: 800 }, { level: "expert", width: 640, height: 360 },
+  { level: "expert", width: 1280, height: 720 },
+];
+
+for (const { level, width, height } of jackScenarios) {
+  test(`le Valet du bot ${level} consulte deux cartes personnelles à six places (${width}×${height})`,
+    async ({ browser, baseURL }, testInfo) => {
+      test.setTimeout(45_000);
+      const mobile = width !== 1280;
+      const page = await browser.newPage({ baseURL, viewport: { width, height }, deviceScaleFactor: mobile ? 3 : 1,
+        hasTouch: mobile, isMobile: mobile });
+      try {
+        await openLobby(page, `Valet${level}${height}`);
+        await page.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+        const roster = page.getByRole("list", { name: "Joueurs présents" });
+        for (let count = 2; count <= 6; count++) {
+          await page.getByRole("button", { name: "Ajouter un bot", exact: true }).click();
+          await expect(roster.getByRole("listitem")).toHaveCount(count);
+        }
+        for (const variant of ["6 cartes", "Pose infinie", "+1 / -1", "Joker +"]) {
+          const button = page.getByRole("button", { name: variant, exact: true });
+          await button.click();
+          await expect(button).toHaveAttribute("aria-pressed", "true");
+        }
+        await showHubOptions(page);
+        await page.getByRole("button", { name: "Bot facile", exact: true }).click();
+        if (level === "expert") await page.getByRole("button", { name: "Bot standard", exact: true }).click();
+
+        const deck = createDeck({ sixCards: true, infinitePose: true, plusMinusOne: true, jokerPlus: true }, () => 0.999);
+        const fixed = new Map<number, string>([[48, "spades-K"], [42, "hearts-A"], [36, "hearts-2"],
+          [30, "clubs-4"], [24, "diamonds-6"], [18, "hearts-7"], [17, "clubs-J"]]);
+        const reserved = new Set(fixed.values());
+        const draws: number[] = [];
+        for (let slot = deck.length - 1; slot >= 1; slot--) {
+          const wanted = fixed.get(slot);
+          const index = wanted ? deck.findIndex(({ id }) => id === wanted) : deck.findIndex(({ id, rank }, index) =>
+            index <= slot && !reserved.has(id) && (slot < 36 || (rank !== "10" && rank !== "Q")));
+          const target = index < 0 ? slot : index;
+          if (wanted) reserved.delete(wanted);
+          [deck[slot], deck[target]] = [deck[target], deck[slot]];
+          draws.push((target + 0.5) / (slot + 1));
+        }
+        await page.evaluate((samples) => { let count = 0; Math.random = () => samples[count++] ?? 0.999; }, draws);
+        const bot = await roster.getByRole("listitem").last().locator("strong").innerText();
+        await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
+        await expect(activeTurn(page)).toHaveText(`${bot} joue`, { timeout: 28_000 });
+        await expect(discard(page)).toHaveAccessibleName("Défausse, Valet de trèfle");
+        const table = page.locator(".game-table");
+        await expect(table.locator('.is-active-player [data-exchange-selected="true"]')).toHaveCount(2);
+        await expect(table.locator('.player-cards [data-exchange-selected="true"]')).toHaveCount(2);
+        await expect(table.locator(".player-cards .face-up")).toHaveCount(0);
+        await expectScreenFits(page);
+        await page.screenshot({ path: testInfo.outputPath("valet-consultation-privee.png") });
+        await expectLocalTurn(page, 8_000);
+        await expect(table.locator('[data-card-animation="swap"]')).toHaveCount(0);
+        await expect(drawDeck(page)).toBeEnabled();
+      } finally {
+        await page.close();
+      }
+    });
+}
+
 for (const { level, viewport, mobile } of blindSwapScenarios) {
   test(`le 10 du bot ${level} échange entre adversaires à six places (${viewport.width}×${viewport.height})`,
     async ({ browser, baseURL }, testInfo) => {
@@ -214,11 +279,12 @@ for (const { level, viewport, mobile } of blindSwapScenarios) {
         await expect(activeTurn(page)).toHaveText(`${bot} joue`, { timeout: 28_000 });
         await expect(discard(page)).toHaveAccessibleName("Défausse, 10 de carreau");
         const table = page.locator(".game-table");
+        const actor = await table.locator(".is-active-player").getAttribute("data-hand-player");
         const selected = table.locator('[data-exchange-selected="true"]');
-        await expect(selected).toHaveCount(2);
-        await expect(table.locator('.is-active-player [data-exchange-selected="true"]')).toHaveCount(0);
-        expect(await selected.evaluateAll((cards) => new Set(cards.map((card) =>
-          card.closest("[data-hand-player]")?.getAttribute("data-hand-player"))).size)).toBe(2);
+        await expect.poll(() => selected.evaluateAll((cards, actorId) => {
+          const owners = cards.map((card) => card.closest("[data-hand-player]")?.getAttribute("data-hand-player"));
+          return owners.length === 2 && new Set(owners).size === 2 && owners.every((id) => id && id !== actorId);
+        }, actor), { intervals: [40, 70, 100] }).toBe(true);
         await expectScreenFits(page);
         await page.screenshot({ path: testInfo.outputPath("10-echange-entre-adversaires.png") });
         await expectLocalTurn(page, 8_000);
@@ -323,7 +389,7 @@ for (const [index, { level, sample, reactionDelay, turnDelay }] of timingScenari
     await expect(page.getByRole("img", { name: /^Carte tirée par / })).toBeVisible({ timeout: 26_000 });
     await page.screenshot({ path: testInfo.outputPath(`bot-${level}-joue.png`) });
     await expectLocalTurn(page, 7_000);
-    await expect(discard(page)).toHaveAccessibleName("Défausse, Dame de pique");
+    await expect(discard(page)).toHaveAccessibleName(level === "expert" ? "Défausse, 10 de pique" : "Défausse, Dame de pique");
     const elapsedTurn = await page.evaluate(() => {
       const { botDrawnAt, botPlayedAt } = document.documentElement.dataset;
       return Number(botPlayedAt) - Number(botDrawnAt);
@@ -332,25 +398,29 @@ for (const [index, { level, sample, reactionDelay, turnDelay }] of timingScenari
     expect(elapsedTurn).toBeLessThan(turnDelay + 220);
 
     const table = page.locator(".game-table");
-    await table.evaluate((game, randomSample) => {
+    const expert = level === "expert";
+    await table.evaluate((game, { randomSample, reference, response }) => {
       if (!(game instanceof HTMLElement)) return;
       Math.random = () => randomSample;
       new MutationObserver(() => {
         const rank = game.querySelector(".discard-slot > .card-face b")?.textContent;
-        if (rank === "J") game.dataset.discardJack ??= String(performance.now());
-        if (rank === "10" && game.dataset.discardJack) {
+        if (rank === reference) game.dataset.reactionReference ??= String(performance.now());
+        if (rank === response && game.dataset.reactionReference) {
           game.dataset.reactionAfterDiscard ??= String(performance.now());
         }
       }).observe(game, { childList: true, subtree: true });
-    }, sample);
+    }, { randomSample: sample, reference: expert ? "4" : "J", response: expert ? "5" : "10" });
     await drawDeck(page).click();
-    await page.getByRole("button", { name: "Remplacer la carte 2", exact: true }).click();
-    // Le Valet maintient le tour de l’hôte pendant que le bot peut poser son 10.
-    await expect(page.getByRole("heading", { name: "Pouvoir du Valet" })).toBeVisible();
-    await expect(discard(page)).toHaveAccessibleName("Défausse, 10 de pique");
+    if (expert) {
+      await page.getByRole("button", { name: "Défausser la carte tirée", exact: true }).click();
+    } else {
+      await page.getByRole("button", { name: "Remplacer la carte 2", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Pouvoir du Valet" })).toBeVisible();
+    }
+    await expect(discard(page)).toHaveAccessibleName(expert ? "Défausse, 5 de pique" : "Défausse, 10 de pique");
     await expect(page.locator(".position-top .playing-card")).toHaveCount(3);
     const waited = await table.evaluate((game) =>
-      Number(game.getAttribute("data-reaction-after-discard")) - Number(game.getAttribute("data-discard-jack")));
+      Number(game.getAttribute("data-reaction-after-discard")) - Number(game.getAttribute("data-reaction-reference")));
     expect(waited).toBeGreaterThan(reactionDelay - 140);
     expect(waited).toBeLessThan(reactionDelay + 220);
     await page.screenshot({ path: testInfo.outputPath(`bot-${level}-reagit.png`) });

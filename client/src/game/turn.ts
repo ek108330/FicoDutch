@@ -7,7 +7,7 @@ import { getHandLayout } from "./handLayout.ts";
 import { applyPowerAction, getPowerView, isPowerTargetLocked, POWER_DURATION_MS, resolveBlindSwap, startPower, type PowerAction, type PowerView } from "./powers.ts";
 import { canReactToDiscard, isDiscardReactionSpent, presentDiscard, reactToDiscard, type ReactionAction } from "./reactions.ts";
 import { journalCard, logMatch } from "./matchJournal.ts";
-import { memorizeBotCards } from "./memorization.ts";
+import { forgetMovedCards, memorizeBotCards } from "./memorization.ts";
 
 export const TURN_DURATION_MS = 60_000;
 export const FINAL_REACTION_MS = 3_000;
@@ -185,6 +185,16 @@ export function playTurn(
   actorId: string,
   turnNumber: unknown,
   action: unknown,
+  now: number,
+): GameState {
+  return forgetMovedCards(state, applyTurnAction(state, actorId, turnNumber, action, now));
+}
+
+function applyTurnAction(
+  state: GameState,
+  actorId: string,
+  turnNumber: unknown,
+  action: unknown,
   now: number
 ): GameState {
   if (!action || typeof action !== "object" || !("kind" in action) || dutchAnnouncementRemaining(state, now) > 0) return state;
@@ -242,7 +252,7 @@ export function expireTurn(state: GameState, turnNumber: number, now: number): G
   if (turn.finalReaction) return finishRound(state, now);
   if (turn.completed) return moveToNextPlayer(state, turn, now, turn.completed.discarded);
   const swapped = resolveBlindSwap(state, turn.power, now);
-  if (swapped) return completeTurn(swapped, turn, now, true, true);
+  if (swapped) return forgetMovedCards(state, completeTurn(swapped, turn, now, true, true));
   return skipTurn(state, turn, now);
 }
 
