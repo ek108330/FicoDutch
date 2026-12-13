@@ -16,6 +16,9 @@ function canPlayTournament(options, id, now = Date.now()) {
 
 function tournamentOptions(env = process.env) {
   const isolated = env.FICODUTCH_PRIVATE_TOURNAMENTS === "1";
+  const linkKey = (env.TOURNAMENT_PILOT_LINK_KEY?.length ?? 0) >= 32 ? env.TOURNAMENT_PILOT_LINK_KEY : undefined;
+  const offlineEdition = isolated && linkKey ? env.TOURNAMENT_PILOT_EDITION : undefined;
+  if (offlineEdition && !/^essai-[a-z0-9-]{1,24}$/.test(offlineEdition)) throw new Error("Édition hors ligne invalide.");
   const handles = isolated ? [] : [...new Set((env.TOURNAMENT_PREVIEW_HANDLES ?? env.TOURNAMENT_PREVIEW_HANDLE ?? "")
     .split(",").map((handle) => handle.trim().toLowerCase()).filter(Boolean))];
   const publicFrom = !isolated && env.TOURNAMENT_PUBLIC_FROM ? Date.parse(env.TOURNAMENT_PUBLIC_FROM) : undefined;
@@ -48,6 +51,7 @@ function tournamentOptions(env = process.env) {
   return {
     database, ids, handles, publicFrom, preview: edition ? { id: edition, phase: phase - 1 } : undefined,
     offlineKey: isolated && (env.TOURNAMENT_OFFLINE_KEY?.length ?? 0) >= 32 ? env.TOURNAMENT_OFFLINE_KEY : undefined,
+    offlineEdition, linkKey,
     schedule: (id) => config?.weeks?.[id] ?? config?.default,
   };
 }
@@ -92,10 +96,12 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
 
   const store = createTournamentStore(db, { schedule: options.schedule, preview: options.preview, publicFrom: options.publicFrom,
     newCalendarFrom: firstNewWeek, allowedId, canSeeTrial: (id) => options.ids.has(id), offlineKey: options.offlineKey,
+    offlineEdition: options.offlineEdition,
     hasLocalIntake: (deadline) => [...pendingLocalReceipts.values()].some((at) => at < deadline),
     onRewards, onUpdate, onRatings });
   const week = await store.recover();
   if (options.preview && week) console.info(`Tournoi d’essai ${week.id} · ${phaseNames[week.phase] ?? "Clos"} · ${week.status}`);
+  if (options.offlineEdition && week) console.info(`Essai Android ${week.id} · ${phaseNames[week.phase] ?? "Clos"} · ${week.status}`);
 
   function schedule() {
     clearTimeout(timer);

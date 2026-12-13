@@ -44,7 +44,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
-    private static final String GAME_HOST = "ficodutch-preprod.onrender.com";
+    private static final String GAME_HOST = BuildConfig.GAME_HOST;
     private static final String GAME_URL = "https://" + GAME_HOST + "/";
     private static final String OFFLINE_PREFIX = "/__noknok_offline__/";
     private static final Uri GAME_ORIGIN = Uri.parse("https://" + GAME_HOST);

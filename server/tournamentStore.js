@@ -28,7 +28,7 @@ const localIntakeDrainMs = 5_000;
 const executionFor = (config, phase, number) => config.offlinePilot && !config.onlineRounds?.[phase]?.includes(number) ? "local" : "server";
 
 function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarFrom, allowedId, canSeeTrial = allowedId,
-  offlineKey, hasLocalIntake = () => false, time = Date.now, onRewards = () => {}, onUpdate = () => {}, onRatings = () => {} }) {
+  offlineKey, offlineEdition, hasLocalIntake = () => false, time = Date.now, onRewards = () => {}, onUpdate = () => {}, onRatings = () => {} }) {
   const warnedWeeks = new Set();
   let publishedWeek;
 
@@ -231,6 +231,16 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
 
   async function activateWeek(tx, now, resolved) {
     const calendar = tournamentWeek(now);
+    if (offlineEdition) {
+      const existing = await getWeek(tx, offlineEdition, true);
+      if (existing) return existing;
+      const config = { ...readConfig({}), ...calendar, id: offlineEdition, name: "Essai du tournoi hors ligne",
+        boundaries: [now, now + 172_800_000, now + 345_600_000, now + 518_400_000],
+        offlinePilot: true, weeklyV3: true, progressionV4: true, ruleVersion: "4.0" };
+      return await one(tx, `INSERT INTO weekly_tournaments (id, start_at, end_at, config)
+        VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING *`, [offlineEdition, now, config.boundaries[3], config])
+        ?? getWeek(tx, offlineEdition, true);
+    }
     const weeklyV3 = !!newCalendarFrom && calendar.id >= newCalendarFrom;
     const published = publicFrom !== undefined && now >= publicFrom;
     const trial = preview && await getWeek(tx, preview.id, true);

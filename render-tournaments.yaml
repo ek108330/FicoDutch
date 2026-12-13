@@ -4,7 +4,7 @@ services:
     runtime: node
     region: frankfurt
     plan: free
-    branch: tournois-v2-prive
+    branch: main
     autoDeployTrigger: 'off'
     buildCommand: npm --prefix server ci --omit=dev && npm --prefix client ci --include=dev && npm --prefix client run build
     startCommand: npm --prefix server start
@@ -16,11 +16,15 @@ services:
         value: '1'
       - key: FICODUTCH_PRIVATE_TOURNAMENTS
         value: '1'
+      - key: TOURNAMENT_PILOT_EDITION
+        value: essai-offline-01
+      - key: TOURNAMENT_OFFLINE_KEY
+        generateValue: true
       - key: TOURNAMENT_DATABASE_URL
         fromDatabase:
           name: noknokdutch-tournois-essai-db
           property: connectionString
-      - key: TOURNAMENT_ALLOWED_ACCOUNT_IDS
+      - key: TOURNAMENT_PILOT_LINK_KEY
         sync: false
 
 databases:

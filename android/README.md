@@ -30,3 +30,7 @@ GitHub Actions compile le projet et vérifie sur un émulateur Android 15 que l�
 ## Essai privé du tournoi hors ligne
 
 L’essai requiert une base de tournoi isolée, `FICODUTCH_PRIVATE_TOURNAMENTS=1`, une clé secrète `TOURNAMENT_OFFLINE_KEY` d’au moins 32 caractères et `offlinePilot: true` dans le calendrier de l’édition. Prépare la première manche en ligne depuis le compte autorisé. Le serveur réserve jusqu’à trois manches consécutives pour l’appareil et contrôle leur journal à la reconnexion.
+
+Pour le déploiement Render, le blueprint `render-tournaments.yaml` ouvre une édition d’essai dans un espace dédié. Configure la même clé `TOURNAMENT_PILOT_LINK_KEY` sur le jeu principal et le service d’essai, puis renseigne `TOURNAMENT_PILOT_ORIGIN` sur le jeu principal. Kevin et TestPC peuvent alors générer un code de connexion à usage unique depuis leur session habituelle.
+
+Pour compiler l’APK d’essai, définis `NOKNOKDUTCH_PILOT_HOST` avec le nom d’hôte Render de l’essai avant de lancer `build-apk.ps1`. Le paquet Android d’essai s’installe à côté de l’application principale.

@@ -52,8 +52,9 @@ function sessionCookie(headers) {
 const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 
 function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved = () => false, onProfileChange = () => {},
-  canPlayTournament = () => false, tournamentPublicAt) {
-  const sessionAccount = (account) => account && { ...account, ...(canPlayTournament(account.id) && { tournaments: true }) };
+  canPlayTournament = () => false, tournamentPublicAt, pilot = {}) {
+  const sessionAccount = (account) => account && { ...account, ...(canPlayTournament(account.id) && { tournaments: true }),
+    ...(pilot.mayIssue?.(account) && { tournamentPilotAccess: true }) };
   const secure = Boolean(process.env.RENDER_EXTERNAL_URL || process.env.NODE_ENV === "production");
   const cookieOptions = { httpOnly: true, secure, sameSite: "strict", path: "/" };
   const attempts = new Map();
@@ -100,7 +101,8 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
     await db.query("INSERT INTO account_sessions (token_hash, account_id, expires_at) VALUES ($1, $2, $3)",
       [hash, row.id, expiresAt]);
     response.cookie(cookie, rawToken, { ...cookieOptions, maxAge: sessionLength });
-    response.json({ enabled: true, account: sessionAccount(publicAccount(row)), tournamentPublicAt, expiresAt });
+    response.json({ enabled: true, account: sessionAccount(publicAccount(row)), tournamentPublicAt, expiresAt,
+      ...(pilot.redeem && { tournamentPilot: true }) });
   }
 
   function requireOrigin(request, response, next) {
@@ -175,10 +177,26 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
     response.set("Cache-Control", "no-store").json({
       enabled: true, tournamentPublicAt,
       account: session?.account ?? null, expiresAt: session?.expiresAt,
+      ...(pilot.redeem && { tournamentPilot: true }),
     });
   });
-  app.post("/api/accounts", requireOrigin, limited, (request, response) => authenticate(request, response, true));
-  app.post("/api/session", requireOrigin, limited, (request, response) => authenticate(request, response, false));
+  if (pilot.redeem) {
+    app.post("/api/session", requireOrigin, limited, async (request, response) => {
+      const row = await pilot.redeem(request.body?.code);
+      if (!row) return response.status(401).json({ error: "Ce code d’essai est invalide, expiré ou déjà utilisé." });
+      await openSession(response, row);
+    });
+  } else {
+    app.post("/api/accounts", requireOrigin, limited, (request, response) => authenticate(request, response, true));
+    app.post("/api/session", requireOrigin, limited, (request, response) => authenticate(request, response, false));
+  }
+  if (pilot.issue) app.post("/api/tournament/pilot-grant", requireOrigin, limited, async (request, response) => {
+    response.set("Cache-Control", "no-store");
+    const session = await readAccount(request.headers);
+    const code = session && pilot.mayIssue(session.account) && pilot.issue(session.account);
+    if (!code) return response.status(404).json({ error: "Cet essai est indisponible." });
+    response.json({ code, origin: pilot.origin });
+  });
   app.delete("/api/session", requireOrigin, async (request, response) => {
     const rawToken = sessionCookie(request.headers);
     if (rawToken) {
@@ -186,7 +204,8 @@ function mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestReserved 
       await db.query("DELETE FROM account_sessions WHERE token_hash = $1", [token]);
       io.in("account:" + token).disconnectSockets(true);
     }
-    response.clearCookie(cookie, cookieOptions).json({ enabled: true, account: null, tournamentPublicAt });
+    response.clearCookie(cookie, cookieOptions).json({ enabled: true, account: null, tournamentPublicAt,
+      ...(pilot.redeem && { tournamentPilot: true }) });
   });
   app.get("/api/account/name-availability", async (request, response) => {
     response.set("Cache-Control", "no-store");

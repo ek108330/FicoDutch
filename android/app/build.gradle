@@ -2,6 +2,11 @@ plugins {
     id 'com.android.application' version '8.13.2'
 }
 
+def pilotHost = providers.environmentVariable('NOKNOKDUTCH_PILOT_HOST').orNull
+if (pilotHost != null && !(pilotHost ==~ /[a-z0-9-]+\.onrender\.com/)) {
+    throw new GradleException('Hôte d’essai Render invalide.')
+}
+
 android {
     namespace 'io.github.ek108330.ficodutch'
     compileSdk 36
@@ -12,7 +17,15 @@ android {
         targetSdk 36
         versionCode 13
         versionName '1.0.12'
+        if (pilotHost != null) {
+            applicationIdSuffix '.tournois'
+            versionNameSuffix '-tournoi'
+        }
+        manifestPlaceholders.appLabel = pilotHost == null ? '@string/app_name' : 'NokNokDutch Essai'
+        buildConfigField 'String', 'GAME_HOST', '"' + (pilotHost ?: 'ficodutch-preprod.onrender.com') + '"'
     }
+
+    buildFeatures { buildConfig true }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

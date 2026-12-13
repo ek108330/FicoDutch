@@ -64,6 +64,11 @@ CREATE TABLE IF NOT EXISTS tournament_local_permits (
 CREATE INDEX IF NOT EXISTS tournament_local_received ON tournament_local_permits (tournament_id, phase, number, received_at)
   WHERE status = 'received';
 
+CREATE TABLE IF NOT EXISTS tournament_pilot_grants (
+  id uuid PRIMARY KEY,
+  expires_at bigint NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS tournament_events (
   tournament_id text NOT NULL REFERENCES weekly_tournaments(id),
   account_id uuid NOT NULL REFERENCES accounts(id),

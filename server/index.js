@@ -1616,12 +1616,34 @@ async function start() {
       for (const id of await tournaments.findTournamentPreviewAccounts(db, handles)) ids.add(id);
       console.info(`Aperçu privé du tournoi · ${ids.size}/${handles.length} comptes autorisés trouvés.`);
     }
+    let pilot = {};
+    if (tournamentOptions?.linkKey) {
+      const { pilotHandles, isPilotAccount, issuePilotGrant, readPilotGrant, provisionPilotAccount } = require("./tournamentPilotAccess");
+      const { ids, linkKey, offlineEdition } = tournamentOptions;
+      const ownOrigin = process.env.RENDER_EXTERNAL_URL || process.env.TOURNAMENT_PILOT_ORIGIN;
+      if (offlineEdition) {
+        if (!ownOrigin || !tournamentOptions.offlineKey) throw new Error("Configuration de l’essai Android incomplète.");
+        for (const id of await tournaments.findTournamentPreviewAccounts(db, [...pilotHandles])) ids.add(id);
+        pilot = { redeem: async (code) => {
+          const grant = readPilotGrant(code, linkKey, ownOrigin);
+          if (!grant) return null;
+          const row = await provisionPilotAccount(db, grant);
+          if (row) ids.add(row.id);
+          return row;
+        } };
+      } else if (process.env.TOURNAMENT_PILOT_ORIGIN && !tournamentOptions.database) {
+        const origin = new URL(process.env.TOURNAMENT_PILOT_ORIGIN).origin;
+        const eligible = new Set(await tournaments.findTournamentPreviewAccounts(db, [...pilotHandles]));
+        pilot = { origin, mayIssue: (account) => eligible.has(account.id) && isPilotAccount(account),
+          issue: (account) => issuePilotGrant(account, linkKey, origin) };
+      }
+    }
     const rewardsStore = createRewardStore(db);
     matchStore = createMatchStore(db, notifyRewardBatch, () => invalidateRankings());
     const readAccount = mountAccounts(app, io, db, acceptsOrigin, broadcastHubs, guestSessions.reserved, () => {
       invalidateRankings();
       invalidateFriendProfiles();
-    }, (id) => tournaments?.canPlayTournament(tournamentOptions, id), tournamentOptions?.publicFrom);
+    }, (id) => tournaments?.canPlayTournament(tournamentOptions, id), tournamentOptions?.publicFrom, pilot);
     await backfillRewards(db);
     // The previous server can still write old-format rounds while Render switches traffic.
     setTimeout(() => void backfillRewards(db).then((ids) => {
@@ -1632,7 +1654,7 @@ async function start() {
     const friends = mountFriends(app, io, db, readAccount, acceptsOrigin, (id) => playingAccounts.has(id));
     publishFriendPresence = friends.publishPresence;
     invalidateFriendProfiles = friends.invalidateProfiles;
-    if (tournamentOptions && (tournamentOptions.ids.size || tournamentOptions.publicFrom !== undefined)) tournamentService = await tournaments.mountTournaments(app, io, db, tournamentOptions, {
+    if (tournamentOptions && (tournamentOptions.ids.size || tournamentOptions.publicFrom !== undefined || tournamentOptions.offlineEdition)) tournamentService = await tournaments.mountTournaments(app, io, db, tournamentOptions, {
       readAccount, acceptsOrigin, inClassic: (id) => !!findAccountHub(id), onRewards: notifyRewardBatch,
       onRatings: () => { invalidateRankings(); invalidateFriendProfiles(); },
     });
