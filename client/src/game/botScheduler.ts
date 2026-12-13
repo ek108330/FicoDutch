@@ -1,4 +1,5 @@
 import type { BotDifficulty } from "../../../shared/hubTypes";
+import { keepsReactionReference } from "../../../shared/botDifficulty.ts";
 import { getBotReactionCard, getBotReactionDelay, getBotTurnDelay, getBotTurnStep, playBotStep } from "./bot.ts";
 import type { GameState } from "./gameTypes";
 import { BOT_REACTION_GRACE_MS } from "./reactions.ts";
@@ -59,7 +60,7 @@ export function createBotScheduler(
     round = undefined;
   }
 
-  function plan(state: GameState, now: number, difficulty: BotDifficulty = "easy"): ScheduledBotAction | undefined {
+  function plan(state: GameState, now: number, difficulty: BotDifficulty | ((id: string) => BotDifficulty) = "easy"): ScheduledBotAction | undefined {
     if (state.phase !== "playing" || !state.turn || round !== state.roundNumber) {
       reset();
       round = state.roundNumber;
@@ -69,7 +70,9 @@ export function createBotScheduler(
     const announcement = dutchAnnouncementRemaining(state, now);
     const readyAt = announcement ? now + announcement : 0;
     if (state.cardMotion?.move.kind === "swap") swapSettlesAt = state.cardMotion.at + SWAP_SETTLE_MS;
-    const delay = getBotTurnDelay(state, difficulty);
+    const levelFor = typeof difficulty === "function" ? difficulty : () => difficulty;
+    const turnLevel = levelFor(state.currentPlayerId ?? "");
+    const delay = getBotTurnDelay(state, turnLevel);
     if (delay === undefined) turn = undefined;
     else if (!turn || !sameTurnStage(turn.state, state)) {
       turn = { state, at: Math.max(now, readyAt) + delay, played: false };
@@ -89,7 +92,7 @@ export function createBotScheduler(
     const bots = state.players.filter(({ isBot, hasLeft }) => isBot && !hasLeft);
     for (const [id, reaction] of reactions) {
       const expiry = reactionExpiry(state, reaction.reference);
-      if (((difficulty === "standard" || difficulty === "expert") && reaction.reference !== reference) ||
+      if ((keepsReactionReference(levelFor(id)) && reaction.reference !== reference) ||
           now > expiry || (now === expiry && Math.max(reaction.at, readyAt) > expiry) ||
           !bots.some((bot) => bot.id === id && bot.cards.some(({ id: cardId }) => cardId === reaction.cardId))) {
         reactions.delete(id);
@@ -98,15 +101,17 @@ export function createBotScheduler(
     if (presentedAt !== null) {
       for (const bot of bots) {
         if (reactions.has(bot.id) || attempted.get(bot.id) === reference) continue;
-        const card = getBotReactionCard(state, bot, difficulty);
+        const level = levelFor(bot.id);
+        const card = getBotReactionCard(state, bot, level);
         if (card) reactions.set(bot.id, { cardId: card.id, reference,
-          at: Math.max(now, readyAt, presentedAt) + reactionDelay(bot.id, difficulty) });
+          at: Math.max(now, readyAt, presentedAt) + reactionDelay(bot.id, level) });
       }
     }
 
     const choices: ScheduledBotAction[] = [];
     let nextExpiry = Infinity;
     for (const [playerId, reaction] of reactions) {
+      const level = levelFor(playerId);
       const at = Math.max(reaction.at, readyAt);
       const expiry = reactionExpiry(state, reaction.reference);
       if (expiry < at) {
@@ -120,11 +125,11 @@ export function createBotScheduler(
         attempted.set(playerId, reaction.reference);
         return (latest, time) => {
           if (latest.roundNumber !== state.roundNumber || latest.phase !== "playing" ||
-              ((difficulty === "standard" || difficulty === "expert") && latest.reaction.reference !== reaction.reference) ||
+              (keepsReactionReference(level) && latest.reaction.reference !== reaction.reference) ||
               time > reactionExpiry(latest, reaction.reference)) return latest;
           const bot = latest.players.find(({ id, isBot, hasLeft }) => id === playerId && isBot && !hasLeft);
           if (!bot) return latest;
-          const card = difficulty === "expert" ? getBotReactionCard(latest, bot, difficulty)?.id : reaction.cardId;
+          const card = level === "expert" ? getBotReactionCard(latest, bot, level)?.id : reaction.cardId;
           const position = bot.cards.findIndex(({ id }) => id === card);
           if (position < 0) return latest;
           return playBotStep(latest, { playerId, action: { kind: "reaction",
@@ -140,7 +145,7 @@ export function createBotScheduler(
         pending.played = true;
         return (latest, time) => {
           if (!sameTurnStage(state, latest)) return latest;
-          const current = getBotTurnStep(latest, difficulty, random);
+          const current = getBotTurnStep(latest, turnLevel, random);
           return current ? playBotStep(latest, current, time) : latest;
         };
       } });

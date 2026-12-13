@@ -1,9 +1,11 @@
 import { useId, useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
-import type { HubPlayer } from "../../../shared/hubTypes";
+import type { BotDifficulty, HubPlayer } from "../../../shared/hubTypes";
+import { BotDifficultyBadge } from "./BotDifficultyBadge";
 
 export type HubManagementOptions = {
   members: HubPlayer[];
+  botDifficulty?: BotDifficulty;
   onRemove: (playerId: string) => void;
   onAddBot?: () => void;
 };
@@ -38,7 +40,7 @@ export function InterruptConfirmation({ titleId, onCancel, onConfirm,
   );
 }
 
-export default function HubManagement({ members, onRemove, onAddBot, titleId, onBack, onClose,
+export default function HubManagement({ members, botDifficulty, onRemove, onAddBot, titleId, onBack, onClose,
   backLabel = "Retour aux paramètres" }: Props) {
   const [removalTarget, setRemovalTarget] = useState<string | null>(null);
   const description = useId();
@@ -73,7 +75,8 @@ export default function HubManagement({ members, onRemove, onAddBot, titleId, on
                 <li key={guest.id}>
                   <span>
                     <strong>{guest.pseudo}</strong>
-                    <small>{guest.isBot ? "Bot" : guest.connected ? "Connecté" : "Déconnecté"}</small>
+                    <small>{guest.isBot && botDifficulty ? <BotDifficultyBadge difficulty={botDifficulty} /> :
+                      guest.isBot ? "Bot" : guest.connected ? "Connecté" : "Déconnecté"}</small>
                   </span>
                   <button type="button" onClick={() => setRemovalTarget(guest.id)}
                     aria-label={`Retirer ${guest.pseudo}`}>Retirer</button>

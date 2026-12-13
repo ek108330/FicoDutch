@@ -9,7 +9,7 @@ import type { TurnAction } from "./turn.ts";
 type Slot = { player: GamePlayer; position: number; id: string; face: CardFace | undefined };
 type Hand = { player: GamePlayer; slots: Slot[]; faces: KnownHand; score: number };
 type Exchange = { first: Slot; second: Slot; gain: number; priority: number };
-const observationLimit: Record<BotDifficulty, number> = { beginner: 1, easy: 3, standard: Infinity, expert: Infinity };
+const observationLimit: Record<BotDifficulty, number> = { beginner: 1, easy: 3, "standard-v2": 3, standard: Infinity, expert: Infinity };
 
 function compareThreat(first: Hand, second: Hand) {
   return Number(first.player.hasLeft) - Number(second.player.hasLeft) || first.score - second.score ||
@@ -102,7 +102,11 @@ function bestDisruption(table: AssessedTable, level: BotDifficulty, fixed?: Slot
   }
 }
 
-export function blindSwapValue(state: GameState, bot: GamePlayer, projectedOwn: KnownHand) {
+export function blindSwapValue(state: GameState, bot: GamePlayer, projectedOwn: KnownHand, immediate = false) {
+  if (immediate) {
+    const table = assessTable(state, bot, "standard-v2", projectedOwn);
+    return bestPersonal(table, "standard-v2")?.gain ?? 0;
+  }
   const table = assessTable(state, bot, "expert", projectedOwn);
   return (bestPersonal(table, "expert") ?? bestDisruption(table, "expert"))?.gain ?? 0;
 }
@@ -123,6 +127,7 @@ export function chooseBotBlindSwap(
   const personal = bestPersonal(table, level, fixed);
   if (personal) return selected && !fixed ? clear : next(personal);
   if (fixed && bestPersonal(table, level)) return clear;
+  if (level === "standard-v2") return pass;
   if (rivals.length < 2) return pass;
   if (selected && (!fixed || fixed.player.id === bot.id)) return clear;
 

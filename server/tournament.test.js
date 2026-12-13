@@ -34,6 +34,30 @@ test("le calendrier suivant clôture à minuit le mercredi, le vendredi et le di
   }
 });
 
+test("un tournoi ouvert garde son moteur et son libellé, le suivant ouvre avec le nouveau Standard", async () => {
+  const db = await openDatabase({ local: "memory://", url: "" });
+  try {
+    await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
+    const account = { id: randomUUID(), name: "Kevin" };
+    await db.query("INSERT INTO accounts (id, handle, display_name, password_hash) VALUES ($1, $2, $2, 'unused')", [account.id, account.name]);
+    await db.query("INSERT INTO player_stats (account_id) VALUES ($1)", [account.id]);
+    let now = Date.parse("2026-12-11T08:00:00Z");
+    const open = tournamentWeek(now);
+    await db.query("INSERT INTO weekly_tournaments (id, start_at, end_at, config) VALUES ($1, $2, $3, $4)",
+      [open.id, open.boundaries[0], open.boundaries[3], { ...defaults, ...open, difficulty: "standard" }]);
+    const options = { schedule: () => ({ difficulty: "standard" }), allowedId: () => true, time: () => now, newCalendarFrom: firstNewWeek };
+    const resumed = await createTournamentStore(db, options).overview(account);
+    assert.equal(resumed.week.rules.difficultyEngine, "standard");
+    assert.equal(resumed.week.rules.difficultyLabel, "Bot standard");
+    now = open.boundaries[3];
+    const next = await createTournamentStore(db, options).overview(account);
+    assert.equal(next.week.rules.difficultyEngine, "standard-v2");
+    assert.equal(next.week.rules.difficultyLabel, "Bot standard");
+    const { rows } = await db.query("SELECT id, config->>'difficulty' AS engine FROM weekly_tournaments ORDER BY start_at");
+    assert.deepEqual(rows.map(({ engine }) => engine), ["standard", "standard-v2"]);
+  } finally { await db.close(); }
+});
+
 test("le barème est exact, le zéro brut survit au Dutch et les dix meilleures manches ne perdent aucun point", () => {
   const round = { announcer: "a", scores: [
     { id: "a", score: 10, base: 0, remainingCards: 2 }, { id: "b", score: 0, base: 0, remainingCards: 1 },
@@ -75,7 +99,8 @@ test("la distribution autoritaire à six places reste identique après sérialis
 test("en tournoi à cinq bots, le 10 échange deux cartes adverses après reprise entre les sélections", () => {
   const account = { id: randomUUID(), name: "Kevin" };
   const now = 1_000_000;
-  const initial = createGame(account, 1, 5, defaults, now);
+  const legacy = { ...defaults, difficulty: "standard" };
+  const initial = createGame(account, 1, 5, legacy, now);
   const bot = initial.game.players[1];
   const game = beginPlay({ ...initial.game, phase: "memorization", openingPlayerId: bot.id,
     players: initial.game.players.map((player) => player.id === bot.id ? { ...player, cards: [
@@ -84,11 +109,13 @@ test("en tournoi à cinq bots, le 10 échange deux cartes adverses après repris
   }, now);
   const armed = { ...game, turn: { ...game.turn, drawnCard: { id: "test-ten", rank: "10", suit: "clubs" } } };
   const discarded = playTurn(armed, bot.id, 1, { kind: "discard" }, now);
-  const selected = updateGame({ ...initial, game: discarded }, null, account.id, now, now + 720, defaults);
+  const standard = updateGame({ ...initial, game: discarded }, null, account.id, now, now + 720, defaults);
+  assert.equal(standard.state.game.turn.power, null);
+  const selected = updateGame({ ...initial, game: discarded }, null, account.id, now, now + 720, legacy);
   assert.equal(selected.state.game.turn.power.selected.length, 1);
   assert.notEqual(selected.state.game.turn.power.selected[0].playerId, bot.id);
   const restored = JSON.parse(JSON.stringify(selected.state));
-  const finished = updateGame(restored, null, account.id, selected.at, now + 1_940, defaults);
+  const finished = updateGame(restored, null, account.id, selected.at, now + 1_940, legacy);
   const swaps = matchEntries(finished.state.game.journal).filter(({ kind }) => kind === "swap");
   assert.equal(swaps.length, 1);
   assert.equal(swaps[0].playerId, bot.id);

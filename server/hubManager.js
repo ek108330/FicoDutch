@@ -2,8 +2,8 @@ const { randomBytes, randomUUID } = require("crypto");
 const { emojis, historyPageSize, maxMessageLength, typingRefreshMs } = require("../shared/hubSocial.json");
 const endThresholds = require("../shared/endThresholds.json");
 const optionLabels = require("../shared/hubOptions.json");
-const { botDifficulty: botDifficulties, ...booleanOptions } = optionLabels;
-const botLevels = Object.keys(botDifficulties);
+const { botDifficulty: _botDifficulties, ...booleanOptions } = optionLabels;
+const { BOT_DIFFICULTIES: botLevels, DEFAULT_BOT_DIFFICULTY, LEGACY_DEFAULT_BOT_DIFFICULTY, botDifficultyLabel } = require("../shared/botDifficulty.ts");
 const { validTheme, resolveBotNames } = require("./botNames");
 
 const hubs = new Map();
@@ -14,6 +14,18 @@ const chatHistories = new WeakMap();
 const pendingChatEvents = new WeakMap();
 const typingSubscribers = new WeakSet();
 const botParticipants = new WeakMap();
+const botDifficultyHistory = new WeakMap();
+
+function rememberBotDifficulty(hub, round) {
+  if (!hub.players.some(({ isBot }) => isBot)) return;
+  const engine = hub.botDifficulty ?? LEGACY_DEFAULT_BOT_DIFFICULTY;
+  const history = botDifficultyHistory.get(hub) ?? [];
+  if (history.at(-1)?.engine !== engine) {
+    botDifficultyHistory.set(hub, [...history, { engine, label: botDifficultyLabel(engine), round, game: hub.gameNumber }]);
+  }
+}
+
+const getBotDifficultyHistory = (hub) => botDifficultyHistory.get(hub);
 
 function rememberBots(hub) {
   const games = botParticipants.get(hub) ?? new Map();
@@ -50,13 +62,13 @@ function toggleRoundOption(socketId, request) {
   const { option } = request;
   if (!hub.gameStarted) {
     if (option !== "botDifficulty" || request.roundNumber !== undefined) return false;
-    const level = botLevels.indexOf(hub.botDifficulty ?? "easy");
+    const level = botLevels.indexOf(hub.botDifficulty ?? DEFAULT_BOT_DIFFICULTY);
     hub.botDifficulty = botLevels[(level + 1) % botLevels.length];
     return true;
   }
   if (hub.resultsRound === undefined || hub.resultsRound !== request.roundNumber) return false;
   if (option === "botDifficulty") {
-    const level = botLevels.indexOf(hub.nextOptions?.botDifficulty ?? hub.botDifficulty ?? "easy");
+    const level = botLevels.indexOf(hub.nextOptions?.botDifficulty ?? hub.botDifficulty ?? LEGACY_DEFAULT_BOT_DIFFICULTY);
     hub.nextOptions = { ...hub.nextOptions, botDifficulty: botLevels[(level + 1) % botLevels.length] };
     return true;
   }
@@ -109,6 +121,7 @@ function publishRoundVariants(socketId, request) {
   delete hub.resultsRound;
   delete hub.startingRound;
   applyNextOptions(hub);
+  rememberBotDifficulty(hub, request.roundNumber);
   const changed = keys.some((key) => hub.variants[key] !== request.variants[key]);
   if (changed) hub.variants = Object.fromEntries(keys.map((key) => [key, request.variants[key]]));
   return true;
@@ -373,6 +386,7 @@ function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, av
     createdAt: Date.now(),
     hostPause: null,
     clockVersion: 0,
+    botDifficulty: DEFAULT_BOT_DIFFICULTY,
     variants: { sixCards: false, infinitePose: false, plusMinusOne: false, jokerPlus: false },
     endThreshold: 100,
   };
@@ -414,6 +428,7 @@ function joinHub(hubId, socketId, pseudo, accountId, avatarStyle, avatarPhotoId,
   hub.players.push(player);
   attachSocket(hub, player, socketId);
   resolveBotNames(hub);
+  if (hub.gameStarted && hub.resultsRound === undefined) rememberBotDifficulty(hub, publishedVariantRounds.get(hub) ?? 1);
   if (returning) departedPlayers.get(hub).delete(returning.token);
   return { ...membership(hub, player), ...(replacedBot && { replacedBot, botIndex }) };
 }
@@ -637,6 +652,8 @@ function startHubGame(socketId, request) {
   hub.initialCardCounts = Object.fromEntries(hub.players.map(({ id }) => [id, cardCounts[id]]));
   hub.gameStarted = true;
   rememberBots(hub);
+  botDifficultyHistory.delete(hub);
+  rememberBotDifficulty(hub, 1);
   return { hub: getPublicHub(hub) };
 }
 
@@ -676,6 +693,8 @@ function restartHubGame(socketId, request) {
   hub.gameNumber++;
   hub.clockVersion++;
   rememberBots(hub);
+  botDifficultyHistory.delete(hub);
+  rememberBotDifficulty(hub, 1);
   return true;
 }
 
@@ -736,7 +755,7 @@ module.exports = {
   createHub, joinHub, undoJoiningSeat, hasRoomForFriend, updateHubSettings,
   startHubGame, scheduleFirstRound, removePlayer, removeSeat,
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, resolvePeerRelay, changeManualPause, finishManualResume,
-  finishHubGame, canRestartHubGame, restartHubGame, resolveEncryptedRelay,
+  finishHubGame, canRestartHubGame, restartHubGame, resolveEncryptedRelay, getBotDifficultyHistory,
   addHubBot, removeHubGuest, interruptHub, readHubChat, relayLobbyMessage, relayLobbyTyping, watchLobbyTyping, announceHubEvent,
   announceHubInvitation, drainHubEvents,
   applyRoundRating, nextHumanHost, promoteHost,

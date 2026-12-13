@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { ArrowLeft, Bell, Bot, History, List, ScrollText, Settings, Timer, TriangleAlert } from "lucide-react";
 import type { Account } from "../../../shared/statistics";
 import type { RewardRound } from "../../../shared/rewardTypes";
-import hubOptions from "../../../shared/hubOptions.json";
+import { botDifficultyLabel } from "../../../shared/botDifficulty";
+import { BotDifficultyBadge } from "./BotDifficultyBadge";
 import { VARIANT_LABELS } from "../game/variants";
 import { roundPacket } from "../game/roundViewSync";
 import { socket } from "../network/socket";
@@ -48,7 +49,8 @@ function Rules({ week }: { week: TournamentData["week"] }) {
     <ul>{phaseNames.map((name, phase) => <li key={name}>{name} · {tournamentPhaseDates(tournamentDate, week.dates[phase], week.dates[phase + 1])}</li>)}
       {week.weeklyV3 && <li>Dimanche · Résultats définitifs</li>}</ul>
     <p>{rules.minimum} manches minimum, {rules.maximum} maximum par phase. Les {rules.minimum} meilleurs scores comptent. Les quarts exigent {rules.minimumPlayers} joueurs ayant atteint le minimum. Jusqu’à {rules.qualifications[0]} joueurs se qualifient en demie, puis {rules.qualifications[1]} en finale.</p>
-    <p>{hubOptions.botDifficulty[rules.difficulty].label} · {variants.length ? variants.join(" · ") : "Règles standard, sans variante"}. Le nombre de bots varie selon le numéro de manche et suit le même programme pour tous.</p>
+    <p><BotDifficultyBadge difficulty={rules.difficultyEngine ?? rules.difficulty}
+      label={rules.difficultyLabel ?? botDifficultyLabel(rules.difficulty, true)} /> · {variants.length ? variants.join(" · ") : "Règles standard, sans variante"}. Le nombre de bots varie selon le numéro de manche et suit le même programme pour tous.</p>
     <p>Points de position = {rules.positionMaximum} × (nombre de joueurs − position) ÷ (nombre de joueurs − 1). Les positions encore à égalité partagent leurs points moyens.</p>
     <p>Bonus {rules.bonuses.map(({ key, value }) => `${tournamentBonusLabels[key]} +${value}`).join(" · ")}. Perfect-0 utilise le score des cartes avant la pénalité Dutch.</p>
     <p>Départage par moyenne, victoires retenues, manches normales, moyenne globale, phase précédente, total de victoires, scores retenus dans l’ordre décroissant, abandons et déconnexions, puis tirage serveur enregistré.</p>
@@ -219,6 +221,7 @@ export default function TournamentScreen({ account, connected, data, unavailable
       {notice && <p className="tournament-game-error" role="alert">{notice}</p>}
       <RoundScreen key={round.id} hubId={round.id} gameNumber={1} hostId={authority} playerId={account.id}
         deadline={0} members={round.members} roundRating={undefined}
+        botDifficulty={data?.week.rules.difficultyEngine ?? data?.week.rules.difficulty} botDifficultyLabel={data?.week.rules.difficultyLabel}
         gameFinished={false} hostRound={null} peers={{ hostConnected: connected, connectedPeers: [authority], relayedPeers: [], send, subscribe }}
         updateHostRound={ignoreHostUpdate} onRestart={ignoreHostUpdate} onLeave={() => navigate("/tournoi")}
         restarting={false} playSound={playSound} playCue={playCue} vibrate={vibrate} connected={connected} clockVersion={round.view.clockVersion}

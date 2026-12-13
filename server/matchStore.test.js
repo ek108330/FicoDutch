@@ -58,7 +58,8 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   let store = createMatchStore(db);
   const hub = { id: randomUUID(), gameNumber: 1, players };
   const id = matchId(hub);
-  await store.register(hub, Date.now() - 60_000);
+  const historical = [{ engine: "expert", label: "Bot expert", game: 1, round: 1 }];
+  await store.register(hub, Date.now() - 60_000, historical);
   assert.equal(await store.hasSeat(id, players[1].accountId), true);
   const reactionDate = Date.now() - 3_000;
   const stats = {
@@ -81,6 +82,7 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   assert.equal(await store.finish(id, "interrupted", null), true);
   const read = await store.getMatch(id, players[0].accountId);
   assert.equal(read.status, "finished");
+  assert.deepEqual(read.botDifficulties, historical);
   assert.equal(read.players[0].name, "Alice");
   assert.equal(read.players[0].reactionTimings, undefined);
   assert.deepEqual(read.awards.pire, stats.awards.pire);
@@ -99,15 +101,17 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   db = await openDatabase({ local: directory });
   store = createMatchStore(db);
   const second = matchId({ ...hub, gameNumber: 2 });
-  await store.register({ ...hub, gameNumber: 2 });
+  const current = [{ engine: "standard-v2", label: "Bot standard", game: 2, round: 1 }];
+  await store.register({ ...hub, gameNumber: 2 }, Date.now(), current);
   const legacy = { ...stats, players: stats.players.map(({ reactionTimings: _timings, ...player }) => player),
     awards: { ...stats.awards, luckyLuke: [{ players: [players[0].id], value: 250 }] } };
   const table = { ...legacy, rounds: 2, awards: { shuriken: [{ players: [players[0].id], value: 8 }] } };
-  assert.equal(await store.checkpoint(second, 18, legacy, table), true);
+  assert.equal(await store.checkpoint(second, 18, legacy, table, current), true);
   assert.equal(await store.checkpoint(second, 15, { ...legacy, rounds: 0 }), true);
   await store.finish(second, "interrupted", null);
   const recovered = await store.getMatch(second, players[0].accountId);
   assert.equal(recovered.partial, true);
+  assert.deepEqual(recovered.botDifficulties, current);
   assert.equal(recovered.rounds, 1);
   assert.ok(recovered.players.every(({ rank }) => rank === undefined));
   assert.deepEqual(recovered.awards, { luckyLuke: legacy.awards.luckyLuke });
@@ -124,6 +128,7 @@ test("les bilans sont durables, réservés aux participants et appliqués une se
   const summary = await store.getTableSummary(recovered);
   assert.equal(summary.status, "interrupted");
   assert.equal(summary.rounds, 2);
+  assert.deepEqual(summary.botDifficulties, [...historical, ...current]);
   assert.equal(summary.awards.shuriken[0].value, 8);
   assert.equal(summary.players[0].rank, 1);
   assert.deepEqual(summary.ratingMovements.map(({ name, delta }) => [name, delta]), [["Alice22", 2], ["Bobby", -2]]);

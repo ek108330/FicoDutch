@@ -40,7 +40,8 @@ type Week = {
   manual: boolean; weeklyV3?: boolean; resultsDay?: boolean;
   status: "open" | "cancelled" | "finished";
   rules: { version: string; minimum: number; maximum: number; minimumPlayers: number; qualifications: [number, number, number];
-    rescueHours: number; positionMaximum: number; difficulty: BotDifficulty; variants: GameVariants; bonuses: { key: string; value: number }[] };
+    rescueHours: number; positionMaximum: number; difficulty: BotDifficulty; difficultyEngine?: BotDifficulty; difficultyLabel?: string;
+    variants: GameVariants; bonuses: { key: string; value: number }[] };
 };
 export type TournamentEvent = {
   tournamentId: string; key: string; kind: string; at?: number | string; unseen?: boolean;

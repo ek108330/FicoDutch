@@ -1,4 +1,5 @@
 const { randomInt } = require("node:crypto");
+const { DEFAULT_BOT_DIFFICULTY, isBotDifficulty } = require("../shared/botDifficulty.ts");
 
 const DAY = 86_400_000;
 const POINT = 120;
@@ -10,7 +11,7 @@ const newRewards = require("../shared/tournamentRewards.json");
 const defaults = {
   name: "Tournoi hebdomadaire",
   ruleVersion: "2.0",
-  difficulty: "standard",
+  difficulty: DEFAULT_BOT_DIFFICULTY,
   variants: { sixCards: false, infinitePose: false, plusMinusOne: false, jokerPlus: false },
   bots: Array.from({ length: 3 }, () => Array.from({ length: 20 }, (_, i) => i % 5 + 1)),
   minimum: 10,
@@ -57,7 +58,7 @@ function readConfig(value) {
   });
   if (typeof config.name !== "string" || !config.name.trim() || config.name.length > 100 ||
       typeof config.ruleVersion !== "string" || !config.ruleVersion.trim() || config.ruleVersion.length > 32 ||
-      !["easy", "standard", "expert"].includes(config.difficulty) ||
+      !isBotDifficulty(config.difficulty) ||
       !config.variants || !Object.keys(defaults.variants).every((key) => typeof config.variants[key] === "boolean") ||
       !integer(config.minimum, 1, 20) || !integer(config.maximum, config.minimum, 20) ||
       !integer(config.minimumPlayers, 2, 1000) || !integer(config.rescueHours, 0, 24) ||
@@ -68,7 +69,7 @@ function readConfig(value) {
       !Array.isArray(config.bots) || config.bots.length !== 3 || !config.bots.every((phase) =>
         Array.isArray(phase) && phase.length === 20 && phase.every((bots) => integer(bots, 1, 5)))) return null;
   // The private V2 rules use standard speed, standard cards, and the same 20 tables every phase.
-  if (config.ruleVersion === "2.0" && (config.difficulty !== "standard" || Object.keys(defaults.variants).some((key) => config.variants[key]) ||
+  if (config.ruleVersion === "2.0" && (!["standard", DEFAULT_BOT_DIFFICULTY].includes(config.difficulty) || Object.keys(defaults.variants).some((key) => config.variants[key]) ||
       JSON.stringify(config.bots) !== JSON.stringify(defaults.bots))) return null;
   return Object.fromEntries(Object.keys(defaults).map((key) => [key, config[key]]));
 }

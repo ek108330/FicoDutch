@@ -4,6 +4,7 @@ import { hubStatusLabels } from "../config/gameConfig";
 import { VARIANT_LABELS } from "../game/variants";
 import HubName from "./HubName";
 import { hubPlayerName, usePersonalTheme } from "../config/personalTheme";
+import { BotDifficultyBadge } from "./BotDifficultyBadge";
 
 type Props = { hub: Preview; canJoin: boolean; onClose: () => void; onJoin: () => void };
 
@@ -34,7 +35,7 @@ export default function HubPreview({ hub, canJoin, onClose, onJoin }: Props) {
           <li key={player.id}>
             <strong>{hubPlayerName(theme, player)}</strong>
             {player.isHost && <span>Hôte</span>}
-            {player.isBot && <span>Bot</span>}
+            {player.isBot && (hub.botDifficulty ? <BotDifficultyBadge difficulty={hub.botDifficulty} /> : <span>Bot</span>)}
           </li>
         ))}
       </ul>

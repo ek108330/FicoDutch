@@ -1,6 +1,16 @@
 
 import { ArrowLeft, BookOpen } from "lucide-react";
 import { GAME_CONFIG } from "../config/gameConfig";
+import { BOT_DIFFICULTIES } from "../../../shared/botDifficulty";
+import { BotDifficultyBadge } from "./BotDifficultyBadge";
+
+const botDescriptions = {
+  beginner: "Les décisions les plus simples et les réactions les plus lentes.",
+  easy: "Des décisions simples et des réactions plus rapides.",
+  "standard-v2": "Privilégie les gains immédiats. Niveau par défaut des nouveaux hubs et tournois hebdomadaires.",
+  standard: "Valorise les informations, prépare les échanges et conserve parfois un pouvoir.",
+  expert: "Anticipe les suites, suit les échanges publics et adapte sa stratégie à la manche.",
+};
 
 type RulesProps = {
   onBack: () => void;
@@ -282,6 +292,13 @@ function Rules({ onBack, titleId }: RulesProps) {
             la partie. En cas d'égalité au plus faible score,
             les joueurs concernés sont co-vainqueurs.
           </p>
+        </section>
+        <section>
+          <h2>12. Difficulté des bots</h2>
+          <ul>{BOT_DIFFICULTIES.map((difficulty) => <li key={difficulty}>
+            <BotDifficultyBadge difficulty={difficulty} /> {botDescriptions[difficulty]}
+          </li>)}</ul>
+          <p>Dans les options du Hub, touche le niveau affiché pour passer au suivant. Pendant la partie, le réglage de la manche suivante est disponible dans les résultats.</p>
         </section>
       </nav>
     </main>

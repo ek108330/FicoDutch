@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Lightbulb, Play, RotateCcw } from "lucide-react";
 import type { HubPlayer } from "../../../shared/hubTypes";
+import { DEFAULT_BOT_DIFFICULTY } from "../../../shared/botDifficulty";
 import { GAME_CONFIG } from "../config/gameConfig";
 import { tutorialPath } from "../config/tutorialRoutes";
 import { createRound } from "../game/createRound";
@@ -11,6 +12,7 @@ import { allTutorialDrills, chapterByDrill, isExpectedAction, learnerId, practic
 import type { UpdateHostRound } from "../game/useRoundTurn";
 import { DEFAULT_VARIANTS, type GameVariants } from "../game/variants";
 import GameTable from "./GameTable";
+import { BotDifficultyBadge } from "./BotDifficultyBadge";
 import { CardBackMark } from "./PlayingCard";
 import RoundScreen from "./RoundScreen";
 import { TurnPanel, TurnPiles } from "./TurnControls";
@@ -139,7 +141,7 @@ function TutorialMenu({ navigate, completed, unknown }: Pick<Props, "navigate" |
     <div className="tutorial-chapters">
       <button type="button" onClick={() => navigate(`${tutorialPath}/libre`)}>
         <strong>Partie libre contre les bots</strong>
-        <span>Joue une vraie manche d’entraînement contre deux bots.</span>
+        <span>Joue une manche d’entraînement contre deux bots. <BotDifficultyBadge difficulty={DEFAULT_BOT_DIFFICULTY} /></span>
       </button>
     </div>
   </main>;
@@ -160,7 +162,7 @@ function PracticeRound({ navigate, playSound, variants }: Pick<Props, "navigate"
       ? { ...next, turn: { ...turn, deadline: Infinity } } : next;
   });
   return <div className="tutorial-practice"><RoundScreen key={session} hubId="entrainement-local" playerId={learnerId} hostId={learnerId}
-    deadline={Infinity} hostRound={round} peers={localPeers} members={members} updateHostRound={updateRound}
+    deadline={Infinity} hostRound={round} peers={localPeers} members={members} updateHostRound={updateRound} botDifficulty={DEFAULT_BOT_DIFFICULTY}
     roundRating={undefined} gameFinished={!!round.result?.gameWinnerIds.length}
     connected clockVersion={0} pause={null} restarting={false} playSound={playSound} practice
     settings={<button className="tutorial-exit" type="button" onClick={() => navigate(tutorialPath)}>Quitter l’entraînement</button>}

@@ -1,6 +1,8 @@
 import hubOptions from "../../../shared/hubOptions.json" with { type: "json" };
 import type { BotDifficulty } from "../../../shared/hubTypes";
+import { keepsReactionReference } from "../../../shared/botDifficulty.ts";
 import { chooseBotBlindSwap } from "./botBlindSwap.ts";
+import { announceImmediateDutch, chooseImmediateDiscard, chooseImmediatePower, immediateTable } from "./botImmediate.ts";
 import { knownFace, readHand, unknownPoints } from "./botKnowledge.ts";
 import { getCardValue } from "./cards.ts";
 import { assessBotRound, canAnnounceDutch, chooseCard, chooseStrategicDiscard, chooseStrategicPower, reactionPlan } from "./botStrategy.ts";
@@ -78,10 +80,10 @@ function playPower(state: GameState, bot: GamePlayer, opponents: GamePlayer[], w
 export function getBotReactionCard(state: GameState, bot: GamePlayer, difficulty: BotDifficulty = "easy") {
   const discard = state.discardPile.at(-1);
   if (!discard || isDiscardReactionSpent(state) || !canReactToDiscard(state, bot.id)) return undefined;
-  if (difficulty === "standard" || difficulty === "expert") {
+  if (keepsReactionReference(difficulty)) {
     const hand = readHand(bot, bot, difficulty === "expert").map((face, position) =>
       isPowerTargetLocked(state.turn?.power ?? null, bot.cards[position].id, state.dutch?.announcerId) ? undefined : face);
-    const { position } = reactionPlan(hand, discard.rank, state.variants, difficulty);
+    const { position } = reactionPlan(hand, discard.rank, state.variants, difficulty === "expert" ? "expert" : "standard");
     return position === undefined ? undefined : bot.cards[position];
   }
   return bot.cards.find((card, index) => {
@@ -104,7 +106,7 @@ export function getBotTurnDelay(state: GameState, difficulty: BotDifficulty) {
   return getBotTurnStep(state, difficulty)?.delay;
 }
 
-const drawnSteps = new WeakMap<GameState, Partial<Record<StrategicLevel, BotStep>>>();
+const drawnSteps = new WeakMap<GameState, Partial<Record<StrategicLevel | "standard-v2", BotStep>>>();
 
 export function getBotTurnStep(state: GameState, difficulty: BotDifficulty = "easy", random = Math.random): BotStep | null {
   const { turn } = state;
@@ -120,6 +122,20 @@ export function getBotTurnStep(state: GameState, difficulty: BotDifficulty = "ea
   };
 
   const delay = 820 + hubOptions.botDifficulty[difficulty].extraTurnPlayDelay;
+  if (difficulty === "standard-v2") {
+    if (turn.power) return { playerId, delay: powerStepDelay, action: chooseImmediatePower(immediateTable(state, bot), turn.power, random) };
+    const cached = drawnSteps.get(state) ?? {};
+    if (cached[difficulty]) return cached[difficulty];
+    const table = immediateTable(state, bot);
+    const choice = chooseImmediateDiscard(table, turn.drawnCard!);
+    const mayConsult = choice.face?.rank === "8" || choice.face?.rank === "9" || choice.face?.rank === "J";
+    const announce = !turn.dutchArmed && !mayConsult && announceImmediateDutch(table, choice.hand);
+    const action: TurnAction = announce ? { kind: "dutch-intent", enabled: true } : choice.position === null
+      ? { kind: "discard" } : { kind: "replace", position: choice.position, handVersion: bot.handVersion };
+    const step = { playerId, delay: announce ? 630 : delay, action };
+    drawnSteps.set(state, { ...cached, [difficulty]: step });
+    return step;
+  }
   if (difficulty === "standard" || difficulty === "expert") {
     if (turn.power) return { playerId, delay: powerStepDelay,
       action: chooseStrategicPower(assessBotRound(state, bot, difficulty), turn.power) };

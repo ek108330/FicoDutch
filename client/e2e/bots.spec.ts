@@ -3,6 +3,51 @@ import { createDeck } from "../src/game/deck.ts";
 import { activeTurn, closeSettings, discard, discardDrawn, drawDeck, expectScreenFits, expectLocalTurn,
   chooseHomeTheme, fixDeckOrder, openLobby, openManagement, openSettings, openTwoPlayerHub, showHubOptions } from "./tableFlow";
 
+const difficultyOrder = ["standard", "expert", "stratégiste", "débutant", "facile"];
+
+async function selectDifficulty(page: Page, difficulty: string) {
+  for (const previous of difficultyOrder) {
+    if (previous === difficulty) break;
+    await page.getByRole("button", { name: `Bot ${previous}`, exact: true }).click();
+  }
+  await expect(page.getByRole("button", { name: `Bot ${difficulty}`, exact: true })).toBeVisible();
+}
+
+const palette = [
+  { name: "standard", color: "rgb(234, 181, 45)", width: 360, height: 640, theme: "Standard" },
+  { name: "expert", color: "rgb(233, 123, 37)", width: 360, height: 780, theme: "Noël" },
+  { name: "stratégiste", color: "rgb(216, 60, 60)", width: 360, height: 800, theme: "One Piece" },
+  { name: "débutant", color: "rgb(39, 150, 83)", width: 640, height: 360, theme: "Pokémon" },
+  { name: "facile", color: "rgb(141, 191, 53)", width: 1280, height: 720, theme: "Standard" },
+];
+
+for (const { name, width, height, theme } of palette) {
+  test(`les cinq couleurs des bots sur ${width}×${height} en thème ${theme}`, async ({ browser, baseURL }, testInfo) => {
+    const mobile = width !== 1280;
+    const page = await browser.newPage({ baseURL, viewport: { width, height }, deviceScaleFactor: mobile ? 3 : 1, hasTouch: mobile, isMobile: mobile });
+    try {
+      await openLobby(page, `Palette${name}`);
+      if (theme !== "Standard") await chooseHomeTheme(page, theme);
+      await page.getByRole("button", { name: "Créer un Hub" }).click();
+      await showHubOptions(page);
+      for (const profile of palette) {
+        const button = page.getByRole("button", { name: `Bot ${profile.name}`, exact: true });
+        await expect(button).toHaveCSS("background-color", profile.color);
+        await expect(button).toHaveCSS("color", "rgb(0, 0, 0)");
+        await expect(button).toBeInViewport();
+        if (profile.name === name) {
+          await expectScreenFits(page);
+          await page.screenshot({ path: testInfo.outputPath(`${name}-${width}x${height}.png`) });
+        }
+        await button.click();
+      }
+      await expect(page.getByRole("button", { name: "Bot standard", exact: true })).toBeVisible();
+    } finally {
+      await page.close();
+    }
+  });
+}
+
 test("deux joueurs gardent leur thème et voient le même nom de bot", async ({ page: host, browser, baseURL }, testInfo) => {
   test.setTimeout(55_000);
   const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
@@ -71,8 +116,11 @@ test("Noël enneige l’accueil et le Hub et décore les deux faces des cartes",
   await expect(home).toHaveCSS("background-size", "cover, cover");
   await expect.poll(() => home.locator(".brand").evaluate((brand) => getComputedStyle(brand, "::before").backdropFilter)).toBe("blur(14px)");
   await expect.poll(snowAnimation).toBe("snowfall");
-  await expect.poll(() => snow.evaluate((layer) =>
-    getComputedStyle(layer, "::before").backgroundSize.split(", "))).toEqual(Array(3).fill("156px 156px"));
+  await expect.poll(() => snow.evaluate((layer) => {
+    const style = getComputedStyle(layer, "::before");
+    return style.backgroundImage.match(/radial-gradient\(/g)?.length === 3 &&
+      style.backgroundSize.split(", ").every((size) => size === "156px 156px");
+  })).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("accueil-noel.png") });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(snowAnimation).toBe("none");
@@ -132,8 +180,8 @@ test("l’hôte peut gérer cinq bots et jouer seul à une table complète", asy
   await expect(drawn).toBeVisible();
   await expect(drawn.locator(".card-face")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("02-bot-pioche-face-cachee.png") });
-  await expect(discard(page)).toHaveAccessibleName("Défausse, 2 de trèfle");
-  await expect(page.locator('[data-card-animation="bot-discard"] .card-face b')).toHaveText("2");
+  await expect(discard(page)).toHaveAccessibleName("Défausse, 8 de pique");
+  await expect(page.locator('[data-card-animation="bot-discard"] .card-face b')).toHaveText("8");
 });
 
 test("un bot utilise le Valet et les deux joueurs humains voient l’échange", async ({ page: host, browser, baseURL }, testInfo) => {
@@ -169,23 +217,24 @@ test("un bot utilise le Valet et les deux joueurs humains voient l’échange", 
 
 const timingScenarios = [
   { level: "facile", sample: 0.5, reactionDelay: 2_250, turnDelay: 1_820 },
-  { level: "standard", sample: 0.2, reactionDelay: 1_300, turnDelay: 1_320 },
-  { level: "expert", sample: 0.5, reactionDelay: 1_250, turnDelay: 1_070 },
+  { level: "expert", sample: 0.2, reactionDelay: 1_300, turnDelay: 1_320 },
+  { level: "stratégiste", sample: 0.5, reactionDelay: 1_250, turnDelay: 1_070 },
   { level: "débutant", sample: 0.65, reactionDelay: 3_300, turnDelay: 2_820 },
 ];
 
 const blindSwapScenarios = [
+  { level: "standard", viewport: { width: 360, height: 640 }, mobile: true },
   { level: "facile", viewport: { width: 360, height: 640 }, mobile: true },
-  { level: "standard", viewport: { width: 360, height: 780 }, mobile: true },
-  { level: "expert", viewport: { width: 360, height: 800 }, mobile: true },
+  { level: "expert", viewport: { width: 360, height: 780 }, mobile: true },
+  { level: "stratégiste", viewport: { width: 360, height: 800 }, mobile: true },
   { level: "débutant", viewport: { width: 640, height: 360 }, mobile: true },
-  { level: "expert", viewport: { width: 1280, height: 720 }, mobile: false },
+  { level: "stratégiste", viewport: { width: 1280, height: 720 }, mobile: false },
 ];
 
 const jackScenarios = [
-  { level: "standard", width: 360, height: 640 }, { level: "expert", width: 360, height: 780 },
-  { level: "standard", width: 360, height: 800 }, { level: "expert", width: 640, height: 360 },
-  { level: "expert", width: 1280, height: 720 },
+  { level: "expert", width: 360, height: 640 }, { level: "stratégiste", width: 360, height: 780 },
+  { level: "expert", width: 360, height: 800 }, { level: "stratégiste", width: 640, height: 360 },
+  { level: "stratégiste", width: 1280, height: 720 },
 ];
 
 for (const { level, width, height } of jackScenarios) {
@@ -209,8 +258,7 @@ for (const { level, width, height } of jackScenarios) {
           await expect(button).toHaveAttribute("aria-pressed", "true");
         }
         await showHubOptions(page);
-        await page.getByRole("button", { name: "Bot facile", exact: true }).click();
-        if (level === "expert") await page.getByRole("button", { name: "Bot standard", exact: true }).click();
+        await selectDifficulty(page, level);
 
         const deck = createDeck({ sixCards: true, infinitePose: true, plusMinusOne: true, jokerPlus: true }, () => 0.999);
         const fixed = new Map<number, string>([[48, "spades-K"], [42, "hearts-A"], [36, "hearts-2"],
@@ -247,7 +295,7 @@ for (const { level, width, height } of jackScenarios) {
 }
 
 for (const { level, viewport, mobile } of blindSwapScenarios) {
-  test(`le 10 du bot ${level} échange entre adversaires à six places (${viewport.width}×${viewport.height})`,
+  test(`le 10 du bot ${level} à six places (${viewport.width}×${viewport.height})`,
     async ({ browser, baseURL }, testInfo) => {
       test.setTimeout(45_000);
       const page = await browser.newPage({ baseURL, viewport, deviceScaleFactor: mobile ? 3 : 1, hasTouch: mobile, isMobile: mobile });
@@ -260,11 +308,7 @@ for (const { level, viewport, mobile } of blindSwapScenarios) {
           await expect(roster.getByRole("listitem")).toHaveCount(count);
         }
         await showHubOptions(page);
-        for (const previous of ["facile", "standard", "expert", "débutant"]) {
-          if (previous === level) break;
-          await page.getByRole("button", { name: `Bot ${previous}`, exact: true }).click();
-        }
-        await expect(page.getByRole("button", { name: `Bot ${level}`, exact: true })).toBeVisible();
+        await selectDifficulty(page, level);
         await page.evaluate(() => {
           // Bot 5 voit un Roi noir et un As, puis pioche le 10.
           const positions = new Map([[46, 38], [40, 39], [27, 22]]);
@@ -279,6 +323,13 @@ for (const { level, viewport, mobile } of blindSwapScenarios) {
         await expect(activeTurn(page)).toHaveText(`${bot} joue`, { timeout: 28_000 });
         await expect(discard(page)).toHaveAccessibleName("Défausse, 10 de carreau");
         const table = page.locator(".game-table");
+        if (level === "standard") {
+          await expectLocalTurn(page, 8_000);
+          await expect(table.locator('[data-card-animation="swap"], [data-exchange-selected="true"]')).toHaveCount(0);
+          await expect(drawDeck(page)).toBeEnabled();
+          await page.screenshot({ path: testInfo.outputPath("10-standard-passe.png") });
+          return;
+        }
         const actor = await table.locator(".is-active-player").getAttribute("data-hand-player");
         const selected = table.locator('[data-exchange-selected="true"]');
         await expect.poll(() => selected.evaluateAll((cards, actorId) => {
@@ -296,9 +347,9 @@ for (const { level, viewport, mobile } of blindSwapScenarios) {
 }
 
 const strategyScenarios = [
-  { name: "standard-portrait", expert: false, viewport: { width: 360, height: 640 }, mobile: true },
-  { name: "expert-portrait", expert: true, viewport: { width: 360, height: 780 }, mobile: true },
-  { name: "standard-ordinateur", expert: false, viewport: { width: 1280, height: 720 }, mobile: false },
+  { name: "expert-portrait", expert: false, viewport: { width: 360, height: 640 }, mobile: true },
+  { name: "stratégiste-portrait", expert: true, viewport: { width: 360, height: 780 }, mobile: true },
+  { name: "expert-ordinateur", expert: false, viewport: { width: 1280, height: 720 }, mobile: false },
 ];
 
 for (const { name, expert, viewport, mobile } of strategyScenarios) {
@@ -315,9 +366,7 @@ for (const { name, expert, viewport, mobile } of strategyScenarios) {
         await expect(toggle).toHaveAttribute("aria-pressed", "true");
       }
       await showHubOptions(page);
-      await page.getByRole("button", { name: "Bot facile", exact: true }).click();
-      if (expert) await page.getByRole("button", { name: "Bot standard", exact: true }).click();
-      await expect(page.getByRole("button", { name: expert ? "Bot expert" : "Bot standard", exact: true })).toBeVisible();
+      await selectDifficulty(page, expert ? "stratégiste" : "expert");
       await page.evaluate(() => {
         // Le bot mémorise deux 6 et une Dame, puis pioche un troisième 6.
         const picks = new Map([[50, 44], [48, 31], [46, 37], [39, 18]]);
@@ -368,10 +417,7 @@ for (const [index, { level, sample, reactionDelay, turnDelay }] of timingScenari
     await adjacent.click();
     await expect(adjacent).toHaveAttribute("aria-pressed", "true");
     await showHubOptions(page);
-    for (const previous of timingScenarios.slice(0, index)) {
-      await page.getByRole("button", { name: `Bot ${previous.level}`, exact: true }).click();
-    }
-    await expect(page.getByRole("button", { name: `Bot ${level}`, exact: true })).toBeVisible();
+    await selectDifficulty(page, level);
     await page.evaluate(() => {
       const { dataset } = document.documentElement;
       const observer = new MutationObserver(() => {
@@ -389,7 +435,7 @@ for (const [index, { level, sample, reactionDelay, turnDelay }] of timingScenari
     await expect(page.getByRole("img", { name: /^Carte tirée par / })).toBeVisible({ timeout: 26_000 });
     await page.screenshot({ path: testInfo.outputPath(`bot-${level}-joue.png`) });
     await expectLocalTurn(page, 7_000);
-    await expect(discard(page)).toHaveAccessibleName(level === "expert" ? "Défausse, 10 de pique" : "Défausse, Dame de pique");
+    await expect(discard(page)).toHaveAccessibleName(level === "stratégiste" ? "Défausse, 10 de pique" : "Défausse, Dame de pique");
     const elapsedTurn = await page.evaluate(() => {
       const { botDrawnAt, botPlayedAt } = document.documentElement.dataset;
       return Number(botPlayedAt) - Number(botDrawnAt);
@@ -398,7 +444,7 @@ for (const [index, { level, sample, reactionDelay, turnDelay }] of timingScenari
     expect(elapsedTurn).toBeLessThan(turnDelay + 220);
 
     const table = page.locator(".game-table");
-    const expert = level === "expert";
+    const expert = level === "stratégiste";
     await table.evaluate((game, { randomSample, reference, response }) => {
       if (!(game instanceof HTMLElement)) return;
       Math.random = () => randomSample;
@@ -439,8 +485,7 @@ test("une réaction valide pendant la pioche du bot laisse le bot terminer son t
   await showHubOptions(page);
   await page.getByRole("button", { name: "Partie anonyme" }).click();
   await expect(page.getByRole("button", { name: "Partie anonyme" })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Bot facile", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Bot standard", exact: true })).toBeVisible();
+  await selectDifficulty(page, "expert");
   await page.getByRole("button", { name: "Lancer la partie", exact: true }).click();
   await expectLocalTurn(page, 24_000);
   const anonymousRating = /^(?:[45]\d|60)$/;

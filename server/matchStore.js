@@ -118,10 +118,14 @@ function createMatchStore(db, onRewards, onRankingChange) {
     `, [id, starting, JSON.stringify(records)]);
   }
 
-  async function register(hub, now = Date.now()) {
+  async function register(hub, now = Date.now(), botDifficulties) {
     const id = matchId(hub);
     return db.transaction(async (tx) => {
-      const checkpoint = hub.isUnranked ? { status: "interrupted", partial: true, rounds: 0, players: [], awards: {}, includesUnranked: true } : null;
+      const checkpoint = hub.isUnranked || botDifficulties ? { status: "interrupted", partial: true, rounds: 0, awards: {},
+        players: hub.isUnranked ? [] : hub.players.map(({ id, pseudo: name, accountId }) => ({ id, name,
+          ...(accountId && { accountId }), rounds: 0, wins: 0, scoreSum: 0, bestScore: null, dutch: 0, dutchWon: 0,
+          reactions: 0, penalties: 0, exchanges: 0 })),
+        ...(hub.isUnranked && { includesUnranked: true }), ...(botDifficulties && { botDifficulties }) } : null;
       await tx.query("INSERT INTO matches (id, started_at, checkpoint_at, checkpoint) VALUES ($1, $2, $2, $3) ON CONFLICT DO NOTHING", [id, now, checkpoint]);
       await addSeats(tx, id, hub.players, true);
     });
@@ -152,10 +156,11 @@ function createMatchStore(db, onRewards, onRankingChange) {
     return cleanReport(raw, rows, "interrupted", partial);
   }
 
-  async function checkpoint(id, sequence, raw, table) {
+  async function checkpoint(id, sequence, raw, table, botDifficulties) {
     if (!integer(sequence) || sequence < 1) return false;
     const report = cleanReport(raw, await getSeats(db, id), "interrupted", true);
     if (!report) return false;
+    if (botDifficulties) report.botDifficulties = botDifficulties;
     const summary = await cleanTable(db, id, table, true);
     if (summary) report.table = summary;
     await db.query(`
@@ -209,7 +214,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
     `, [opponents.map(({ accountId }) => accountId), opponents.map(({ rank }) => rank)]);
   }
 
-  async function finish(id, status, raw, now = Date.now(), table) {
+  async function finish(id, status, raw, now = Date.now(), table, botDifficulties) {
     let rewardUpdates;
     const saved = await db.transaction(async (tx) => {
       const { rows } = await tx.query("SELECT started_at, ended_at, checkpoint FROM matches WHERE id = $1 FOR UPDATE", [id]);
@@ -231,6 +236,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
         };
       }
       if (!report) return false;
+      if (botDifficulties ?? match.checkpoint?.botDifficulties) report.botDifficulties = botDifficulties ?? match.checkpoint.botDifficulties;
       const legacyRecords = new Map((report.awards.luckyLuke ?? []).map(({ players, value }) =>
         [players[0], Math.round(value)]));
       const timings = report.players.flatMap(({ id: seatId, accountId, reactionTimings }) => {
@@ -287,12 +293,15 @@ function createMatchStore(db, onRewards, onRankingChange) {
   async function getTableSummary(match) {
     const { rows } = await db.query(`
       SELECT m.id, m.started_at, m.report->>'status' AS status, m.report->'players' AS players,
-        m.report->'rounds' AS rounds, m.report ? 'unfinished' AS unfinished, m.report ? 'includesUnranked' AS unranked
+        m.report->'rounds' AS rounds, m.report->'botDifficulties' AS "botDifficulties",
+        m.report ? 'unfinished' AS unfinished, m.report ? 'includesUnranked' AS unranked
       FROM matches m WHERE m.id LIKE $1 AND m.ended_at IS NOT NULL AND m.started_at <= $2
       ORDER BY m.started_at DESC, m.id DESC
     `, [match.id.split(":")[0] + ":%", match.startedAt]);
     const { table, ...report } = match;
     const summary = table ? { ...report, ...table, status: report.status } : report;
+    const botDifficulties = rows.toReversed().flatMap((row) => row.botDifficulties ?? []);
+    if (botDifficulties.length) summary.botDifficulties = botDifficulties;
     const rankedGames = rows.filter(({ unranked, rounds, unfinished }) => !unranked || rounds > 0 || unfinished);
     const official = rankedGames.find(({ status }) => status === "finished");
     const playerKey = ({ accountId, id }) => accountId ?? id;

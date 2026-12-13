@@ -15,7 +15,7 @@ function preview(hub, view) {
   if (hub.isPrivate) return null;
   return {
     id: view.id, name: view.name, creatorAvatar: view.creatorAvatar, status: view.status, isUnranked: view.isUnranked,
-    maxPlayers: view.maxPlayers, endThreshold: view.endThreshold, variants: view.variants,
+    maxPlayers: view.maxPlayers, endThreshold: view.endThreshold, variants: view.variants, botDifficulty: view.botDifficulty,
     players: view.players.filter(({ waitingForBot }) => !waitingForBot)
       .map(({ id, pseudo, isHost, isBot, namedInHub }) => ({ id, pseudo, isHost, isBot, namedInHub })),
   };

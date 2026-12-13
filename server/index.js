@@ -25,7 +25,7 @@ const {
   undoJoiningSeat, hasRoomForFriend, removeSeat, watchLobbyTyping,
   guestNameInUse, expiredGuests, withPlayerName, applyRoundRating, nextHumanHost, promoteHost, privateHubMembers, returningPlayer, publishRoundVariants,
   findAccountHub, getPlayingAccounts, openRoundResults, readHubChat, relayLobbyTyping, toggleRoundOption, lockNextRound, cancelNextRound,
-  listHubs, announceHubEvent, announceHubInvitation, drainHubEvents, getPublicHub,
+  listHubs, announceHubEvent, announceHubInvitation, drainHubEvents, getPublicHub, getBotDifficultyHistory,
 } = require("./hubManager");
 
 const app = express();
@@ -699,7 +699,7 @@ async function persistEnd(socket, request, status, acknowledge) {
       return;
     }
     const archiveStatus = hub.isUnranked ? "interrupted" : status;
-    if (!await matchStore.finish(id, archiveStatus, report, Date.now(), request.table)) {
+    if (!await matchStore.finish(id, archiveStatus, report, Date.now(), request.table, getBotDifficultyHistory(hub))) {
       if (typeof acknowledge === "function") acknowledge(false);
       return;
     }
@@ -1104,7 +1104,7 @@ io.on("connection", (socket) => {
     const now = Date.now();
     if (now - (recentCheckpoints.get(hub) ?? 0) < 12_000) return;
     recentCheckpoints.set(hub, now);
-    void matchStore.checkpoint(matchId(hub), request.sequence, report, request.table).then((accepted) => {
+    void matchStore.checkpoint(matchId(hub), request.sequence, report, request.table, getBotDifficultyHistory(hub)).then((accepted) => {
       if (typeof acknowledge === "function") acknowledge(accepted);
     }).catch((error) => console.error("Point de reprise non enregistré :", error.code ?? error.name));
   });
@@ -1162,7 +1162,7 @@ io.on("connection", (socket) => {
     }
     closing.add(hub.id);
     try {
-      if (tracksMatches(hub)) await matchStore.register(hub);
+      if (tracksMatches(hub)) await matchStore.register(hub, Date.now(), getBotDifficultyHistory(hub));
       startRatingGame(hub);
       if (typeof acknowledge === "function") acknowledge(true);
     } catch (error) {
@@ -1257,7 +1257,7 @@ io.on("connection", (socket) => {
     hostBackups.save(findPlayerHub(socket.id), request?.backup);
     closing.add(hub.id);
     try {
-      if (tracksMatches(hub)) await matchStore.register(hub);
+      if (tracksMatches(hub)) await matchStore.register(hub, Date.now(), getBotDifficultyHistory(hub));
       scheduleFirstRound(hub);
       startRatingGame(hub);
       broadcastHubs();

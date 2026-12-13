@@ -109,6 +109,9 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await nativeBack();
   await expect(page.getByRole("dialog", { name: "Paramètres du jeu" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /Règlement · version/ })).toBeVisible();
+  await expect(page.locator(".tournament-rules .bot-difficulty-badge")).toHaveText("Bot standard");
+  await expect(page.locator(".tournament-rules .bot-difficulty-badge")).toHaveCSS("background-color", "rgb(234, 181, 45)");
+  await page.screenshot({ path: testInfo.outputPath("tournoi-bot-standard.png") });
   await page.screenshot({ path: testInfo.outputPath("retour-reglement-mobile.png"), scale: "css" });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goBack();

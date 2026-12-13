@@ -39,16 +39,15 @@ test("le Hub privé réserve les admissions à l’hôte et ferme la file au lan
     await privateSetting.click();
     await expect(privateSetting).toHaveAttribute("aria-pressed", "true");
     for (const [label, capture] of [
-      ["Bot facile", "01-bot-facile.png"], ["Bot standard", "02-bot-standard.png"], ["Bot expert", "03-bot-expert.png"],
-      ["Bot débutant", "04-bot-debutant.png"],
+      ["Bot standard", "03-bot-standard.png"], ["Bot expert", "04-bot-expert.png"], ["Bot stratégiste", "05-bot-strategiste.png"],
+      ["Bot débutant", "01-bot-debutant.png"], ["Bot facile", "02-bot-facile.png"],
     ]) {
       const difficulty = options.getByRole("button", { name: label, exact: true });
       await expect(difficulty).toBeVisible();
       await host.screenshot({ path: testInfo.outputPath(capture) });
       await difficulty.click();
     }
-    await expect(options.getByRole("button", { name: "Bot facile", exact: true })).toBeVisible();
-    await options.getByRole("button", { name: "Bot facile", exact: true }).click();
+    await expect(options.getByRole("button", { name: "Bot standard", exact: true })).toBeVisible();
     await host.screenshot({ path: testInfo.outputPath("tuiles-options-hub.png") });
     await expect(privateHub(guest)).toContainText("Hub Privé · En attente");
     await expect(privateHub(guest)).not.toContainText("/6 joueurs");

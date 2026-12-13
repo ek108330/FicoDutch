@@ -2,6 +2,8 @@ import { Infinity as InfinityIcon, Layers } from "lucide-react";
 import type { CardFace } from "../game/cards";
 import { VARIANT_LABELS, type GameVariants } from "../game/variants";
 import { CardFaceMark } from "./PlayingCard";
+import type { BotDifficulty } from "../../../shared/hubTypes";
+import { BotDifficultyBadge } from "./BotDifficultyBadge";
 
 const badges = {
   jokerPlus: "Jok",
@@ -57,7 +59,7 @@ const actionCards: { face: CardFace; action: string; label?: string }[] = [
   { face: { rank: "K", suit: "spades" }, action: "Roi noir = 0 point", label: "Roi noir" },
 ];
 
-export function ActionCardGuide({ id }: { id: string }) {
+export function ActionCardGuide({ id, difficulty, difficultyLabel }: { id: string; difficulty?: BotDifficulty; difficultyLabel?: string }) {
   return <aside id={id} className="action-card-guide" aria-label="Aide des cartes action">
     <ul>
       {actionCards.map(({ face, action, label }) => <li key={face.rank}>
@@ -67,5 +69,6 @@ export function ActionCardGuide({ id }: { id: string }) {
         <span>{action}</span>
       </li>)}
     </ul>
+    {difficulty && <BotDifficultyBadge difficulty={difficulty} label={difficultyLabel} />}
   </aside>;
 }

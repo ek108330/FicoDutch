@@ -5,6 +5,7 @@ import type { Award, AwardId, DirectoryPlayer, MatchPlayer, Profile, SavedMatch 
 import { matchPath, readDemoBots, readMatch, readPlayers, readPodium, readProfile, readRecentMatches,
   readTableSummary, tableSummaryPath, type DirectorySort } from "../network/accountApi";
 import PlayerAvatar from "./PlayerAvatar";
+import { BotDifficultyBadge } from "./BotDifficultyBadge";
 import Link, { ProfileLink } from "./ScreenLink";
 import FriendProfileActions from "./FriendProfileActions";
 import RatingBadge from "./RatingBadge";
@@ -204,6 +205,10 @@ function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Naviga
       <span>{plural(rounds, "manche")}</span>
       <span>{plural(match.games ?? 1, "partie")}</span>
     </div>
+    {!!match.botDifficulties?.length && <div className="archive-meta" role="group" aria-label="Difficultés des bots">
+      {match.botDifficulties.map(({ engine, label, game, round }) => <BotDifficultyBadge key={`${game}/${round}`} difficulty={engine}
+        label={label} title={match.botDifficulties!.length > 1 ? `Partie ${game}, dès la manche ${round}` : undefined} />)}
+    </div>}
     {match.scopeIncomplete && <p className="archive-note">Certaines récompenses et interactions des parties précédentes peuvent manquer dans ce bilan.</p>}
     {match.partial && <p className="archive-note">Bilan partiel établi avec les dernières données reçues. Certaines actions et valeurs peuvent manquer.</p>}
     {activity && !!(activity.reactions || activity.penalties || activity.exchanges || activity.gifts) &&

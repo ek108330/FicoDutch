@@ -1,5 +1,7 @@
 import labels from "../../../shared/hubOptions.json";
+import type { CSSProperties } from "react";
 import type { HubOption, HubOptions } from "../../../shared/hubTypes";
+import { DEFAULT_BOT_DIFFICULTY, botDifficultyLabel } from "../../../shared/botDifficulty";
 
 const optionKeys = Object.keys(labels) as HubOption[];
 const optionTips: Partial<Record<HubOption, string>> = {
@@ -21,10 +23,11 @@ export default function HubOptionTiles({ options, hostHasAccount, label = "Optio
     id={id} hidden={hidden}>
     {optionKeys.filter((option) => withRanking || option !== "isUnranked").map((option) => {
       if (option === "botDifficulty") {
-        const difficulty = options.botDifficulty ?? "easy";
+        const difficulty = options.botDifficulty ?? DEFAULT_BOT_DIFFICULTY;
         return <button key={option} type="button" data-bot-difficulty={difficulty} disabled={disabled}
+          style={{ "--bot-difficulty-color": labels.botDifficulty[difficulty].color } as CSSProperties}
           title={disabled ? undefined : "Changer le niveau des bots"} onClick={() => onToggle(option)}>
-          {labels.botDifficulty[difficulty].label}
+          {botDifficultyLabel(difficulty)}
         </button>;
       }
       const active = !!options[option];

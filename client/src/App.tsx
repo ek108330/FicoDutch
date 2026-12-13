@@ -822,6 +822,7 @@ function App() {
   const anonymousProfiles = hostRound?.state.anonymousProfiles;
   const management = currentHub && networkReady && currentHub.hostId === playerId && !currentHub.gameFinished &&
     !hostRound?.state.result?.gameWinnerIds.length ? {
+    botDifficulty: currentHub.botDifficulty,
     members: currentHub.players.map((player) => {
       const profile = anonymousProfiles?.[player.id];
       return { ...player, pseudo: profile ? anonymousThemeName(theme, profile.pseudo) : hubPlayerName(theme, player) };

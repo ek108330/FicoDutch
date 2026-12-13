@@ -41,6 +41,7 @@ type RoundScreenProps = {
   deadline: number;
   members: HubPlayer[];
   botDifficulty?: Hub["botDifficulty"];
+  botDifficultyLabel?: string;
   roundOptions?: HubOptions;
   onToggleRoundOption?: (option: HubOption, roundNumber: number) => void;
   roundRating: Hub["roundRating"];
@@ -88,7 +89,7 @@ function readGuide(key: string | undefined, defaultValue: boolean) {
 }
 
 export default function RoundScreen({
-  hubId, gameNumber = 1, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, botDifficulty, roundOptions, onToggleRoundOption,
+  hubId, gameNumber = 1, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, botDifficulty, botDifficultyLabel, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
   peers, updateHostRound, onStartNextRound, nextRoundLocked, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariants, resultsRound, seatingFriends,
   friendDirectory, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice, tournamentLabel,
@@ -513,7 +514,8 @@ export default function RoundScreen({
         power={powerControls}
         exchangeTargets={power?.exchangeTargets}
         tableEmojis={emojisEnabled ? tableEmojis : undefined}
-        handGuide={guideVisible ? <ActionCardGuide id={cardGuideId} /> : undefined}
+        handGuide={guideVisible ? <ActionCardGuide id={cardGuideId} difficulty={members.some(({ isBot }) => isBot) ? botDifficulty : undefined}
+          difficultyLabel={botDifficultyLabel} /> : undefined}
         reaction={reaction}
         cardMotion={turn.view?.cardMotion}
         drawnCard={turnControls?.canPlay ? turnControls.view.drawnCard ?? undefined : undefined}

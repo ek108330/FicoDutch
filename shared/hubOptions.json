@@ -3,10 +3,12 @@
   "isFriendsOnly": "Hub Amis",
   "isAnonymous": "Partie anonyme",
   "botDifficulty": {
-    "easy": { "label": "Bot facile", "minReactionDelay": 1500, "maxReactionDelay": 3000, "extraTurnPlayDelay": 1000 },
-    "standard": { "label": "Bot standard", "minReactionDelay": 1000, "maxReactionDelay": 2500, "extraTurnPlayDelay": 500 },
-    "expert": { "label": "Bot expert", "minReactionDelay": 500, "maxReactionDelay": 2000, "extraTurnPlayDelay": 250 },
-    "beginner": { "label": "Bot débutant", "minReactionDelay": 2000, "maxReactionDelay": 4000, "extraTurnPlayDelay": 2000 }
+    "beginner": { "label": "Bot débutant", "color": "#279653", "minReactionDelay": 2000, "maxReactionDelay": 4000, "extraTurnPlayDelay": 2000 },
+    "easy": { "label": "Bot facile", "color": "#8DBF35", "minReactionDelay": 1500, "maxReactionDelay": 3000, "extraTurnPlayDelay": 1000 },
+    "standard-v2": { "label": "Bot standard", "color": "#EAB52D", "minReactionDelay": 1000, "maxReactionDelay": 2500, "extraTurnPlayDelay": 500,
+      "dutchThreshold": 6, "shortHandDutchThreshold": 9, "dutchLead": 5 },
+    "standard": { "label": "Bot expert", "historicalLabel": "Bot standard", "color": "#E97B25", "minReactionDelay": 1000, "maxReactionDelay": 2500, "extraTurnPlayDelay": 500 },
+    "expert": { "label": "Bot stratégiste", "historicalLabel": "Bot expert", "color": "#D83C3C", "minReactionDelay": 500, "maxReactionDelay": 2000, "extraTurnPlayDelay": 250 }
   },
   "isUnranked": "Non classé"
 }

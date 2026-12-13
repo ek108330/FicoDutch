@@ -1199,13 +1199,24 @@ button.lobby-player-name {
 }
 
 .hub-option-tiles button[aria-pressed="true"],
-.hub-option-tiles button[data-bot-difficulty]:not([data-bot-difficulty="easy"]),
 .variant-grid .result-options-toggle[aria-expanded="true"],
 .round-results .result-variant-tiles .result-options-toggle[aria-expanded="true"] {
   border-color: #77bddf;
   background: #a4dff4;
   color: #102b45;
 }
+
+.hub-option-tiles button[data-bot-difficulty], .bot-difficulty-badge {
+  background: var(--bot-difficulty-color);
+  border: 1px solid var(--bot-difficulty-color);
+  color: #000;
+  font-weight: 750;
+}
+
+.hub-option-tiles button[data-bot-difficulty] { box-shadow: inset 0 0 0 1px #0808086b; }
+.hub-option-tiles button[data-bot-difficulty]:focus-visible { outline: 2px solid #fff9e8; outline-offset: 1px; }
+.bot-difficulty-badge { display: inline-block; border-radius: 5px; padding: 2px 6px; font-size: 0.75rem; line-height: 1.2; }
+.archive-meta .bot-difficulty-badge { background: var(--bot-difficulty-color); color: #000; }
 
 .hub-options-with-ranking { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .hub-options-with-ranking button { overflow-wrap: anywhere; }

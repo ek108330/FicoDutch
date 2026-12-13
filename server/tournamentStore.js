@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { DEFAULT_BOT_DIFFICULTY, botDifficultyLabel } = require("../shared/botDifficulty.ts");
 const { getRoundResultView } = require("../client/src/game/hands.ts");
 const { POINT, thresholds, categories, newRewards, tournamentWeek, readConfig, performance, rankPhase } = require("./tournamentRules");
 const { RECONNECT_MS, createGame, updateGame, resultFromGame, roundView } = require("./tournamentGame");
@@ -208,7 +209,8 @@ function createTournamentStore(db, { schedule, preview, newCalendarFrom, allowed
       warnedWeeks.add(window.id);
       return null;
     }
-    const config = { ...selected, ...window, ...(window.weeklyV3 && { ruleVersion: "3.0" }) };
+    const config = { ...selected, ...window, difficulty: DEFAULT_BOT_DIFFICULTY,
+      difficultyLabel: botDifficultyLabel(DEFAULT_BOT_DIFFICULTY), ...(window.weeklyV3 && { ruleVersion: "3.0" }) };
     const created = await one(tx, `INSERT INTO weekly_tournaments (id, start_at, end_at, config)
       VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING *`, [window.id, window.boundaries[0], window.boundaries[3], config]);
     if (!created) return getWeek(tx, window.id, true);
@@ -323,7 +325,9 @@ function createTournamentStore(db, { schedule, preview, newCalendarFrom, allowed
         phase: eliminated && latest.status === "open" ? phase : currentPhase, status: latest.status,
         rules: { version: config.ruleVersion, minimum: config.minimum, maximum: config.maximum, minimumPlayers: config.minimumPlayers,
           qualifications: config.qualifications, rescueHours: config.rescueHours, positionMaximum: config.positionMaximum,
-          difficulty: config.difficulty, variants: config.variants, bonuses: Object.entries(config.bonuses)
+          difficulty: config.difficulty === DEFAULT_BOT_DIFFICULTY ? "standard" : config.difficulty,
+          difficultyEngine: config.difficulty, difficultyLabel: config.difficultyLabel ?? botDifficultyLabel(config.difficulty, true),
+          variants: config.variants, bonuses: Object.entries(config.bonuses)
             .filter(([, bonus]) => bonus.active).map(([key, { value }]) => ({ key, value })) },
       },
       player: { ...summary, phase, rank: mine?.rank ?? null, status, canWithdraw: !!player && player.phase === currentPhase &&

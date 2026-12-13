@@ -1728,11 +1728,11 @@ test("les invitations et demandes suivent le Hub lors du transfert et les modale
     await expect(successorSetting("6 cartes")).toHaveAttribute("aria-pressed", "true");
     await expect(successorSetting("6 cartes")).toBeDisabled();
     await Promise.all([showHubOptions(host), showHubOptions(successor)]);
-    await host.getByRole("button", { name: "Bot facile", exact: true }).click();
+    await host.getByRole("button", { name: "Bot standard", exact: true }).click();
     await host.getByRole("button", { name: "Ajouter un bot" }).click();
     await expect(successorSetting("Hub Privé")).toHaveAttribute("aria-pressed", "true");
     await expect(successorSetting("Hub Privé")).toBeDisabled();
-    await expect(successorSetting("Bot standard")).toBeDisabled();
+    await expect(successorSetting("Bot expert")).toBeDisabled();
     await expect(successor.getByRole("slider", { name: "Fin de partie" })).toBeDisabled();
     await expect(roster(successor).getByRole("img", { name: "Bot", exact: true })).toHaveCount(1);
     await expect(roster(successor).getByRole("button")).toHaveCount(0);
@@ -1740,7 +1740,7 @@ test("les invitations et demandes suivent le Hub lors du transfert et les modale
     const applicantName = await guestIdentity(applicant).innerText();
     await join(applicant, "HoteTransfert");
     await expect(host.getByRole("button", { name: `Accepter ${applicantName}` })).toBeVisible();
-    await expect(queue.getByRole("listitem")).toHaveText([applicantName]);
+    await expect(queue.locator("li strong")).toHaveText([applicantName]);
     await expect(queue.getByRole("button")).toHaveCount(0);
     await expect(systemChat.getByText(`${applicantName} demande à rejoindre le Hub.`, { exact: true })).toHaveCount(1);
     const outgoing = await successor.evaluate(async (friendId) => {
@@ -1778,7 +1778,7 @@ test("les invitations et demandes suivent le Hub lors du transfert et les modale
     await expect(successor.getByRole("slider", { name: "Fin de partie" })).toBeEnabled();
     await expect(successorSetting("Hub Privé")).toHaveAttribute("aria-pressed", "true");
     await expect(successorSetting("Hub Privé")).toBeEnabled();
-    await expect(successorSetting("Bot standard")).toBeEnabled();
+    await expect(successorSetting("Bot expert")).toBeEnabled();
     await showHubOptions(successor, false);
     await expect(successorSetting("6 cartes")).toHaveAttribute("aria-pressed", "true");
     await expect(successorSetting("6 cartes")).toBeEnabled();

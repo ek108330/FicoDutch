@@ -7,6 +7,20 @@ const recipient = (page: Page) => page.locator('[data-hand-player="nora"]');
 const advanceDemo = (page: Page) => page.getByRole("button", { name: "Action suivante" });
 const tryButton = (page: Page) => page.getByRole("button", { name: "Essayer", exact: true });
 
+test("l’entraînement libre du didacticiel affiche le nouveau Standard", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/");
+  await (await openSettings(page)).getByRole("button", { name: "Apprendre à jouer" }).click();
+  const practice = page.getByRole("button", { name: /Partie libre contre les bots/ });
+  await expect(practice.locator(".bot-difficulty-badge")).toHaveText("Bot standard");
+  await expect(practice.locator(".bot-difficulty-badge")).toHaveCSS("background-color", "rgb(234, 181, 45)");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await practice.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("didacticiel-niveau-standard.png") });
+  await practice.click();
+  await expect(page.getByRole("region", { name: "Mémorisation", exact: true })).toBeVisible();
+});
+
 async function tryGesture(page: Page) {
   while (await advanceDemo(page).isVisible()) await advanceDemo(page).click({ timeout: 7_000 });
   await tryButton(page).click();

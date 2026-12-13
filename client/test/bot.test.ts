@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { BOT_DIFFICULTIES, DEFAULT_BOT_DIFFICULTY, botDifficultyLabel } from "../../shared/botDifficulty.ts";
 import { getBotReactionCard, getBotReactionDelay, getBotTurnStep, playBotStep } from "../src/game/bot.ts";
 import { assessBotRound } from "../src/game/botTactics.ts";
 import { createBotScheduler } from "../src/game/botScheduler.ts";
@@ -47,6 +48,71 @@ function withObservedRivals(state: GameState, ...hands: CardRank[][]): GameState
 }
 
 const nextBot = getBotTurnStep;
+
+test("les cinq libellés, profils horaires et noms historiques sont distincts", () => {
+  assert.equal(DEFAULT_BOT_DIFFICULTY, "standard-v2");
+  assert.deepEqual(BOT_DIFFICULTIES.map((id) => botDifficultyLabel(id)),
+    ["Bot débutant", "Bot facile", "Bot standard", "Bot expert", "Bot stratégiste"]);
+  assert.equal(botDifficultyLabel("standard", true), "Bot standard");
+  assert.equal(botDifficultyLabel("expert", true), "Bot expert");
+  assert.equal(getBotReactionDelay("standard-v2", () => 0), 1_000);
+  assert.equal(getBotReactionDelay("standard-v2", () => 1 - Number.EPSILON), 2_500);
+  assert.equal(nextBot(table(["6", "4", "Q"], "3"), "standard-v2")?.delay, 1_320);
+});
+
+test("le nouveau Standard refuse un 10 offensif mais utilise un échange personnel avantageux", () => {
+  const noGain = table(["K", "A"], undefined, "blind-swap");
+  assert.equal(nextBot(noGain, "standard-v2")?.action.kind, "power-pass");
+  for (const id of ["beginner", "easy", "standard", "expert"] as const) {
+    assert.equal(nextBot(noGain, id)?.action.kind, "power-card");
+  }
+  const gain = withObservedRivals(table(["Q", "A"], undefined, "blind-swap"), ["2", "8"], ["4", "7"]);
+  const first = playBotStep(gain, nextBot(gain, "standard-v2")!, 720);
+  const second = playBotStep(first, nextBot(first, "standard-v2")!, 1_440);
+  const exchanged = expireTurn(second, 1, 1_940);
+  assert.deepEqual(exchanged.players[0].cards.map(({ rank }) => rank), ["2", "A"]);
+});
+
+test("le Valet du nouveau Standard cherche un échange puis mémorise uniquement les faces révélées", () => {
+  const board = withObservedRivals(table(["Q", "3", "6", "7"], undefined, "look-and-swap"), ["A", "9"], ["3", "6", "8"]);
+  const [bot, ...rivals] = board.players;
+  const game = { ...board, variants: { ...DEFAULT_VARIANTS, infinitePose: true, plusMinusOne: true },
+    players: [{ ...bot, botMemory: bot.botMemory?.filter(({ cardId }) => cardId === "bot-0" || cardId === "bot-1") }, ...rivals] };
+  const first = playBotStep(game, nextBot(game, "standard-v2")!, 720);
+  const second = playBotStep(first, nextBot(first, "standard-v2")!, 1_440);
+  assert.deepEqual(second.turn?.power?.selected.map(({ playerId }) => playerId), ["bot", "alice"]);
+  assert.deepEqual(second.players[0].botMemory?.map(({ cardId }) => cardId).sort(), ["alice-0", "bot-0", "bot-1"]);
+  assert.equal(nextBot(second, "standard-v2")?.action.kind, "power-swap");
+  const protectedGame = { ...game, dutch: { announcerId: "alice", announcedAt: 0, remainingPlayerIds: ["bot"] } };
+  const protectedFirst = playBotStep(protectedGame, nextBot(protectedGame, "standard-v2")!, 3_000);
+  const target = nextBot(protectedFirst, "standard-v2")?.action;
+  assert.equal(target?.kind === "power-card" && target.target.playerId, "bob");
+});
+
+test("le Standard réagit comme l’ancien Standard et n’utilise pas le suivi mémoriel du Stratégiste", () => {
+  const game = table(["8", "7", "9"]);
+  const variants = { ...DEFAULT_VARIANTS, infinitePose: true, plusMinusOne: true };
+  const state = presentDiscard({ ...game, variants, currentPlayerId: "alice" }, [card("8", "shown-eight")], 0);
+  assert.equal(getBotReactionCard(state, state.players[0], "standard-v2")?.id, getBotReactionCard(state, state.players[0], "standard")?.id);
+  const [bot, ...rivals] = state.players;
+  const observedSwap = { ...bot, botMemory: bot.botMemory?.map((card) => ({ ...card, followedPublicSwap: true as const })) };
+  const changed = { ...state, players: [observedSwap, ...rivals] };
+  assert.equal(getBotReactionCard(changed, observedSwap, "standard-v2"), undefined);
+  assert.equal(getBotReactionCard(changed, observedSwap, "easy"), undefined);
+  assert.ok(getBotReactionCard(changed, observedSwap, "expert"));
+});
+
+test("le nouveau Standard utilise un seuil Dutch personnel et renonce aux consultations différées", () => {
+  const low = withObservedRivals(table(["K", "3"], "Q"), ["9", "9"], ["8", "Q"]);
+  assert.deepEqual(nextBot(low, "standard-v2")?.action, { kind: "dutch-intent", enabled: true });
+  const high = withObservedRivals(table(["7", "6"], "Q"), ["9", "9"], ["8", "Q"]);
+  assert.equal(nextBot(high, "standard-v2")?.action.kind, "discard");
+  const view = table(["5", "6", "Q"], undefined, "look-other");
+  assert.equal(nextBot(view, "standard-v2")?.action.kind, "power-pass");
+  const final = { ...high, dutch: { announcerId: "alice", announcedAt: 0, remainingPlayerIds: ["bot"] },
+    turn: { ...high.turn!, drawnCard: card("A") } };
+  assert.equal(nextBot(final, "standard-v2")?.action.kind, "replace");
+});
 
 function step(state: GameState, now = 1_000) {
   return playBotStep(state, nextBot(state)!, now);

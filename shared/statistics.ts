@@ -1,4 +1,5 @@
 import type { DiscardRewardCounts } from "./rewardTypes";
+import type { BotDifficulty } from "./hubTypes";
 
 export type MatchStatus = "finished" | "interrupted";
 export type ReactionTiming = { durationMs: number; date: number };
@@ -42,6 +43,7 @@ export type MatchStats = {
 
 export type RatingMovement = { accountId: string; name: string; delta: number };
 export type SavedMatch = MatchStats & { id: string; startedAt: number; endedAt: number;
+  botDifficulties?: { engine: BotDifficulty; label: string; round: number; game: number }[];
   games?: number; totalRounds?: number; playerCount?: number; scopeIncomplete?: boolean; ratingMovements?: RatingMovement[] };
 export type DirectoryPlayer = { id: string; name: string; demoBot: boolean; matches: number; rating: number;
   rounds: number; ratingWeekStart: number | null; roundWinRate: number; avatarStyle: number | null; avatarPhotoId?: string | null; ratingAt?: number | null };

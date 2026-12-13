@@ -205,8 +205,8 @@ test("les choix d’options de l’hôte s’appliquent à la manche suivante et
   const privateOption = { ...results, option: "isPrivate" };
   const lobbyDifficulty = { hubId: hub.id, gameNumber: 1, option: "botDifficulty" };
   assert.equal(toggleRoundOption("options-guest", lobbyDifficulty), false);
-  assert.equal(live.botDifficulty, undefined);
-  for (const level of ["standard", "expert", "beginner", "easy"]) {
+  assert.equal(live.botDifficulty, "standard-v2");
+  for (const level of ["standard", "expert", "beginner", "easy", "standard-v2"]) {
     assert.equal(toggleRoundOption("options-host", lobbyDifficulty), true);
     assert.equal(live.botDifficulty, level);
   }
@@ -236,7 +236,7 @@ test("les choix d’options de l’hôte s’appliquent à la manche suivante et
   assert.equal(cancelNextRound("options-guest", results), false);
   assert.equal(cancelNextRound("options-host", results), true);
   assert.deepEqual(lockNextRound("options-host", results), { isUnranked: true });
-  assert.equal(live.botDifficulty, "easy");
+  assert.equal(live.botDifficulty, "standard-v2");
   assert.equal(publishRoundVariants("options-host", { ...results, roundNumber: 2, variants: hub.variants }), true);
   assert.equal(live.botDifficulty, "beginner");
   assert.equal(live.isUnranked, true);
