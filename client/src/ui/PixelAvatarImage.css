@@ -1,0 +1,9 @@
+.pixel-avatar-image,
+.player-avatar.player-avatar-pixel {
+  border-radius: 25%;
+}
+
+.pixel-avatar-image {
+  display: block;
+  image-rendering: pixelated;
+}

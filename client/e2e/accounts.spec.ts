@@ -66,6 +66,7 @@ test("l’accueil ouvre la connexion et donne accès à l’inscription et au je
   await expect(page).toHaveURL("/");
   await expect(guestIdentity(page)).toHaveText(/^[A-Z][a-z]+[A-Z][a-z]+\d*$/);
   await expect(page.locator(".home-identity .guest-avatar-initials")).toBeVisible();
+  await expect(page.locator(".home-identity .player-avatar")).toHaveCSS("border-radius", "50%");
   await page.screenshot({ path: testInfo.outputPath("acces-direct-invite.png") });
   const guestName = await guestIdentity(page).innerText();
   await page.reload();
@@ -1167,6 +1168,20 @@ test("l’avatar Pixel Art reste éditable hors ligne et demande un choix après
   const page = await phone.newPage();
   const desktop = await browser.newPage({ baseURL, viewport: { width: 1280, height: 800 } });
   const editor = (target: Page) => target.getByRole("region", { name: "Éditeur d’avatar" });
+  const checkAvatarShape = async (target: Page) => {
+    const identity = target.getByRole("region", { name: "Identité du joueur" }).locator(".player-avatar");
+    await expect(identity).toHaveCSS("border-radius", "25%");
+    for (const avatar of [identity.locator("img"), editor(target).getByRole("img", { name: "Aperçu de l’avatar", exact: true }),
+      editor(target).getByRole("img", { name: "Aperçu à la taille du jeu", exact: true })]) {
+      await expect(avatar).toHaveCSS("border-radius", "25%");
+      await expect(avatar).toHaveCSS("image-rendering", "pixelated");
+      await expect(avatar).toHaveJSProperty("naturalWidth", 12);
+      await expect(avatar).toHaveJSProperty("naturalHeight", 12);
+      const { width, height } = (await avatar.boundingBox())!;
+      expect(width).toBeCloseTo(height);
+    }
+    await expect(editor(target).getByLabel("Grille de dessin 12 par 12")).toHaveCSS("border-radius", "0px");
+  };
   const openAccount = async (target: Page) => {
     await (await openSettings(target)).getByRole("button", { name: "Mon compte" }).click();
     await expect(editor(target).getByRole("img", { name: "Aperçu de l’avatar", exact: true })).toBeVisible();
@@ -1187,12 +1202,15 @@ test("l’avatar Pixel Art reste éditable hors ligne et demande un choix après
       expect(new Set(bounds.map(({ y }) => y)).size).toBe(3);
       expect(bounds[1].left - bounds[0].right).toBeLessThanOrEqual(1.05);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await checkAvatarShape(page);
       await page.screenshot({ path: testInfo.outputPath(`avatar-${width}x${height}.png`), fullPage: true, scale: "css" });
     }
     await page.setViewportSize({ width: 360, height: 780 });
+    await checkAvatarShape(desktop);
     await desktop.screenshot({ path: testInfo.outputPath("avatar-pc.png"), fullPage: true, scale: "css" });
     await phone.setOffline(true);
     await expect(page.getByText("Hors ligne", { exact: true })).toBeVisible();
+    await checkAvatarShape(page);
     await expect(page.getByRole("button", { name: "Mon profil public" })).toBeDisabled();
     const board = editor(page).getByLabel("Grille de dessin 12 par 12");
     const preview = editor(page).getByRole("img", { name: "Aperçu de l’avatar", exact: true });

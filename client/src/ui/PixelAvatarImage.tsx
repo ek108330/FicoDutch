@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { avatarSide, decodeAvatar, pixelPalette, type PixelAvatar } from "../../../shared/pixelAvatar";
+import "./PixelAvatarImage.css";
 
 const rendered = new Map<string, string>();
 

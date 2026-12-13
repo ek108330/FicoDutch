@@ -96,9 +96,7 @@
 .pixel-editor-preview > div { display: flex; align-items: end; gap: 5px; }
 .pixel-editor-preview img:first-child { width: 42px; height: 42px; }
 .pixel-editor-preview img:last-child { width: 24px; height: 24px; }
-.player-avatar-pixel, .pixel-avatar-image { border-radius: 13%; }
-.pixel-avatar-image { display: block; image-rendering: pixelated; }
-.player-avatar.player-avatar-pixel { background: #285748; color: white; border-radius: 13%; }
+.player-avatar.player-avatar-pixel { background: #285748; color: white; }
 .home-friends-list [data-online="false"] .friend-identity > .player-avatar-pixel { filter: none; }
 
 .pixel-board {
@@ -110,7 +108,6 @@
   aspect-ratio: 1;
   height: auto;
   border: 1px solid #627b69;
-  border-radius: 5px;
   touch-action: none;
   cursor: crosshair;
 }
