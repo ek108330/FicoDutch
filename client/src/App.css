@@ -1218,8 +1218,13 @@ button.lobby-player-name {
 .bot-difficulty-badge { display: inline-block; border-radius: 5px; padding: 2px 6px; font-size: 0.75rem; line-height: 1.2; }
 .archive-meta .bot-difficulty-badge { background: var(--bot-difficulty-color); color: #000; }
 
-.hub-options-with-ranking { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.hub-option-tiles { grid-template-columns: repeat(2, minmax(0, .84fr)) minmax(0, 1.10fr) minmax(0, 1.22fr); }
+.hub-options-with-ranking { grid-template-columns: repeat(2, minmax(0, .84fr)) minmax(0, 1.10fr) minmax(0, 1.22fr) minmax(0, 1fr); }
 .hub-options-with-ranking button { overflow-wrap: anywhere; }
+
+@media (max-width: 350px) {
+  .hub-option-tiles button[data-bot-difficulty] { font-size: 0.63rem; }
+}
 
 .preview-variants { margin-bottom: 16px; }
 .preview-variants > span { display: grid; place-items: center; text-align: center; cursor: default; }

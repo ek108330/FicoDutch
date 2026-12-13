@@ -35,6 +35,12 @@ for (const { name, width, height, theme } of palette) {
         await expect(button).toHaveCSS("background-color", profile.color);
         await expect(button).toHaveCSS("color", "rgb(0, 0, 0)");
         await expect(button).toBeInViewport();
+        const lines = await button.evaluate((element) => {
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          return new Set(Array.from(text.getClientRects(), ({ top }) => top)).size;
+        });
+        expect(lines).toBeLessThanOrEqual(2);
         if (profile.name === name) {
           await expectScreenFits(page);
           await page.screenshot({ path: testInfo.outputPath(`${name}-${width}x${height}.png`) });
