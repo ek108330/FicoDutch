@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import { Check, ChevronRight, LockKeyhole, Play, Trophy, X } from "lucide-react";
-import { phaseNames, type TournamentData } from "../network/tournamentApi";
+import { phaseNames, type TournamentData, type TournamentSnapshot } from "../network/tournamentApi";
 import PlayerAvatar from "./PlayerAvatar";
 import { medalNames, points, TournamentMedalContext, tournamentStatus } from "./tournamentPresentation";
 import "./Tournament.css";
@@ -14,7 +14,7 @@ export function TournamentMedal({ accountId }: { accountId?: string }) {
   </span> : null;
 }
 
-export function TournamentCountdown({ until, now }: { until: number | null; now: number }) {
+export function TournamentCountdown({ until, now, opening = false }: { until: number | null; now: number; opening?: boolean }) {
   const [sample, setSample] = useState(() => ({ now, local: Date.now() }));
   const [stamp, setStamp] = useState(Date.now);
   if (sample.now !== now) setSample({ now, local: stamp });
@@ -26,6 +26,10 @@ export function TournamentCountdown({ until, now }: { until: number | null; now:
   if (until == null) return <span>Clôture à annoncer</span>;
   const minutes = Math.max(0, Math.ceil((until - sample.now - Math.max(0, stamp - sample.local)) / 60_000));
   const hours = Math.floor(minutes / 60);
+  if (opening) {
+    const remainingMinutes = minutes % 60;
+    return <time dateTime={`PT${hours}H${remainingMinutes}M`}>{hours} h {String(remainingMinutes).padStart(2, "0")} min</time>;
+  }
   if (!minutes) return <span>Clôture en cours</span>;
   return <span>{hours >= 24 ? `${Math.floor(hours / 24)} j ${hours % 24} h` : hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`}</span>;
 }
@@ -59,24 +63,21 @@ export function TournamentProgress({ count, minimum, maximum }: { count: number;
   </div>;
 }
 
-const weeklyOpeningDate = new Intl.DateTimeFormat("fr-FR", {
-  weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris",
-});
-
-function NextTournament({ startsAt, announcement = false }: { startsAt: number; announcement?: boolean }) {
-  return <small className="tournament-next-date">{announcement ? "Début" : "Prochain tournoi"}{" "}
-    <time dateTime={new Date(startsAt).toISOString()}>{weeklyOpeningDate.format(startsAt)} à 00 h 00</time>{" "}
-    <span>(heure de Paris)</span>
+function NextTournament({ startsAt, now, announcement = false }: { startsAt: number; now: number; announcement?: boolean }) {
+  return <small className="tournament-next-countdown">{announcement ? "Début dans" : "Prochain tournoi dans"}{" "}
+    <TournamentCountdown until={startsAt} now={now} opening />
   </small>;
 }
 
-export function TournamentHomeTile({ data, nextStartsAt, pending, asGuest, onOpen }: {
-  data: TournamentData | undefined; nextStartsAt?: number; pending?: boolean; asGuest: boolean; onOpen: () => void;
+export function TournamentHomeTile({ snapshot, pending, asGuest, onOpen }: {
+  snapshot?: TournamentSnapshot; pending?: boolean; asGuest: boolean; onOpen: () => void;
 }) {
-  if (nextStartsAt !== undefined && !data?.week.resultsDay) {
+  const data = snapshot?.week ? snapshot : undefined;
+  const nextStartsAt = snapshot?.nextStartsAt;
+  if (snapshot && nextStartsAt !== undefined && !data?.week.resultsDay) {
     return <aside className="tournament-home-tile tournament-home-announcement" aria-label="Tournoi hebdomadaire">
       <Trophy size={20} aria-hidden="true" />
-      <span><strong>Tournoi hebdomadaire</strong><NextTournament startsAt={nextStartsAt} announcement /></span>
+      <span><strong>Tournoi hebdomadaire</strong><NextTournament startsAt={nextStartsAt} now={snapshot.now} announcement /></span>
     </aside>;
   }
   if (pending) return <aside className="tournament-home-tile tournament-home-announcement" aria-label="Tournoi hebdomadaire">
@@ -96,7 +97,7 @@ export function TournamentHomeTile({ data, nextStartsAt, pending, asGuest, onOpe
       {winner ? <PlayerAvatar id={winner.id} name={winner.name} style={winner.avatarStyle} photoId={winner.avatarPhotoId} mini />
         : <Trophy size={20} aria-hidden="true" />}
       <span><strong>{week.name}</strong><b>{winner?.name ?? "Aucun vainqueur cette semaine"}</b>
-        {nextStartsAt !== undefined && <NextTournament startsAt={nextStartsAt} />}</span>
+        {nextStartsAt !== undefined && <NextTournament startsAt={nextStartsAt} now={now} />}</span>
     </button>;
   }
   const personal = ["eliminated", "unranked", "withdrawn"].includes(player.status);

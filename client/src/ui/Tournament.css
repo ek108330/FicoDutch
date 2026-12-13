@@ -32,8 +32,8 @@
 .tournament-home-meter { height: 4px; grid-column: 1 / -1; border-radius: 4px; }
 .tournament-home-winner { grid-template-columns: auto minmax(0, 1fr); min-height: 84px; }
 .tournament-home-announcement { grid-template-columns: auto minmax(0, 1fr); min-height: 64px; cursor: default; }
-.tournament-home-tile .tournament-next-date { margin-top: 3px; }
-.tournament-next-date span { white-space: nowrap; }
+.tournament-home-tile .tournament-next-countdown { margin-top: 3px; }
+.tournament-next-countdown time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tournament-home-winner .player-avatar { width: 34px; height: 34px; }
 .tournament-home-winner b { display: block; margin-top: 3px; overflow-wrap: anywhere; }
 .tournament-notification-count { min-width: 22px; border-radius: 12px; text-align: center; padding: 2px 5px; background: #953f3a; color: #fff; font-size: .7rem; }

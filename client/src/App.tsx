@@ -1055,8 +1055,8 @@ function App() {
                   </div>
                 </section>
               </div>
-              {(tournamentPublicAt !== undefined || account?.tournaments) && <TournamentHomeTile data={tournamentData}
-                nextStartsAt={tournament.data?.nextStartsAt} pending={tournamentPublicAt !== undefined && !tournament.data}
+              {(tournamentPublicAt !== undefined || account?.tournaments) && <TournamentHomeTile snapshot={tournament.data}
+                pending={tournamentPublicAt !== undefined && !tournament.data}
                 asGuest={!account} onOpen={() => navigate(account ? tournamentPath : "/compte")} />}
             </div>
           )}

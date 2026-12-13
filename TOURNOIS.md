@@ -1,6 +1,6 @@
 # Tournois hebdomadaires
 
-Sur `main`, [render.yaml](render.yaml) annonce l’ouverture publique du lundi 14 décembre 2026 à 00 h 00, heure de Paris, via `TOURNAMENT_PUBLIC_FROM`. La date est visible dès le déploiement, y compris en mode invité. À l’ouverture, tout compte peut participer. Le mode invité affiche la tuile et permet de rejoindre la connexion au compte. Le serveur vérifie l’heure d’ouverture à chaque demande de participation.
+Sur `main`, [render.yaml](render.yaml) programme l’ouverture publique du lundi 14 décembre 2026 à 00 h 00, heure de Paris, via `TOURNAMENT_PUBLIC_FROM`. La tuile affiche le compte à rebours en heures et minutes, y compris en mode invité. À l’ouverture, tout compte peut participer. Le mode invité affiche la tuile et permet de rejoindre la connexion au compte. Le serveur vérifie l’heure d’ouverture à chaque demande de participation.
 
 `TOURNAMENT_PREVIEW_HANDLES=Kevin,TestPC` désigne les comptes de l’essai. À l’ouverture publique, une édition d’essai encore active est close et ses manches et résultats restent dans l’historique de ses participants. Les comptes publics découvrent la nouvelle édition hebdomadaire.
 
@@ -16,7 +16,7 @@ La configuration standard est ouverte automatiquement le lundi. `TOURNAMENT_CONF
 
 Toute nouvelle édition hebdomadaire utilise le nouveau Standard pour l’ensemble de ses bots. Le serveur fixe l’identifiant `standard-v2` à l’ouverture. Une édition déjà ouverte conserve son moteur et le libellé de ses règles jusqu’à sa clôture, y compris si le serveur redémarre.
 
-La V3 s’applique aux nouvelles éditions hebdomadaires à partir de `2026-W51`. Les phases hebdomadaires commencent le lundi, le mercredi et le vendredi à minuit, heure de Paris. Les résultats définitifs occupent le dimanche et la tuile affiche la date du tournoi suivant. La première ouverture V3 réinitialise une seule fois les anciens badges et leurs notifications. Les 28 nouveaux badges et le compteur de victoires apparaissent dans la page Récompenses.
+La V3 s’applique aux nouvelles éditions hebdomadaires à partir de `2026-W51`. Les phases hebdomadaires commencent le lundi, le mercredi et le vendredi à minuit, heure de Paris. Les résultats définitifs occupent le dimanche et la tuile affiche le temps restant avant le tournoi suivant. La première ouverture V3 réinitialise une seule fois les anciens badges et leurs notifications. Les 28 nouveaux badges et le compteur de victoires apparaissent dans la page Récompenses.
 
 Les statistiques et récompenses classiques acquises en tournoi sont calculées dans la base où il est activé. Les compteurs de tournoi sont ajoutés aux statistiques personnelles du testeur. Le RN et son classement utilisent les compteurs habituels du jeu classique. Les résultats historiques et les médailles sont conservés à la bascule.
 

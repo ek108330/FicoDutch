@@ -64,9 +64,9 @@ export type TournamentData = {
   rewards: { category: BadgeCategory; thresholds: number[]; total: number; population: number[] }[];
   rewardEvents: TournamentEvent[]; tournamentWins: number | null; medals: Record<string, Placement>;
 };
-type Snapshot = TournamentData | { week: null; now: number; nextStartsAt?: number; refreshAt?: number };
+export type TournamentSnapshot = TournamentData | { week: null; now: number; nextStartsAt?: number; refreshAt?: number };
 const tournament = "/tournament";
-export const watchTournament = (signal: AbortSignal) => request<Snapshot>(tournament, { signal });
+export const watchTournament = (signal: AbortSignal) => request<TournamentSnapshot>(tournament, { signal });
 export const startTournamentRound = () => request<TournamentRound>(`${tournament}/start`, { method: "POST" });
 export const getTournamentAttempt = (id: string) => request<TournamentAttempt>(`${tournament}/attempt/${id}`);
 export const abandonTournamentRound = (id: string) => request(`${tournament}/attempt/${id}/abandon`, { method: "POST" });
@@ -77,7 +77,7 @@ export const seeTournamentEvents = (events: TournamentEvent[]) => request(`${tou
 });
 
 export function useTournament(viewer?: string, viewingTournament = false) {
-  const [snapshot, setSnapshot] = useState<{ viewer: string; data: Snapshot } | null>(null);
+  const [snapshot, setSnapshot] = useState<{ viewer: string; data: TournamentSnapshot } | null>(null);
   const [error, setError] = useState<{ viewer: string; text: string } | null>(null);
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((previous) => previous + 1), []);

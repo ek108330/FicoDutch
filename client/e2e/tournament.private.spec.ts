@@ -368,7 +368,7 @@ test.describe("édition V3 du tournoi", () => {
     await expect(normalTile).toBeVisible();
     writeFileSync(clock!, "2026-12-19T23:00:00Z");
     await expect(sundayTile).toContainText("Kevin", { timeout: 12_000 });
-    await expect(sundayTile).toContainText("Prochain tournoi lundi 21 décembre à 00 h 00");
+    await expect(sundayTile).toContainText("Prochain tournoi dans 24 h 00 min");
     await expect(sundayTile).not.toContainText(/manches|pts|Finale/);
     await expect(sundayTile.locator(".player-avatar")).toHaveCount(1);
     await sundayTile.scrollIntoViewIfNeeded();
@@ -391,7 +391,7 @@ test.describe("édition V3 du tournoi", () => {
     await expect(sundayTile).toHaveCount(0);
     writeFileSync(clock!, "2026-12-26T23:00:00Z");
     await expect(sundayTile).toContainText("Aucun vainqueur cette semaine", { timeout: 12_000 });
-    await expect(sundayTile).toContainText("Prochain tournoi lundi 28 décembre à 00 h 00");
+    await expect(sundayTile).toContainText("Prochain tournoi dans 24 h 00 min");
     await expect(sundayTile.locator(".player-avatar")).toHaveCount(0);
     await sundayTile.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("b1-dimanche-sans-vainqueur.png"), scale: "css" });
@@ -407,17 +407,25 @@ test.describe("ouverture publique du tournoi", () => {
     const guestContext = await browser.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
     try {
       const guest = await guestContext.newPage();
+      await guest.clock.install();
       await guest.goto(baseURL!);
       await guest.getByRole("button", { name: /Jouer en invité/ }).click();
       const guestTile = guest.getByRole("complementary", { name: "Tournoi hebdomadaire" });
-      await expect(guestTile).toContainText("Début lundi 14 décembre à 00 h 00");
+      await expect(guestTile).toContainText("Début dans 2 h 00 min");
       await guestTile.scrollIntoViewIfNeeded();
       await guest.screenshot({ path: testInfo.outputPath("01-annonce-invite-360x640.png"), scale: "css" });
+      await guestContext.setOffline(true);
+      await guest.clock.fastForward(61_000);
+      await expect(guestTile.locator("time")).toHaveText("1 h 59 min");
+      await guest.clock.fastForward(118 * 60_000);
+      await expect(guestTile.locator("time")).toHaveText("0 h 01 min");
+      await guest.screenshot({ path: testInfo.outputPath("01-derniere-minute-360x640.png"), scale: "css" });
+      await guestContext.setOffline(false);
       await page.context().addCookies([cookie(baseURL!, "v")]);
       await page.goto("/");
       const announcement = page.getByRole("complementary", { name: "Tournoi hebdomadaire" });
-      await expect(announcement).toContainText("Début lundi 14 décembre à 00 h 00");
-      await expect(announcement.locator("time")).toHaveAttribute("datetime", "2026-12-13T23:00:00.000Z");
+      await expect(announcement).toContainText("Début dans 2 h 00 min");
+      await expect(announcement.locator("time")).toHaveAttribute("datetime", "PT2H0M");
       for (const [width, height] of [[360,780], [360,800], [780,360], [1280,800]]) {
         await page.setViewportSize({ width, height });
         await announcement.scrollIntoViewIfNeeded();
