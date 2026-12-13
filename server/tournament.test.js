@@ -330,7 +330,9 @@ test("le prochain lundi ouvre la V3 et réinitialise une seule fois les seuls ac
     await db.query("INSERT INTO tournament_awards VALUES ($1, $2, 'podiums', $3)", [trial.id, account.id, now]);
     await db.query("INSERT INTO tournament_events (tournament_id, account_id, event_key, kind, created_at, payload) VALUES ($1, $2, 'badge:podiums:1', 'badge', $3, '{}')",
       [trial.id, account.id, now]);
-    assert.equal((await store.overview(account)).rewardEvents.length, 1);
+    const activeTrial = await store.overview(account);
+    assert.equal(activeTrial.rewardEvents.length, 1);
+    assert.deepEqual(activeTrial.thresholds, [1,2,5,10,25,50,100]);
     now = Date.parse("2026-12-14T08:00:00Z");
     assert.equal((await store.overview(account)).week.id, trial.id);
     const closeTrial = createTournamentStore(db, { ...options, preview: { ...trial, phase: 1 } });
@@ -341,6 +343,7 @@ test("le prochain lundi ouvre la V3 et réinitialise une seule fois les seuls ac
     assert.equal(opened.week.weeklyV3, true);
     assert.equal(concurrent.week.id, opened.week.id);
     assert.equal(opened.week.rules.version, "3.0");
+    assert.equal(opened.thresholds, undefined);
     assert.equal(opened.week.rules.minimum, 10);
     assert.equal(opened.week.rules.maximum, 20);
     assert.equal(opened.tournamentWins, 0);

@@ -332,7 +332,7 @@ function createTournamentStore(db, { schedule, preview, newCalendarFrom, allowed
       attempts: attempts.map(({ id, status: attemptStatus, result, ...row }) => ({
         id, ...row, status: attemptStatus, result, retained: summary.retained.includes(row.number) && !["incident", "active"].includes(attemptStatus),
       })),
-      history: personalHistory, events, rewards, rewardEvents,
+      history: personalHistory, events, rewards, rewardEvents, ...(!weeklyV3 && { thresholds }),
       tournamentWins: weeklyV3 ? Number(rewardRows.find((row) => row.account_id === account.id && row.category === "victories")?.total ?? 0) : null,
       medals: Object.fromEntries(medals.filter(({ id }) => allowedId(id)).map(({ id, place }) => [id, place])),
     };
