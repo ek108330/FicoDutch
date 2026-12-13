@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { io } from "socket.io-client";
+import { writeFileSync } from "node:fs";
 
 const cookie = (origin: string, key: string) => ({ name: "ficodutch_account", value: key.repeat(43), url: origin });
 
@@ -84,6 +85,13 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await page.getByRole("button", { name: "Retour à l’historique" }).click();
   await expect(page.getByRole("heading", { name: "Podium final" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("retour-historique.png"), scale: "css" });
+  await expect(page.getByRole("button", { name: "Récompenses", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Retour à la vue du tournoi" }).click();
+  await page.getByRole("button", { name: "Règlement" }).click();
+  await nativeBack();
+  await expect(page.getByRole("button", { name: "Retour à l’accueil" })).toBeVisible();
+  await nativeBack();
+  await tile.waitFor();
   await page.getByRole("button", { name: "Récompenses", exact: true }).click();
   await expect(page.getByText("1 / 42 récompenses débloquées")).toBeVisible();
   await page.getByRole("button", { name: /Podiums/ }).click();
@@ -92,6 +100,8 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await nativeBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("1 / 42 récompenses débloquées")).toBeVisible();
+  await nativeBack();
+  await tile.click();
   await page.getByRole("button", { name: "Règlement" }).click();
   await page.getByRole("button", { name: "Paramètres du jeu" }).click();
   await expect(page.getByRole("dialog", { name: "Paramètres du jeu" })).toBeVisible();
@@ -270,5 +280,115 @@ test.describe("édition mobile du tournoi", () => {
     await expect(page.getByRole("table", { name: "Classement", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Jouer la manche/ })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("07-bilan-elimination.png"), scale: "css" });
+  });
+
+  test("le désistement se confirme dans le jeu et peut être annulé par les trois moyens", async ({ page, baseURL }, testInfo) => {
+    await page.context().addCookies([cookie(baseURL!, "p")]);
+    await page.goto("/tournoi");
+    const navigation = page.getByRole("navigation", { name: "Détails du tournoi" });
+    const withdraw = navigation.getByRole("button", { name: "Se désister", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Se désister du tournoi ?" });
+    await expect(navigation.getByRole("button")).toHaveCount(4);
+    await page.screenshot({ path: testInfo.outputPath("a1-actions-tournoi.png"), scale: "css" });
+    for (const dismiss of [
+      () => dialog.getByRole("button", { name: "Annuler" }).click(),
+      () => page.mouse.click(2, 2),
+      () => page.evaluate(() => window.dispatchEvent(new Event("ficodutch:back", { cancelable: true }))),
+    ]) {
+      await withdraw.click();
+      await expect(dialog).toBeVisible();
+      await dismiss();
+      await expect(dialog).toHaveCount(0);
+      await expect(withdraw).toBeVisible();
+    }
+    await withdraw.click();
+    await page.screenshot({ path: testInfo.outputPath("c1-confirmation-mobile.png"), scale: "css" });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.screenshot({ path: testInfo.outputPath("c1-confirmation-ordinateur.png"), scale: "css" });
+    await page.goBack();
+    await expect(dialog).toHaveCount(0);
+    await withdraw.click();
+    await dialog.getByRole("button", { name: "Se désister", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("Désisté", { exact: true })).toBeVisible();
+    await expect(withdraw).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Jouer la manche/ })).toHaveCount(0);
+    expect((await page.request.post("/api/tournament/withdraw", { headers: { Origin: baseURL! } })).status()).toBe(409);
+    await expect(page).toHaveURL("/tournoi");
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.screenshot({ path: testInfo.outputPath("a1-desiste-actions-masquees.png"), scale: "css" });
+  });
+});
+
+test.describe("édition V3 du tournoi", () => {
+  const clock = process.env.TEST_TOURNAMENT_CALENDAR_CLOCK;
+  test.skip(!clock, "Calendrier du tournoi simulé");
+  test.use({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+
+  test("les badges en collection, le vainqueur dimanche et la nouvelle édition lundi s’actualisent", async ({ page, baseURL }, testInfo) => {
+    await page.context().addCookies([cookie(baseURL!, "k")]);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Récompenses", exact: true }).click();
+    const collection = page.getByRole("region", { name: "Tournois", exact: true });
+    const wins = collection.getByRole("group", { name: "Victoires en tournoi" });
+    const rounds = collection.getByRole("button", { name: "Manches jouées en tournoi" });
+    await expect(collection.getByRole("button")).toHaveCount(4);
+    await expect(collection.getByRole("progressbar")).toHaveCount(4);
+    await expect(wins).toContainText("0");
+    await expect(wins.getByRole("button")).toHaveCount(0);
+    await expect(wins.getByRole("progressbar")).toHaveCount(0);
+    await expect(collection).toContainText("5 / 28 récompenses débloquées");
+    await expect(rounds).toHaveAttribute("aria-description", /Or · 50.*Nouvelles/);
+    await expect(collection.getByRole("button", { name: "Podiums" })).toHaveAttribute("aria-description", /Verrouillé/);
+    for (const [width, height] of [[360,640], [360,780], [360,800], [320,540], [780,360], [1280,800]]) {
+      await page.setViewportSize({ width, height });
+      await collection.scrollIntoViewIfNeeded();
+      await expect.poll(() => collection.locator(".reward-grid > .reward-tile").evaluateAll((tiles) =>
+        new Set(tiles.map((tile) => tile.getBoundingClientRect().top)).size)).toBe(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+      if (height === 780 || width === 1280) {
+        await page.screenshot({ path: testInfo.outputPath(`d1-recompenses-${width}x${height}.png`), scale: "css" });
+      }
+    }
+    await page.setViewportSize({ width: 360, height: 780 });
+    await rounds.click();
+    const tiers = page.getByRole("dialog", { name: "Manches jouées en tournoi" });
+    await expect(tiers.getByRole("group", { name: "Sept paliers" }).getByRole("button")).toHaveCount(7);
+    await expect(tiers.getByRole("button", { name: "Légende · 1 000 · Verrouillé" })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("d1-sept-paliers.png"), scale: "css" });
+    await page.goBack();
+    await expect(tiers).toHaveCount(0);
+    await expect(rounds).not.toHaveAttribute("aria-description", /Nouvelles/);
+    await page.goBack();
+    const normalTile = page.getByRole("button", { name: "Ouvrir le tournoi hebdomadaire" });
+    const sundayTile = page.getByRole("button", { name: "Ouvrir les résultats définitifs du tournoi" });
+    await expect(normalTile).toBeVisible();
+    writeFileSync(clock!, "2026-12-19T23:00:00Z");
+    await expect(sundayTile).toContainText("Kevin", { timeout: 12_000 });
+    await expect(sundayTile).not.toContainText(/manches|pts|Finale/);
+    await expect(sundayTile.locator(".player-avatar")).toHaveCount(1);
+    await sundayTile.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("b1-vainqueur-dimanche.png"), scale: "css" });
+    await sundayTile.click();
+    await expect(page.getByRole("region", { name: "Podium final" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Classement définitif" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Détails du tournoi" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Jouer|Se désister/ })).toHaveCount(0);
+    expect((await page.request.post("/api/tournament/start", { headers: { Origin: baseURL! } })).status()).toBe(404);
+    await page.screenshot({ path: testInfo.outputPath("b1-resultats-definitifs.png"), scale: "css" });
+    await page.goBack();
+    await page.getByRole("button", { name: "Récompenses", exact: true }).click();
+    await expect(wins).toContainText("1");
+    await wins.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("d1-compteur-victoire.png"), scale: "css" });
+    await page.goBack();
+    writeFileSync(clock!, "2026-12-20T23:00:00Z");
+    await expect(normalTile).toContainText("Quarts", { timeout: 12_000 });
+    await expect(sundayTile).toHaveCount(0);
+    writeFileSync(clock!, "2026-12-26T23:00:00Z");
+    await expect(sundayTile).toContainText("Aucun vainqueur cette semaine", { timeout: 12_000 });
+    await expect(sundayTile.locator(".player-avatar")).toHaveCount(0);
+    await sundayTile.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("b1-dimanche-sans-vainqueur.png"), scale: "css" });
   });
 });

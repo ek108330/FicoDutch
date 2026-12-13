@@ -5,7 +5,7 @@ const { openDatabase } = require("./database");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { createTournamentStore } = require("./tournamentStore");
-const { POINT, defaults, performance, rankPhase, tournamentWeek, scoreRound, readConfig } = require("./tournamentRules");
+const { DAY, POINT, defaults, firstNewWeek, performance, rankPhase, tournamentWeek, scoreRound, readConfig } = require("./tournamentRules");
 const { createGame, updateGame, RECONNECT_MS } = require("./tournamentGame");
 const { tournamentOptions, findTournamentPreviewAccounts } = require("./tournaments");
 const { beginPlay, playTurn } = require("../client/src/game/turn.ts");
@@ -19,6 +19,19 @@ test("les ouvertures utilisent minuit à Paris, y compris au changement d’heur
   assert.equal(tournamentWeek(Date.parse("2027-01-01T10:00:00Z")).id, "2026-W53");
   assert.equal(readConfig({ difficulty: "expert" }), null);
   assert.deepEqual(readConfig({}).bots[0], Array.from({ length: 20 }, (_, i) => i % 5 + 1));
+});
+
+test("le calendrier suivant clôture à minuit le mercredi, le vendredi et le dimanche, même aux changements d’heure", () => {
+  for (const [sample, expected, resultsHours] of [
+    ["2027-03-26", ["2027-03-21T23:00:00.000Z", "2027-03-23T23:00:00.000Z", "2027-03-25T23:00:00.000Z", "2027-03-27T23:00:00.000Z"], 23],
+    ["2027-10-29", ["2027-10-24T22:00:00.000Z", "2027-10-26T22:00:00.000Z", "2027-10-28T22:00:00.000Z", "2027-10-30T22:00:00.000Z"], 25],
+  ]) {
+    const now = Date.parse(sample);
+    const { boundaries } = tournamentWeek(now, true);
+    assert.deepEqual(boundaries.map((date) => new Date(date).toISOString()), expected);
+    const monday = tournamentWeek(now + 4 * DAY, true).boundaries[0];
+    assert.equal((monday - boundaries[3]) / 3_600_000, resultsHours);
+  }
 });
 
 test("le barème est exact, le zéro brut survit au Dutch et les dix meilleures manches ne perdent aucun point", () => {
@@ -299,5 +312,137 @@ test("les trois phases se ferment, le finaliste unique gagne et une semaine annu
     assert.equal(cancelled.medals[kevin.id], 1);
     assert.equal(cancelled.history[0].podium.length, 0);
     assert.deepEqual(cancelled.rewards.map(({ total }) => total), [1, 1, 1, 1, 1, 1]);
+  } finally { await db.close(); }
+});
+
+test("le prochain lundi ouvre la V3 et réinitialise une seule fois les seuls acquis de tournoi", async () => {
+  const db = await openDatabase({ local: "memory://", url: "" });
+  try {
+    await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
+    let now = Date.parse("2026-12-13T21:59:59Z");
+    const account = { id: randomUUID(), name: "Kevin" };
+    await db.query("INSERT INTO accounts VALUES ($1, $2, $2, 'unused')", [account.id, account.name]);
+    const trial = { id: "essai-2026-12", phase: 0 };
+    const options = { schedule: () => ({}), allowedId: () => true, time: () => now, newCalendarFrom: firstNewWeek };
+    const store = createTournamentStore(db, { ...options, preview: trial });
+    const attempt = await store.start(account);
+    await completeTournamentRound(db, store, attempt, account, now);
+    await db.query("INSERT INTO tournament_awards VALUES ($1, $2, 'podiums', $3)", [trial.id, account.id, now]);
+    await db.query("INSERT INTO tournament_events (tournament_id, account_id, event_key, kind, created_at, payload) VALUES ($1, $2, 'badge:podiums:1', 'badge', $3, '{}')",
+      [trial.id, account.id, now]);
+    assert.equal((await store.overview(account)).rewardEvents.length, 1);
+    now = Date.parse("2026-12-14T08:00:00Z");
+    assert.equal((await store.overview(account)).week.id, trial.id);
+    const closeTrial = createTournamentStore(db, { ...options, preview: { ...trial, phase: 1 } });
+    assert.equal((await closeTrial.advance()).status, "cancelled");
+    assert.equal((await closeTrial.overview(account)).week.id, trial.id);
+    now = Date.parse("2026-12-20T23:00:00Z");
+    const [opened, concurrent] = await Promise.all([closeTrial.overview(account), closeTrial.overview(account)]);
+    assert.equal(opened.week.weeklyV3, true);
+    assert.equal(concurrent.week.id, opened.week.id);
+    assert.equal(opened.week.rules.version, "3.0");
+    assert.equal(opened.week.rules.minimum, 10);
+    assert.equal(opened.week.rules.maximum, 20);
+    assert.equal(opened.tournamentWins, 0);
+    assert.deepEqual(Object.fromEntries(opened.rewards.map(({ category, thresholds }) => [category, thresholds])), {
+      rounds: [1,10,50,100,200,500,1000], semifinals: [1,5,10,25,50,100,200],
+      finals: [1,3,5,10,25,50,100], podiums: [1,2,5,10,20,35,50],
+    });
+    assert.ok(opened.rewards.every(({ total }) => total === 0));
+    assert.equal(opened.rewardEvents.length, 0);
+    assert.ok(opened.history.some(({ id }) => id === trial.id));
+    assert.equal((await closeTrial.attempt(attempt.id, account.id)).status, "normal");
+    assert.equal((await closeTrial.classicStats(account.id)).rounds, 1);
+    const first = await closeTrial.start(account);
+    await completeTournamentRound(db, closeTrial, first, account, now);
+    const restart = createTournamentStore(db, { ...options, preview: trial });
+    assert.equal((await restart.overview(account)).rewards[0].total, 1);
+    assert.equal((await db.query("SELECT * FROM tournament_reward_epoch")).rows.length, 1);
+  } finally { await db.close(); }
+});
+
+async function completeTournamentRound(db, store, attempt, account, now) {
+  const { rows: [saved] } = await db.query("SELECT state FROM tournament_attempts WHERE id = $1", [attempt.id]);
+  const game = beginPlay({ ...saved.state.game, phase: "memorization", openingPlayerId: account.id }, now);
+  game.players[0].cards = [{ id: "clubs-K", rank: "K", suit: "clubs" }];
+  for (const player of game.players.slice(1)) {
+    player.cards = [{ id: `${player.id}-Q`, rank: "Q", suit: "hearts" }];
+  }
+  await db.query("UPDATE tournament_attempts SET state = $2 WHERE id = $1",
+    [attempt.id, { ...saved.state, game: presentDiscard(game, [{ id: "hearts-K", rank: "K", suit: "hearts" }], now) }]);
+  const action = { type: "turn-action", clockVersion: 1, roundNumber: 1, turnNumber: 1,
+    action: { kind: "reaction", reference: 1, position: 0, handVersion: 0 } };
+  await Promise.all(Array.from({ length: 2 }, () => store.updateAttempt(attempt.id, account.id, action, "action")));
+  const finished = await store.attempt(attempt.id, account.id);
+  assert.equal(finished.status, "normal");
+  return finished.result;
+}
+
+test("les quatre collections V3, la finale du dimanche et l’édition suivante utilisent les résultats officiels", async () => {
+  const db = await openDatabase({ local: "memory://", url: "" });
+  try {
+    await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
+    let now = Date.parse("2026-12-14T08:00:00Z");
+    const [kevin, other] = ["Kevin", "Lou"].map((name) => ({ id: randomUUID(), name }));
+    for (const player of [kevin, other]) await db.query("INSERT INTO accounts VALUES ($1, $2, $2, 'unused')", [player.id, player.name]);
+    const updates = [];
+    const store = createTournamentStore(db, { schedule: () => ({ minimum: 1 }), newCalendarFrom: firstNewWeek,
+      allowedId: () => true, time: () => now, onUpdate: (...event) => updates.push(event) });
+    const cancelled = tournamentWeek(now, true);
+    const first = await store.start(kevin);
+    const normal = await completeTournamentRound(db, store, first, kevin, now);
+    assert.deepEqual(normal.tournamentBadge, { category: "rounds", threshold: 1 });
+    const abandoned = await store.start(kevin);
+    await store.updateAttempt(abandoned.id, kevin.id, null, "abandon");
+    const unfinished = await store.start(kevin);
+    now = cancelled.boundaries[1];
+    await store.advance();
+    assert.equal((await store.attempt(unfinished.id, kevin.id)).status, "closing");
+    assert.equal((await store.overview(kevin)).week.resultsDay, false);
+    now = cancelled.boundaries[3];
+    const startUpdates = updates.length;
+    await store.advance();
+    assert.equal(updates.length, startUpdates + 1);
+    let overview = await store.overview(kevin);
+    assert.equal(overview.week.resultsDay, true);
+    assert.equal(overview.history[0].podium.length, 0);
+    assert.deepEqual(overview.rewards.map(({ total }) => total), [1,0,0,0]);
+    assert.equal(overview.tournamentWins, 0);
+    assert.equal(overview.rewardEvents[0].unseen, true);
+    await store.seen(kevin, overview.rewardEvents);
+    assert.equal((await store.overview(kevin)).rewardEvents[0].unseen, false);
+    await assert.rejects(() => store.start(kevin), { status: 404 });
+
+    now = Date.parse("2026-12-20T23:00:00Z");
+    const scheduled = tournamentWeek(now, true);
+    assert.equal((await store.overview(kevin)).week.resultsDay, false);
+    for (let phase = 0; phase < 3; phase++) {
+      for (const account of phase === 2 ? [kevin] : [kevin, other]) {
+        const attempt = await store.start(account);
+        assert.equal(attempt.phase, phase);
+        await completeTournamentRound(db, store, attempt, account, now);
+      }
+      if (phase === 1) {
+        now = scheduled.boundaries[1] + DAY;
+        assert.equal((await store.overview(kevin)).player.canWithdraw, false);
+        await assert.rejects(() => store.withdraw(kevin, { id: scheduled.id, phase }), /délai de désistement/);
+      }
+      now = scheduled.boundaries[phase + 1];
+      await store.advance();
+    }
+    overview = await store.overview(kevin);
+    assert.equal(overview.week.resultsDay, true);
+    assert.equal(overview.history[0].podium[0].id, kevin.id);
+    assert.deepEqual(overview.rewards.map(({ total }) => total), [4,1,1,1]);
+    assert.equal(overview.tournamentWins, 1);
+    assert.equal(overview.rewardEvents.length, 4);
+    assert.ok(!overview.rewardEvents.some(({ payload }) => payload.category === "victories"));
+    await assert.rejects(() => store.start(kevin), { status: 404 });
+    now = Date.parse("2026-12-27T23:00:00Z");
+    const next = await store.overview(kevin);
+    assert.equal(next.week.resultsDay, false);
+    assert.equal(next.next.number, 1);
+    assert.equal(next.tournamentWins, 1);
+    assert.ok(next.history.some(({ id }) => id === scheduled.id));
   } finally { await db.close(); }
 });

@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { categories, levels } from "../../../shared/rewards.json";
-import type { RewardBadge, RewardCategory, Rewards } from "../../../shared/rewardTypes";
+import type { RewardCategory, Rewards } from "../../../shared/rewardTypes";
 import { readRewards } from "../network/accountApi";
 import type { OwnRewards } from "../network/useRewards";
 import { RewardDot } from "./RewardDot";
-import { RewardCard } from "./RewardBadge";
-import { getThresholds, rewardNumber as number, tierLabel } from "./rewardLabels";
+import { CollectibleCard } from "./RewardBadge";
+import { getThresholds, rewardNumber as number } from "./rewardLabels";
 import "./RewardsPanel.css";
 
 const ids = Object.keys(categories) as RewardCategory[];
@@ -22,21 +22,27 @@ const handPositions = [
   [62.5, 38, 7], [75, 48, 13], [87, 61, 20],
 ];
 
-function CategoryProgress({ category, count, compact = false }: { category: RewardCategory; count: number; compact?: boolean }) {
-  const next = getThresholds(category).find((target) => count < target);
-  const max = next ?? getThresholds(category).at(-1)!;
+type Tier = { tier: number; unseen?: boolean; unlockedAt?: number; historical?: boolean };
+type Collection = { name: string; icon: string; description: string; thresholds: readonly number[]; count: number; badges: Tier[]; population?: number[] };
+type MarkTiers = (tiers: number[]) => Promise<unknown>;
+const collectionTierLabel = (tier: number, thresholds: readonly number[]) => `${levels[tier].name} · ${number.format(thresholds[tier])}`;
+
+function CategoryProgress({ name, thresholds, count, compact = false }: Pick<Collection, "name" | "thresholds" | "count"> & { compact?: boolean }) {
+  const next = thresholds.find((target) => count < target);
+  const max = next ?? thresholds.at(-1)!;
   const format = compact ? compactNumber : number;
   const separator = compact ? "/" : " / ";
   return <span className="reward-progress">
-    <progress aria-label={`Progression · ${categories[category].name}`} value={Math.min(max, count)} max={max} />
+    <progress aria-label={`Progression · ${name}`} value={Math.min(max, count)} max={max} />
     <span>{next ? `${format.format(count)}${separator}${format.format(next)}` : `${format.format(count)} · Max`}</span>
   </span>;
 }
 
-function ExpandedRewards({ category, badges, data, mark, onInspect, onClose, id }: {
-  category: RewardCategory; badges: RewardBadge[]; data: Rewards; mark?: OwnRewards["mark"];
+export function RewardTierDialog({ collection, mark, onInspect, onClose, id }: {
+  collection: Collection; mark?: MarkTiers;
   onInspect: () => void; onClose: () => void; id: string;
 }) {
+  const { badges, name, icon, description, thresholds, population } = collection;
   const [selected, setSelected] = useState(() => Math.max(0, ...badges.map(({ tier }) => tier)));
   const [inspected, setInspected] = useState<number[]>([]);
   const recorded = useRef(new Set<number>());
@@ -45,7 +51,7 @@ function ExpandedRewards({ category, badges, data, mark, onInspect, onClose, id 
   const titleId = useId();
   const selectedBadge = badges.find(({ tier }) => tier === selected);
   const selectedNew = !!mark && (selectedBadge?.unseen || inspected.includes(selected));
-  const unlockedBy = data.population[category]?.[selected] ?? 0;
+  const unlockedBy = population?.[selected] ?? 0;
   const playerCount = `${number.format(unlockedBy)} ${unlockedBy <= 1 ? "joueur" : "joueurs"}`;
 
   useLayoutEffect(() => {
@@ -66,40 +72,40 @@ function ExpandedRewards({ category, badges, data, mark, onInspect, onClose, id 
       if (!displayed.length) return;
       setInspected((current) => [...current, ...displayed]);
       onInspect();
-      void mark(displayed.map((tier) => ({ category, tier }))).catch(() => {
+      void mark(displayed).catch(() => {
         for (const tier of displayed) recorded.current.delete(tier);
       });
     }, { threshold: .4 });
     for (const badge of tiles.current.querySelectorAll("[data-unseen-tier]")) observer.observe(badge);
     return () => observer.disconnect();
-  }, [badges, category, mark, onInspect]);
+  }, [badges, mark, onInspect]);
 
   return <dialog className="reward-detail" id={id} ref={dialog} aria-labelledby={titleId} onClose={onClose}
     onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
     <div className="reward-dialog-content">
       <header className="reward-detail-heading">
-        <h2 id={titleId} className="reward-dialog-title">{categories[category].name}</h2>
-        <p>{categories[category].description}.</p>
+        <h2 id={titleId} className="reward-dialog-title">{name}</h2>
+        <p>{description}.</p>
         <button type="button" className="reward-dialog-close" aria-label="Fermer les paliers" onClick={() => dialog.current?.close()}>
           <X size={19} aria-hidden="true" />
         </button>
       </header>
       <div className="reward-stage">
         <div className="reward-featured" aria-hidden="true">
-          <RewardCard category={category} tier={selected} locked={!selectedBadge} />
+          <CollectibleCard icon={icon} threshold={thresholds[selected]} tier={selected} locked={!selectedBadge} />
         </div>
         <div className="reward-hand" role="group" aria-label="Sept paliers" ref={tiles}>
-          {getThresholds(category).map((_, tier) => {
+          {thresholds.map((target, tier) => {
             const badge = badges.find((entry) => entry.tier === tier);
             const isNew = !!mark && (badge?.unseen || inspected.includes(tier));
             const [x, y, angle] = handPositions[tier];
-            const label = `${tierLabel({ category, tier })} · ${badge ? "Débloqué" : "Verrouillé"}`;
+            const label = `${collectionTierLabel(tier, thresholds)} · ${badge ? "Débloqué" : "Verrouillé"}`;
             return <button type="button" className="reward-hand-card" key={tier}
               style={{ "--hand-x": `${x}%`, "--hand-y": `${y}%`, "--hand-angle": `${angle}deg` } as CSSProperties}
               aria-label={label} aria-pressed={selected === tier} aria-description={isNew ? "Nouvelle récompense" : undefined}
               data-unseen-tier={mark && badge?.unseen ? tier : undefined} onClick={() => setSelected(tier)} title={label}>
               {isNew && <RewardDot />}
-              <RewardCard category={category} tier={tier} locked={!badge} />
+              <CollectibleCard icon={icon} threshold={target} tier={tier} locked={!badge} />
             </button>;
           })}
         </div>
@@ -108,13 +114,30 @@ function ExpandedRewards({ category, badges, data, mark, onInspect, onClose, id 
         <strong>{levels[selected].name}{selectedNew && " · Nouveau"}</strong>
         <span className="reward-detail-population"
           title={`${playerCount} ${unlockedBy <= 1 ? "a obtenu ce badge" : "ont obtenu ce badge"}`}>{playerCount}</span>
-        <p>{selectedBadge
+        <p>{selectedBadge?.unlockedAt !== undefined
           ? `${selectedBadge.historical ? "Repris le" : "Débloqué le"} ${date.format(selectedBadge.unlockedAt)}`
-          : "Verrouillé"}</p>
+          : selectedBadge ? "Débloqué" : "Verrouillé"}</p>
       </div>
-      <CategoryProgress category={category} count={data.counters[category] ?? 0} />
+      <CategoryProgress {...collection} />
     </div>
   </dialog>;
+}
+
+export function RewardCategoryTile({ collection, isOpen, unread, detailId, label, onOpen }: {
+  collection: Collection; isOpen: boolean; unread: boolean; detailId: string; label?: ReactNode; onOpen: () => void;
+}) {
+  const { badges, icon, thresholds, name } = collection;
+  const tier = Math.max(0, ...badges.map((badge) => badge.tier));
+  const unlocked = badges.length > 0;
+  return <button type="button" className="reward-tile reward-category" aria-label={name} aria-haspopup="dialog"
+    aria-expanded={isOpen} aria-controls={isOpen ? detailId : undefined}
+    aria-description={`${collectionTierLabel(tier, thresholds)}${unlocked ? "" : " · Verrouillé"}${unread ? " · Nouvelles récompenses à consulter" : ""}`}
+    onClick={onOpen}>
+    {unread && <RewardDot />}
+    <CollectibleCard icon={icon} threshold={thresholds[tier]} tier={tier} locked={!unlocked} />
+    <strong className="reward-category-name">{label ?? name}</strong>
+    <CategoryProgress {...collection} compact />
+  </button>;
 }
 
 function RewardsGrid({ data, mark }: { data: Rewards; mark?: OwnRewards["mark"] }) {
@@ -125,6 +148,12 @@ function RewardsGrid({ data, mark }: { data: Rewards; mark?: OwnRewards["mark"] 
   const unlocked = data.badges.length;
   const percent = Math.round(unlocked * 100 / totalBadges);
   const byCategory = useMemo(() => new Map(ids.map((id) => [id, data.badges.filter(({ category }) => category === id)])), [data.badges]);
+  const collection = (category: RewardCategory): Collection => ({
+    ...categories[category], icon: category, thresholds: getThresholds(category), count: data.counters[category] ?? 0,
+    badges: byCategory.get(category)!, population: data.population[category],
+  });
+  const markExpanded = useCallback((tiers: number[]) =>
+    mark && expanded ? mark(tiers.map((tier) => ({ category: expanded, tier }))) : Promise.resolve(), [expanded, mark]);
 
   return <>
     <div className="reward-global">
@@ -137,31 +166,21 @@ function RewardsGrid({ data, mark }: { data: Rewards; mark?: OwnRewards["mark"] 
             const badges = byCategory.get(category)!;
             const { name } = categories[category];
             const nameBreak = categoryNameBreaks[category];
-            const tier = Math.max(...badges.map((badge) => badge.tier), 0);
-            const badge = badges.find((entry) => entry.tier === tier);
             const isOpen = expanded === category;
             const unread = !!mark && (badges.some(({ unseen }) => unseen) || (isOpen && openedDot));
-            return <button type="button" className="reward-tile reward-category" key={category}
-              aria-label={categories[category].name} aria-haspopup="dialog" aria-expanded={isOpen} aria-controls={isOpen ? detailId : undefined}
-              aria-description={`${tierLabel({ category, tier })}${badge ? "" : " · Verrouillé"}${unread ? " · Nouvelles récompenses à consulter" : ""}`}
-              onClick={() => { setExpanded(category); setOpenedDot(unread); }}>
-              {unread && <RewardDot />}
-              <RewardCard category={category} tier={tier} locked={!badge} />
-              <strong className="reward-category-name">
-                {nameBreak ? <>{name.slice(0, nameBreak)}<wbr />{name.slice(nameBreak)}</> : name}
-              </strong>
-              <CategoryProgress category={category} count={data.counters[category] ?? 0} compact />
-            </button>;
+            return <RewardCategoryTile key={category} collection={collection(category)} isOpen={isOpen} unread={unread} detailId={detailId}
+              label={nameBreak ? <>{name.slice(0, nameBreak)}<wbr />{name.slice(nameBreak)}</> : name}
+              onOpen={() => { setExpanded(category); setOpenedDot(unread); }} />;
           })}
         </div>
     ))}
-    {expanded && <ExpandedRewards key={expanded} id={detailId} category={expanded}
-      badges={byCategory.get(expanded)!} data={data} mark={mark} onInspect={flagInspected}
+    {expanded && <RewardTierDialog key={expanded} id={detailId} collection={collection(expanded)}
+      mark={mark && markExpanded} onInspect={flagInspected}
       onClose={() => { setExpanded(undefined); setOpenedDot(false); }} />}
   </>;
 }
 
-export default function RewardsPanel({ id, own, standalone }: { id: string; own?: OwnRewards; standalone?: boolean }) {
+export default function RewardsPanel({ id, own, standalone, children }: { id: string; own?: OwnRewards; standalone?: boolean; children?: ReactNode }) {
   const [publicData, setPublicData] = useState<Rewards>();
   const [error, setError] = useState<string>();
   const [attempt, retry] = useState(0);
@@ -180,11 +199,11 @@ export default function RewardsPanel({ id, own, standalone }: { id: string; own?
 
   const data = own ? own.data : publicData;
   const message = own ? own.error : error;
-  return <section className="archive-card rewards-panel" aria-label="Récompenses">
+  return <><section className="archive-card rewards-panel" aria-label="Récompenses">
     {!standalone && <h2>Récompenses</h2>}
     {message ? <div role="alert">
       <p>{message}</p>
       <button type="button" onClick={own ? own.refresh : () => retry((value) => value + 1)}>Réessayer</button>
     </div> : data ? <RewardsGrid data={data} mark={own?.mark} /> : <p role="status">Chargement des récompenses…</p>}
-  </section>;
+  </section>{children}</>;
 }

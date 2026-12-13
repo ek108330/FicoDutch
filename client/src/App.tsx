@@ -158,7 +158,7 @@ function App() {
   const showScoreRound = useCallback((number: number | null) => {
     setScoreRound(activeMatchId && number !== null ? { matchId: activeMatchId, number } : null);
   }, [activeMatchId]);
-  const unseenRewards = rewards.data?.badges.some(({ unseen }) => unseen);
+  const unseenRewards = rewards.data?.badges.some(({ unseen }) => unseen) || tournamentData?.rewardEvents?.some(({ unseen }) => unseen);
   const [themePreference, setThemePreference] = useState<{ accountId?: string; theme: PersonalTheme }>(
     () => ({ theme: readPersonalTheme() }));
   const theme = themePreference.accountId === account?.id ? themePreference.theme : readPersonalTheme(account?.id);
@@ -867,13 +867,17 @@ function App() {
       ...(currentHub?.gameFinished && { leaveTable: () => { leaveHub(); navigate("/"); } }),
     };
     const previousPath = window.history.state?.previous;
+    const tournamentRewards = tournamentData && { data: tournamentData, refresh: tournament.refresh };
     if (profile) return deferScreen(<PublicProfile key={profile} id={profile} viewerId={account?.id}
       rankingPath={previousPath === "/joueurs" || previousPath === tournamentPath ? previousPath : undefined}
-      rewards={profile === account?.id ? rewards : undefined} {...archiveProps} />);
+      rewards={profile === account?.id ? rewards : undefined}
+      tournamentRewards={profile === account?.id ? tournamentRewards : undefined} {...archiveProps} />);
     if (path === "/joueurs") return deferScreen(<PlayersDirectory {...archiveProps} />);
     if (path === "/bots") return deferScreen(<DemoBots {...archiveProps} />);
-    if (path === "/mes-stats" && account) return deferScreen(<PublicProfile key={account.id} id={account.id} personal rewards={rewards} {...archiveProps} />);
-    if (path === "/recompenses" && account) return deferScreen(<RewardsScreen key={account.id} id={account.id} rewards={rewards} {...archiveProps} />);
+    if (path === "/mes-stats" && account) return deferScreen(<PublicProfile key={account.id} id={account.id} personal
+      rewards={rewards} tournamentRewards={tournamentRewards} {...archiveProps} />);
+    if (path === "/recompenses" && account) return deferScreen(<RewardsScreen key={account.id} id={account.id}
+      rewards={rewards} tournamentRewards={tournamentRewards} {...archiveProps} />);
     if (waitingForAccount && (path === "/" || path === "/compte")) {
       return <main className="archive-screen account-loading"><p role="status">Vérification de la connexion…</p></main>;
     }

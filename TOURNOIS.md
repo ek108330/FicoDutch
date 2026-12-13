@@ -2,7 +2,7 @@
 
 Sur `main`, [render.yaml](render.yaml) fixe `TOURNAMENT_PREVIEW_HANDLES=Kevin,TestPC`. Au démarrage, le serveur recherche ces identifiants de connexion dans les comptes humains de la base habituelle et retient leurs UUID. La tuile d’accueil, la page, les API et les événements de tournoi exigent une session autorisée. Les tables du tournoi sont distinctes et utilisent la même base que les comptes du jeu.
 
-`TOURNAMENT_PREVIEW_EDITION=essai-2026-12` ouvre une édition distincte du calendrier hebdomadaire. Les quarts commencent au premier démarrage avec cette configuration et restent ouverts d’un redéploiement à l’autre tant que `TOURNAMENT_PREVIEW_PHASE=1`. Une fois l’ouverture validée, passer la valeur à `2` et déployer pour clôturer les quarts et lancer la demi-finale selon les règles de qualification. Conserver l’identifiant d’édition pour reprendre les résultats et le classement existants.
+`TOURNAMENT_PREVIEW_EDITION=essai-2026-12` ouvre une édition distincte du calendrier hebdomadaire. Les quarts commencent au premier démarrage avec cette configuration et restent ouverts d’un redéploiement à l’autre tant que `TOURNAMENT_PREVIEW_PHASE=1`. Les valeurs `2` et `3` ouvrent les phases suivantes selon les qualifications. La valeur `4` clôture la finale. Conserver l’identifiant d’édition pour reprendre les résultats et le classement existants.
 
 Le service de test se déploie depuis la branche `tournois-v2-prive` avec le Blueprint [render-tournaments.yaml](render-tournaments.yaml). Il possède son propre service web et sa propre base PostgreSQL. Le Blueprint habituel continue de gérer le jeu classique.
 
@@ -12,7 +12,9 @@ Le service de test se déploie depuis la branche `tournois-v2-prive` avec le Blu
 
 La configuration standard est ouverte automatiquement le lundi. `TOURNAMENT_CONFIG` accepte un objet JSON avec une configuration commune sous `default` et, le cas échéant, des configurations hebdomadaires sous `weeks`. Les clés hebdomadaires utilisent le format ISO, par exemple `2026-W51`. Les paramètres sont copiés à l’ouverture. Une configuration manquante ou invalide réutilise la dernière version persistée. Sans version valide, le serveur journalise l’erreur et laisse la semaine fermée.
 
-Les statistiques et récompenses classiques acquises en tournoi sont calculées dans la base d’essai. Les compteurs de tournoi sont ajoutés aux statistiques personnelles du testeur. Le RN et son classement utilisent les compteurs habituels du jeu classique. Les notifications, les 42 badges et les médailles de tournoi ont leurs propres tables.
+La V3 s’applique aux nouvelles éditions hebdomadaires à partir de `2026-W51`. Lorsqu’un essai manuel est en cours, la première édition hebdomadaire commence le lundi qui suit sa clôture. Les phases hebdomadaires commencent le lundi, le mercredi et le vendredi à minuit, heure de Paris. Les résultats définitifs occupent le dimanche. La première ouverture V3 réinitialise une seule fois les anciens badges et leurs notifications. Les 28 nouveaux badges et le compteur de victoires apparaissent dans la page Récompenses.
+
+Les statistiques et récompenses classiques acquises en tournoi sont calculées dans la base où il est activé. Les compteurs de tournoi sont ajoutés aux statistiques personnelles du testeur. Le RN et son classement utilisent les compteurs habituels du jeu classique. Les résultats historiques et les médailles sont conservés à la bascule.
 
 ## Vérification locale
 

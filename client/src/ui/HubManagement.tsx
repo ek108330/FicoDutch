@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { HubPlayer } from "../../../shared/hubTypes";
 
@@ -12,21 +12,27 @@ type Props = HubManagementOptions & { titleId: string; onBack: () => void; onClo
 
 export function InterruptConfirmation({ titleId, onCancel, onConfirm,
   heading = "Interrompre la partie ?", confirmLabel = "Confirmer l’interruption",
+  description = "Le Hub sera fermé pour tous les joueurs.", icon, pending, error,
 }: {
   titleId: string;
   onCancel: () => void;
   onConfirm: () => void;
   heading?: string;
   confirmLabel?: string;
+  description?: string;
+  icon?: ReactNode;
+  pending?: boolean;
+  error?: string;
 }) {
-  const description = useId();
+  const descriptionId = useId();
   return (
-    <section aria-labelledby={titleId} aria-describedby={description}>
-      <h2 id={titleId}>{heading}</h2>
-      <p id={description}>Le Hub sera fermé pour tous les joueurs.</p>
+    <section aria-labelledby={titleId} aria-describedby={descriptionId}>
+      <h2 id={titleId}>{icon}{heading}</h2>
+      <p id={descriptionId}>{description}</p>
+      {error && <p className="tournament-error" role="alert">{error}</p>}
       <div className="hub-management-actions">
-        <button type="button" autoFocus onClick={onCancel}>Annuler</button>
-        <button type="button" className="hub-danger" onClick={onConfirm}>{confirmLabel}</button>
+        <button type="button" autoFocus disabled={pending} onClick={onCancel}>Annuler</button>
+        <button type="button" className="hub-danger" disabled={pending} onClick={onConfirm}>{confirmLabel}</button>
       </div>
     </section>
   );

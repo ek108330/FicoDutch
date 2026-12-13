@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { tournamentPath, type BadgeCategory } from "../network/tournamentApi";
+import { tournamentPath } from "../network/tournamentApi";
 
-type View = "overview" | "rounds" | "rules" | "history" | "rewards" | "notices" | "result";
-type Modal = "settings" | BadgeCategory;
+type View = "overview" | "rounds" | "rules" | "history" | "notices" | "result";
+type Modal = "settings" | "withdraw";
 type Location = { view: View; detail?: string; modal?: Modal };
 const overview: Location = { view: "overview" };
-const readLocation = (): Location => window.history.state?.tournament ?? overview;
+const readLocation = (): Location => {
+  const entry = window.history.state?.tournament;
+  return entry && entry.view !== "rewards" ? entry : overview;
+};
 
 function writeLocation(location: Location, replace = false) {
   const state = { ficoDutch: true, previous: tournamentPath, tournament: location };

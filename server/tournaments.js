@@ -4,7 +4,7 @@ const { uuidPattern } = require("./accounts");
 const { profileRoom } = require("./friends");
 const { createReadCache } = require("./readCache");
 const { createTournamentStore, TournamentError } = require("./tournamentStore");
-const { phaseNames } = require("./tournamentRules");
+const { firstNewWeek, phaseNames } = require("./tournamentRules");
 
 function tournamentOptions(env = process.env) {
   const isolated = env.FICODUTCH_PRIVATE_TOURNAMENTS === "1";
@@ -13,7 +13,7 @@ function tournamentOptions(env = process.env) {
   if (!isolated && !handles.length) return null;
   const edition = isolated ? undefined : env.TOURNAMENT_PREVIEW_EDITION?.trim();
   const phase = Number(env.TOURNAMENT_PREVIEW_PHASE ?? "1");
-  if (edition && (!/^essai-[a-z0-9-]{1,14}$/.test(edition) || ![1, 2, 3].includes(phase))) {
+  if (edition && (!/^essai-[a-z0-9-]{1,14}$/.test(edition) || ![1, 2, 3, 4].includes(phase))) {
     throw new Error("Configuration de l’édition d’essai invalide.");
   }
   const ids = new Set();
@@ -72,7 +72,7 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
     schedule();
   }
 
-  const store = createTournamentStore(db, { schedule: options.schedule, preview: options.preview, allowedId, onRewards, onUpdate });
+  const store = createTournamentStore(db, { schedule: options.schedule, preview: options.preview, newCalendarFrom: firstNewWeek, allowedId, onRewards, onUpdate });
   const week = await store.recover();
   if (options.preview && week) console.info(`Tournoi d’essai ${week.id} · ${phaseNames[week.phase] ?? "Clos"} · ${week.status}`);
 
@@ -147,7 +147,7 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
     if (!uuidPattern.test(request.params.id)) throw new TournamentError("Cette manche est indisponible.", 404);
     await store.updateAttempt(request.params.id, account.id, null, "abandon");
   }));
-  app.post("/api/tournament/withdraw", route((account) => store.withdraw(account)));
+  app.post("/api/tournament/withdraw", route((account, request) => store.withdraw(account, request.body)));
   app.post("/api/tournament/seen", route((account, request) => store.seen(account, request.body?.events)));
 
   function sessionAccount(socket) {

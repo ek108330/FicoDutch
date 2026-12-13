@@ -47,7 +47,8 @@ export function TournamentRoundResults({ attempt, data, onBack, onNext, canPlay 
   const Direction = rankChange > 0 ? ArrowUp : ArrowDown;
   return <>
     <div className="tournament-body tournament-result-body">
-      {!!result?.rewards?.length && <RoundRewards badges={result.rewards} />}
+      {(!!result?.rewards?.length || result?.tournamentBadge) &&
+        <RoundRewards badges={result.rewards ?? []} tournamentBadge={result.tournamentBadge} />}
       {result?.hands && <div className="tournament-panel tournament-standard-result"><ResultHands result={result.hands} /></div>}
       <section className="tournament-panel tournament-result">
         <div className="tournament-section-heading"><h2>Score du tournoi</h2>

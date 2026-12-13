@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { Check, ChevronRight, LockKeyhole, Play, Trophy, X } from "lucide-react";
 import { phaseNames, type TournamentData } from "../network/tournamentApi";
+import PlayerAvatar from "./PlayerAvatar";
 import { medalNames, points, TournamentMedalContext, tournamentStatus } from "./tournamentPresentation";
 import "./Tournament.css";
 
@@ -62,6 +63,15 @@ export function TournamentHomeTile({ data, onOpen }: { data: TournamentData | un
   if (!data) return <button className="tournament-home-tile" type="button" onClick={onOpen}><Trophy size={20} aria-hidden="true" />
     <strong>Tournoi hebdomadaire</strong><ChevronRight size={17} aria-hidden="true" /></button>;
   const { player, week, now } = data;
+  if (week.resultsDay) {
+    const winner = data.history.find(({ id }) => id === week.id)?.podium[0];
+    return <button className="tournament-home-tile tournament-home-winner" type="button" onClick={onOpen}
+      aria-label="Ouvrir les résultats définitifs du tournoi">
+      {winner ? <PlayerAvatar id={winner.id} name={winner.name} style={winner.avatarStyle} photoId={winner.avatarPhotoId} mini />
+        : <Trophy size={20} aria-hidden="true" />}
+      <span><strong>{week.name}</strong><b>{winner?.name ?? "Aucun vainqueur cette semaine"}</b></span>
+    </button>;
+  }
   const personal = ["eliminated", "unranked", "withdrawn"].includes(player.status);
   return <button className="tournament-home-tile" type="button" onClick={onOpen} aria-label="Ouvrir le tournoi hebdomadaire">
     <Trophy size={20} aria-hidden="true" />

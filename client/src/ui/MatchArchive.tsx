@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { ArrowLeft, ArrowLeftRight, Crosshair, Crown, Gift, ShieldX,
   Swords, Timer, TriangleAlert, Trophy } from "lucide-react";
 import type { Award, AwardId, DirectoryPlayer, MatchPlayer, Profile, SavedMatch } from "../../../shared/statistics";
@@ -19,8 +19,10 @@ import { GAME_CONFIG } from "../config/gameConfig";
 import type { OwnRewards } from "../network/useRewards";
 import RewardsPanel from "./RewardsPanel";
 import { TournamentMedal } from "./TournamentTiles";
+import TournamentRewards from "./TournamentRewards";
 
 type Navigate = (path: string) => void;
+type TournamentRewardsProps = ComponentProps<typeof TournamentRewards>;
 type RouteProps = { navigate: Navigate; backToTable?: boolean; leaveTable?: () => void; rankingPath?: string };
 type Loader<T> = (signal: AbortSignal) => Promise<T>;
 const date = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
@@ -341,8 +343,8 @@ function RivalResults({ wins, losses }: Pick<Profile["rivals"][number], "wins" |
   </div>;
 }
 
-function ProfileContent({ profile, navigate, viewerId, rewards }: {
-  profile: Profile; navigate: Navigate; viewerId?: string; rewards?: OwnRewards;
+function ProfileContent({ profile, navigate, viewerId, rewards, tournamentRewards }: {
+  profile: Profile; navigate: Navigate; viewerId?: string; rewards?: OwnRewards; tournamentRewards?: TournamentRewardsProps;
 }) {
   const theme = usePersonalTheme();
   const [ratingDays, setRatingDays] = useState<7 | 30>(7);
@@ -403,7 +405,9 @@ function ProfileContent({ profile, navigate, viewerId, rewards }: {
         </> : "—"}</dd>
       </div>
     </dl>
-    <RewardsPanel key={profile.id} id={profile.id} own={rewards} />
+    <RewardsPanel key={profile.id} id={profile.id} own={rewards}>
+      {tournamentRewards && <TournamentRewards {...tournamentRewards} />}
+    </RewardsPanel>
     <section className="archive-card">
       <h2>Évolution de l’indice RN</h2>
       <fieldset className="rating-period" aria-label="Période du graphique RN">
@@ -430,18 +434,23 @@ function ProfileContent({ profile, navigate, viewerId, rewards }: {
   </>;
 }
 
-export function PublicProfile({ id, personal, viewerId, rewards, ...props }: RouteProps & {
-  id: string; personal?: boolean; viewerId?: string; rewards?: OwnRewards;
+export function PublicProfile({ id, personal, viewerId, rewards, tournamentRewards, ...props }: RouteProps & {
+  id: string; personal?: boolean; viewerId?: string; rewards?: OwnRewards; tournamentRewards?: TournamentRewardsProps;
 }) {
   const [loader] = useState(() => (signal: AbortSignal) => readProfile(id, signal));
   return <ArchiveFrame title={personal ? "Mes stats" : "Profil public"} compactHeader {...props}>
-    <Load loader={loader}>{(profile) => <ProfileContent profile={profile} navigate={props.navigate} viewerId={viewerId} rewards={rewards} />}</Load>
+    <Load loader={loader}>{(profile) => <ProfileContent profile={profile} navigate={props.navigate}
+      viewerId={viewerId} rewards={rewards} tournamentRewards={tournamentRewards} />}</Load>
   </ArchiveFrame>;
 }
 
-export function RewardsScreen({ id, rewards, ...props }: RouteProps & { id: string; rewards: OwnRewards }) {
+export function RewardsScreen({ id, rewards, tournamentRewards, ...props }: RouteProps & {
+  id: string; rewards: OwnRewards; tournamentRewards?: TournamentRewardsProps;
+}) {
   return <ArchiveFrame title="Récompenses" compactHeader {...props}>
-    <RewardsPanel id={id} own={rewards} standalone />
+    <RewardsPanel id={id} own={rewards} standalone>
+      {tournamentRewards && <TournamentRewards {...tournamentRewards} />}
+    </RewardsPanel>
   </ArchiveFrame>;
 }
 

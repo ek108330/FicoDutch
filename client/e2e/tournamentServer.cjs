@@ -1,9 +1,9 @@
 const { createHash, randomUUID } = require("node:crypto");
-const { mkdtempSync, readFileSync } = require("node:fs");
+const { mkdtempSync, readFileSync, watchFile } = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const { openDatabase } = require("../../server/database");
-const { POINT, performance, tournamentWeek } = require("../../server/tournamentRules");
+const { POINT, firstNewWeek, performance, tournamentWeek } = require("../../server/tournamentRules");
 
 const kevin = "fc0d0000-0000-4000-8000-000000000001";
 const second = "fc0d0000-0000-4000-8000-000000000002";
@@ -13,8 +13,13 @@ const local = mkdtempSync(path.join(tmpdir(), "nkd-tournament-e2e-"));
 const actualClock = Date.now.bind(Date);
 const isolated = process.env.TEST_TOURNAMENT_ISOLATED === "1";
 const presentation = process.env.TEST_TOURNAMENT_PRESENTATION === "1";
-const offset = Date.parse(isolated ? "2026-12-07T10:00:00Z" : "2026-12-12T19:00:00Z") - actualClock();
+const calendarClock = process.env.TEST_TOURNAMENT_CALENDAR_CLOCK;
+let offset = Date.parse(calendarClock ? "2026-12-19T22:55:00Z" : isolated ? "2026-12-07T10:00:00Z" : "2026-12-12T19:00:00Z") - actualClock();
 Date.now = () => actualClock() + offset;
+if (calendarClock) watchFile(calendarClock, { interval: 50, persistent: false }, () => {
+  const date = Date.parse(readFileSync(calendarClock, "utf8"));
+  if (Number.isFinite(date)) offset = date - actualClock();
+});
 
 async function seedPresentation(db, config) {
   const { createTournamentStore } = require("../../server/tournamentStore");
@@ -59,6 +64,30 @@ async function seedPresentation(db, config) {
     [attempt.id,{ ...saved.state, game: ready },ready.turn.deadline]);
 }
 
+async function seedWeeklyFinal(db) {
+  const { createTournamentStore } = require("../../server/tournamentStore");
+  const dates = tournamentWeek(Date.now(), true).boundaries;
+  const accounts = [{ id: kevin, points: 10 * POINT }, { id: testPC, points: 8 * POINT }];
+  const store = createTournamentStore(db, { schedule: () => ({}), newCalendarFrom: firstNewWeek,
+    allowedId: (id) => accounts.some((account) => account.id === id), time: () => dates[0] });
+  const week = await store.advance();
+  await db.query("UPDATE weekly_tournaments SET phase = 2 WHERE id = $1", [week.id]);
+  for (const { id, points } of accounts) {
+    await db.query("INSERT INTO tournament_players (tournament_id, account_id, phase, phases) VALUES ($1,$2,2,'[0,1,2]')", [week.id, id]);
+    for (let number = 1; number <= 10; number++) {
+      await db.query(`INSERT INTO tournament_attempts (id,tournament_id,account_id,phase,number,bots,status,started_at,changed_at,ended_at,result)
+        VALUES ($1,$2,$3,2,$4,$5,'normal',$6,$6,$6,$7)`,
+      [randomUUID(), week.id, id, number, (number - 1) % 5 + 1, dates[2] + number, { points, first: 1, won: true }]);
+    }
+    for (const category of ["semifinals", "finals"]) {
+      await db.query("INSERT INTO tournament_awards VALUES ($1,$2,$3,$4)", [week.id, id, category, dates[2]]);
+    }
+  }
+  await db.query("INSERT INTO tournament_round_rewards VALUES ($1,63)", [kevin]);
+  await db.query(`INSERT INTO tournament_events (tournament_id,account_id,event_key,kind,created_at,payload)
+    VALUES ($1,$2,'badge:rounds:50','badge',$3,$4)`, [week.id, kevin, dates[2], { category: "rounds", threshold: 50 }]);
+}
+
 async function seed() {
   const db = await openDatabase({ local, url: "" });
   try {
@@ -71,7 +100,7 @@ async function seed() {
     }
     await db.migrate(readFileSync(path.join(__dirname, "../../server/tournamentSchema.sql"), "utf8"));
     const config = { ...require("../../server/tournamentRules").defaults, ...tournamentWeek(Date.now()) };
-    await db.query("INSERT INTO weekly_tournaments (id, start_at, end_at, config) VALUES ($1,$2,$3,$4)",
+    if (!calendarClock) await db.query("INSERT INTO weekly_tournaments (id, start_at, end_at, config) VALUES ($1,$2,$3,$4)",
       [config.id, config.boundaries[0], config.boundaries[3], config]);
     const previous = { ...config, ...tournamentWeek(Date.now() - 7 * 86_400_000) };
     const podium = [{ id: kevin, name: "Kevin", rank: 1, count: 15, wins: 9, average: 9.18, eligible: true, withdrew: false },
@@ -86,6 +115,7 @@ async function seed() {
         [previous.id, id, previous.boundaries[3]]);
     }
     if (presentation) await seedPresentation(db, config);
+    if (calendarClock) await seedWeeklyFinal(db);
   } finally { await db.close(); }
 }
 
@@ -96,7 +126,7 @@ seed().then(() => {
   process.env.FICODUTCH_LOCAL_DB = isolated ? "" : local;
   process.env.FICODUTCH_TOURNAMENT_LOCAL_DB = isolated ? local : "";
   process.env.TOURNAMENT_PREVIEW_HANDLES = presentation ? "Kevin,TestPC,Partenaire" : "Kevin,TestPC";
-  process.env.TOURNAMENT_PREVIEW_EDITION = "essai-2026-12";
+  process.env.TOURNAMENT_PREVIEW_EDITION = calendarClock ? "" : "essai-2026-12";
   process.env.TOURNAMENT_PREVIEW_PHASE = presentation ? "2" : "1";
   process.env.TOURNAMENT_ALLOWED_ACCOUNT_IDS = `${kevin},${second}`;
   require("../../server/index");

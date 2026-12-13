@@ -1,6 +1,8 @@
 import { useId } from "react";
 import { categories, levels } from "../../../shared/rewards.json";
+import tournamentRewards from "../../../shared/tournamentRewards.json";
 import type { RewardBadge, RewardKey } from "../../../shared/rewardTypes";
+import type { TournamentBadge } from "../network/tournamentApi";
 import { getThresholds, rewardNumber, tierLabel } from "./rewardLabels";
 import "./RewardBadge.css";
 
@@ -53,9 +55,11 @@ export function RewardUnlocked({ badge }: { badge: RewardBadge }) {
   </aside>;
 }
 
-export function RoundRewards({ badges }: { badges: RewardBadge[] }) {
-  const title = badges.length === 1 ? "Récompense débloquée" : "Récompenses débloquées";
+export function RoundRewards({ badges, tournamentBadge }: { badges: RewardBadge[]; tournamentBadge?: TournamentBadge }) {
+  const title = badges.length + Number(!!tournamentBadge) === 1 ? "Récompense débloquée" : "Récompenses débloquées";
   const ordered = [...badges].sort((a, b) => ids.indexOf(a.category) - ids.indexOf(b.category) || a.tier - b.tier);
+  const tournament = tournamentBadge?.category === "rounds" ? tournamentRewards.rounds : undefined;
+  const tournamentTier = tournamentBadge && tournament ? tournament.thresholds.indexOf(tournamentBadge.threshold) : -1;
   return <aside className="round-reward-banner" role="status" aria-label={title}>
     <strong>{title}</strong>
     <ul>{ordered.map((badge) => (
@@ -66,6 +70,12 @@ export function RoundRewards({ badges }: { badges: RewardBadge[] }) {
           <span>{tierLabel(badge)}</span>
         </div>
       </li>
-    ))}</ul>
+    ))}
+      {tournament && tournamentTier >= 0 && <li>
+        <CollectibleCard icon={tournament.icon} tier={tournamentTier} threshold={tournament.thresholds[tournamentTier]} />
+        <div><strong>{tournament.name}</strong>
+          <span>{levels[tournamentTier].name} · {rewardNumber.format(tournament.thresholds[tournamentTier])}</span></div>
+      </li>}
+    </ul>
   </aside>;
 }

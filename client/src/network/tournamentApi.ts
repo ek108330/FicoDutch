@@ -4,6 +4,7 @@ import type { RewardBadge } from "../../../shared/rewardTypes";
 import type { GameVariants } from "../game/variants";
 import type { RoundView } from "../game/roundViewSync";
 import type { RoundResultView } from "../game/hands";
+import type tournamentRewards from "../../../shared/tournamentRewards.json";
 import { request } from "./accountApi";
 import { socket } from "./socket";
 
@@ -15,12 +16,13 @@ export type Placement = 1 | 2 | 3;
 export type TournamentStatus = "cancelled" | "withdrawn" | "eliminated" | "unranked" | "winner" | "finished" |
   "not-registered" | "not-qualified" | "maximum" | "eligible" | "registered" | "rescued" | "finalist" | "qualified";
 export type AttemptStatus = "active" | "normal" | "abandoned" | "disconnected" | "closing" | "incident";
-export type BadgeCategory = "tournaments" | "quarters" | "semifinals" | "finals" | "podiums" | "victories";
+export type BadgeCategory = keyof typeof tournamentRewards | "tournaments" | "quarters" | "victories";
+export type TournamentBadge = { category: BadgeCategory; threshold: number };
 export type TournamentResult = {
   first?: number; tied?: number; positionPoints?: number; bonuses?: { key: string; points: number }[];
   points: number; won: boolean; average?: number | null; provisional?: boolean; retained?: boolean;
   gain?: number | null; rewards?: RewardBadge[]; announcedDutch?: boolean; rank?: number | null;
-  previousAverage?: number | null; previousRank?: number | null; hands?: RoundResultView; count?: number;
+  previousAverage?: number | null; previousRank?: number | null; hands?: RoundResultView; count?: number; tournamentBadge?: TournamentBadge;
 };
 export type TournamentAttempt = {
   id: string; phase: Phase; number: number; bots: number; status: AttemptStatus;
@@ -35,13 +37,14 @@ export type TournamentRound = {
 };
 type Week = {
   id: string; name: string; week: number; year: number; dates: [number, number | null, number | null, number | null]; phase: Phase;
-  manual: boolean;
+  manual: boolean; weeklyV3?: boolean; resultsDay?: boolean;
   status: "open" | "cancelled" | "finished";
   rules: { version: string; minimum: number; maximum: number; minimumPlayers: number; qualifications: [number, number, number];
     rescueHours: number; positionMaximum: number; difficulty: BotDifficulty; variants: GameVariants; bonuses: { key: string; value: number }[] };
 };
 export type TournamentEvent = {
-  tournamentId: string; key: string; kind: string; payload: { phase?: Phase; category?: BadgeCategory; threshold?: number; place?: Placement };
+  tournamentId: string; key: string; kind: string; at?: number | string; unseen?: boolean;
+  payload: { phase?: Phase; category?: BadgeCategory; threshold?: number; place?: Placement };
 };
 export type TournamentHistoryEntry = {
   id: string; name: string; week: number; year: number; start: number; end: number; participants: number;
@@ -57,7 +60,8 @@ export type TournamentData = {
   ranking: Standing[]; active: string | null; next: { number: number; bots: number } | null;
   attempts: TournamentAttempt[]; events: TournamentEvent[]; history: TournamentHistoryEntry[];
   phaseOutcome?: { phase: Phase; rank: number | null; average: number | null; nextPhase: Phase | null; rescued: boolean };
-  rewards: { category: BadgeCategory; total: number; population: number[] }[]; thresholds: number[]; medals: Record<string, Placement>;
+  rewards: { category: BadgeCategory; thresholds: number[]; total: number; population: number[] }[];
+  rewardEvents: TournamentEvent[]; tournamentWins: number | null; medals: Record<string, Placement>;
 };
 type Snapshot = TournamentData | { week: null; now: number };
 const tournament = "/tournament";
@@ -65,7 +69,8 @@ export const watchTournament = (signal: AbortSignal) => request<Snapshot>(tourna
 export const startTournamentRound = () => request<TournamentRound>(`${tournament}/start`, { method: "POST" });
 export const getTournamentAttempt = (id: string) => request<TournamentAttempt>(`${tournament}/attempt/${id}`);
 export const abandonTournamentRound = (id: string) => request(`${tournament}/attempt/${id}/abandon`, { method: "POST" });
-export const withdrawTournament = () => request(`${tournament}/withdraw`, { method: "POST" });
+export const withdrawTournament = (id: string, phase: Phase) =>
+  request(`${tournament}/withdraw`, { method: "POST", body: JSON.stringify({ id, phase }) });
 export const seeTournamentEvents = (events: TournamentEvent[]) => request(`${tournament}/seen`, {
   method: "POST", body: JSON.stringify({ events: events.map(({ tournamentId, key }) => ({ tournamentId, key })) }),
 });

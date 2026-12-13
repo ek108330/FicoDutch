@@ -5,6 +5,8 @@ const POINT = 120;
 const phaseNames = ["Quarts", "Demi-finale", "Finale"];
 const thresholds = [1, 2, 5, 10, 25, 50, 100];
 const categories = ["tournaments", "quarters", "semifinals", "finals", "podiums", "victories"];
+const firstNewWeek = "2026-W51";
+const newRewards = require("../shared/tournamentRewards.json");
 const defaults = {
   name: "Tournoi hebdomadaire",
   ruleVersion: "2.0",
@@ -32,7 +34,7 @@ function parisMidnight(day) {
   return day - offset;
 }
 
-function tournamentWeek(now) {
+function tournamentWeek(now, newRules = false) {
   const parts = Object.fromEntries(parisDate.formatToParts(now).filter(({ type }) => type !== "literal").map(({ type, value }) => [type, Number(value)]));
   const midnight = Date.UTC(parts.year, parts.month - 1, parts.day);
   const monday = midnight - (new Date(midnight).getUTCDay() + 6) % 7 * DAY;
@@ -41,7 +43,7 @@ function tournamentWeek(now) {
   const firstMonday = jan4 - (new Date(jan4).getUTCDay() + 6) % 7 * DAY;
   const week = 1 + (monday - firstMonday) / (7 * DAY);
   return { id: `${year}-W${String(week).padStart(2, "0")}`, year, week,
-    boundaries: [0, 3, 5, 7].map((offset) => parisMidnight(monday + offset * DAY)) };
+    boundaries: (newRules ? [0, 2, 4, 6] : [0, 3, 5, 7]).map((offset) => parisMidnight(monday + offset * DAY)) };
 }
 
 function readConfig(value) {
@@ -142,4 +144,5 @@ function rankPhase(players, previous = [], frozen = false) {
     .map((player) => ({ ...player, rank: null }))];
 }
 
-module.exports = { POINT, DAY, phaseNames, thresholds, categories, defaults, tournamentWeek, readConfig, scoreRound, performance, rankPhase };
+module.exports = { POINT, DAY, phaseNames, thresholds, categories, firstNewWeek, newRewards, defaults,
+  tournamentWeek, readConfig, scoreRound, performance, rankPhase };

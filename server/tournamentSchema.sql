@@ -71,6 +71,16 @@ CREATE TABLE IF NOT EXISTS tournament_medals (
   place smallint NOT NULL CHECK (place BETWEEN 1 AND 3)
 );
 
+CREATE TABLE IF NOT EXISTS tournament_reward_epoch (
+  version integer PRIMARY KEY,
+  tournament_id text NOT NULL REFERENCES weekly_tournaments(id)
+);
+
+CREATE TABLE IF NOT EXISTS tournament_round_rewards (
+  account_id uuid PRIMARY KEY REFERENCES accounts(id),
+  total bigint NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS tournament_classic_stats (
   account_id uuid PRIMARY KEY REFERENCES accounts(id),
   rounds integer NOT NULL,
