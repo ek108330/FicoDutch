@@ -1653,7 +1653,7 @@ async function start() {
     // The previous server can still write old-format rounds while Render switches traffic.
     setTimeout(() => void backfillRewards(db).then((ids) => {
       for (const id of ids) notifyRewards(id, {});
-    }).catch((error) => console.error("Rattrapage des récompenses impossible :", error.message)), 90_000).unref();
+    }).catch((error) => console.error("Rattrapage des médailles impossible :", error.message)), 90_000).unref();
     mountRewardRoutes(app, rewardsStore, readAccount, acceptsOrigin,
       (id, viewed) => notifyRewards(id, { viewed }));
     const friends = mountFriends(app, io, db, readAccount, acceptsOrigin, (id) => playingAccounts.has(id));

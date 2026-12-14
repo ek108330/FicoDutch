@@ -208,7 +208,7 @@ test("inscription unique, douze tentatives, clôture, repêchage, reprise et for
       await db.query("INSERT INTO accounts (id, handle, display_name, password_hash) VALUES ($1, $2, $2, 'unused')", [id, name]);
       await db.query("INSERT INTO player_stats (account_id) VALUES ($1)", [id]);
     }
-    const options = { schedule: () => ({ qualifications: [2, 2, 1] }), allowedId: () => true, time: () => now };
+    const options = { notifications: true, schedule: () => ({ qualifications: [2, 2, 1] }), allowedId: () => true, time: () => now };
     const store = createTournamentStore(db, options);
     const [kevin, lou, naya] = accounts;
     const first = await Promise.allSettled([store.start(kevin), store.start(kevin)]);
@@ -312,7 +312,7 @@ test("les trois phases se ferment, le finaliste unique gagne et une semaine annu
       await db.query("INSERT INTO accounts (id, handle, display_name, password_hash) VALUES ($1, $2, $2, 'unused')", [id, name]);
       await db.query("INSERT INTO player_stats (account_id) VALUES ($1)", [id]);
     }
-    const store = createTournamentStore(db, { schedule: (id) => id === first.id ? { minimum: 2, maximum: 3 } : null,
+    const store = createTournamentStore(db, { notifications: true, schedule: (id) => id === first.id ? { minimum: 2, maximum: 3 } : null,
       allowedId: () => true, time: () => now });
     for (let phase = 0; phase < 3; phase++) {
       for (const player of phase === 2 ? [kevin] : [kevin, other]) {
@@ -346,7 +346,7 @@ test("les trois phases se ferment, le finaliste unique gagne et une semaine annu
   } finally { await db.close(); }
 });
 
-test("la migration remet les récompenses à zéro une seule fois et réserve la V4 aux nouvelles éditions", async () => {
+test("la migration remet les médailles à zéro une seule fois et réserve la V4 aux nouvelles éditions", async () => {
   const db = await openDatabase({ local: "memory://", url: "" });
   try {
     await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
@@ -395,6 +395,8 @@ test("la migration remet les récompenses à zéro une seule fois et réserve la
     });
     assert.ok(opened.rewards.every(({ total }) => total === 0));
     assert.equal(opened.rewardEvents.length, 0);
+    assert.deepEqual(opened.events, []);
+    assert.equal((await db.query("SELECT 1 FROM tournament_events WHERE tournament_id = $1", [opened.week.id])).rowCount, 0);
     assert.ok(opened.history.some(({ id }) => id === trial.id));
     assert.equal((await existing.attempt(attempt.id, account.id)).status, "normal");
     assert.equal((await existing.classicStats(account.id)).rounds, 2);
@@ -474,7 +476,7 @@ test("une finale attend la dernière tentative comptabilisée de chaque finalist
       await db.query("INSERT INTO accounts VALUES ($1,$2,$2,'unused')", [account.id, account.name]);
       await db.query("INSERT INTO player_stats (account_id, rn) VALUES ($1,$2)", [account.id, account === kevin ? 99 : 100]);
     }
-    const options = { schedule: () => ({}), newCalendarFrom: firstNewWeek, publicFrom, allowedId: () => true, time: () => now };
+    const options = { notifications: true, schedule: () => ({}), newCalendarFrom: firstNewWeek, publicFrom, allowedId: () => true, time: () => now };
     const store = createTournamentStore(db, options);
     assert.equal((await store.advance()).id, calendar.id);
     now = calendar.boundaries[2] + DAY;
@@ -542,7 +544,7 @@ test("les quatre collections et le compteur de victoires suivent les qualificati
     const updates = [];
     const publicFrom = tournamentWeek(now, true).boundaries[0];
     await db.query("UPDATE tournament_reward_epoch SET released_at = $1 WHERE version = 4", [publicFrom - 1]);
-    const store = createTournamentStore(db, { schedule: () => ({ minimum: 1 }), newCalendarFrom: firstNewWeek,
+    const store = createTournamentStore(db, { notifications: true, schedule: () => ({ minimum: 1 }), newCalendarFrom: firstNewWeek,
       allowedId: () => true, time: () => now, publicFrom, onUpdate: (...event) => updates.push(event) });
     const cancelled = tournamentWeek(now, true);
     const first = await store.start(kevin);

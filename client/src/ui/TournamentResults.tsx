@@ -1,3 +1,4 @@
+import { tournamentNotifications } from "../../../shared/tournamentNotifications";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Crown, Flame, Sparkles } from "lucide-react";
 import { point, type TournamentAttempt, type TournamentData } from "../network/tournamentApi";
 import RatingChange from "./RatingChange";
@@ -49,7 +50,7 @@ export function TournamentRoundResults({ attempt, data, onBack, onNext, canPlay,
   const Direction = rankChange > 0 ? ArrowUp : ArrowDown;
   return <>
     <div className="tournament-body tournament-result-body">
-      {(!!result?.rewards?.length || result?.tournamentBadge) &&
+      {tournamentNotifications && (!!result?.rewards?.length || result?.tournamentBadge) &&
         <RoundRewards badges={result.rewards ?? []} tournamentBadge={result.tournamentBadge} />}
       {result?.hands && <div className="tournament-panel tournament-standard-result"><ResultHands result={result.hands} showHeading /></div>}
       <section className="tournament-panel tournament-result">

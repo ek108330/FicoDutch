@@ -45,9 +45,9 @@ Avec PostgreSQL, un invité peut aussi jouer avec un pseudo libre. Les identifia
 
 Les cinq bots ajoutables dans les Hubs sont des participants temporaires. Leur nom de table et leurs résultats restent dans les bilans. Le RN des manches classées se calcule entre les comptes humains, y compris lorsqu’un bot finit devant eux. Les parties anonymes affichent un RN fictif de 40 à 60 pour chaque place.
 
-La migration des anciens comptes bots détache leurs sièges archivés avant de supprimer les comptes. Les historiques RN, les statistiques et les récompenses des humains sont conservés sans recalcul. Sur Render, cette migration s’exécute après le basculement du trafic.
+La migration des anciens comptes bots détache leurs sièges archivés avant de supprimer les comptes. Les historiques RN, les statistiques et les médailles des humains sont conservés sans recalcul. Sur Render, cette migration s’exécute après le basculement du trafic.
 
-L’appareil hôte conserve le journal privé et calcule les récompenses. Pendant la partie, il envoie un point de reprise sans données de cartes secrètes au plus une fois toutes les vingt secondes en cas de changement. La clôture enregistre le bilan calculé avant de fermer le Hub. Après une disparition de l’hôte, le bilan récupéré signale les données manquantes. Les bilans sont réservés aux participants connectés. Les profils publics présentent les statistiques et l’historique des confrontations. L’indice compare les participants humains présents du début à la fin d’une partie terminée et repose sur la validation de l’hôte.
+L’appareil hôte conserve le journal privé et calcule les médailles. Pendant la partie, il envoie un point de reprise sans données de cartes secrètes au plus une fois toutes les vingt secondes en cas de changement. La clôture enregistre le bilan calculé avant de fermer le Hub. Après une disparition de l’hôte, le bilan récupéré signale les données manquantes. Les bilans sont réservés aux participants connectés. Les profils publics présentent les statistiques et l’historique des confrontations. L’indice compare les participants humains présents du début à la fin d’une partie terminée et repose sur la validation de l’hôte.
 
 ## Préproduction
 
@@ -99,7 +99,7 @@ Le banc lance ses propres serveurs sur les ports 15533 et 15534. Les résultats 
 
 ### Chargement de l’interface et de l’audio
 
-L’accueil garde l’accès au compte dans son chargement initial. Le didacticiel, le classement, les profils, les récompenses et les bilans chargent leur code à l’ouverture. Le podium est chargé avec la page du classement. La table de jeu est préparée à l’entrée dans le Hub. Les sons de compte à rebours, de victoire et d’échec Dutch sont préchargés à ce moment si les effets sonores sont activés. La musique dépend de la scène et du réglage de volume. La piste Opus des scores est demandée quand les scores s’affichent.
+L’accueil garde l’accès au compte dans son chargement initial. Le didacticiel, le classement, les profils, les médailles et les bilans chargent leur code à l’ouverture. Le podium est chargé avec la page du classement. La table de jeu est préparée à l’entrée dans le Hub. Les sons de compte à rebours, de victoire et d’échec Dutch sont préchargés à ce moment si les effets sonores sont activés. La musique dépend de la scène et du réglage de volume. La piste Opus des scores est demandée quand les scores s’affichent.
 
 Après compilation de la révision à mesurer, le banc ouvre 100 sessions invité dans Edge, chacune avec son cache. Il relève les octets Resource Timing à l’accueil, puis après l’ouverture des paramètres, d’abord à froid et ensuite au rechargement. Il photographie aussi le didacticiel et le classement dans une session de la cohorte.
 
@@ -112,7 +112,7 @@ node client/scripts/measure-loading.mjs apres client/test-results/mesures-charge
 
 ### Lectures du compte et du classement
 
-L’accueil connecté charge le carnet d’amis et les récompenses personnelles dans une seule requête authentifiée. La table partage le carnet déjà chargé. Les événements de présence continuent à actualiser le statut des amis en direct. Les lectures SQL simultanées d’un même carnet ou profil de récompenses partagent un résultat pendant 15 secondes au maximum. Une modification d’amitié ou de récompenses invalide les entrées concernées, et la confirmation de lecture actualise les badges sur les appareils connectés au compte.
+L’accueil connecté charge le carnet d’amis et les médailles personnelles dans une seule requête authentifiée. La table partage le carnet déjà chargé. Les événements de présence continuent à actualiser le statut des amis en direct. Les lectures SQL simultanées d’un même carnet ou profil de médailles partagent un résultat pendant 15 secondes au maximum. Une modification d’amitié ou de médailles invalide les entrées concernées, et la confirmation de lecture actualise les badges sur les appareils connectés au compte.
 
 Le serveur mutualise le total public des joueurs par badge pendant une minute, le podium pendant dix secondes et les pages du classement pendant quinze secondes au maximum. Un changement de profil ou de résultats invalide le podium et le classement. Une page qui contient un joueur protégé expire au plus tard à la fin de sa protection. Ces caches sont propres à chaque processus serveur.
 

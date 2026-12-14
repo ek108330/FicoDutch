@@ -38,7 +38,7 @@ test("Android ouvre sa première manche hors ligne, l’enregistre et transmet u
   await expect(tile).toContainText("Hors ligne");
   await page.screenshot({ path: artifacts.outputPath("accueil-tuile-tournoi-hors-ligne.png") });
   await tile.click();
-  await page.getByRole("button", { name: "Jouer la manche 1", exact: true }).click();
+  await page.getByRole("button", { name: "Lancer la manche suivante, n°1/" }).click();
   await expect(page.getByRole("region", { name: "Mémorisation", exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Quarts · Manche 1/20")).toBeVisible();
   await page.locator(".position-bottom").getByRole("button", { name: "Carte 1 face cachée", exact: true }).click();

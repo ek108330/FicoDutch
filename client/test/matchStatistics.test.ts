@@ -111,7 +111,7 @@ test("les actions au milieu d’une manche restent distinctes du résultat et de
   assert.deepEqual(matchStatistics(undefined, "interrupted").awards, {});
 });
 
-test("les récompenses utilisent les tours personnels, les vraies défausses et les destinataires des échanges", () => {
+test("les médailles utilisent les tours personnels, les vraies défausses et les destinataires des échanges", () => {
   const finish: MatchEvent = { kind: "round-result", announcer: "bob", dutchPenalty: false, winners: ["bob"],
     scores: [{ id: "alice", base: 13, score: 13, total: 13, left: false }, { id: "bob", base: 0, score: 0, total: 0, left: false }] };
   const actions: MatchEvent[] = [

@@ -220,7 +220,7 @@ test("les manches non classées n’écrivent ni RN ni récompense et laissent l
   assert.equal(Number(totals.rows.find(({ category }) => category === "invincible").total), 1);
 });
 
-test("l’expiration du RN n’affecte que les manches suivantes, sans exclure les récompenses", async (t) => {
+test("l’expiration du RN n’affecte que les manches suivantes, sans exclure les médailles", async (t) => {
   const db = await openDatabase({ local: "memory://" });
   t.after(() => db.close());
   const store = createMatchStore(db);

@@ -1,3 +1,4 @@
+import { tournamentNotifications } from "../../../shared/tournamentNotifications";
 import { useCallback, useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
 import { Leaf, Trophy } from "lucide-react";
 import definitions from "../../../shared/tournamentRewards.json";
@@ -26,7 +27,7 @@ export default function TournamentRewards({ data, refresh }: { data: TournamentD
     const badges = thresholds.flatMap((threshold, tier) => {
       if (threshold > total) return [];
       const event = categoryEvents.find(({ payload }) => payload.threshold === threshold);
-      return [{ tier, unlockedAt: event?.at === undefined ? undefined : Number(event.at), unseen: event?.unseen }];
+      return [{ tier, unlockedAt: event?.at === undefined ? undefined : Number(event.at), unseen: tournamentNotifications && event?.unseen }];
     });
     return { ...definitions[category], category, thresholds, count: total, badges, population };
   });
@@ -34,6 +35,7 @@ export default function TournamentRewards({ data, refresh }: { data: TournamentD
   const inspected = useCallback(() => setOpenedDot(true), []);
   const mark = useCallback(async (tiers: number[]) => {
     const thresholds = data.rewards.find(({ category }) => category === expanded)?.thresholds ?? [];
+    if (!tournamentNotifications) return;
     const targets = new Set(tiers.map((tier) => thresholds[tier]));
     const events = data.rewardEvents.filter(({ payload, unseen }) =>
       unseen && payload.category === expanded && payload.threshold !== undefined && targets.has(payload.threshold));
@@ -46,9 +48,9 @@ export default function TournamentRewards({ data, refresh }: { data: TournamentD
 
   return <section className="archive-card rewards-panel tournament-reward-collection" aria-label="Tournois">
     <div className="tournament-collection-heading">
-      <h2>Tournois</h2><strong>{unlocked} / {total} récompenses débloquées</strong>
+      <h2>Tournois</h2><strong>{unlocked} / {total} médailles débloquées</strong>
     </div>
-    <div className="reward-grid" role="group" aria-label="Catégories de récompenses de tournoi">
+    <div className="reward-grid" role="group" aria-label="Catégories de médailles de tournoi">
       {collections.map((collection) => {
         const { category, badges } = collection;
         const isOpen = expanded === category;

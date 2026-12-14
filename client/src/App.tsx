@@ -1,3 +1,4 @@
+import { tournamentNotifications } from "../../shared/tournamentNotifications";
 
 import { lazy, useState, useEffect, useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import { GAME_CONFIG, hubStatusLabels } from "./config/gameConfig";
@@ -212,7 +213,7 @@ function App() {
   const showScoreRound = useCallback((number: number | null) => {
     setScoreRound(activeMatchId && number !== null ? { matchId: activeMatchId, number } : null);
   }, [activeMatchId]);
-  const unseenRewards = rewards.data?.badges.some(({ unseen }) => unseen) || tournamentData?.rewardEvents?.some(({ unseen }) => unseen);
+  const unseenRewards = rewards.data?.badges.some(({ unseen }) => unseen) || (tournamentNotifications && tournamentData?.rewardEvents?.some(({ unseen }) => unseen));
   const [themePreference, setThemePreference] = useState<{ accountId?: string; theme: PersonalTheme }>(
     () => ({ theme: readPersonalTheme() }));
   const theme = themePreference.accountId === account?.id ? themePreference.theme : readPersonalTheme(account?.id);
@@ -1362,7 +1363,7 @@ function App() {
                 <span>Mes stats</span>
               </button>
               <button type="button" className="home-rewards-tile" aria-label="Médailles"
-                aria-description={unseenRewards ? "Nouvelles récompenses à consulter" : undefined} onClick={() => navigate("/recompenses")}>
+                aria-description={unseenRewards ? "Nouvelles médailles à consulter" : undefined} onClick={() => navigate("/recompenses")}>
                 <span>Médailles</span>{unseenRewards && <RewardDot />}
               </button>
               <button type="button" onClick={() => navigate("/joueurs")}>

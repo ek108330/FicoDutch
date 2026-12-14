@@ -16,11 +16,13 @@ La configuration standard est ouverte automatiquement le lundi. `TOURNAMENT_CONF
 
 Toute nouvelle édition hebdomadaire utilise le nouveau Standard pour l’ensemble de ses bots. Le serveur fixe l’identifiant `standard-v2` à l’ouverture. Une édition déjà ouverte conserve son moteur et le libellé de ses règles jusqu’à sa clôture, y compris si le serveur redémarre.
 
-La V3 s’applique aux nouvelles éditions hebdomadaires à partir de `2026-W51`. Les phases hebdomadaires commencent le lundi, le mercredi et le vendredi à minuit, heure de Paris. Les résultats définitifs occupent le dimanche et la tuile affiche le temps restant avant le tournoi suivant. La première ouverture V3 réinitialise une seule fois les anciens badges et leurs notifications. Les 28 nouveaux badges et le compteur de victoires apparaissent dans la page Récompenses.
+La V3 s’applique aux nouvelles éditions hebdomadaires à partir de `2026-W51`. Les phases hebdomadaires commencent le lundi, le mercredi et le vendredi à minuit, heure de Paris. Les résultats définitifs occupent le dimanche et la tuile affiche le temps restant avant le tournoi suivant. La première ouverture V3 réinitialise une seule fois les anciens badges et leurs notifications. Les 28 nouveaux badges et le compteur de victoires apparaissent dans la page Médailles.
 
-Les statistiques et récompenses classiques acquises en tournoi sont calculées dans la base où il est activé. Les compteurs de tournoi sont ajoutés aux statistiques personnelles du joueur.
+Les statistiques et médailles classiques acquises en tournoi sont calculées dans la base où il est activé. Les compteurs de tournoi sont ajoutés aux statistiques personnelles du joueur.
 
-La migration V4 efface une seule fois les anciens compteurs et déblocages propres aux tournois. Elle conserve les manches, les résultats, les médailles, les RN et les récompenses classiques. Les cinq nouvelles catégories démarrent à zéro et les gains de RN s’appliquent aux éditions publiques dont l’ouverture prévue est postérieure à la migration.
+Les notifications de tournoi sont suspendues via `shared/tournamentNotifications.ts`. Les compteurs, les gains et les mises à jour du classement restent actifs.
+
+La migration V4 efface une seule fois les anciens compteurs et déblocages propres aux tournois. Elle conserve les manches, les résultats, les RN, les médailles de podium et les médailles classiques. Les cinq nouvelles catégories démarrent à zéro et les gains de RN s’appliquent aux éditions publiques dont l’ouverture prévue est postérieure à la migration.
 
 La collection de tournoi propose quatre séries de sept badges et un compteur de victoires indépendant. Dès le premier titre, toute la tuile « Victoires » devient dorée et affiche une coupe entourée de feuilles sous le compteur.
 

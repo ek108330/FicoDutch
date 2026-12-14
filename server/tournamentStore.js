@@ -1,3 +1,4 @@
+const { tournamentNotifications } = require("../shared/tournamentNotifications.ts");
 const { randomUUID } = require("node:crypto");
 const { DEFAULT_BOT_DIFFICULTY, botDifficultyLabel } = require("../shared/botDifficulty.ts");
 const { getRoundResultView } = require("../client/src/game/hands.ts");
@@ -29,11 +30,12 @@ const executionFor = (config, phase, number) => config.offlinePilot && !config.o
 
 function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarFrom, allowedId, canSeeTrial = allowedId,
   offlineKey, offlineEdition, offlinePublicFrom, hasLocalIntake = () => false,
-  time = Date.now, onRewards = () => {}, onUpdate = () => {}, onRatings = () => {} }) {
+  notifications = tournamentNotifications, time = Date.now, onRewards = () => {}, onUpdate = () => {}, onRatings = () => {} }) {
   const warnedWeeks = new Set();
   let publishedWeek;
 
   async function addEvent(tx, week, id, key, kind, now, payload = {}) {
+    if (!notifications) return;
     await tx.query(`INSERT INTO tournament_events (tournament_id, account_id, event_key, kind, created_at, payload)
       VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, [week.id, id, key, kind, now, payload]);
   }
@@ -50,7 +52,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     const { total } = await one(tx, `INSERT INTO tournament_reward_totals (account_id, category, total) VALUES ($1, $2, 1)
       ON CONFLICT (account_id, category) DO UPDATE SET total = tournament_reward_totals.total + 1 RETURNING total`, [id, category]);
     const threshold = Number(total);
-    if (!newRewards[category]?.thresholds.includes(threshold)) return;
+    if (!notifications || !newRewards[category]?.thresholds.includes(threshold)) return;
     const badge = { category, threshold };
     await addEvent(tx, week, id, `badge:${category}:${total}`, "badge", now, badge);
     return badge;
@@ -272,6 +274,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     const created = await one(tx, `INSERT INTO weekly_tournaments (id, start_at, end_at, config)
       VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING *`, [window.id, window.boundaries[0], window.boundaries[3], config]);
     if (!created) return getWeek(tx, window.id, true);
+    if (!notifications) return created;
     if (published) {
       await tx.query(`INSERT INTO tournament_events (tournament_id, account_id, event_key, kind, created_at, payload)
         SELECT $1, id, 'open', 'open', $2, '{}' FROM accounts WHERE NOT is_demo_bot ON CONFLICT DO NOTHING`, [created.id, now]);
@@ -286,7 +289,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     for (const update of updates) {
       if (update.rewardUpdates?.updated.length) {
         invalidateRewardReads(db, update.rewardUpdates.updated, update.rewardUpdates.unlocked.length > 0);
-        onRewards(update.rewardUpdates);
+        if (notifications) onRewards(update.rewardUpdates);
       }
       onUpdate(update.accountId, update.id, update.status);
     }
@@ -367,9 +370,9 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
       total: Number(rewardRows.find((row) => row.account_id === account.id && row.category === category)?.total ?? 0),
       population: targets.map((threshold) => rewardRows.filter((row) => row.category === category && Number(row.total) >= threshold && allowedId(row.account_id)).length),
     }));
-    const events = await all(db, `SELECT tournament_id AS "tournamentId", event_key AS key, kind, payload, created_at AS at
+    const events = !notifications ? [] : await all(db, `SELECT tournament_id AS "tournamentId", event_key AS key, kind, payload, created_at AS at
       FROM tournament_events WHERE account_id = $1 AND viewed_at IS NULL AND kind <> 'badge' ORDER BY created_at DESC LIMIT 80`, [account.id]);
-    const rewardEvents = await all(db, `SELECT e.tournament_id AS "tournamentId", e.event_key AS key, e.kind, e.payload,
+    const rewardEvents = !notifications ? [] : await all(db, `SELECT e.tournament_id AS "tournamentId", e.event_key AS key, e.kind, e.payload,
       e.created_at AS at, e.viewed_at IS NULL AS unseen FROM tournament_events e JOIN weekly_tournaments w ON w.id = e.tournament_id
       WHERE e.account_id = $1 AND e.kind = 'badge' AND w.config->>'progressionV4' = 'true'
         AND e.payload->>'category' <> 'victories'`, [account.id]);
@@ -386,7 +389,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
       week: { id: latest.id, name: config.name, week: config.week, year: config.year, dates: config.boundaries, manual: !!config.manual,
         weeklyV3, resultsDay: sunday, progressionV4: !!config.progressionV4, offlinePilot: !!config.offlinePilot,
         ...(config.offlinePilot && { botSchedule: config.bots[currentPhase], serverRounds: config.onlineRounds?.[currentPhase] ?? [] }),
-        phase: eliminated && latest.status === "open" ? phase : currentPhase, status: latest.status,
+        globalPhase: currentPhase, phase: eliminated && latest.status === "open" ? phase : currentPhase, status: latest.status,
         rules: { version: config.ruleVersion, minimum: config.minimum, maximum: config.maximum, minimumPlayers: config.minimumPlayers,
           qualifications: config.qualifications, rescueHours: config.rescueHours, positionMaximum: config.positionMaximum,
           difficulty: config.difficulty === DEFAULT_BOT_DIFFICULTY ? "standard" : config.difficulty,

@@ -6,7 +6,7 @@ import { DEFAULT_BOT_DIFFICULTY, botDifficultyLabel } from "../../../shared/botD
 const optionKeys = Object.keys(labels) as HubOption[];
 const optionTips: Partial<Record<HubOption, string>> = {
   isAnonymous: "Des noms de personnalités sont attribués au hasard pendant la partie.",
-  isUnranked: "Manche d’entraînement sans effet sur le RN, les statistiques et les récompenses.",
+  isUnranked: "Manche d’entraînement sans effet sur le RN, les statistiques et les médailles.",
 };
 
 export default function HubOptionTiles({ options, hostHasAccount, label = "Options de partie", withRanking = false, id, hidden, disabled, onToggle }: {

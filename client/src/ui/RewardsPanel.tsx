@@ -102,7 +102,7 @@ export function RewardTierDialog({ collection, mark, onInspect, onClose, id }: {
             const label = `${collectionTierLabel(tier, thresholds)} · ${badge ? "Débloqué" : "Verrouillé"}`;
             return <button type="button" className="reward-hand-card" key={tier}
               style={{ "--hand-x": `${x}%`, "--hand-y": `${y}%`, "--hand-angle": `${angle}deg` } as CSSProperties}
-              aria-label={label} aria-pressed={selected === tier} aria-description={isNew ? "Nouvelle récompense" : undefined}
+              aria-label={label} aria-pressed={selected === tier} aria-description={isNew ? "Nouvelle médaille" : undefined}
               data-unseen-tier={mark && badge?.unseen ? tier : undefined} onClick={() => setSelected(tier)} title={label}>
               {isNew && <RewardDot />}
               <CollectibleCard icon={icon} threshold={target} tier={tier} locked={!badge} />
@@ -131,7 +131,7 @@ export function RewardCategoryTile({ collection, isOpen, unread, detailId, label
   const unlocked = badges.length > 0;
   return <button type="button" className="reward-tile reward-category" aria-label={name} aria-haspopup="dialog"
     aria-expanded={isOpen} aria-controls={isOpen ? detailId : undefined}
-    aria-description={`${collectionTierLabel(tier, thresholds)}${unlocked ? "" : " · Verrouillé"}${unread ? " · Nouvelles récompenses à consulter" : ""}`}
+    aria-description={`${collectionTierLabel(tier, thresholds)}${unlocked ? "" : " · Verrouillé"}${unread ? " · Nouvelles médailles à consulter" : ""}`}
     onClick={onOpen}>
     {unread && <RewardDot />}
     <CollectibleCard icon={icon} threshold={thresholds[tier]} tier={tier} locked={!unlocked} />
@@ -157,11 +157,11 @@ function RewardsGrid({ data, mark }: { data: Rewards; mark?: OwnRewards["mark"] 
 
   return <>
     <div className="reward-global">
-      <strong>{unlocked} / {totalBadges} récompenses débloquées</strong><strong>{percent} %</strong>
-      <progress aria-label="Progression globale des récompenses" value={unlocked} max={totalBadges} />
+      <strong>{unlocked} / {totalBadges} médailles débloquées</strong><strong>{percent} %</strong>
+      <progress aria-label="Progression globale des médailles" value={unlocked} max={totalBadges} />
     </div>
     {rows.map((row, index) => (
-        <div className="reward-grid" key={row[0]} role="group" aria-label={`Catégories de récompenses · rangée ${index + 1}`}>
+        <div className="reward-grid" key={row[0]} role="group" aria-label={`Catégories de médailles · rangée ${index + 1}`}>
           {row.map((category) => {
             const badges = byCategory.get(category)!;
             const { name } = categories[category];
@@ -199,11 +199,11 @@ export default function RewardsPanel({ id, own, standalone, children }: { id: st
 
   const data = own ? own.data : publicData;
   const message = own ? own.error : error;
-  return <><section className="archive-card rewards-panel" aria-label="Récompenses">
-    {!standalone && <h2>Récompenses</h2>}
+  return <><section className="archive-card rewards-panel" aria-label="Médailles">
+    {!standalone && <h2>Médailles</h2>}
     {message ? <div role="alert">
       <p>{message}</p>
       <button type="button" onClick={own ? own.refresh : () => retry((value) => value + 1)}>Réessayer</button>
-    </div> : data ? <RewardsGrid data={data} mark={own?.mark} /> : <p role="status">Chargement des récompenses…</p>}
+    </div> : data ? <RewardsGrid data={data} mark={own?.mark} /> : <p role="status">Chargement des médailles…</p>}
   </section>{children}</>;
 }

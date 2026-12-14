@@ -193,7 +193,7 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
         </a>}
         <h1><UserRound aria-hidden="true" /> {creating ? "Créer un compte" : "Connexion"}</h1>
         {forStats && <p>Connecte-toi pour retrouver tes statistiques personnelles.</p>}
-        {forRewards && <p>Connecte-toi pour retrouver tes récompenses.</p>}
+        {forRewards && <p>Connecte-toi pour retrouver tes médailles.</p>}
         <form onSubmit={submit} noValidate={creating} key={String(creating)}>
           {creating ? <>
             <div className="registration-field">

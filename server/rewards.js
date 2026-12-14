@@ -1,3 +1,4 @@
+const { tournamentNotifications } = require("../shared/tournamentNotifications.ts");
 const { categories, thresholds } = require("../shared/rewards.json");
 const { uuidPattern } = require("./accounts");
 const { createReadCache } = require("./readCache");
@@ -312,7 +313,7 @@ function createRewardStore(db) {
     return {
       counters: Object.fromEntries(Object.entries(result.counters).map(([category, total]) => [publicCategory(category), total])),
       population: counts,
-      badges: result.badges.map((row) => ({ ...badgeView(row, owner), ...(owner && { unseen: row.viewed_at === null }) })).filter(validReward),
+      badges: result.badges.map((row) => ({ ...badgeView(row, owner), ...(owner && { unseen: row.viewed_at === null && (tournamentNotifications || !row.match_id?.startsWith("tournoi:")) }) })).filter(validReward),
     };
   }
 
@@ -342,10 +343,10 @@ function mountRewardRoutes(app, store, readAccount, acceptsOrigin, notifyViewed)
   app.post("/api/account/rewards/seen", async (request, response) => {
     if (!request.headers.origin || !acceptsOrigin(request.headers.origin)) return response.sendStatus(403);
     const session = await readAccount(request.headers);
-    if (!session) return response.status(401).json({ error: "Connecte-toi pour consulter tes récompenses." });
+    if (!session) return response.status(401).json({ error: "Connecte-toi pour consulter tes médailles." });
     const badges = request.body?.badges;
     if (!Array.isArray(badges) || badges.length > tiers.length || !badges.every(validReward)) {
-      return response.status(400).json({ error: "Récompenses invalides." });
+      return response.status(400).json({ error: "Médailles invalides." });
     }
     const viewed = await store.markViewed(session.account.id, badges);
     if (viewed.length) notifyViewed(session.account.id, viewed);

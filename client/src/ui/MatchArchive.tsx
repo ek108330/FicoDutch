@@ -216,7 +216,7 @@ function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Naviga
       {match.lastRoundBots.map((group) => <BotDifficultyBadge key={group.engine} difficulty={group.engine}
         label={matchBotGroupLabel(group)} />)}
     </div>}
-    {match.scopeIncomplete && <p className="archive-note">Certaines récompenses et interactions des parties précédentes peuvent manquer dans ce bilan.</p>}
+    {match.scopeIncomplete && <p className="archive-note">Certaines médailles et interactions des parties précédentes peuvent manquer dans ce bilan.</p>}
     {match.partial && <p className="archive-note">Bilan partiel établi avec les dernières données reçues. Certaines actions et valeurs peuvent manquer.</p>}
     {activity && !!(activity.reactions || activity.penalties || activity.exchanges || activity.gifts) &&
       <section className="archive-card" aria-label={`Activité de la manche ${activity.round} interrompue`}>
@@ -225,7 +225,7 @@ function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Naviga
     </section>}
     <MatchRanking match={match} navigate={navigate} />
     {!!awarded.length && <section className="archive-card archive-individual" aria-labelledby="individual-title">
-      <h2 id="individual-title">Récompenses individuelles</h2>
+      <h2 id="individual-title">Médailles individuelles</h2>
       <ul className="archive-awards" role="list">{awarded.map(({ id, title, Icon, awards }) => (
         <li key={id}>
           <Icon size={16} aria-hidden="true" />
@@ -459,7 +459,7 @@ export function PublicProfile({ id, personal, viewerId, rewards, tournamentRewar
 export function RewardsScreen({ id, rewards, tournamentRewards, ...props }: RouteProps & {
   id: string; rewards: OwnRewards; tournamentRewards?: TournamentRewardsProps;
 }) {
-  return <ArchiveFrame title="Récompenses" compactHeader {...props}>
+  return <ArchiveFrame title="Médailles" compactHeader {...props}>
     <RewardsPanel id={id} own={rewards} standalone>
       {tournamentRewards && <TournamentRewards {...tournamentRewards} />}
     </RewardsPanel>

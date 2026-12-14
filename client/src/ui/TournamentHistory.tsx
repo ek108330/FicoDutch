@@ -12,7 +12,7 @@ type DetailProps = { detail?: string; onToggle: (id: string) => void };
 
 export function TournamentRounds({ data, detail, onToggle }: { data: TournamentData } & DetailProps) {
   const attempts = data.attempts.toReversed();
-  return <section className="tournament-panel tournament-log">
+  return <section className="tournament-panel tournament-rounds-panel">
     <div className="tournament-section-heading"><h2>Mes manches · {phaseNames[data.player.phase]}</h2>
       <small>{data.player.count}/{data.week.rules.maximum} comptabilisées</small></div>
     {!attempts.length ? <p>Aucune manche jouée pour cette phase.</p> : <div className="tournament-table-scroll">

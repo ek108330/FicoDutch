@@ -1,3 +1,4 @@
+import { tournamentNotifications } from "../../../shared/tournamentNotifications";
 import { useContext, useEffect, useState } from "react";
 import { Check, ChevronRight, LockKeyhole, Play, Trophy, X } from "lucide-react";
 import { phaseNames, type TournamentData, type TournamentSnapshot } from "../network/tournamentApi";
@@ -34,16 +35,18 @@ export function TournamentCountdown({ until, now, opening = false }: { until: nu
   return <span>{hours >= 24 ? `${Math.floor(hours / 24)} j ${hours % 24} h` : hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`}</span>;
 }
 
-export function TournamentPhases({ week }: { week: TournamentData["week"] }) {
+export function TournamentPhases({ week, player }: Pick<TournamentData, "week" | "player">) {
+  const phase = week.globalPhase ?? week.phase;
+  const eliminated = player.registered && ["eliminated", "unranked"].includes(player.status);
   return <ol className="tournament-phases" aria-label="Phases du tournoi">
     {["Quarts", "Demies", "Finale"].map((name, index) => {
-      const state = week.status === "cancelled" ? index === 0 ? "cancelled" : "locked"
-        : index < week.phase || week.status === "finished" ? "done" : index === week.phase ? "active" : "locked";
-      const Icon = state === "done" ? Check : state === "active" ? Play : state === "cancelled" ? X : LockKeyhole;
+      const state = eliminated && player.phase === index ? "eliminated" : week.status === "cancelled" ? index === 0 ? "cancelled" : "locked"
+        : index < phase || week.status === "finished" ? "done" : index === phase ? "active" : "locked";
+      const Icon = state === "done" ? Check : state === "active" ? Play : state === "cancelled" || state === "eliminated" ? X : LockKeyhole;
       return <li key={name} data-phase-state={state} aria-current={state === "active" ? "step" : undefined}>
         <strong>{name}</strong>
         <Icon size={13} aria-hidden="true" />
-        <span className="sr-only">{state === "done" ? "Terminée" : state === "active" ? "En cours" : state === "cancelled" ? "Annulée" : "Verrouillée"}</span>
+        <span className="sr-only">{state === "done" ? "Terminée" : state === "active" ? "En cours" : state === "eliminated" ? "Éliminé" : state === "cancelled" ? "Annulée" : "Verrouillée"}</span>
       </li>;
     })}
   </ol>;
@@ -126,7 +129,7 @@ export function TournamentHomeTile({ snapshot, pending, asGuest, offline, onOpen
     <Trophy size={20} aria-hidden="true" />
     <span><strong>{week.name}</strong><small>{phaseNames[player.phase]} {offline ? "· Hors ligne" : week.status === "open" && !personal &&
       <>· <TournamentCountdown until={week.dates[week.phase + 1]} now={now} /></>}</small></span>
-    {data.events.length ? <span className="tournament-notification-count" aria-label={`${data.events.length} notifications`}>{data.events.length}</span>
+    {tournamentNotifications && data.events.length ? <span className="tournament-notification-count" aria-label={`${data.events.length} notifications`}>{data.events.length}</span>
       : <ChevronRight size={17} aria-hidden="true" />}
     {!personal && <span className="tournament-home-phases">
       {phaseNames.map((phase, index) => <span key={phase} data-current={week.status === "open" && week.phase === index}>{phase}</span>)}

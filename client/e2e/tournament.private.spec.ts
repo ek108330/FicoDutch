@@ -15,11 +15,12 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await expect(tile).toContainText("Non inscrit");
   await page.screenshot({ path: testInfo.outputPath("tournoi-accueil-mobile.png") });
   await tile.click();
-  const start = page.getByRole("button", { name: "Jouer la manche 1", exact: true });
+  const start = page.getByRole("button", { name: "Lancer la manche suivante, n°1/" });
   await expect(start).toBeEnabled();
-  const nextTile = page.getByRole("region", { name: "Prochaine manche" });
+  await expect(start).toContainText("Lancer la manche suivante");
+  await expect(page.locator(".tournament-notices")).toHaveCount(0);
   const nav = page.getByRole("navigation", { name: "Détails du tournoi" });
-  expect((await nextTile.boundingBox())!.y + (await nextTile.boundingBox())!.height).toBeLessThan((await nav.boundingBox())!.y);
+  expect((await start.boundingBox())!.y + (await start.boundingBox())!.height).toBeLessThan((await nav.boundingBox())!.y);
   await expect(page.getByRole("button", { name: "Autoriser le jeu en ligne", exact: true })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Phases du tournoi" })).toContainText("Verrouillée");
   const checkFit = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -60,7 +61,7 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await page.screenshot({ path: testInfo.outputPath("tournoi-resultat-mobile.png") });
   const nativeBack = () => page.evaluate(() => window.dispatchEvent(new Event("ficodutch:back", { cancelable: true })));
   await nativeBack();
-  await expect(page.getByRole("button", { name: "Jouer la manche 2" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Lancer la manche suivante, n°2/" })).toBeEnabled();
   await page.getByRole("button", { name: "Mes manches" }).click();
   const log = page.getByRole("table", { name: "Historique des manches" });
   await expect(log.locator("tbody")).toHaveCount(1);
@@ -73,7 +74,7 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await expect(log).toBeVisible();
   await nativeBack();
   await expect(start).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Jouer la manche 2" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lancer la manche suivante, n°2/" })).toBeVisible();
   const history = page.getByRole("button", { name: "Historique" });
   await history.click();
   const originalHistory = await page.evaluate(() => window.history.length);
@@ -104,13 +105,13 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await expect(tile.locator(".tournament-home-rank")).toContainText("Provisoire");
   await expect(tile.locator(".tournament-home-meter")).toHaveAttribute("aria-valuenow", "1");
   await page.getByRole("button", { name: "Médailles", exact: true }).click();
-  await expect(page.getByText("0 / 28 récompenses débloquées")).toBeVisible();
+  await expect(page.getByText("0 / 28 médailles débloquées")).toBeVisible();
   await page.getByRole("button", { name: /Podiums/ }).click();
   await expect(page.getByRole("group", { name: "Sept paliers" }).getByRole("button")).toHaveCount(7);
   await page.screenshot({ path: testInfo.outputPath("tournoi-badges-mobile.png") });
   await nativeBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByText("0 / 28 récompenses débloquées")).toBeVisible();
+  await expect(page.getByText("0 / 28 médailles débloquées")).toBeVisible();
   await nativeBack();
   await tile.click();
   await page.getByRole("button", { name: "Règlement" }).click();
@@ -126,7 +127,7 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await page.screenshot({ path: testInfo.outputPath("retour-reglement-mobile.png"), scale: "css" });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goBack();
-  await expect(page.getByRole("button", { name: "Jouer la manche 2" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lancer la manche suivante, n°2/" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("retour-tournoi-ordinateur.png"), scale: "css" });
   await page.goBack();
   await expect(tile).toBeVisible();
@@ -164,6 +165,32 @@ test("l’accueil sépare le rang du quota et affiche la progression vers dix ma
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await tile.screenshot({ path: testInfo.outputPath(`accueil-tournoi-${played}-manches.png`), scale: "css" });
   }
+});
+
+test("les vingt manches remplacent le lancement et le repêchage rétablit les phases", async ({ page, baseURL }, testInfo) => {
+  await page.context().addCookies([cookie(baseURL!, "t")]);
+  let complete = true;
+  await page.route("**/api/tournament", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    Object.assign(data.week, { phase: 1, globalPhase: 1 });
+    Object.assign(data.player, { phase: 1, count: complete ? 20 : 0, registered: true, eligible: complete,
+      status: complete ? "maximum" : "rescued", canWithdraw: false });
+    data.ranking = [];
+    data.next = complete ? null : { number: 1, bots: 1, execution: "server" };
+    await route.fulfill({ response, json: data });
+  });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/tournoi");
+  await expect(page.locator(".tournament-complete")).toHaveText("20/20 manches jouées");
+  await expect(page.locator(".tournament-next")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("compact-20.png"), scale: "css" });
+  complete = false;
+  await page.reload();
+  await expect(page.locator(".tournament-complete")).toHaveCount(0);
+  await expect(page.locator(".tournament-next")).toContainText("n°1/20");
+  await expect(page.locator('[data-phase-state="done"]')).toContainText("Quarts");
+  await expect(page.locator('[data-phase-state="active"]')).toContainText("Demies");
 });
 
 test("le tournoi et ses événements sont cachés aux invités et comptes hors liste", async ({ page, baseURL }) => {
@@ -211,7 +238,7 @@ test("TestPC peut lancer les quarts, tandis que la demi-finale attend son annonc
   await page.getByRole("button", { name: "Ouvrir le tournoi hebdomadaire" }).click();
   await expect(page.getByText("Clôture à annoncer")).toBeVisible();
   await expect(page.getByRole("list", { name: "Phases du tournoi" }).locator("li").nth(1)).toContainText("Verrouillée");
-  const start = page.getByRole("button", { name: "Jouer la manche 1", exact: true });
+  const start = page.getByRole("button", { name: "Lancer la manche suivante, n°1/" });
   await expect(start).toBeEnabled();
   await page.screenshot({ path: testInfo.outputPath("testpc-quarts-ouverts-demifinale-verrouillee.png") });
   await start.click();
@@ -240,7 +267,7 @@ test.describe("édition mobile du tournoi", () => {
     await expect(result.getByRole("heading", { name: "Score du tournoi" })).toHaveCSS("color", "rgb(255, 223, 145)");
     await expect(result).toHaveCSS("background-color", "rgb(28, 73, 55)");
     await expect(page.getByRole("region", { name: "Détail de la manche" }).getByRole("region", { name: /Main de/ })).toHaveCount(4);
-    await expect(page.locator(".round-reward-banner")).toBeVisible();
+    await expect(page.locator(".round-reward-banner")).toHaveCount(0);
     await expect(page.locator(".reward-toast")).toHaveCount(0);
     await expect(result).toContainText("12,00 pts");
     await expect(result).toContainText("Top 10");
@@ -278,8 +305,8 @@ test.describe("édition mobile du tournoi", () => {
     await page.getByRole("button", { name: "Retour au tournoi", exact: true }).click();
     await expect(page.getByRole("region", { name: "Résultat de phase" })).toContainText("Qualifié");
     await expect(page.getByRole("region", { name: "Résultat de phase" })).toContainText("Demi-finale");
-    await expect(page.getByRole("button", { name: "Jouer la manche 14" })).toBeEnabled();
-    await expect(page.locator(".tournament-next")).toContainText("4 bots");
+    await expect(page.getByRole("button", { name: "Lancer la manche suivante, n°14/" })).toBeEnabled();
+    await expect(page.locator(".tournament-next .tournament-bots")).toHaveText("4");
     await page.screenshot({ path: testInfo.outputPath("01-02-tournoi-et-prochaine-manche.png"), scale: "css" });
     await expect(page.getByRole("table", { name: "Classement", exact: true })).toContainText("Places qualificatives");
     await expect(page.locator('.tournament-ranks [data-me="true"]')).toContainText("Kevin");
@@ -287,6 +314,8 @@ test.describe("édition mobile du tournoi", () => {
     await page.getByRole("button", { name: "Mes manches" }).click();
     const tableLog = page.getByRole("table", { name: "Historique des manches" });
     await expect(tableLog.locator("tbody")).toHaveCount(13);
+    await expect(tableLog.locator(".tournament-round-row").first()).toHaveCSS("height", "24px");
+    await page.screenshot({ path: testInfo.outputPath("compact-manches.png"), scale: "css" });
     const row = tableLog.getByRole("row").filter({ has: page.getByRole("button", { name: /Détail de la manche 13/ }) });
     const status = row.getByText("Terminée", { exact: true });
     await status.scrollIntoViewIfNeeded();
@@ -314,7 +343,7 @@ test.describe("édition mobile du tournoi", () => {
       await expect(page.locator(".tournament-page")).toHaveAttribute("data-theme", theme);
       await expect.poll(fit).toEqual([0, 0]);
     }
-    await page.getByRole("button", { name: "Jouer la manche 14" }).click();
+    await page.getByRole("button", { name: "Lancer la manche suivante, n°14/" }).click();
     await expect(table.locator(".table-player")).toHaveCount(5);
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Abandonner", exact: true }).click();
@@ -330,9 +359,10 @@ test.describe("édition mobile du tournoi", () => {
     const outcome = page.getByRole("region", { name: "Résultat de phase" });
     await expect(outcome).toContainText("Éliminé");
     await expect(outcome).toContainText("Quarts");
-    await expect(page.getByRole("list", { name: "Phases du tournoi" })).toHaveCount(0);
+    await expect(page.locator('.tournament-phases [data-phase-state="eliminated"]')).toContainText("Quarts");
+    await expect(page.locator('.tournament-phases [aria-current="step"]')).toContainText("Demies");
     await expect(page.getByRole("table", { name: "Classement", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Jouer la manche/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Lancer la manche/ })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("07-bilan-elimination.png"), scale: "css" });
   });
 
@@ -366,7 +396,7 @@ test.describe("édition mobile du tournoi", () => {
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText("Désisté", { exact: true })).toBeVisible();
     await expect(withdraw).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Jouer la manche/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Lancer la manche/ })).toHaveCount(0);
     expect((await page.request.post("/api/tournament/withdraw", { headers: { Origin: baseURL! } })).status()).toBe(409);
     await expect(page).toHaveURL("/tournoi");
     await page.setViewportSize({ width: 360, height: 780 });
@@ -391,8 +421,9 @@ test.describe("édition V3 du tournoi", () => {
     await expect(wins).toContainText("0");
     await expect(wins).not.toHaveAttribute("data-gold");
     await expect(wins.locator(".tournament-wins-cup")).toHaveCount(0);
-    await expect(collection).toContainText("4 / 28 récompenses débloquées");
-    await expect(rounds).toHaveAttribute("aria-description", /Argent · 25.*Nouvelles/);
+    await expect(collection).toContainText("4 / 28 médailles débloquées");
+    await expect(rounds).toHaveAttribute("aria-description", /Argent · 25/);
+    await expect(rounds).not.toHaveAttribute("aria-description", /Nouvelles/);
     await expect(collection.getByRole("button", { name: "Podiums" })).toHaveAttribute("aria-description", /Verrouillé/);
     for (const [name, icon] of [
       ["Manche de tournois", "clipboard-list"], ["Demi-finale", "flag-triangle-right"],
@@ -545,7 +576,7 @@ test.describe("ouverture publique du tournoi", () => {
       await expect(tournament).toBeVisible({ timeout: 12_000 });
       await page.setViewportSize({ width: 360, height: 780 });
       await tournament.click();
-      const next = page.getByRole("button", { name: "Jouer la manche 1", exact: true });
+      const next = page.getByRole("button", { name: "Lancer la manche suivante, n°1/" });
       await expect(next).toBeEnabled();
       const overview = await (await page.request.get("/api/tournament")).json();
       expect(overview.week.id).toBe("2026-W51");

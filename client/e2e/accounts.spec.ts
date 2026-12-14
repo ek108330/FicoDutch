@@ -324,7 +324,7 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
       } } });
     });
     await page.reload();
-    const rewards = page.getByRole("region", { name: "Récompenses individuelles" }).getByRole("listitem");
+    const rewards = page.getByRole("region", { name: "Médailles individuelles" }).getByRole("listitem");
     await expect(rewards.filter({ hasText: "Mr. Roinoir" })).toHaveText(/Mr. Roinoir\s*:\s*.+ & .+ avec 2 rois noirs\./);
     await expect(rewards.filter({ hasText: "Cible dans le dos" })).toHaveText(/Cible dans le dos\s*:\s*.+ & .+ ont chacun subi 3 actions de 2 adversaires\./);
     const interactions = page.getByRole("region", { name: "Interactions et rivalités" });
@@ -689,7 +689,7 @@ test("une série de deux défausses du même joueur valide Duo et crédite les d
     await drawDeck(guest).click();
     await discardDrawn(guest);
 
-    const unlocked = guest.getByRole("status", { name: "Récompenses débloquées", exact: true });
+    const unlocked = guest.getByRole("status", { name: "Médailles débloquées", exact: true });
     await expect(unlocked).toContainText("Duo");
     await expect(unlocked).toContainText("Cartes défaussées");
     await guest.screenshot({ path: testInfo.outputPath("duo-debloque-et-cartes-defaussees.png") });
@@ -705,28 +705,33 @@ test("une série de deux défausses du même joueur valide Duo et crédite les d
   } finally { await guest.close(); }
 });
 
-test("les barres de progression des récompenses restent alignées et les compteurs sur une ligne", async ({ page }, testInfo) => {
+test("les barres de progression des médailles restent alignées et les compteurs sur une ligne", async ({ page }, testInfo) => {
   const categories = Object.keys(rewardDefinitions.categories);
   const tierCounts: Record<string, number> = { duo: 5, discards: 6, exchanges: 7 };
   const unlockedAt = Date.UTC(2026, 11, 10, 12);
   const badges = categories.flatMap((category) =>
     Array.from({ length: tierCounts[category] ?? 1 }, (_, tier) => ({ category, tier, historical: true, unlockedAt })));
-  await page.route("**/api/players/*/rewards", (route) => route.fulfill({ json: {
+  const rewards = {
     badges, population: { magnet: [1] }, counters: {
       ...Object.fromEntries(categories.map((category) => [category, 1])), duo: 1200, discards: 9999, exchanges: 5000,
     },
-  } }));
+  };
+  await page.route("**/api/players/*/rewards", (route) => route.fulfill({ json: rewards }));
+  await page.route("**/api/account/summary", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), rewards } });
+  });
   await page.setViewportSize({ width: 320, height: 568 });
   await signIn(page, "FormatBadges", true);
   await page.getByRole("button", { name: "Médailles", exact: true }).click();
-  const panel = page.getByRole("region", { name: "Récompenses", exact: true });
+  const panel = page.getByRole("region", { name: "Médailles", exact: true });
   const duo = panel.getByRole("button", { name: "Duo", exact: true });
   const penalty = panel.getByRole("button", { name: "Pénalité", exact: true });
   await expect(panel.getByRole("button")).toHaveCount(15);
   const icons = panel.locator(".reward-category .reward-card use");
   await expect(icons).toHaveCount(15);
   expect(await icons.evaluateAll((elements) => elements.map((element) => element.getAttribute("href"))))
-    .toEqual(categories.map((category) => expect.stringMatching(new RegExp(`/reward-icons(?:-[\\w-]+)?\\.svg#${category}$`))));
+    .toEqual(categories.map((category) => expect.stringMatching(new RegExp(`/reward-icons(?:-[\\w-]+)?\\.svg(?:\\?no-inline)?#${category}$`))));
   await expect.poll(() => icons.evaluateAll((elements) =>
     elements.filter((element) => (element as SVGUseElement).getBBox().width > 0).length)).toBe(15);
   await expect(penalty).toBeVisible();
@@ -771,17 +776,17 @@ test("les barres de progression des récompenses restent alignées et les compte
   await penalty.click();
   const penaltyDetails = page.getByRole("dialog", { name: "Pénalité", exact: true });
   await expect(penaltyDetails.locator(".reward-card use")).toHaveCount(8);
-  await expect(penaltyDetails.locator(".reward-featured use")).toHaveAttribute("href", /\/reward-icons(?:-[\w-]+)?\.svg#magnet$/);
+  await expect(penaltyDetails.locator(".reward-featured use")).toHaveAttribute("href", /\/reward-icons(?:-[\w-]+)?\.svg(?:\?no-inline)?#magnet$/);
   await page.screenshot({ path: testInfo.outputPath("recompense-penalite-mobile.png") });
 });
 
-test("les récompenses débloquées en jeu se synchronisent entre appareils et profils", async ({ page: host, browser, baseURL }, testInfo) => {
+test("les médailles débloquées en jeu se synchronisent entre appareils et profils", async ({ page: host, browser, baseURL }, testInfo) => {
   test.setTimeout(95_000);
   const guest = await browser.newPage({ baseURL });
   const mobile = await browser.newPage({ baseURL, viewport: { width: 360, height: 640 } });
   const viewer = await browser.newPage({ baseURL });
   const rewardHome = (page: Page) => page.getByRole("button", { name: "Médailles", exact: true });
-  const panel = (page: Page) => page.getByRole("region", { name: "Récompenses", exact: true });
+  const panel = (page: Page) => page.getByRole("region", { name: "Médailles", exact: true });
   const dot = ".reward-dot";
   const category = (page: Page, name: string) => panel(page).getByRole("button", { name, exact: true });
   const scores = host.getByRole("table", { name: "Classement cumulé" });
@@ -817,10 +822,10 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
       .toHaveText(["Mes stats", "Médailles", "Classement", "Thèmes"]);
     await expect(rewardHome(mobile).locator(dot)).toHaveCount(0);
     await rewardHome(mobile).click();
-    await expect(panel(mobile).getByRole("progressbar", { name: "Progression globale des récompenses" })).toHaveAttribute("max", "105");
-    await expect(panel(mobile)).toContainText("0 / 105 récompenses débloquées");
+    await expect(panel(mobile).getByRole("progressbar", { name: "Progression globale des médailles" })).toHaveAttribute("max", "105");
+    await expect(panel(mobile)).toContainText("0 / 105 médailles débloquées");
     for (const index of [1, 2, 3]) {
-      const tiles = panel(mobile).getByRole("group", { name: `Catégories de récompenses · rangée ${index}` }).getByRole("button");
+      const tiles = panel(mobile).getByRole("group", { name: `Catégories de médailles · rangée ${index}` }).getByRole("button");
       await expect(tiles).toHaveCount(5);
       await expect(tiles.getByText("Verrouillé", { exact: true })).toHaveCount(0);
       await expect(tiles.getByRole("img", { name: /joueur/ })).toHaveCount(0);
@@ -836,7 +841,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
       }
     }
     const newRewards = ["Collectionneur", "Duo", "Domination", "Invincible", "Pénalité"];
-    const newRows = (page: Page) => panel(page).getByRole("group", { name: "Catégories de récompenses · rangée 3" });
+    const newRows = (page: Page) => panel(page).getByRole("group", { name: "Catégories de médailles · rangée 3" });
     for (const [index, title] of newRewards.entries()) {
       await expect(newRows(mobile).getByRole("button").nth(index)).toHaveAccessibleName(title);
     }
@@ -859,7 +864,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await expect(game(host)).toBeEnabled();
     await game(host).click();
     await expectLocalTurn(guest, 25_000);
-    await expect(host.getByRole("status", { name: "Récompense débloquée" })).toHaveCount(0);
+    await expect(host.getByRole("status", { name: "Médaille débloquée" })).toHaveCount(0);
     await drawDeck(guest).click();
     await guest.getByRole("button", { name: "Annoncer Dutch en fin de tour" }).click();
     await discardDrawn(guest);
@@ -867,7 +872,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await drawDeck(host).click();
     await discardDrawn(host);
     await expect(scores).toBeVisible({ timeout: 15_000 });
-    const roundRewards = (page: Page) => page.getByRole("status", { name: "Récompenses débloquées", exact: true });
+    const roundRewards = (page: Page) => page.getByRole("status", { name: "Médailles débloquées", exact: true });
     const banner = roundRewards(host);
     await expect(banner.getByRole("listitem")).toHaveCount(6);
     await expect(banner).toContainText("Domination");
@@ -898,7 +903,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await expect(rewardHome(mobile).locator(dot)).toBeVisible();
     await mobile.screenshot({ path: testInfo.outputPath("accueil-recompenses-pastille.png") });
     await rewardHome(mobile).click();
-    await expect(panel(mobile)).toContainText("6 / 105 récompenses débloquées");
+    await expect(panel(mobile)).toContainText("6 / 105 médailles débloquées");
     await expect(category(mobile, "Victoires").getByText("Bronze", { exact: true })).toHaveCount(0);
     await mobile.screenshot({ path: testInfo.outputPath("recompenses-grille-mobile.png") });
     await expect(category(mobile, "Victoires").locator(dot)).toBeVisible();
@@ -966,7 +971,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await expect(counter).toHaveCount(0);
 
     await viewer.goto(`/joueurs/${account.id}`);
-    await expect(panel(viewer)).toContainText("6 / 105 récompenses débloquées");
+    await expect(panel(viewer)).toContainText("6 / 105 médailles débloquées");
     await expect(newRows(viewer).getByRole("button")).toHaveCount(5);
     await expect(panel(viewer).locator(dot)).toHaveCount(0);
     expect(await panel(viewer).evaluate((element) => element.nextElementSibling?.querySelector("h2")?.textContent))
@@ -1009,7 +1014,7 @@ test("les récompenses débloquées en jeu se synchronisent entre appareils et p
     await expect(host.getByRole("region", { name: "Distribution des cartes" })).toBeVisible();
     await expect(banner).toHaveCount(0);
     await host.goto("/recompenses");
-    await expect(panel(host)).toContainText("6 / 105 récompenses débloquées");
+    await expect(panel(host)).toContainText("6 / 105 médailles débloquées");
     await expect(panel(host).locator(dot)).toHaveCount(0);
   } finally {
     await Promise.all([guest.close(), mobile.close(), viewer.close()]);
@@ -2355,7 +2360,7 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
   }
 });
 
-test("les manches non classées s’annoncent à chaque départ et restent hors des récompenses et du bilan", async ({ page: host, browser, baseURL }, testInfo) => {
+test("les manches non classées s’annoncent à chaque départ et restent hors des médailles et du bilan", async ({ page: host, browser, baseURL }, testInfo) => {
   test.setTimeout(145_000);
   const guest = await browser.newPage({ baseURL, viewport: { width: 1280, height: 800 } });
   const api = "http://127.0.0.1:15301/api";
@@ -2496,7 +2501,7 @@ test("l’interruption d’une manche conserve une réaction et une pénalité s
       await expect(page.getByText("1 manche", { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Classement officiel" })).toHaveCount(0);
       await expect(page.getByRole("region", { name: "Activité de la manche 1 interrompue" })).toContainText("1 réaction valide · 1 pénalité");
-      const rewards = page.getByRole("region", { name: "Récompenses individuelles" }).getByRole("listitem");
+      const rewards = page.getByRole("region", { name: "Médailles individuelles" }).getByRole("listitem");
       await expect(rewards.filter({ hasText: "Le défausseur" })).toContainText("BobbyPartie");
       await expect(rewards.filter({ hasText: "Le boulet" }))
         .toContainText(/AlicePartie avec 1 erreur pour \d+ points?\./);
@@ -2544,7 +2549,7 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   ]);
   expect(back!.x + back!.width).toBeLessThan(title!.x);
   expect(back!.y + back!.height / 2).toBeCloseTo(title!.y + title!.height / 2, 0);
-  const individual = page.getByRole("region", { name: "Récompenses individuelles" });
+  const individual = page.getByRole("region", { name: "Médailles individuelles" });
   await expect(individual.getByRole("listitem")).toHaveText(["Le boulet : Alice avec 3 erreurs pour 18 points."]);
   const botSummary = page.getByRole("group", { name: "Difficultés des bots" });
   await expect(botSummary.locator(".bot-difficulty-badge")).toHaveText(["1 bot standard", "2 bots experts"]);

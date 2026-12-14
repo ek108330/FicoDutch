@@ -56,17 +56,17 @@ export function CollectibleCard({ icon, threshold, tier, locked }: { icon: strin
 }
 
 export function RewardUnlocked({ badge }: { badge: RewardBadge }) {
-  return <aside className="reward-toast" role="status" aria-label="Récompense débloquée">
+  return <aside className="reward-toast" role="status" aria-label="Médaille débloquée">
     <RewardCard category={badge.category} tier={badge.tier} />
     <div>
-      <strong>Récompense débloquée</strong>
+      <strong>Médaille débloquée</strong>
       <span>{categories[badge.category].name} · {tierLabel(badge)}</span>
     </div>
   </aside>;
 }
 
 export function RoundRewards({ badges, tournamentBadge }: { badges: RewardBadge[]; tournamentBadge?: TournamentBadge }) {
-  const title = badges.length + Number(!!tournamentBadge) === 1 ? "Récompense débloquée" : "Récompenses débloquées";
+  const title = badges.length + Number(!!tournamentBadge) === 1 ? "Médaille débloquée" : "Médailles débloquées";
   const ordered = [...badges].sort((a, b) => ids.indexOf(a.category) - ids.indexOf(b.category) || a.tier - b.tier);
   const tournament = tournamentBadge?.category === "rounds" ? tournamentRewards.rounds : undefined;
   const tournamentTier = tournamentBadge && tournament ? tournament.thresholds.indexOf(tournamentBadge.threshold) : -1;
