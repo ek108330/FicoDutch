@@ -22,7 +22,7 @@ export type Command = { roundNumber: number; clockVersion: number } & (
   { type: "turn-action"; turnNumber: unknown; action: unknown }
 );
 type RoundRow = { status: string; id: string; phase: 0 | 1 | 2; number: number; version: number;
-  account_id: string; disconnected_at: number | string | null; state?: SavedGame };
+  account_id: string; disconnected_at: number | string | null; manual_paused_at?: number | string | null; state?: SavedGame };
 
 export function createGame(account: { id: string; name: string }, number: number, bots: number,
   config: EngineConfig, at: number, random: () => number, botId: (index: number) => string, seed?: string): SavedGame {
@@ -94,7 +94,8 @@ export function roundView(row: RoundRow, now: number) {
   const { state, account_id: accountId } = row;
   const members = state.game.players.map(({ id, pseudo, isBot }) =>
     ({ id, pseudo, isBot, connected: true, connectionVersion: 1, isHost: false, ...(isBot ? {} : { accountId }) }));
+  const manualPausedAt = row.manual_paused_at == null ? null : Number(row.manual_paused_at);
   const pausedAt = row.disconnected_at === null ? null : Number(row.disconnected_at);
-  const view = projectRound(state.game, accountId, pausedAt ?? now, state.game.phaseDeadline ?? now, state.clock);
-  return { id: row.id, phase: row.phase, number: row.number, version: row.version, members, view, pausedAt };
+  const view = projectRound(state.game, accountId, manualPausedAt ?? pausedAt ?? now, state.game.phaseDeadline ?? now, state.clock);
+  return { id: row.id, phase: row.phase, number: row.number, version: row.version, members, view, pausedAt, manualPausedAt };
 }

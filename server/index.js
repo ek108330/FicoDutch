@@ -920,6 +920,7 @@ io.on("connection", (socket) => {
     if (typeof acknowledge === "function") acknowledge();
   });
 
+  const { manualDiagnosticsAccountId } = require("../shared/manualDiagnostics.ts");
   let latestCardBlockReport = -Infinity;
   onEvent("hub:card-blocked", (request, acknowledge) => {
     if (typeof acknowledge !== "function") return;
@@ -928,6 +929,7 @@ io.on("connection", (socket) => {
     if (!current || current.hub.id !== request?.hubId || !current.hub.gameStarted || current.hub.gameFinished ||
         now - latestCardBlockReport < 3_000) return acknowledge(false);
     const { hub, player } = current;
+    if (accountIdentity(socket)?.id !== manualDiagnosticsAccountId || player.accountId !== manualDiagnosticsAccountId) return acknowledge(false);
     const observed = readCardBlockReport(hub, request);
     if (!observed) return acknowledge(false);
 

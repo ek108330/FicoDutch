@@ -1,3 +1,4 @@
+const { manualDiagnosticsAccountId } = require("../shared/manualDiagnostics.ts");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { uuidPattern } = require("./accounts");
@@ -128,7 +129,7 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
         if (dueAt === null || Number(dueAt) <= now) await store.updateAttempt(id, accountId, null, "tick");
       }
       const [next] = await store.due();
-      if (next) timer = setTimeout(scan, Math.max(12, Number(next.due_at) - Date.now())).unref();
+      if (next) timer = setTimeout(scan, Math.min(2_147_483_647, Math.max(12, Number(next.due_at) - Date.now()))).unref();
     } catch (error) {
       console.error("Horloge des tournois indisponible", error.code ?? error.name);
       timer = setTimeout(scan, 1_000).unref();
@@ -238,6 +239,32 @@ async function mountTournaments(app, io, db, options, { readAccount, acceptsOrig
       if (!current) return acknowledge(null);
       try { acknowledge(await availability(current.id) ?? null); }
       catch { acknowledge(null); }
+    });
+    socket.on("tournament:pause", async (payload, acknowledge) => {
+      if (typeof acknowledge !== "function") return;
+      const current = sessionAccount(socket);
+      if (!current || typeof payload?.id !== "string" || !uuidPattern.test(payload.id) ||
+        typeof payload.paused !== "boolean") return acknowledge(false);
+      try { acknowledge(!!(await store.updateAttempt(payload.id, current.id, null, payload.paused ? "pause" : "unpause"))?.accepted); }
+      catch { acknowledge(false); }
+    });
+    let lastReport = -Infinity;
+    socket.on("tournament:card-blocked", async (payload, acknowledge) => {
+      if (typeof acknowledge !== "function") return;
+      const current = sessionAccount(socket);
+      if (current?.id !== manualDiagnosticsAccountId || typeof payload?.hubId !== "string" ||
+        !uuidPattern.test(payload.hubId) || Date.now() - lastReport < 3000) return acknowledge(false);
+      lastReport = Date.now();
+      try {
+        const round = await store.readActive(current.id);
+        const local = !round && await store.hasLocalPermit(payload.hubId, current.id);
+        if (!local && round?.id !== payload.hubId) return acknowledge(false);
+        console.info("[tournament:card-blocked]", JSON.stringify({
+          id: payload.hubId, local, version: round?.version,
+          turn: round?.view.turn?.number ?? (Number.isSafeInteger(payload.turn) ? payload.turn : undefined),
+        }));
+        acknowledge(true);
+      } catch { acknowledge(false); }
     });
     socket.on("tournament:action", async (payload, acknowledge) => {
       const current = sessionAccount(socket);

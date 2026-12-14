@@ -40,10 +40,35 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   const api = await page.request.get("/api/tournament");
   const { active } = await api.json() as { active: string };
   expect(active).toBeTruthy();
+  for (const [key, allowed] of [["k", true], ["t", false], ["", false]] as const) {
+    const peer = io(baseURL!, { forceNew: true, transports: ["websocket"],
+      extraHeaders: { Origin: baseURL!, ...(key && { Cookie: `ficodutch_account=${key.repeat(43)}` }) } });
+    try {
+      expect(await peer.timeout(5000).emitWithAck("tournament:card-blocked", { hubId: active, turn: 1 })).toBe(allowed);
+    } finally { peer.disconnect(); }
+  }
   expect((await page.request.post("/api/tournament/start", { headers })).status()).toBe(409);
   const memory = page.getByRole("region", { name: "Mémorisation", exact: true });
   await expect(memory).toBeVisible({ timeout: 12_000 });
   await expect(page.getByText("Quarts · Manche 1/20")).toBeVisible();
+  const pause = page.getByRole("button", { name: "Mettre la partie en pause" });
+  await pause.click();
+  await expect(page.getByRole("heading", { name: "Partie en pause" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("pause-tournoi-mobile.png") });
+  await page.getByRole("button", { name: "Reprendre la partie" }).click();
+  await expect(memory).toBeVisible();
+  const emoji = page.getByRole("button", { name: "Émojis de la table" });
+  await emoji.click();
+  await page.getByRole("group", { name: "Choisir un émoji de table" }).getByRole("button").first().click();
+  await expect(emoji).toHaveAttribute("aria-expanded", "false");
+  await emoji.click();
+  await page.screenshot({ path: testInfo.outputPath("smileys-tournoi-mobile.png") });
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await emoji.click();
+  await page.screenshot({ path: testInfo.outputPath("smileys-tournoi-pc.png") });
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
   const hand = page.locator(".position-bottom");
   await hand.getByRole("button", { name: "Carte 1 face cachée", exact: true }).click();
   const card = hand.getByRole("button", { name: /^Carte 1 (?!face cachée)/ });

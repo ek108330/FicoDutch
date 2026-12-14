@@ -1394,7 +1394,7 @@ function App() {
       <GameSettings dialog={settingsDialog} musicVolume={musicVolume} onMusicVolumeChange={changeMusicVolume}
         effectsVolume={effectsVolume} onEffectsVolumeChange={changeEffectsVolume}
         hapticsEnabled={hapticsEnabled} onHapticsChange={changeHapticsEnabled}
-        theme={theme} onThemeChange={changeTheme} management={management}
+        theme={theme} onThemeChange={changeTheme} management={path === tournamentPath ? undefined : management}
         onEndGame={offlineTable ? () => offlineEndGame.current?.() : management ? interrupt : undefined}
         onTutorial={() => navigate(tutorialPath)}
         onLeave={currentHub?.gameStarted && networkReady ? leaveHub : undefined}

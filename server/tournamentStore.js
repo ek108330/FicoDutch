@@ -580,6 +580,10 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     return row && roundView(row, time());
   }
 
+  async function hasLocalPermit(id, accountId) {
+    return !!await one(db, "SELECT id FROM tournament_local_permits WHERE id = $1 AND account_id = $2 AND status = 'reserved'", [id, accountId]);
+  }
+
   async function hasActive(accountId) {
     return !!await one(db, "SELECT id FROM tournament_attempts WHERE account_id = $1 AND status = 'active'", [accountId]);
   }
@@ -609,7 +613,17 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
           [id, now, Math.min(closingAt, now + RECONNECT_MS)]);
         return { accountId, id, accepted: true };
       }
+      const manualAt = row.manual_paused_at == null ? null : Number(row.manual_paused_at);
+      if (mode === "pause" && manualAt !== null || mode === "unpause" && manualAt === null) return null;
+      if (mode === "pause" && row.disconnected_at !== null) return null;
+      if (manualAt !== null && mode !== "unpause") {
+        if (mode !== "resume" || row.disconnected_at === null) return null;
+        await tx.query("UPDATE tournament_attempts SET disconnected_at = NULL, due_at = $2, version = version + 1 WHERE id = $1",
+          [id, Number.isFinite(closingAt) ? closingAt : Number.MAX_SAFE_INTEGER]);
+        return { accountId, id, accepted: true };
+      }
       const paused = row.disconnected_at !== null;
+      const frozenAt = manualAt ?? (paused ? Number(row.disconnected_at) : null);
       if (paused && mode !== "resume") return null;
       if (!row.state?.game || !row.state.game.players?.some(({ id: player }) => player === accountId)) {
         console.error("État de manche tournoi invalide", id);
@@ -618,7 +632,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
       let updated;
       try {
         updated = updateGame(row.state, command, accountId, Number(row.changed_at), now, week.config,
-          paused ? Math.max(1, now - Number(row.disconnected_at)) : 0);
+          frozenAt === null ? 0 : Math.max(1, now - frozenAt));
       } catch (error) {
         if (command) throw error;
         console.error("Incident du moteur de tournoi", id, error.name);
@@ -629,10 +643,11 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
         return validatedAt >= closingAt ? resolve(tx, week, row, "closing", closingAt)
           : resolve(tx, week, row, "normal", validatedAt, updated.state);
       }
-      if (updated.state === row.state) return null;
-      await tx.query(`UPDATE tournament_attempts SET state = $2, changed_at = $3, due_at = $4, disconnected_at = NULL,
-        version = version + 1 WHERE id = $1`, [id, updated.state, updated.at, Math.min(closingAt, updated.due)]);
-      return { accountId, id, accepted: updated.accepted };
+      if (updated.state === row.state && mode !== "pause") return null;
+      const pausing = mode === "pause";
+      await tx.query(`UPDATE tournament_attempts SET state = $2, changed_at = $3, due_at = $4, disconnected_at = NULL, manual_paused_at = $5,
+        version = version + 1 WHERE id = $1`, [id, updated.state, updated.at, pausing ? (Number.isFinite(closingAt) ? closingAt : Number.MAX_SAFE_INTEGER) : Math.min(closingAt, updated.due), pausing ? now : null]);
+      return { accountId, id, accepted: pausing || mode === "unpause" || updated.accepted };
     });
     if (output) publish([output]);
     return output;
@@ -710,7 +725,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
         UNION ALL SELECT received_at FROM tournament_local_permits WHERE status = 'late' AND outcome = 'normal') AS rounds`, [now - 86_400_000]);
   }
 
-  return { advance, overview, start, prepareLocal, receiveLocal, recoverLocal, readActive, hasActive, attempt, updateAttempt,
+  return { advance, overview, start, prepareLocal, receiveLocal, recoverLocal, readActive, hasActive, hasLocalPermit, attempt, updateAttempt,
     resume, due, recover, withdraw, seen, classicStats, roundTotals };
 }
 

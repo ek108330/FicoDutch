@@ -1619,6 +1619,8 @@ button.lobby-player-name {
   font: 600 0.75rem/1.25 var(--sans);
 }
 
+.tournament-toolbar-left { grid-area: 1 / 1; justify-self: start; }
+
 .table-toolbar-actions {
   grid-area: 1 / 3;
   justify-self: end;

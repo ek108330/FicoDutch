@@ -170,7 +170,7 @@ export default function TournamentScreen({ account, connected, android, savedAt,
     setRound(next);
   }, []);
 
-  const { start: startLocal, advance: advanceLocal, active: localActive, localId } = useLocalTournamentRound(setActive, (attempt) => {
+  const { start: startLocal, advance: advanceLocal, togglePause: toggleLocalPause, active: localActive, localId } = useLocalTournamentRound(setActive, (attempt) => {
     roundRef.current = null;
     setRound(null);
     setLastResult(attempt);
@@ -316,9 +316,21 @@ export default function TournamentScreen({ account, connected, android, savedAt,
         gameFinished={false} hostRound={null} peers={{ hostConnected: connected || isLocal, connectedPeers: [authority], relayedPeers: [], send, subscribe }}
         updateHostRound={ignoreHostUpdate} onRestart={ignoreHostUpdate} onLeave={() => navigate("/tournoi")}
         restarting={false} playSound={playSound} playCue={playCue} vibrate={vibrate} connected={connected || isLocal} clockVersion={round.view.clockVersion}
-        pause={!isLocal && (!connected || round.pausedAt !== null) ? { reason: "local" } : null} practice
+        pause={!isLocal && (!connected || round.pausedAt !== null) ? { reason: "local" }
+          : round.manualPausedAt != null ? { reason: "manual", startedAt: round.manualPausedAt } : null}
+        onTogglePause={() => {
+          if (isLocal) return toggleLocalPause();
+          void run(async () => {
+            const accepted = await socket.timeout(6000).emitWithAck("tournament:pause", {
+              id: round.id, paused: round.manualPausedAt == null,
+            });
+            if (!accepted) throw new Error("Impossible de modifier la pause.");
+          });
+        }} practice
         tournamentLabel={`${round.phase === 1 ? "Demies" : phaseNames[round.phase]} · Manche ${round.number}/${data?.week.rules.maximum ?? 20}`}
-        settings={<button className="table-settings tournament-abandon" type="button" disabled={pending}
+        settings={<button type="button" className="settings-trigger" aria-label="Options" aria-haspopup="dialog"
+          onClick={() => settingsDialog.current?.showModal()}><Settings size={21} aria-hidden="true" /></button>}
+        tournamentAbandon={<button className="table-settings tournament-abandon" type="button" disabled={pending}
           onClick={() => {
             if (!window.confirm("Abandonner cette manche ? La tentative sera comptabilisée à zéro.")) return;
             if (isLocal) advanceLocal(null, "abandoned");

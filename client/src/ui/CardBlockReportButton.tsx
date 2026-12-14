@@ -10,7 +10,7 @@ const messages: Record<Status, string> = {
   failed: "Envoi impossible. Réessaie.",
 };
 
-export default function CardBlockReportButton({ report }: { report: CardBlockReport }) {
+export default function CardBlockReportButton({ report, tournament }: { report: CardBlockReport; tournament?: boolean }) {
   const [status, setStatus] = useState<Status>();
   const pending = useRef(false);
 
@@ -29,7 +29,7 @@ export default function CardBlockReportButton({ report }: { report: CardBlockRep
     pending.current = true;
     setStatus("pending");
     try {
-      const saved = await socket.timeout(4_000).emitWithAck("hub:card-blocked", report);
+      const saved = await socket.timeout(4_000).emitWithAck(tournament ? "tournament:card-blocked" : "hub:card-blocked", report);
       setStatus(saved === true ? "saved" : "failed");
     } catch {
       setStatus("failed");

@@ -5,7 +5,7 @@ const path = require("node:path");
 const { openDatabase } = require("../../server/database");
 const { POINT, firstNewWeek, performance, tournamentWeek } = require("../../server/tournamentRules");
 
-const kevin = "fc0d0000-0000-4000-8000-000000000001";
+const { manualDiagnosticsAccountId: kevin } = require("../../shared/manualDiagnostics.ts");
 const second = "fc0d0000-0000-4000-8000-000000000002";
 const stranger = "fc0d0000-0000-4000-8000-000000000003";
 const testPC = "fc0d0000-0000-4000-8000-000000000004";

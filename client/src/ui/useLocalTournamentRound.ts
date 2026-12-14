@@ -7,7 +7,7 @@ import type { Command } from "../game/tournamentEngine";
 import { notifyTournamentStorage, readLocalAttempts, saveLocalAttempt, type SavedAttempt } from "../network/localTournamentStorage";
 import type { TournamentAttempt, TournamentRound } from "../network/tournamentApi";
 
-type Active = { entry: SavedAttempt; run: LocalRun; elapsedAt: number; release: () => void };
+type Active = { entry: SavedAttempt; run: LocalRun; elapsedAt: number; pausedAt?: number; release: () => void };
 const resumeDelay = 120_000;
 
 export function useLocalTournamentRound(onRound: (round: TournamentRound) => void,
@@ -42,9 +42,10 @@ export function useLocalTournamentRound(onRound: (round: TournamentRound) => voi
     const task = async () => {
       const current = active.current;
       if (!current || finish.current || !mounted.current) return;
+      if (current.pausedAt !== undefined && !forced) return;
       const { entry } = current;
       const { permit } = entry.signed;
-      const elapsed = Math.min(maxTournamentElapsed, Math.max(current.run.at, Math.floor(performance.now() - current.elapsedAt)));
+      const elapsed = Math.min(maxTournamentElapsed, Math.max(current.run.at, Math.floor((current.pausedAt ?? performance.now()) - current.elapsedAt)));
       const actions = entry.actions ?? [];
       const step = playTournamentRun(permit, current.run, elapsed, actions.length < maxTournamentActions ? command : null);
       const logged = step.accepted && command ? [...actions, { at: elapsed, command }] : actions;
@@ -110,5 +111,23 @@ export function useLocalTournamentRound(onRound: (round: TournamentRound) => voi
     }).catch(reject);
   }), [advance]);
 
-  return { start, advance, active, localId };
+  function togglePause() {
+    pending.current = pending.current.then(() => {
+      const current = active.current;
+      if (!current || finish.current) return;
+      if (current.pausedAt === undefined) {
+        current.pausedAt = performance.now();
+        window.clearTimeout(tick.current);
+        handlers.current.onRound({ ...localTournamentView(current.entry.signed.permit, current.run, current.entry.elapsed ?? 0),
+          manualPausedAt: Date.now() });
+      } else {
+        current.elapsedAt += performance.now() - current.pausedAt;
+        current.pausedAt = undefined;
+        handlers.current.onRound(localTournamentView(current.entry.signed.permit, current.run, current.entry.elapsed ?? 0));
+        advance();
+      }
+    });
+  }
+
+  return { start, advance, active, localId, togglePause };
 }

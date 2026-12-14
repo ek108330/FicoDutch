@@ -35,7 +35,7 @@ export type Standing = {
   rnGain?: TournamentRnGain;
 };
 export type TournamentRound = {
-  id: string; phase: Phase; number: number; version: number; members: HubPlayer[]; view: RoundView; pausedAt: number | null;
+  id: string; phase: Phase; number: number; version: number; members: HubPlayer[]; view: RoundView; pausedAt: number | null; manualPausedAt?: number | null;
 };
 type Week = {
   id: string; name: string; week: number; year: number; dates: [number, number | null, number | null, number | null]; phase: Phase; globalPhase?: Phase;

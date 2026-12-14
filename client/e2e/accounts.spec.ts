@@ -2574,7 +2574,8 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   await expect(interactions.getByText("Alice a donné un joker à Bob contre un as.", { exact: true })).toBeVisible();
   await expect(interactions.getByText("Alice & Bob ont fait échouer 1 Dutch.", { exact: true })).toBeVisible();
   await expect(interactions.getByText("Voleur de victoires")).toHaveCount(0);
-  await expect(interactions.locator("dt > svg")).toHaveCount(4);
+  await expect(interactions.locator("dt > svg")).toHaveCount(3);
+  await expect(interactions).not.toContainText("Non attribuée");
   Object.assign(report.awards, {
     shuriken: [{ players: ["alice"], value: 18 }], luckyLuke: [{ players: ["bob"], value: 812 }],
     cible: [{ players: ["bob"], value: 4, extra: 2 }], roisNoirs: [{ players: ["bob"], value: 2 }],
@@ -2593,6 +2594,9 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   await page.reload();
   await expect(interactions).toBeVisible();
   await expect(individual).toHaveCount(0);
+  for (const id of Object.keys(report.awards)) delete report.awards[id as keyof typeof report.awards];
+  await page.reload();
+  await expect(interactions).toHaveCount(0);
 });
 
 test("un ami rejoint une table pleine après la manche et le bilan garde le bot remplacé", async ({ page: host, browser, baseURL }, testInfo) => {

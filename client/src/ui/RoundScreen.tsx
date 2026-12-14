@@ -1,3 +1,4 @@
+import { manualDiagnosticsAccountId } from "../../../shared/manualDiagnostics";
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { CircleHelp, Clock3, Pause, Play } from "lucide-react";
 import { GAME_CONFIG } from "../config/gameConfig";
@@ -74,6 +75,7 @@ type RoundScreenProps = {
   practice?: boolean;
   remoteEngine?: boolean;
   tournamentLabel?: string;
+  tournamentAbandon?: ReactNode;
 };
 
 type Memorization = { roundNumber: number; chosen: number[]; visible: number[] };
@@ -93,7 +95,7 @@ export default function RoundScreen({
   hubId, gameNumber = 1, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, botDifficulty, botDifficultyLabel, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
   peers, updateHostRound, onStartNextRound, nextRoundLocked, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariants, resultsRound, seatingFriends,
-  friendDirectory, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice, tournamentLabel, remoteEngine,
+  friendDirectory, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice, tournamentLabel, tournamentAbandon, remoteEngine,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
   const theme = usePersonalTheme();
@@ -143,7 +145,7 @@ export default function RoundScreen({
   const canSelect = !spectating && !paused && !turn.waitingForClock && memorizing && connectionReady;
   const finished = !paused && scene?.phase === "results" && !!scene.result.gameWinnerIds.length;
   const ticking = !finished || !!turn.finalMotion || restartDeadline !== undefined;
-  const emojisEnabled = !practice && !paused && !turn.waitingForClock && connectionReady && connected &&
+  const emojisEnabled = (!practice || !!tournamentLabel) && !paused && !turn.waitingForClock && connectionReady && connected &&
     (phase === "memorization" || phase === "playing");
   const feedback = useCardFeedback(
     !paused && !turn.waitingForClock && connectionReady ? turn.view : null, roundNumber, clockVersion, playSound,
@@ -166,7 +168,7 @@ export default function RoundScreen({
   }, [announcementId, announcement?.id, playerId, playSound, vibrate]);
   const soundEmoji = useCallback(() => playSound("emoji"), [playSound]);
   const { choose: chooseEmoji, receive: receiveEmoji, visible: tableEmojis } = useTableEmojis({
-    playerId, hostId, roundNumber, clockVersion, enabled: emojisEnabled, now, members, send, onShow: soundEmoji,
+    playerId, hostId: tournamentLabel ? playerId : hostId, roundNumber, clockVersion, enabled: emojisEnabled, now, members, send, onShow: soundEmoji,
   });
 
   function displayName(id: string, pseudo: string) {
@@ -281,15 +283,17 @@ export default function RoundScreen({
 
   const pauseLabel = manualPause ? "Reprendre la partie" : "Mettre la partie en pause";
   const guideVisible = phase === "playing" && showCardGuide && !paused;
-  const reportTurn = !practice && !spectating && !paused ? turn.view : null;
+  const reportTurn = membersById.get(playerId)?.accountId === manualDiagnosticsAccountId &&
+    (!practice || tournamentLabel) && !spectating && !paused ? turn.view : null;
   const invitations = !practice && playerId === hostId && friendDirectory &&
     <HubInvitePanel hubId={hubId} directory={friendDirectory} members={members} connected={connected} />;
   const toolbar = <div className="table-options">
-    {scene?.variants && !finished && <ActiveVariants variants={scene.variants} />}
+    {tournamentAbandon ? <div className="tournament-toolbar-left">{tournamentAbandon}</div> :
+      scene?.variants && !finished && <ActiveVariants variants={scene.variants} />}
     <div className="table-toolbar-center">
-      {!practice && (emojisEnabled || manualPause || phase === "dealing") &&
+      {(!practice || tournamentLabel) && (emojisEnabled || manualPause || phase === "dealing") &&
         <TableEmojiPicker key={emojisEnabled ? "emoji-ready" : "emoji-disabled"} disabled={!emojisEnabled} onChoose={chooseEmoji} />}
-      {reportTurn && scene && <CardBlockReportButton report={{
+      {reportTurn && scene && <CardBlockReportButton tournament={!!tournamentLabel} report={{
         hubId, round: roundNumber, turn: reportTurn.number, clockVersion: scene.clockVersion,
         activePlayerId: reportTurn.playerId, hasDrawn: reportTurn.hasDrawn, power: reportTurn.power?.kind ?? null,
         remainingMs: Math.round(turn.remaining), discardReference: reportTurn.reaction.reference,
@@ -364,7 +368,7 @@ export default function RoundScreen({
     const announcedRound = firstStartVisible ? roundNumber : restartDeadline === undefined ? roundNumber + 1 : 1;
     return (
       <main className="game-screen table-screen">
-        {tournamentLabel && <div className="game-actions">{settings}</div>}
+        {tournamentLabel && toolbar}
         <GameTable localPlayerId={playerId} roundNumber={announcedRound} tournamentLabel={tournamentLabel}
           members={membersById} anonymousProfiles={anonymousProfiles} playSound={playSound} controls={null} piles={null}
           players={members.map(({ id, pseudo }) => ({

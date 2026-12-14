@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS tournament_attempts (
   result jsonb,
   FOREIGN KEY (tournament_id, account_id) REFERENCES tournament_players(tournament_id, account_id)
 );
+ALTER TABLE tournament_attempts ADD COLUMN IF NOT EXISTS manual_paused_at bigint;
 CREATE UNIQUE INDEX IF NOT EXISTS tournament_one_active ON tournament_attempts (account_id) WHERE status = 'active';
 CREATE UNIQUE INDEX IF NOT EXISTS tournament_one_counted ON tournament_attempts
   (tournament_id, account_id, phase, number) WHERE status <> 'incident';

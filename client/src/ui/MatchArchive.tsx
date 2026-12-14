@@ -191,6 +191,7 @@ function MatchRanking({ match, navigate }: { match: SavedMatch; navigate: Naviga
 
 function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Navigate }) {
   const roster = new Map(match.players.map((player) => [player.id, player]));
+  const awardedInteractions = interactions.filter(([id]) => match.awards[id]?.some(({ players }) => players.length));
   const rounds = match.totalRounds ?? match.rounds + Number(!!match.unfinished);
   if (match.includesUnranked && rounds === 0) return <>
     <p className="archive-note">Aucune manche classée à récapituler.</p>
@@ -242,23 +243,23 @@ function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Naviga
         </li>
       ))}</ul>
     </section>}
-    <section aria-labelledby="interaction-title">
+    {awardedInteractions.length > 0 && <section aria-labelledby="interaction-title">
       <h2 id="interaction-title">Interactions et rivalités</h2>
       <dl className="archive-interactions">
-        {interactions.map(([id, title, Icon]) => {
-          const awards = match.awards[id] ?? [];
+        {awardedInteractions.map(([id, title, Icon]) => {
+          const awards = (match.awards[id] ?? []).filter(({ players }) => players.length);
           const entries = id === "bourreau" && awards.length > 1
             ? [{ ...awards[0], players: awards.flatMap(({ players }) => players) }]
             : awards;
           return <div className="archive-card" key={id}>
             <dt><Icon size={16} aria-hidden="true" />{title}</dt>
-            {entries.length ? entries.map((award) => <dd key={award.players.join(":")}>
+            {entries.map((award) => <dd key={award.players.join(":")}>
               <Interaction id={id} award={award} roster={roster} navigate={navigate} />
-            </dd>) : <dd className="archive-muted">Non attribuée</dd>}
+            </dd>)}
           </div>;
         })}
       </dl>
-    </section>
+    </section>}
     {match.status === "interrupted" && <button type="button" className="archive-home-button" onClick={() => navigate("/")}>
       <ArrowLeft size={17} aria-hidden="true" /> Revenir à l’accueil
     </button>}
