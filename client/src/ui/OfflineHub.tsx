@@ -73,6 +73,8 @@ export default function OfflineHub({ initial, online, settings, navigate, onClos
   const [storageError, setStorageError] = useState(false);
   const busy = useRef(false);
   const stateRef = useRef(game);
+  const roundBotDifficulty = useRef(initial.roundBotDifficulty ?? (game && game.phase !== "results" ? initial.hub.botDifficulty : undefined));
+  const playedBotDifficulty = useRef(initial.playedBotDifficulty);
   const gameStarted = !!game;
   const atResults = game?.phase === "results";
   const finished = !!game?.result?.gameWinnerIds.length;
@@ -83,12 +85,17 @@ export default function OfflineHub({ initial, online, settings, navigate, onClos
     if (!current || busy.current) return;
     const next = transition(current, hub.players, hub.isAnonymous);
     if (next === current) return;
+    if (next.roundNumber !== current.roundNumber) roundBotDifficulty.current = hub.botDifficulty ?? DEFAULT_BOT_DIFFICULTY;
+    if (next.phase === "results" && current.phase !== "results" && roundBotDifficulty.current) {
+      playedBotDifficulty.current = { round: next.roundNumber, engine: roundBotDifficulty.current };
+    }
     stateRef.current = next;
     setGame(next);
-  }, [hub.isAnonymous, hub.players]);
+  }, [hub.botDifficulty, hub.isAnonymous, hub.players]);
 
   function snapshot(nextHub: Hub, next: GameState | null, clock = pausedAt ?? performance.now()): OfflineTable {
-    return { hub: nextHub, owner, ...(next && { game: serializeGame(next), savedClock: clock }) };
+    return { hub: nextHub, owner, ...(next && { game: serializeGame(next), savedClock: clock,
+      roundBotDifficulty: roundBotDifficulty.current, playedBotDifficulty: playedBotDifficulty.current }) };
   }
 
   const resultFor = useCallback((state: GameState | null): OfflineResult | undefined => {
@@ -98,12 +105,14 @@ export default function OfflineHub({ initial, online, settings, navigate, onClos
     const status = state.result?.gameWinnerIds.length && !state.isUnranked ? "finished" : "interrupted";
     return { id: state.matchId, ownerId: owner.accountId, startedAt: hub.createdAt, endedAt: Date.now(),
       players: hub.players.map(({ id, pseudo, isBot }) => ({ id, pseudo, isBot })), status, rounds,
+      lastRoundBotDifficulty: playedBotDifficulty.current?.engine,
       report: matchStatistics(state.journal, status) };
   }, [hub.createdAt, hub.players, owner.accountId]);
 
   useEffect(() => {
     if (busy.current) return;
-    const table = { hub, owner, ...(game && { game: serializeGame(game), savedClock: pausedAt ?? performance.now() }) };
+    const table = { hub, owner, ...(game && { game: serializeGame(game), savedClock: pausedAt ?? performance.now(),
+      roundBotDifficulty: roundBotDifficulty.current, playedBotDifficulty: playedBotDifficulty.current }) };
     const result = finished ? resultFor(game) : undefined;
     void (result ? closeOfflineTable(table, result) : saveOfflineTable(table))
       .then(() => {
@@ -166,6 +175,8 @@ export default function OfflineHub({ initial, online, settings, navigate, onClos
     const state = startGame(nextHub, clock);
     setHub(nextHub);
     stateRef.current = state;
+    roundBotDifficulty.current = nextHub.botDifficulty ?? DEFAULT_BOT_DIFFICULTY;
+    playedBotDifficulty.current = undefined;
     setGame(state);
     setPausedAt(undefined);
   }

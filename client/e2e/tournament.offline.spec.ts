@@ -46,7 +46,7 @@ test("Android ouvre sa première manche hors ligne, l’enregistre et transmet u
   await page.screenshot({ path: artifacts.outputPath("manche-1-memorisation-hors-ligne.png") });
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Abandonner", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Résultat de la manche 1" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Manche 1", exact: true })).toBeVisible();
   await expect(page.getByText("Abandon", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Manche suivante" })).toBeEnabled();
   await page.screenshot({ path: artifacts.outputPath("manche-1-abandon-hors-ligne.png") });

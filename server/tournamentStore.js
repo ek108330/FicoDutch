@@ -60,7 +60,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     return one(tx, `SELECT * FROM weekly_tournaments WHERE id = $1${lock ? " FOR UPDATE" : ""}`, [id]);
   }
 
-  async function standings(tx, week, phase, frozen = false) {
+  async function standings(tx, week, phase, frozen = false, includeProvisional = false) {
     const players = await all(tx, `SELECT p.account_id AS id, p.withdrew, p.phases, a.display_name AS name,
       a.avatar_style AS "avatarStyle"
       FROM tournament_players p JOIN accounts a ON a.id = p.account_id WHERE p.tournament_id = $1`, [week.id]);
@@ -72,7 +72,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
       byAccount.get(attempt.account_id).push({ ...attempt, result: { points: attempt.points, won: attempt.won } });
     }
     return rankPhase(players.filter(({ id, phases }) => phases.includes(phase) && allowedId(id)).map(({ phases: _phases, ...player }) =>
-      ({ ...player, ...performance(byAccount.get(player.id) ?? [], week.config.minimum) })), week.standings[phase - 1], frozen);
+      ({ ...player, ...performance(byAccount.get(player.id) ?? [], week.config.minimum) })), week.standings[phase - 1], frozen, includeProvisional);
   }
 
   async function creditClassicRound(tx, attempt, round, result, reactions, at) {
@@ -331,7 +331,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     const currentPhase = Math.min(latest.phase, 2);
     const phase = player?.phase ?? currentPhase;
     const ranking = latest.status !== "open" || phase !== currentPhase ? latest.standings[phase] ?? []
-      : await standings(db, latest, phase);
+      : await standings(db, latest, phase, false, true);
     const mine = ranking.find(({ id }) => id === account.id);
     const attempts = player ? await all(db, `SELECT id, phase, number, bots, status, result - 'hands' AS result FROM tournament_attempts
       WHERE tournament_id = $1 AND account_id = $2 AND phase = $3 ORDER BY number, started_at`, [week.id, account.id, phase]) : [];
@@ -394,8 +394,9 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
           variants: config.variants, bonuses: Object.entries(config.bonuses)
             .filter(([, bonus]) => bonus.active).map(([key, { value }]) => ({ key, value })) },
       },
-      player: { ...summary, phase, rank: mine?.rank ?? null, status, canWithdraw: !!player && player.phase === currentPhase &&
+      player: { ...summary, phase, rank: mine?.rank ?? null, provisionalRank: mine?.provisionalRank ?? null, status, canWithdraw: !!player && player.phase === currentPhase &&
         withdrawalOpen(latest, now) && !player.withdrew, registered: !!player },
+      eligibleCount: ranking.filter(({ count, withdrew }) => count >= config.minimum && !withdrew).length,
       ranking: visibleRanking.map(publicStanding), phaseOutcome, next, active: active?.id ?? null,
       attempts: attempts.map(({ id, status: attemptStatus, result, ...row }) => ({
         id, ...row, status: attemptStatus, result, retained: summary.retained.includes(row.number) && !["incident", "active"].includes(attemptStatus),

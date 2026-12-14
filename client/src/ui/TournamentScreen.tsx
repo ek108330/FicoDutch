@@ -46,6 +46,7 @@ const noticeLabels: Record<string, string> = {
 
 function Rules({ week }: { week: TournamentData["week"] }) {
   const rules = week.rules;
+  const optional = rules.maximum - rules.minimum;
   const variants = Object.entries(rules.variants).filter(([, active]) => active).map(([key]) => VARIANT_LABELS[key as keyof typeof VARIANT_LABELS]);
   return <section className="tournament-panel tournament-rules">
     <h2>Règlement · version {rules.version}</h2>
@@ -53,7 +54,9 @@ function Rules({ week }: { week: TournamentData["week"] }) {
       "Les phases commencent à 00 h 00, heure de Paris. La date de fin est exclusive."}</p>
     <ul>{phaseNames.map((name, phase) => <li key={name}>{name} · {tournamentPhaseDates(tournamentDate, week.dates[phase], week.dates[phase + 1])}</li>)}
       {week.weeklyV3 && <li>Dimanche · Résultats définitifs</li>}</ul>
-    <p>{rules.minimum} manches minimum, {rules.maximum} maximum par phase. Les {rules.minimum} meilleurs scores comptent. Les quarts exigent {rules.minimumPlayers} joueurs ayant atteint le minimum. Jusqu’à {rules.qualifications[0]} joueurs se qualifient en demie, puis {rules.qualifications[1]} en finale.</p>
+    <p>{rules.minimum} manche{rules.minimum === 1 ? " obligatoire" : "s obligatoires"}{optional > 0 &&
+      ` et ${optional} manche${optional === 1 ? " facultative" : "s facultatives"}`} par phase.
+      {" "}{rules.minimum === 1 ? "Le meilleur score compte." : `Les ${rules.minimum} meilleurs scores comptent.`} Les quarts exigent {rules.minimumPlayers} joueurs ayant atteint le minimum. Jusqu’à {rules.qualifications[0]} joueurs se qualifient en demie, puis {rules.qualifications[1]} en finale.</p>
     <p><BotDifficultyBadge difficulty={rules.difficultyEngine ?? rules.difficulty}
       label={rules.difficultyLabel ?? botDifficultyLabel(rules.difficulty, true)} /> · {variants.length ? variants.join(" · ") : "Règles standard, sans variante"}. Le nombre de bots varie selon le numéro de manche et suit le même programme pour tous.</p>
     <p>Points de position = {rules.positionMaximum} × (nombre de joueurs − position) ÷ (nombre de joueurs − 1). Les positions encore à égalité partagent leurs points moyens.</p>
@@ -336,7 +339,7 @@ export default function TournamentScreen({ account, connected, android, savedAt,
     <header className="tournament-heading">
       <button type="button" className="tournament-icon-button" aria-label={backLabel}
         onClick={back}><ArrowLeft size={20} aria-hidden="true" /></button>
-      <h1>{result ? `Résultat de la manche ${result.number}` : data?.week.name ?? "Tournoi hebdomadaire"}</h1>
+      <h1>{result ? `Manche ${result.number}` : data?.week.name ?? "Tournoi hebdomadaire"}</h1>
       {data && !resultsDay && view === "overview" && !result && <button type="button" className="tournament-icon-button tournament-notices"
         aria-label={`Notifications${data.events.length ? ` (${data.events.length})` : ""}`} onClick={() => open("notices")}>
         <Bell size={17} aria-hidden="true" />
@@ -367,12 +370,6 @@ export default function TournamentScreen({ account, connected, android, savedAt,
               <div><dt>Victoires</dt><dd>{data.player.wins}</dd></div>
             </dl>
             <TournamentProgress count={data.player.count} minimum={data.week.rules.minimum} maximum={data.week.rules.maximum} />
-            {data.next && !personal && <div className="tournament-next">
-              <strong>Manche {data.next.number}</strong>
-              <span><Bot size={16} aria-hidden="true" /> {data.next.bots} bot{data.next.bots !== 1 ? "s" : ""}</span>
-              <button type="button" className="tournament-primary" disabled={!canPlay}
-                aria-label={`Jouer la manche ${data.next.number}`} onClick={launch}>Jouer</button>
-            </div>}
             {!personal && localMode && connected && !localNext && data.next?.number === 1 &&
               <button type="button" className="tournament-prepare" disabled={pending}
                 onClick={() => void run(() => prepareLocalTournament(account.id))}>Autoriser le jeu hors ligne</button>}
@@ -402,6 +399,13 @@ export default function TournamentScreen({ account, connected, android, savedAt,
           : <p>Aucune nouvelle notification.</p>}
       </section>}
     </div>}
+    {data?.next && !personal && !finished && !resultsDay && view === "overview" &&
+      <section className="tournament-panel tournament-next" aria-label="Prochaine manche">
+        <div><h2>Prochaine manche <strong>{data.next.number}</strong></h2>
+          <span><Bot size={14} aria-hidden="true" /> {data.next.bots} bot{data.next.bots !== 1 ? "s" : ""}</span></div>
+        <button type="button" className="tournament-primary" disabled={!canPlay}
+          aria-label={`Jouer la manche ${data.next.number}`} onClick={launch}>Jouer</button>
+      </section>}
     {data && !resultsDay && view !== "result" && <nav className="tournament-actions" aria-label="Détails du tournoi">
       {data.player.registered && !personal && <button type="button" aria-label="Mes manches" aria-current={view === "rounds" ? "page" : undefined}
         onClick={() => open("rounds")}><List size={15} aria-hidden="true" /> Manches</button>}

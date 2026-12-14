@@ -50,10 +50,11 @@ export function TournamentPhases({ week }: { week: TournamentData["week"] }) {
 }
 
 export function TournamentProgress({ count, minimum, maximum }: { count: number; minimum: number; maximum: number }) {
+  const optional = maximum - minimum;
   return <div className="tournament-progress">
     <div className="tournament-progress-label">
       <strong>{count}/{maximum} manches</strong>
-      <small>{minimum} obligatoires{minimum < maximum && ` · ${maximum - minimum} supplémentaires`}</small>
+      <small>{minimum} obligatoire{minimum !== 1 && "s"}{optional > 0 && ` · ${optional} facultative${optional === 1 ? "" : "s"}`}</small>
     </div>
     <div className="tournament-progress-segments" role="progressbar" aria-label="Manches comptabilisées"
       aria-valuenow={Math.min(count, maximum)} aria-valuemax={maximum} style={{ gridTemplateColumns: `repeat(${maximum}, minmax(0, 1fr))` }}>
@@ -106,7 +107,22 @@ export function TournamentHomeTile({ snapshot, pending, asGuest, offline, onOpen
     </button>;
   }
   const personal = ["eliminated", "unranked", "withdrawn"].includes(player.status);
-  return <button className="tournament-home-tile" type="button" onClick={onOpen} aria-label="Ouvrir le tournoi hebdomadaire">
+  const { minimum } = week.rules;
+  const reached = player.count >= minimum;
+  const played = `${player.count} manche${player.count !== 1 ? "s" : ""} jouée${player.count !== 1 ? "s" : ""}`;
+  const provisional = !reached;
+  const average = player.average;
+  const rank = reached ? player.rank : player.provisionalRank ??
+    (average !== null && !personal ? 1 + data.ranking.filter((entry) =>
+      !entry.withdrew && entry.average !== null && entry.average > average).length : null);
+  const eligibleCount = data.eligibleCount ?? data.ranking.filter(({ count, withdrew }) => count >= minimum && !withdrew).length;
+  const position = rank === null ? "" : `${rank}${rank === 1 ? "er" : "e"}`;
+  const status = personal || ["cancelled", "not-registered", "not-qualified", "rescued", "winner", "finished"].includes(player.status)
+    ? tournamentStatus[player.status] : undefined;
+  const description = [status, player.count > 0 && position && `${provisional ? "Rang provisoire" : "Rang"} ${position} / ${eligibleCount}`,
+    played, reached && `${minimum} manches obligatoires comptabilisées`].filter(Boolean).join(" · ");
+  return <button className="tournament-home-tile" type="button" onClick={onOpen} aria-label="Ouvrir le tournoi hebdomadaire"
+    aria-description={description}>
     <Trophy size={20} aria-hidden="true" />
     <span><strong>{week.name}</strong><small>{phaseNames[player.phase]} {offline ? "· Hors ligne" : week.status === "open" && !personal &&
       <>· <TournamentCountdown until={week.dates[week.phase + 1]} now={now} /></>}</small></span>
@@ -115,12 +131,19 @@ export function TournamentHomeTile({ snapshot, pending, asGuest, offline, onOpen
     {!personal && <span className="tournament-home-phases">
       {phaseNames.map((phase, index) => <span key={phase} data-current={week.status === "open" && week.phase === index}>{phase}</span>)}
     </span>}
-    <span className="tournament-home-metrics">
-      <span>{tournamentStatus[player.status]} · {player.count}/{week.rules.maximum} manches</span>
-      {player.average != null && <span>{player.rank !== null && <>{player.rank}<sup>e</sup> · </>}{points(player.average)} pts</span>}
-    </span>
-    {!personal && <span className="tournament-home-meter" aria-hidden="true" style={{
-      background: `linear-gradient(90deg, var(--tournament-gold) ${Math.min(100, player.count / week.rules.maximum * 100)}%, #10342a 0)`,
-    }} />}
+    {(status || player.count > 0) && <span className="tournament-home-metrics">
+      {status && <span className="tournament-home-status">{status}</span>}
+      {player.count > 0 && rank !== null && <span className="tournament-home-rank" data-provisional={provisional || undefined}>
+        <strong>{rank}<sup>{rank === 1 ? "er" : "e"}</sup></strong> <span>/ {eligibleCount}</span>
+        {provisional && <small>Provisoire</small>}
+      </span>}
+      {player.average != null && <span className="tournament-home-average">{points(player.average)} pts</span>}
+    </span>}
+    {(!personal || player.count > 0) && <span className="tournament-home-meter" data-complete={reached || undefined}
+      role="progressbar" aria-label="Manches obligatoires" aria-valuenow={Math.min(player.count, minimum)} aria-valuemax={minimum}
+      aria-valuetext={played}>
+      <span className="tournament-home-meter-fill" style={{ width: `${Math.min(100, player.count / minimum * 100)}%` }} />
+      <span className="tournament-home-meter-label">{played}{reached && <Check size={14} aria-hidden="true" />}</span>
+    </span>}
   </button>;
 }

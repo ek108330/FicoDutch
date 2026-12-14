@@ -4262,23 +4262,26 @@ body:has(.archive-screen) > :is(.flying-card, .discard-cover) { visibility: hidd
 .archive-actions a, .archive-back { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .archive-actions a { color: var(--tile-accent); }
 .archive-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 13px; font-size: 0.86rem; }
-.archive-meta span:first-child { color: #ffdf91; font-weight: 750; }
+.archive-meta span:first-child:not(.bot-difficulty-badge) { color: #ffdf91; font-weight: 750; }
 .archive-screen .archive-note { margin-top: 10px; font-size: 0.9rem; }
-.archive-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); gap: 8px; }
+.archive-individual h2 { margin-bottom: 5px; }
+.archive-awards { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.archive-awards li { display: flex; align-items: flex-start; gap: 6px; font-size: .86rem; line-height: 1.35; }
+.archive-awards li > svg { flex: none; margin-top: 1px; color: var(--tile-accent); }
+.archive-awards li > span { min-width: 0; overflow-wrap: anywhere; }
+.archive-meta.archive-bots { gap: 4px 6px; margin-block: 4px; }
 .archive-card, .account-card { padding: 12px; border: 1px solid #6d9580; border-radius: 11px; }
 .account-card h1 { color: var(--tile-ink); }
 .archive-card h2 { margin-top: 0; color: var(--tile-accent); }
 :is(.archive-card, .account-card) a,
 .archive-card > svg { color: var(--tile-accent); }
-.archive-awards .archive-card, .archive-interactions .archive-card {
+.archive-interactions .archive-card {
   min-width: 0;
   padding: 8px;
   border-color: rgb(149 184 165 / 36%);
   border-radius: 8px;
 }
-.archive-awards h3 { display: flex; align-items: center; gap: 5px; font-size: 0.87rem; line-height: 1.2; }
-.archive-awards h3 svg, .archive-interactions dt svg { flex: none; color: var(--tile-accent); }
-.archive-awards p { margin-top: 4px; font-size: 0.84rem; line-height: 1.3; }
+.archive-interactions dt svg { flex: none; color: var(--tile-accent); }
 .archive-screen .archive-home-button {
   display: flex;
   align-items: center;

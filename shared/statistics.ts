@@ -43,8 +43,10 @@ export type MatchStats = {
 };
 
 export type RatingMovement = { accountId: string; name: string; delta: number };
+export type MatchBotGroup = { engine: BotDifficulty; count: number; label?: string };
 export type SavedMatch = MatchStats & { id: string; startedAt: number; endedAt: number;
   botDifficulties?: { engine: BotDifficulty; label: string; round: number; game: number }[];
+  lastRoundBots?: MatchBotGroup[];
   games?: number; totalRounds?: number; playerCount?: number; scopeIncomplete?: boolean; ratingMovements?: RatingMovement[] };
 export type DirectoryPlayer = { id: string; name: string; matches: number; rating: number;
   rounds: number; ratingWeekStart: number | null; roundWinRate: number; avatarStyle: number | null; ratingAt?: number | null };

@@ -971,6 +971,7 @@ function App() {
         socket.timeout(10_000).emit("hub:publish-local", {
           version: 1, id: hub.id, hostId: hub.hostId, ownerId: table.owner.accountId, gameNumber: hub.gameNumber,
           createdAt: hub.createdAt, round: game?.roundNumber, results: game?.phase === "results", excluded,
+          roundBotDifficulty: table.roundBotDifficulty, playedBotDifficulty: table.playedBotDifficulty,
           bots: hub.players.filter(({ isBot }) => isBot).map(({ id }) => ({ id })), guestToken: token, theme,
           variants: game?.variants ?? hub.variants, endThreshold: hub.endThreshold, botDifficulty: hub.botDifficulty,
           isPrivate: hub.isPrivate, isFriendsOnly: hub.isFriendsOnly, isAnonymous: hub.isAnonymous,

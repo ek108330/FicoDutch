@@ -78,6 +78,10 @@ test("le barème est exact, le zéro brut survit au Dutch et les dix meilleures 
   const equal = ["a", "b"].map((id) => ({ ...after, id, name: id }));
   assert.deepEqual(rankPhase(equal).map(({ rank }) => rank), [1, 1]);
   assert.deepEqual(rankPhase(equal, [], true).map(({ drawOrder }) => drawOrder), [1, 2]);
+  const short = { id: "c", name: "c", ...performance([{ number: 1, status: "normal", result: a }], 10) };
+  const view = rankPhase([...equal, short], [], false, true);
+  assert.deepEqual(view.map(({ rank }) => rank), [1, 1, null]);
+  assert.equal(view.find(({ id }) => id === short.id).provisionalRank, 1);
 });
 
 test("la distribution autoritaire à six places reste identique après sérialisation et reprise", () => {

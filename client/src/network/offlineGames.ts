@@ -1,4 +1,4 @@
-import type { Hub, HubPlayer } from "../../../shared/hubTypes";
+import type { BotDifficulty, Hub, HubPlayer } from "../../../shared/hubTypes";
 import { DEFAULT_BOT_DIFFICULTY } from "../../../shared/botDifficulty";
 import { DEFAULT_VARIANTS } from "../game/variants";
 import type { MatchStatus } from "../../../shared/statistics";
@@ -14,6 +14,8 @@ export type OfflineTable = {
   game?: ReturnType<typeof serializeGame>;
   firstDeadline?: number;
   savedClock?: number;
+  roundBotDifficulty?: BotDifficulty;
+  playedBotDifficulty?: { round: number; engine: BotDifficulty };
 };
 export type OfflineResult = {
   id: string;
@@ -24,6 +26,7 @@ export type OfflineResult = {
   status: MatchStatus;
   report: ReturnType<typeof matchStatistics>;
   rounds: ReturnType<typeof completedRoundsAfter>;
+  lastRoundBotDifficulty?: BotDifficulty;
 };
 export type SavedHandoff = {
   hubId: string;

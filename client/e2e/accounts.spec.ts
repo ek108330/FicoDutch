@@ -324,10 +324,9 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
       } } });
     });
     await page.reload();
-    const rois = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Mr. Roinoir" }) });
-    await expect(rois.locator("p")).toHaveText(/.+ & .+ avec 2 rois noirs\./);
-    const targets = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Cible dans le dos" }) });
-    await expect(targets.locator("p")).toHaveText(/.+ & .+ ont chacun subi 3 actions de 2 adversaires\./);
+    const rewards = page.getByRole("region", { name: "Récompenses individuelles" }).getByRole("listitem");
+    await expect(rewards.filter({ hasText: "Mr. Roinoir" })).toHaveText(/Mr. Roinoir\s*:\s*.+ & .+ avec 2 rois noirs\./);
+    await expect(rewards.filter({ hasText: "Cible dans le dos" })).toHaveText(/Cible dans le dos\s*:\s*.+ & .+ ont chacun subi 3 actions de 2 adversaires\./);
     const interactions = page.getByRole("region", { name: "Interactions et rivalités" });
     await expect(interactions.locator(".archive-card")).toHaveCount(4);
     const interactionColumns = await interactions.locator(".archive-card").evaluateAll((cards) =>
@@ -2497,10 +2496,11 @@ test("l’interruption d’une manche conserve une réaction et une pénalité s
       await expect(page.getByText("1 manche", { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Classement officiel" })).toHaveCount(0);
       await expect(page.getByRole("region", { name: "Activité de la manche 1 interrompue" })).toContainText("1 réaction valide · 1 pénalité");
-      await expect(page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Le défausseur" }) })).toContainText("BobbyPartie");
-      await expect(page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Le boulet" }) }))
+      const rewards = page.getByRole("region", { name: "Récompenses individuelles" }).getByRole("listitem");
+      await expect(rewards.filter({ hasText: "Le défausseur" })).toContainText("BobbyPartie");
+      await expect(rewards.filter({ hasText: "Le boulet" }))
         .toContainText(/AlicePartie avec 1 erreur pour \d+ points?\./);
-      await expect(page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Le distributeur" }) })).toContainText("Non attribuée");
+      await expect(rewards.filter({ hasText: "Le distributeur" })).toHaveCount(0);
     }
     await guest.screenshot({ path: testInfo.outputPath("01-interruption-portrait.png"), fullPage: true });
     await guest.setViewportSize({ width: 740, height: 360 });
@@ -2521,6 +2521,8 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   const report: SavedMatch = {
     id: "00000000-0000-4000-8000-000000000001:1", startedAt: 0, endedAt: 60_000,
     status: "interrupted", partial: false, rounds: 4, awards,
+    lastRoundBots: [{ engine: "standard-v2", count: 1 }, { engine: "standard", count: 2 }],
+    botDifficulties: [{ engine: "easy", label: "Bot facile", game: 1, round: 1 }],
     ratingMovements: [
       { accountId: "alice", name: "Alice", delta: -2 },
       { accountId: "bob", name: "Bob", delta: 1.25 },
@@ -2542,13 +2544,20 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   ]);
   expect(back!.x + back!.width).toBeLessThan(title!.x);
   expect(back!.y + back!.height / 2).toBeCloseTo(title!.y + title!.height / 2, 0);
-  await expect(page.getByText("Alice avec 3 erreurs pour 18 points.")).toBeVisible();
+  const individual = page.getByRole("region", { name: "Récompenses individuelles" });
+  await expect(individual.getByRole("listitem")).toHaveText(["Le boulet : Alice avec 3 erreurs pour 18 points."]);
+  const botSummary = page.getByRole("group", { name: "Difficultés des bots" });
+  await expect(botSummary.locator(".bot-difficulty-badge")).toHaveText(["1 bot standard", "2 bots experts"]);
   const rn = page.getByRole("table", { name: "Classement des participants" });
-  await expect(rn.locator("tbody th")).toHaveText(["Bob", "Gabriel", "Alice", "Emma", "Céline", "Denis"]);
+  const names = rn.getByRole("rowheader");
+  await expect(names).toHaveCount(6);
+  for (const [index, name] of ["Bob", "Gabriel", "Alice", "Emma", "Céline", "Denis"].entries()) {
+    await expect(names.nth(index)).toHaveAccessibleName(name);
+  }
   await expect(rn.locator("tbody td:first-child")).toHaveText(["1", "1", "3", "—", "—", "—"]);
   await expect(rn.locator(".rn-change")).toHaveText(["+1,25", "-2,00", "+0,75", "0,00"]);
-  await expect(rn.locator('.rn-change[data-direction="up"]').first()).toHaveCSS("color", "rgb(17, 61, 41)");
-  await expect(rn.locator('.rn-change[data-direction="down"]')).toHaveCSS("color", "rgb(86, 29, 34)");
+  await expect(rn.locator('.rn-change[data-direction="up"]').first()).toHaveCSS("color", "rgb(171, 227, 184)");
+  await expect(rn.locator('.rn-change[data-direction="down"]')).toHaveCSS("color", "rgb(255, 179, 168)");
   for (const row of await rn.getByRole("row").filter({ has: rn.locator(".rn-change") }).all()) {
     const name = (await row.getByRole("link").boundingBox())!;
     const change = (await row.locator(".rn-change").boundingBox())!;
@@ -2561,7 +2570,24 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   await expect(interactions.getByText("Alice & Bob ont fait échouer 1 Dutch.", { exact: true })).toBeVisible();
   await expect(interactions.getByText("Voleur de victoires")).toHaveCount(0);
   await expect(interactions.locator("dt > svg")).toHaveCount(4);
+  Object.assign(report.awards, {
+    shuriken: [{ players: ["alice"], value: 18 }], luckyLuke: [{ players: ["bob"], value: 812 }],
+    cible: [{ players: ["bob"], value: 4, extra: 2 }], roisNoirs: [{ players: ["bob"], value: 2 }],
+    distributeur: [{ players: ["alice"], value: 4 }],
+  });
+  await page.reload();
+  const lines = individual.getByRole("listitem");
+  await expect(lines.locator(":scope > span > strong:first-child")).toHaveText([
+    "Le défausseur :", "Lucky Lucke :", "Le boulet :", "Cible dans le dos :", "Mr. Roinoir :", "Le distributeur :",
+  ]);
+  expect(new Set(await lines.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().x))).size).toBe(1);
   await page.screenshot({ path: testInfo.outputPath("bilan-interactions-portrait.png"), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.screenshot({ path: testInfo.outputPath("bilan-interactions-pc.png"), fullPage: true });
+  for (const id of ["boulet", "cible", "roisNoirs", "distributeur", "shuriken", "luckyLuke"] as const) delete report.awards[id];
+  await page.reload();
+  await expect(interactions).toBeVisible();
+  await expect(individual).toHaveCount(0);
 });
 
 test("un ami rejoint une table pleine après la manche et le bilan garde le bot remplacé", async ({ page: host, browser, baseURL }, testInfo) => {

@@ -30,7 +30,7 @@ const {
   undoJoiningSeat, hasRoomForFriend, removeSeat, watchLobbyTyping,
   guestNameInUse, expiredGuests, withPlayerName, applyRoundRating, nextHumanHost, promoteHost, privateHubMembers, returningPlayer, publishRoundVariants,
   findAccountHub, getPlayingAccounts, openRoundResults, readHubChat, relayLobbyTyping, toggleRoundOption, lockNextRound, cancelNextRound,
-  listHubs, announceHubEvent, announceHubInvitation, drainHubEvents, getPublicHub, getBotDifficultyHistory,
+  listHubs, announceHubEvent, announceHubInvitation, drainHubEvents, getPublicHub, getBotDifficultyHistory, getLastRoundBots,
 } = require("./hubManager");
 
 const app = express();
@@ -283,8 +283,9 @@ async function departHost(socket, current, request, explicit) {
     if (tracksMatches(hub)) {
       if (explicit && request?.rounds?.length) await persistRatings(hub, request.rounds);
       const report = explicit && request?.report && rankedReport(hub, request.report);
-      const saved = report && await matchStore.finish(id, "interrupted", report, Date.now(), request.table);
-      if (!saved) await matchStore.finish(id, "interrupted");
+      const lastRoundBots = getLastRoundBots(hub, hub.roundRating?.number);
+      const saved = report && await matchStore.finish(id, "interrupted", report, Date.now(), request.table, getBotDifficultyHistory(hub), lastRoundBots);
+      if (!saved) await matchStore.finish(id, "interrupted", undefined, Date.now(), undefined, getBotDifficultyHistory(hub), lastRoundBots);
     }
     const sockets = interruptHub(socket.id, hub.id);
     if (!sockets) return false;
@@ -307,7 +308,8 @@ function scheduleHostExpiry(hubId, pauseUntil) {
     }
     const close = async () => {
       if (getHub(hubId) !== hub || hub.hostPause?.until !== pauseUntil) return;
-      await matchStore.finish(matchId(hub), "interrupted");
+      await matchStore.finish(matchId(hub), "interrupted", undefined, Date.now(), undefined,
+        getBotDifficultyHistory(hub), getLastRoundBots(hub, hub.roundRating?.number));
       const sockets = hub.players.map(({ socketId }) => socketId).filter(Boolean);
       if (expireHostPause(hubId, pauseUntil)) {
         io.to(sockets).emit("hub:ended", { hubId, reason: "interrupted", matchId: matchId(hub), tableSummary: true });
@@ -795,7 +797,8 @@ async function persistEnd(socket, request, status, acknowledge, generatedByServe
       return;
     }
     const archiveStatus = hub.isUnranked ? "interrupted" : status;
-    if (!await matchStore.finish(id, archiveStatus, report, Date.now(), request.table, getBotDifficultyHistory(hub))) {
+    if (!await matchStore.finish(id, archiveStatus, report, Date.now(), request.table,
+      getBotDifficultyHistory(hub), getLastRoundBots(hub, through))) {
       if (typeof acknowledge === "function") acknowledge(false);
       return;
     }
@@ -986,6 +989,7 @@ io.on("connection", (socket) => {
       const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle,
         rating, { ...identity, theme: data.theme, localHub: {
           id, hostId, gameNumber, createdAt, round, bots, results: data.results === true,
+          roundBotDifficulty: data.roundBotDifficulty, playedBotDifficulty: data.playedBotDifficulty,
           variants: Object.fromEntries(keys.map((key) => [key, data.variants[key]])),
           endThreshold: data.endThreshold, botDifficulty: data.botDifficulty, isPrivate: data.isPrivate === true,
           isFriendsOnly: !!identity.id && data.isFriendsOnly === true, isAnonymous: data.isAnonymous === true,
@@ -1337,7 +1341,8 @@ io.on("connection", (socket) => {
     const now = Date.now();
     if (now - (recentCheckpoints.get(hub) ?? 0) < 12_000) return;
     recentCheckpoints.set(hub, now);
-    void matchStore.checkpoint(matchId(hub), request.sequence, report, request.table, getBotDifficultyHistory(hub)).then((accepted) => {
+    void matchStore.checkpoint(matchId(hub), request.sequence, report, request.table, getBotDifficultyHistory(hub),
+      getLastRoundBots(hub, hub.roundRating?.number)).then((accepted) => {
       if (typeof acknowledge === "function") acknowledge(accepted);
     }).catch((error) => console.error("Point de reprise non enregistré :", error.code ?? error.name));
   });

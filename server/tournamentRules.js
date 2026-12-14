@@ -86,7 +86,7 @@ function compareRemaining(a, b) {
     a.abandoned + a.disconnected - b.abandoned - b.disconnected;
 }
 
-function rankPhase(players, previous = [], frozen = false) {
+function rankPhase(players, previous = [], frozen = false, includeProvisional = false) {
   const previousById = new Map(previous.map((player) => [player.id, player]));
   const compare = (a, b) => {
     const oldA = previousById.get(a.id);
@@ -107,10 +107,21 @@ function rankPhase(players, previous = [], frozen = false) {
       begin = end;
     }
   }
+  const compareProvisional = (a, b) => b.average - a.average || compare(a, b);
+  const provisionalRanks = new Map();
+  if (includeProvisional) {
+    const participants = players.filter(({ count, withdrew }) => count > 0 && !withdrew).sort(compareProvisional);
+    let rank = 0;
+    participants.forEach((player, index) => {
+      if (index === 0 || compareProvisional(participants[index - 1], player) !== 0) rank = index + 1;
+      if (!player.eligible) provisionalRanks.set(player.id, rank);
+    });
+  }
   return [...eligible.map((player, index) => ({ ...player,
     rank: frozen ? index + 1 : eligible.findIndex((other) => compare(player, other) === 0) + 1 })),
   ...players.filter(({ eligible, withdrew }) => !eligible || withdrew).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-    .map((player) => ({ ...player, rank: null }))];
+    .map((player) => ({ ...player, rank: null, ...(provisionalRanks.has(player.id) &&
+      { provisionalRank: provisionalRanks.get(player.id) }) }))];
 }
 
 module.exports = { POINT, DAY, phaseNames, firstNewWeek, newRewards, defaults,

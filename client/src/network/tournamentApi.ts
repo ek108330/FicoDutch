@@ -59,8 +59,10 @@ export type TournamentData = {
   now: number; nextStartsAt?: number; refreshAt?: number; week: Week; viewer?: string; player: {
     count: number; average: number | null; normal: number; abandoned: number; disconnected: number;
     closing: number; incidents: number; retained: number[]; wins: number; improveAbove: number | null;
-    eligible: boolean; rank: number | null; phase: Phase; status: TournamentStatus; canWithdraw: boolean; registered: boolean;
+    eligible: boolean; rank: number | null; provisionalRank?: number | null;
+    phase: Phase; status: TournamentStatus; canWithdraw: boolean; registered: boolean;
   };
+  eligibleCount?: number;
   ranking: Standing[]; active: string | null; next: { number: number; bots: number; execution?: "local" | "server" } | null;
   attempts: TournamentAttempt[]; events: TournamentEvent[]; history: TournamentHistoryEntry[];
   phaseOutcome?: { phase: Phase; rank: number | null; average: number | null; nextPhase: Phase | null; rescued: boolean };

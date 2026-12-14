@@ -5,7 +5,7 @@ const {
   addHubBot, completeHostResume, createHub, disconnectPlayer, expireHostPause, finishHubGame, getAllHubs, getHub, interruptHub, joinHub,
   relayLobbyMessage, removeHubGuest, removePlayer, resolveEncryptedRelay, resolvePeerRelay, restartHubGame, resumeHub, startHubGame, updateHubSettings,
   changeManualPause, finishManualResume, openRoundResults, publishRoundVariants, readHubChat, scheduleFirstRound, toggleRoundOption,
-  lockNextRound, cancelNextRound, findPlayerHub, undoJoiningSeat, promoteHost, removeSeat, relayLobbyTyping, watchLobbyTyping, listHubs,
+  lockNextRound, cancelNextRound, findPlayerHub, undoJoiningSeat, promoteHost, removeSeat, relayLobbyTyping, watchLobbyTyping, listHubs, getLastRoundBots,
 } = require("./hubManager");
 
 test.afterEach(() => {
@@ -33,6 +33,28 @@ function signal(hubId, recipient, type, senderVersion = 1, recipientVersion = 1)
     negotiationId: "test", description: { type, sdp: "v=0" },
   };
 }
+
+test("le bilan garde les bots de la dernière manche jouée, indépendamment des réglages suivants", () => {
+  const socket = "last-round-bots";
+  const { hub: lobby } = createHub(socket, "Alice");
+  const hub = getHub(lobby.id);
+  const first = { hubId: hub.id, gameNumber: 1, roundNumber: 1, variants: hub.variants };
+  assert.equal(addHubBot(socket, hub.id), true);
+  assert.equal(addHubBot(socket, hub.id), true);
+  const cardCounts = Object.fromEntries(hub.players.map(({ id }) => [id, 4]));
+  assert.ok(startHubGame(socket, { ...first, cardCounts, endThreshold: hub.endThreshold }).hub);
+  assert.equal(getLastRoundBots(hub), undefined);
+  assert.equal(openRoundResults(socket, first), true);
+  assert.equal(toggleRoundOption(socket, { ...first, option: "botDifficulty" }), true);
+  assert.equal(addHubBot(socket, hub.id), true);
+  assert.deepEqual(getLastRoundBots(hub), [{ engine: "standard-v2", count: 2 }]);
+  const second = { ...first, roundNumber: 2 };
+  assert.equal(publishRoundVariants(socket, second), true);
+  assert.deepEqual(getLastRoundBots(hub), [{ engine: "standard-v2", count: 2 }]);
+  assert.equal(openRoundResults(socket, second), true);
+  assert.equal(toggleRoundOption(socket, { ...second, option: "botDifficulty" }), true);
+  assert.deepEqual(getLastRoundBots(hub), [{ engine: "standard", count: 3 }]);
+});
 
 test("le Hub garde le mode anonyme et les vrais pseudos lors des lancements et reconnexions", (t) => {
   const host = "anonymous-host";

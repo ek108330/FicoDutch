@@ -4,6 +4,7 @@ const { recordRatedRounds } = require("./roundRating");
 const { reconcileArchivedActions, rewardCardCounts, invalidateRewardReads } = require("./rewards");
 const { ratingProtectionMs } = require("../shared/accountTiming.json");
 const { createReadCache } = require("./readCache");
+const { isBotDifficulty } = require("../shared/botDifficulty.ts");
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const WEEK_MS = 7 * DAY_MS;
 const invalidOfflineMatch = Symbol("invalid offline match");
@@ -162,11 +163,12 @@ function createMatchStore(db, onRewards, onRankingChange) {
     return cleanReport(raw, rows, "interrupted", partial);
   }
 
-  async function checkpoint(id, sequence, raw, table, botDifficulties) {
+  async function checkpoint(id, sequence, raw, table, botDifficulties, lastRoundBots) {
     if (!integer(sequence) || sequence < 1) return false;
     const report = cleanReport(raw, await getSeats(db, id), "interrupted", true);
     if (!report) return false;
     if (botDifficulties) report.botDifficulties = botDifficulties;
+    if (lastRoundBots) report.lastRoundBots = lastRoundBots;
     const summary = await cleanTable(db, id, table, true);
     if (summary) report.table = summary;
     await db.query(`
@@ -222,7 +224,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
     `, [humanOpponents.map(({ accountId }) => accountId), humanOpponents.map(({ rank }) => rank)]);
   }
 
-  async function finish(id, status, raw, now = Date.now(), table, botDifficulties) {
+  async function finish(id, status, raw, now = Date.now(), table, botDifficulties, lastRoundBots) {
     let rewardUpdates;
     const saved = await db.transaction(async (tx) => {
       const { rows } = await tx.query("SELECT started_at, ended_at, checkpoint FROM matches WHERE id = $1 FOR UPDATE", [id]);
@@ -252,6 +254,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
       }
       if (!report) return false;
       if (botDifficulties ?? match.checkpoint?.botDifficulties) report.botDifficulties = botDifficulties ?? match.checkpoint.botDifficulties;
+      if (lastRoundBots ?? match.checkpoint?.lastRoundBots) report.lastRoundBots = lastRoundBots ?? match.checkpoint.lastRoundBots;
       const legacyRecords = new Map((report.awards.luckyLuke ?? []).map(({ players, value }) =>
         [players[0], Math.round(value)]));
       const timings = report.players.flatMap(({ id: seatId, accountId, reactionTimings }) => {
@@ -285,7 +288,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
   }
 
   async function importOffline(account, raw, now = Date.now()) {
-    const { id, startedAt, endedAt, players, ownerId, rounds, report, status } = raw ?? {};
+    const { id, startedAt, endedAt, players, ownerId, rounds, report, status, lastRoundBotDifficulty } = raw ?? {};
     if (ownerId !== account.id || !matchPattern.test(typeof id === "string" ? id : "") ||
         !Number.isSafeInteger(startedAt) || startedAt <= 0 ||
         !Number.isSafeInteger(endedAt) || endedAt < startedAt || endedAt > now + 60_000 || startedAt > now ||
@@ -350,7 +353,10 @@ function createMatchStore(db, onRewards, onRankingChange) {
           unlocked.push(...batch.rewards.unlocked);
         }
         const store = createMatchStore(localDb);
-        if (!await store.finish(id, status, normalized, Math.min(endedAt, now))) throw invalidOfflineMatch;
+        const botCount = seats.filter(({ isBot }) => isBot).length;
+        const lastRoundBots = !botCount ? [] : isBotDifficulty(lastRoundBotDifficulty)
+          ? [{ engine: lastRoundBotDifficulty, count: botCount }] : undefined;
+        if (!await store.finish(id, status, normalized, Math.min(endedAt, now), undefined, undefined, lastRoundBots)) throw invalidOfflineMatch;
         updated = true;
         return true;
       });
@@ -372,7 +378,22 @@ function createMatchStore(db, onRewards, onRankingChange) {
       WHERE m.id = $1 AND (s.account_id = $2 OR s.guest_token_hash = $3) AND m.ended_at IS NOT NULL LIMIT 1
     `, [id, accountId ?? null, seatHash(guestToken)]);
     const row = rows[0];
-    return row && { id, ...row.report, startedAt: Number(row.started_at), endedAt: Number(row.ended_at) };
+    if (!row) return undefined;
+    const lastRoundBots = row.report?.lastRoundBots ?? await readLegacyRoundBots(id, row.report?.botDifficulties);
+    return { id, ...row.report, startedAt: Number(row.started_at), endedAt: Number(row.ended_at),
+      ...(lastRoundBots && { lastRoundBots }) };
+  }
+
+  async function readLegacyRoundBots(id, history) {
+    if (!history?.length) return undefined;
+    const { rows: [round] } = await db.query(
+      "SELECT number, scores FROM rated_rounds WHERE match_id = $1 ORDER BY number DESC LIMIT 1", [id]);
+    if (!round?.scores.length) return undefined;
+    const difficulty = history.findLast(({ round: number }) => number <= round.number);
+    if (!difficulty || !isBotDifficulty(difficulty.engine)) return undefined;
+    const bots = new Set((await getSeats(db, id)).filter(({ bot_alias }) => bot_alias).map(({ seat_id }) => seat_id));
+    const count = round.scores.filter(({ id: seat }) => bots.has(seat)).length;
+    return count ? [{ engine: difficulty.engine, count, label: difficulty.label }] : [];
   }
 
   async function getRatingMovements(ids) {
@@ -390,7 +411,7 @@ function createMatchStore(db, onRewards, onRankingChange) {
   async function getTableSummary(match) {
     const { rows } = await db.query(`
       SELECT m.id, m.started_at, m.report->>'status' AS status, m.report->'players' AS players,
-        m.report->'rounds' AS rounds, m.report->'botDifficulties' AS "botDifficulties",
+        m.report->'rounds' AS rounds, m.report->'botDifficulties' AS "botDifficulties", m.report->'lastRoundBots' AS "lastRoundBots",
         m.report ? 'unfinished' AS unfinished, m.report ? 'includesUnranked' AS unranked
       FROM matches m WHERE m.id LIKE $1 AND m.ended_at IS NOT NULL AND m.started_at <= $2
       ORDER BY m.started_at DESC, m.id DESC
@@ -399,6 +420,10 @@ function createMatchStore(db, onRewards, onRankingChange) {
     const summary = table ? { ...report, ...table, status: report.status } : report;
     const botDifficulties = rows.toReversed().flatMap((row) => row.botDifficulties ?? []);
     if (botDifficulties.length) summary.botDifficulties = botDifficulties;
+    const lastPlayed = rows.find(({ lastRoundBots, rounds }) => lastRoundBots || rounds > 0);
+    if (lastPlayed && lastPlayed.id !== match.id) {
+      summary.lastRoundBots = lastPlayed.lastRoundBots ?? await readLegacyRoundBots(lastPlayed.id, lastPlayed.botDifficulties);
+    }
     const rankedGames = rows.filter(({ unranked, rounds, unfinished }) => !unranked || rounds > 0 || unfinished);
     const official = rankedGames.find(({ status }) => status === "finished");
     const playerKey = ({ accountId, id }) => accountId ?? id;

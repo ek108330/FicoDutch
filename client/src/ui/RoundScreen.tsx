@@ -364,6 +364,7 @@ export default function RoundScreen({
     const announcedRound = firstStartVisible ? roundNumber : restartDeadline === undefined ? roundNumber + 1 : 1;
     return (
       <main className="game-screen table-screen">
+        {tournamentLabel && <div className="game-actions">{settings}</div>}
         <GameTable localPlayerId={playerId} roundNumber={announcedRound} tournamentLabel={tournamentLabel}
           members={membersById} anonymousProfiles={anonymousProfiles} playSound={playSound} controls={null} piles={null}
           players={members.map(({ id, pseudo }) => ({

@@ -17,6 +17,10 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await tile.click();
   const start = page.getByRole("button", { name: "Jouer la manche 1", exact: true });
   await expect(start).toBeEnabled();
+  const nextTile = page.getByRole("region", { name: "Prochaine manche" });
+  const nav = page.getByRole("navigation", { name: "Détails du tournoi" });
+  expect((await nextTile.boundingBox())!.y + (await nextTile.boundingBox())!.height).toBeLessThan((await nav.boundingBox())!.y);
+  await expect(page.getByRole("button", { name: "Autoriser le jeu en ligne", exact: true })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Phases du tournoi" })).toContainText("Verrouillée");
   const checkFit = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   expect(await checkFit()).toBe(true);
@@ -28,6 +32,10 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await page.setViewportSize({ width: 390, height: 844 });
   const headers = { Origin: baseURL! };
   await start.click();
+  const abandon = page.getByRole("button", { name: "Abandonner", exact: true });
+  await expect(abandon).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(abandon).toHaveCSS("border-top-color", "rgb(214, 150, 144)");
+  await page.screenshot({ path: testInfo.outputPath("tournoi-prechargement-mobile.png"), scale: "css" });
   const api = await page.request.get("/api/tournament");
   const { active } = await api.json() as { active: string };
   expect(active).toBeTruthy();
@@ -47,7 +55,7 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await page.getByRole("button", { name: "Abandonner", exact: true }).click({ trial: true });
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Abandonner", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Résultat de la manche 1" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Manche 1", exact: true })).toBeVisible();
   await expect(page.getByText("Abandon", { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("tournoi-resultat-mobile.png") });
   const nativeBack = () => page.evaluate(() => window.dispatchEvent(new Event("ficodutch:back", { cancelable: true })));
@@ -92,6 +100,9 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await expect(page.getByRole("button", { name: "Retour à l’accueil" })).toBeVisible();
   await nativeBack();
   await tile.waitFor();
+  await expect(tile.locator(".tournament-home-rank")).toContainText(/1er\s*\/ 0/);
+  await expect(tile.locator(".tournament-home-rank")).toContainText("Provisoire");
+  await expect(tile.locator(".tournament-home-meter")).toHaveAttribute("aria-valuenow", "1");
   await page.getByRole("button", { name: "Médailles", exact: true }).click();
   await expect(page.getByText("0 / 28 récompenses débloquées")).toBeVisible();
   await page.getByRole("button", { name: /Podiums/ }).click();
@@ -121,6 +132,38 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await expect(tile).toBeVisible();
   await expect(page).toHaveURL("/");
   expect(errors).toEqual([]);
+});
+
+test("l’accueil sépare le rang du quota et affiche la progression vers dix manches", async ({ page, baseURL }, testInfo) => {
+  await page.context().addCookies([cookie(baseURL!, "t")]);
+  const tile = page.getByRole("button", { name: "Ouvrir le tournoi hebdomadaire" });
+  let count = 0;
+  await page.route("**/api/tournament", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    Object.assign(data.player, { count, average: count ? 9.2 : null, rank: count >= 10 ? 3 : null,
+      provisionalRank: count > 0 && count < 10 ? 3 : null, status: count >= 10 ? "eligible" : count ? "registered" : "not-registered" });
+    await route.fulfill({ response, json: { ...data, eligibleCount: count > 3 ? 12 : 0 } });
+  });
+  for (const [played, width, height] of [[0, 360, 640], [3, 360, 640], [6, 360, 780], [10, 360, 800], [14, 780, 360], [20, 1280, 800]]) {
+    count = played;
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    const meter = tile.locator(".tournament-home-meter");
+    const rank = tile.locator(".tournament-home-rank");
+    await expect(meter).toHaveAttribute("aria-valuenow", String(Math.min(played, 10)));
+    await expect(meter).toHaveAttribute("aria-valuemax", "10");
+    await expect(meter).toContainText(`${played} manches jouées`);
+    await expect(meter.locator(".tournament-home-meter-fill")).toHaveAttribute("style", `width: ${Math.min(played * 10, 100)}%;`);
+    await expect(meter.locator("svg")).toHaveCount(played >= 10 ? 1 : 0);
+    if (played) {
+      await expect(rank).toContainText(new RegExp(`3e\\s*/ ${played > 3 ? 12 : 0}`));
+      await expect(rank.getByText("Provisoire")).toHaveCount(played < 10 ? 1 : 0);
+    } else await expect(rank).toHaveCount(0);
+    await expect(tile).not.toContainText(/Minimum atteint|\d+\/20 manches/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await tile.screenshot({ path: testInfo.outputPath(`accueil-tournoi-${played}-manches.png`), scale: "css" });
+  }
 });
 
 test("le tournoi et ses événements sont cachés aux invités et comptes hors liste", async ({ page, baseURL }) => {
@@ -187,11 +230,15 @@ test.describe("édition mobile du tournoi", () => {
     await page.goto("/tournoi");
     const table = page.locator(".game-table");
     await expect(table.locator(".tournament-table-caption")).toHaveText("Demies · Manche 13/20");
+    await expect(page.getByRole("button", { name: "Abandonner", exact: true })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(table.locator(".table-player")).toHaveCount(4);
     await page.screenshot({ path: testInfo.outputPath("03-table-bordure-portrait.png"), scale: "css" });
     await table.locator(".position-bottom button[data-reactable=true]").press("r");
     const result = page.locator(".tournament-result");
+    await expect(page.getByRole("heading", { name: "Manche 13", exact: true })).toBeVisible();
     await expect(result.getByRole("heading", { name: "Score du tournoi" })).toBeVisible();
+    await expect(result.getByRole("heading", { name: "Score du tournoi" })).toHaveCSS("color", "rgb(255, 223, 145)");
+    await expect(result).toHaveCSS("background-color", "rgb(28, 73, 55)");
     await expect(page.getByRole("region", { name: "Détail de la manche" }).getByRole("region", { name: /Main de/ })).toHaveCount(4);
     await expect(page.locator(".round-reward-banner")).toBeVisible();
     await expect(page.locator(".reward-toast")).toHaveCount(0);
@@ -214,6 +261,10 @@ test.describe("édition mobile du tournoi", () => {
     });
     for (const [width, height] of [[360,640], [360,780], [360,800], [320,540], [780,360], [1280,800]]) {
       await page.setViewportSize({ width, height });
+      await page.evaluate((landscape) => {
+        document.documentElement.style.setProperty("--native-safe-left", landscape ? "30px" : "0px");
+        document.documentElement.style.setProperty("--native-safe-right", landscape ? "30px" : "0px");
+      }, height === 360);
       await expect.poll(fit, { message: `Débordement extérieur à ${width} × ${height} CSS` }).toEqual([0, 0]);
       await expect(next).toBeInViewport({ ratio: 1 });
       if (width === 360 || width === 1280) {

@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ComponentProps
 import { ArrowLeft, ArrowLeftRight, Crosshair, Crown, Gift, ShieldX,
   Swords, Timer, TriangleAlert, Trophy } from "lucide-react";
 import type { Award, AwardId, DirectoryPlayer, MatchPlayer, Profile, SavedMatch } from "../../../shared/statistics";
+import { matchBotGroupLabel } from "../../../shared/botDifficulty";
 import { matchPath, readMatch, readPlayers, readPodium, readProfile, readRecentMatches,
   readTableSummary, tableSummaryPath, type DirectorySort } from "../network/accountApi";
 import PlayerAvatar from "./PlayerAvatar";
@@ -200,6 +201,10 @@ function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Naviga
   const activity = match.unfinished;
   const elapsed = Math.floor(Math.max(0, match.endedAt - match.startedAt) / 1_000);
   const duration = elapsed >= 60 ? `${Math.floor(elapsed / 60)} min ${elapsed % 60} s` : `${elapsed} s`;
+  const awarded = individual.flatMap(([id, title, Icon]) => {
+    const awards = match.awards[id];
+    return awards?.length ? [{ id, title, Icon, awards }] : [];
+  });
   return <>
     <div className="archive-meta" role="group" aria-label="Totaux">
       {!match.includesUnranked && <span>{duration}</span>}
@@ -207,9 +212,9 @@ function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Naviga
       <span>{plural(rounds, "manche")}</span>
       <span>{plural(match.games ?? 1, "partie")}</span>
     </div>
-    {!!match.botDifficulties?.length && <div className="archive-meta" role="group" aria-label="Difficultés des bots">
-      {match.botDifficulties.map(({ engine, label, game, round }) => <BotDifficultyBadge key={`${game}/${round}`} difficulty={engine}
-        label={label} title={match.botDifficulties!.length > 1 ? `Partie ${game}, dès la manche ${round}` : undefined} />)}
+    {!!match.lastRoundBots?.length && <div className="archive-meta archive-bots" role="group" aria-label="Difficultés des bots">
+      {match.lastRoundBots.map((group) => <BotDifficultyBadge key={group.engine} difficulty={group.engine}
+        label={matchBotGroupLabel(group)} />)}
     </div>}
     {match.scopeIncomplete && <p className="archive-note">Certaines récompenses et interactions des parties précédentes peuvent manquer dans ce bilan.</p>}
     {match.partial && <p className="archive-note">Bilan partiel établi avec les dernières données reçues. Certaines actions et valeurs peuvent manquer.</p>}
@@ -219,23 +224,24 @@ function MatchContent({ match, navigate }: { match: SavedMatch; navigate: Naviga
       <p>{plural(activity.reactions, "réaction valide", "réactions valides")} · {plural(activity.penalties, "pénalité")} · {plural(activity.exchanges, "échange")} · {plural(activity.gifts, "carte donnée", "cartes données")} (Joker +)</p>
     </section>}
     <MatchRanking match={match} navigate={navigate} />
-    <section aria-labelledby="individual-title">
+    {!!awarded.length && <section className="archive-card archive-individual" aria-labelledby="individual-title">
       <h2 id="individual-title">Récompenses individuelles</h2>
-      <div className="archive-awards">{individual.map(([id, title, Icon]) => {
-        const awards = match.awards[id];
-        return <article className="archive-card" key={id}>
-          <h3><Icon size={16} aria-hidden="true" />{title}</h3>
-          {awards?.length && (id === "roisNoirs" || id === "cible") ? <p>
+      <ul className="archive-awards" role="list">{awarded.map(({ id, title, Icon, awards }) => (
+        <li key={id}>
+          <Icon size={16} aria-hidden="true" />
+          <span><strong>{title}&nbsp;:</strong>{" "}
+          {id === "roisNoirs" || id === "cible" ? <>
             <strong>{awards.map((award, index) => <Fragment key={award.players[0]}>
               {index > 0 && " & "}<PlayerName player={roster.get(award.players[0])} navigate={navigate} />
             </Fragment>)}</strong>{" "}{awardValue(id, awards[0], awards.length > 1)}.
-          </p> : awards?.length ? awards.map((award) => <p key={award.players[0]}>
+          </> : awards.map((award, index) => <Fragment key={award.players[0]}>
+            {index > 0 && " "}
             <strong><PlayerName player={roster.get(award.players[0])} navigate={navigate} /></strong>{" "}
             {awardValue(id, award)}.
-          </p>) : <p className="archive-muted">Non attribuée</p>}
-        </article>;
-      })}</div>
-    </section>
+          </Fragment>)}</span>
+        </li>
+      ))}</ul>
+    </section>}
     <section aria-labelledby="interaction-title">
       <h2 id="interaction-title">Interactions et rivalités</h2>
       <dl className="archive-interactions">

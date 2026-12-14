@@ -15,6 +15,8 @@ const pendingChatEvents = new WeakMap();
 const typingSubscribers = new WeakSet();
 const botParticipants = new WeakMap();
 const botDifficultyHistory = new WeakMap();
+const roundBotConfigurations = new WeakMap();
+const lastPlayedBotRound = new WeakMap();
 
 function rememberBotDifficulty(hub, round) {
   if (!hub.players.some(({ isBot }) => isBot)) return;
@@ -26,6 +28,21 @@ function rememberBotDifficulty(hub, round) {
 }
 
 const getBotDifficultyHistory = (hub) => botDifficultyHistory.get(hub);
+
+function rememberRoundBots(hub, round, engine = hub.botDifficulty ?? LEGACY_DEFAULT_BOT_DIFFICULTY) {
+  const game = roundBotConfigurations.get(hub);
+  const rounds = game?.number === hub.gameNumber ? game.rounds : new Map();
+  const count = hub.players.filter(({ isBot }) => isBot).length;
+  rounds.set(round, count ? [{ engine, count }] : []);
+  roundBotConfigurations.set(hub, { number: hub.gameNumber, rounds });
+}
+
+function getLastRoundBots(hub, through = 0) {
+  const game = roundBotConfigurations.get(hub);
+  if (game?.number !== hub.gameNumber) return undefined;
+  const played = lastPlayedBotRound.get(hub);
+  return game.rounds.get(Math.max(through, played?.game === hub.gameNumber ? played.round : 0));
+}
 
 function rememberBots(hub) {
   const games = botParticipants.get(hub) ?? new Map();
@@ -106,6 +123,7 @@ function openRoundResults(socketId, request) {
       hub.gameNumber !== request.gameNumber || request.roundNumber !== (publishedVariantRounds.get(hub) ?? 1) ||
       hub.resultsRound === request.roundNumber) return false;
   hub.resultsRound = request.roundNumber;
+  lastPlayedBotRound.set(hub, { game: hub.gameNumber, round: request.roundNumber });
   return true;
 }
 
@@ -122,6 +140,7 @@ function publishRoundVariants(socketId, request) {
   delete hub.startingRound;
   applyNextOptions(hub);
   rememberBotDifficulty(hub, request.roundNumber);
+  rememberRoundBots(hub, request.roundNumber);
   const changed = keys.some((key) => hub.variants[key] !== request.variants[key]);
   if (changed) hub.variants = Object.fromEntries(keys.map((key) => [key, request.variants[key]]));
   return true;
@@ -200,6 +219,8 @@ function deleteHub(hub) {
   for (const player of hub.players) forgetSocket(player);
   botParticipants.delete(hub);
   botDifficultyHistory.delete(hub);
+  roundBotConfigurations.delete(hub);
+  lastPlayedBotRound.delete(hub);
   hubs.delete(hub.id);
 }
 
@@ -412,6 +433,13 @@ function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, ra
       if (local.results) hub.resultsRound = local.round;
       rememberBots(hub);
       rememberBotDifficulty(hub, local.round);
+      rememberRoundBots(hub, local.round, botLevels.includes(local.roundBotDifficulty) ? local.roundBotDifficulty : undefined);
+      const played = local.playedBotDifficulty;
+      if (Number.isSafeInteger(played?.round) && played.round > 0 &&
+          played.round <= local.round - Number(!local.results) && botLevels.includes(played.engine)) {
+        rememberRoundBots(hub, played.round, played.engine);
+        lastPlayedBotRound.set(hub, { game: hub.gameNumber, round: played.round });
+      } else if (local.results) lastPlayedBotRound.set(hub, { game: hub.gameNumber, round: local.round });
     }
   }
   return membership(hub, host);
@@ -676,6 +704,7 @@ function startHubGame(socketId, request) {
   rememberBots(hub);
   botDifficultyHistory.delete(hub);
   rememberBotDifficulty(hub, 1);
+  rememberRoundBots(hub, 1);
   return { hub: getPublicHub(hub) };
 }
 
@@ -717,6 +746,7 @@ function restartHubGame(socketId, request) {
   rememberBots(hub);
   botDifficultyHistory.delete(hub);
   rememberBotDifficulty(hub, 1);
+  rememberRoundBots(hub, 1);
   return true;
 }
 
@@ -777,7 +807,7 @@ module.exports = {
   createHub, joinHub, undoJoiningSeat, hasRoomForFriend, updateHubSettings,
   startHubGame, scheduleFirstRound, removePlayer, removeSeat,
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, resolvePeerRelay, changeManualPause, finishManualResume,
-  finishHubGame, canRestartHubGame, restartHubGame, resolveEncryptedRelay, getBotDifficultyHistory,
+  finishHubGame, canRestartHubGame, restartHubGame, resolveEncryptedRelay, getBotDifficultyHistory, getLastRoundBots,
   addHubBot, removeHubGuest, interruptHub, readHubChat, relayLobbyMessage, relayLobbyTyping, watchLobbyTyping, announceHubEvent,
   announceHubInvitation, drainHubEvents,
   applyRoundRating, nextHumanHost, promoteHost,
