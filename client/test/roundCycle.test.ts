@@ -11,6 +11,7 @@ import { advanceRoundSetup, scheduleNextRound, startNextRound, toggleNextVariant
 import { beginPlay, playTurn } from "../src/game/turn.ts";
 import { DEFAULT_VARIANTS } from "../src/game/variants.ts";
 
+const byId = <T extends { id: string }>(players: T[]) => players.toSorted((a, b) => a.id.localeCompare(b.id));
 const ids = ["alice", "bob", "charlie"];
 const onlineMembers = (...playerIds: string[]) => playerIds.map((id) => ({ id, pseudo: id, connected: true }));
 const members = onlineMembers(...ids);
@@ -38,8 +39,8 @@ test("les cumuls de score restent propres à chaque mode lorsque l’hôte alter
   const returnCountdown = scheduleNextRound(practiceResult, 2, 6000, false);
   const resumed = advanceRoundSetup(returnCountdown, 2, members, returnCountdown.phaseDeadline!);
   assert.equal(resumed.isUnranked, undefined);
-  assert.deepEqual(resumed.players.map(({ totalScore }) => totalScore), [9, 4, 7]);
-  assert.deepEqual(resumed.players.map(({ scoreHistory }) => scoreHistory), ranked.players.map(({ scoreHistory }) => scoreHistory));
+  assert.deepEqual(byId(resumed.players).map(({ totalScore }) => totalScore), [9, 4, 7]);
+  assert.deepEqual(byId(resumed.players).map(({ scoreHistory }) => scoreHistory), ranked.players.map(({ scoreHistory }) => scoreHistory));
 });
 
 test("les propositions s’ajoutent aux résultats et le lancement anticipé accorde trois secondes", () => {
@@ -88,7 +89,7 @@ test("les couronnes distinguent tous les joueurs à égalité en tête à partir
   assert.deepEqual(getRoundLeaders(result), []);
   const next = startNextRound(result, 1, members, 1_100);
   assert.deepEqual(getRoundLeaders(next), ["alice", "charlie"]);
-  const withDeparture = { ...next, players: next.players.map((player) =>
+  const withDeparture = { ...next, players: byId(next.players).map((player) =>
     player.id === "alice" ? { ...player, hasLeft: true } : player) };
   assert.deepEqual(getRoundLeaders(withDeparture), ["charlie"]);
 });
@@ -129,7 +130,7 @@ test("l’option anonyme s’active ou se désactive à la distribution de la ma
   assert.deepEqual(Object.keys(anonymous.anonymousProfiles ?? {}), ids);
   const named = advanceRoundSetup({ ...result, anonymousProfiles: anonymous.anonymousProfiles }, 1, members, deadline, false);
   assert.equal(named.anonymousProfiles, undefined);
-  assert.deepEqual(named.players.map(({ pseudo }) => pseudo), ids);
+  assert.deepEqual(byId(named.players).map(({ pseudo }) => pseudo), ids);
 });
 
 test("à l’expiration les résultats restent visibles et les variantes prennent effet après le lancement de trois secondes", () => {
@@ -159,7 +160,7 @@ test("à l’expiration les résultats restent visibles et les variantes prennen
   assert.equal(next.phaseDeadline, start + GAME_CONFIG.round.dealingMs);
   assert.equal(next.openingPlayerId, "bob");
   assert.equal(next.endThreshold, null);
-  assert.deepEqual(next.players.map(({ cards, roundScore, totalScore, scoreHistory }) =>
+  assert.deepEqual(byId(next.players).map(({ cards, roundScore, totalScore, scoreHistory }) =>
     [cards.length, roundScore, totalScore, scoreHistory]), [
     [6, 0, 112, [112]], [6, 0, 122, [122]], [6, 0, 135, [135]],
   ]);
@@ -181,22 +182,23 @@ test("l'hôte peut démarrer la distribution et la mémorisation commence à son
   const playing = beginPlay(memorization, memorization.phaseDeadline!, () => 0);
   assert.equal(playing.currentPlayerId, "bob");
   const secondResult = finishRound(playing, 40_000);
-  assert.deepEqual(secondResult.players[1].scoreHistory, [7, secondResult.players[1].totalScore]);
+  const bob = secondResult.players.find(({ id }) => id === "bob")!;
+  assert.deepEqual(bob.scoreHistory, [7, bob.totalScore]);
 });
 
 test("la manche suivante conserve la place d’un joueur déconnecté et retire celui qui a quitté", () => {
   const result = completedRound([5, 5, 0], ["2", "2", "6"], 100);
   const next = startNextRound(result, 1, onlineMembers("alice", "bob"), 1_200);
-  assert.deepEqual(next.players.map(({ id }) => id), ids);
-  assert.equal(next.players[2].cards.length, 4);
-  assert.equal(next.players[2].totalScore, result.players[2].totalScore);
+  assert.deepEqual(byId(next.players).map(({ id }) => id), ids);
+  assert.equal(next.players.find(({ id }) => id === "charlie")!.cards.length, 4);
+  assert.equal(next.players.find(({ id }) => id === "charlie")!.totalScore, result.players[2].totalScore);
 
   const afterLeave = {
     ...result,
     players: result.players.map((player) => player.id === "charlie" ? { ...player, hasLeft: true } : player),
   };
   const afterDeparture = startNextRound(afterLeave, 1, onlineMembers("alice", "bob"), 1_200);
-  assert.deepEqual(afterDeparture.players.map(({ id }) => id), ["alice", "bob"]);
+  assert.deepEqual(byId(afterDeparture.players).map(({ id }) => id), ["alice", "bob"]);
   const finishedSecond = finishRound({ ...afterDeparture, phase: "playing" }, 10_000);
   const rejoined = startNextRound(finishedSecond, 2, members, 10_100);
   const charlie = rejoined.players.find(({ id }) => id === "charlie")!;
@@ -218,8 +220,8 @@ test("la manche suivante admet les nouveaux joueurs en ligne au plus haut total 
   const countdown = scheduleNextRound(state, 1, finishedAt);
   const next = advanceRoundSetup(countdown, 1, roster, countdown.phaseDeadline!);
   assert.equal(next.openingPlayerId, "alice");
-  assert.deepEqual(next.players.map(({ previousRank }) => previousRank), [2, 3, undefined, undefined]);
-  assert.deepEqual(next.players.map(({ id, totalScore, scoreHistory, cards }) => ({
+  assert.deepEqual(byId(next.players).map(({ previousRank }) => previousRank), [2, 3, undefined, undefined]);
+  assert.deepEqual(byId(next.players).map(({ id, totalScore, scoreHistory, cards }) => ({
     id, totalScore, scoreHistory, count: cards.length,
   })), [
     { id: "alice", totalScore: 7, scoreHistory: [7], count: 4 },

@@ -3203,6 +3203,14 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 .table-social-dialog header h2 { margin: 0; }
 .table-social-dialog header button { display: grid; place-items: center; padding: 6px; }
 .table-social-dialog p { margin: 8px 0 0; }
+.table-social-dialog:has(.table-friends-list) {
+  max-block-size: calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)));
+}
+.table-social-dialog .table-friends-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-block-size: min(60dvh, calc(100dvh - 100px));
+  overscroll-behavior: contain;
+}
 .table-social-dialog .table-friends-list li { padding-inline: 3px; }
 .home-friends-list li[data-available="true"] { background: #265b41; color: #f5fff7; }
 .home-friends-list li[data-available="false"] { background: #a45b28; color: #fff; }

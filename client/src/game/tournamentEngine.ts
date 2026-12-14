@@ -25,10 +25,10 @@ type RoundRow = { status: string; id: string; phase: 0 | 1 | 2; number: number; 
   account_id: string; disconnected_at: number | string | null; manual_paused_at?: number | string | null; state?: SavedGame };
 
 export function createGame(account: { id: string; name: string }, number: number, bots: number,
-  config: EngineConfig, at: number, random: () => number, botId: (index: number) => string, seed?: string): SavedGame {
+  config: EngineConfig, at: number, random: () => number, botId: (index: number) => string, seed?: string, randomizeSeats = true): SavedGame {
   const players = [{ id: account.id, pseudo: account.name, accountId: account.id, totalScore: 0 },
     ...Array.from({ length: bots }, (_, i) => ({ id: botId(i), pseudo: `Bot ${i + 1}`, isBot: true as const, totalScore: 0 }))];
-  const game = logDeal({ ...createRound(players, config.variants, null, number, random), ...(seed && { deckSeed: seed }) }, at);
+  const game = logDeal({ ...createRound(players, config.variants, null, number, random, randomizeSeats), ...(seed && { deckSeed: seed }) }, at);
   return { game: { ...game, phase: "dealing", phaseDeadline: at + roundStartMs + dealingMs }, clock: 1 };
 }
 

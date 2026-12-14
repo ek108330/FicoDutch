@@ -29,7 +29,7 @@ test("le bilan garde les totaux du jeu, le score du bot sorti et l’égalité f
     ...player, cards: player.id === newcomer.id ? [{ id: "clubs-8", rank: "8", suit: "clubs" }] : [{ id: "clubs-10", rank: "10", suit: "clubs" }],
   })) }, 300);
   const result = getRoundResultView(final)!;
-  assert.deepEqual(result.players.map(({ id, totalScore }) => [id, totalScore]), [["alice", 15], ["bob", 15], ["dana", 21]]);
+  assert.deepEqual(result.players.map(({ id, totalScore }) => [id, totalScore]).sort(), [["alice", 15], ["bob", 15], ["dana", 21]]);
   assert.deepEqual(result.departed.map(({ id, totalScore }) => [id, totalScore]), [[bot.id, 13]]);
   const finished = matchStatistics(final.journal, "finished");
   assert.deepEqual(finished.players.map(({ id, rounds, scoreSum, total, rank }) => [id, rounds, scoreSum, total, rank]), [

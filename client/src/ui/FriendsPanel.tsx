@@ -14,6 +14,7 @@ import { TournamentMedal } from "./TournamentTiles";
 import { ProfileLink } from "./ScreenLink";
 import PlayerTile from "./PlayerTile";
 
+const friendNameOrder = new Intl.Collator("fr", { sensitivity: "base" });
 const canInvite = ({ playing }: FriendPresence) => !playing;
 
 function FriendName({ name }: { name: string }) {
@@ -244,13 +245,15 @@ function TableFriends({ hubId, members, connected, directory }: HubInviteProps) 
   const states = useOutgoingInvitations(hubId, connected);
   const memberAccounts = new Set(members.map(({ accountId }) => accountId));
   const full = members.filter(({ isBot }) => !isBot).length >= GAME_CONFIG.players.max;
-  const friends = data?.friends;
+  const friends = data?.friends.filter(({ online }) => online).map((friend) => {
+    const invitation = invitationMark(states[friend.id]);
+    const available = connected && !full && canInvite(friend) && !memberAccounts.has(friend.id) && !invitation;
+    return { friend, available, invitation };
+  }).sort((a, b) => Number(b.available) - Number(a.available) || friendNameOrder.compare(a.friend.name, b.friend.name));
 
   return <>
     {friends?.length ? <ul className="home-friends-list table-friends-list" aria-label="Liste d’amis à inviter">
-      {friends.map((friend) => {
-        const available = connected && !full && friend.online && canInvite(friend) && !memberAccounts.has(friend.id);
-        const invitation = invitationMark(states[friend.id]);
+      {friends.map(({ friend, available, invitation }) => {
         const status = invitation === "sent" ? "Invitation envoyée" : invitation === "refused" ? "Invitation refusée" :
           available ? "Disponible" : "Indisponible";
         return <PlayerTile key={friend.id} data-available={available}>
@@ -261,7 +264,7 @@ function TableFriends({ hubId, members, connected, directory }: HubInviteProps) 
           </button>
         </PlayerTile>;
       })}
-    </ul> : <p>{listError ? "Liste indisponible." : data ? "Aucun ami." : "Chargement…"}</p>}
+    </ul> : <p>{listError ? "Liste indisponible." : data ? "Aucun ami connecté." : "Chargement…"}</p>}
     {error && <p role="status">{error}</p>}
   </>;
 }

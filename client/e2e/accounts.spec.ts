@@ -2814,3 +2814,68 @@ test("l’inscription affiche les règles et signale les erreurs sous chaque cha
   await expect(pseudo).toHaveAccessibleDescription(/Ce nom est déjà utilisé/);
   await expect(secret).toHaveAttribute("aria-invalid", "false");
 });
+
+test("un membre non hôte invite ses amis depuis une liste ouverte et actualisée", async ({ page: host, browser, baseURL }, testInfo) => {
+  const guest = await browser.newPage({ baseURL, viewport: { width: 360, height: 640 }, deviceScaleFactor: 3, hasTouch: true });
+  const friend = await browser.newPage({ baseURL });
+  const server = "http://127.0.0.1:15301";
+  const headers = { Origin: baseURL! };
+  try {
+    await signIn(host, "HotePlaces", true);
+    await signIn(friend, "AmiPlaces", true);
+    const friendId = (await (await friend.request.get(server + "/api/session")).json()).account.id;
+    const fake = Array.from({ length: 60 }, (_, i) => ({
+      id: randomBytes(16).toString("hex"), name: "Joueur " + String(60 - i).padStart(2, "0"),
+      avatarStyle: null, rating: 0, online: true, playing: i % 2 === 0,
+    }));
+    for (const endpoint of ["friends", "account/summary"]) {
+      await guest.route("**/api/" + endpoint, async (route) => {
+        const response = await route.fetch();
+        if (!response.ok()) return route.fulfill({ response });
+        const json = await response.json();
+        const list = endpoint === "friends" ? json : json.friends;
+        const friends = { ...list, friends: [...list.friends, ...fake] };
+        await route.fulfill({ response, json: endpoint === "friends" ? friends : { ...json, friends } });
+      });
+    }
+    await signIn(guest, "InvitePlaces", true);
+    const guestId = (await (await guest.request.get(server + "/api/session")).json()).account.id;
+    expect((await guest.request.post(server + "/api/friends/" + friendId, { headers, data: { action: "request" } })).ok()).toBe(true);
+    expect((await friend.request.post(server + "/api/friends/" + guestId, { headers, data: { action: "accept" } })).ok()).toBe(true);
+    await host.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+    await join(guest, "HotePlaces");
+    await game(host).click();
+    const plus = (page: Page) => page.getByRole("button", { name: "Ajouter des amis", exact: true });
+    await expect(plus(host)).toBeVisible();
+    await plus(guest).click();
+    const popup = guest.getByRole("dialog", { name: "Amis connectés" });
+    const list = popup.getByRole("list", { name: "Liste d’amis à inviter" });
+    const invite = list.getByRole("button", { name: "Inviter AmiPlaces" });
+    await expect(list.getByRole("listitem")).toHaveCount(61);
+    await expect(list.getByRole("button").first()).toHaveAccessibleName("Inviter AmiPlaces");
+    for (const [width, height] of [[360, 640], [780, 360], [1280, 800]]) {
+      await guest.setViewportSize({ width, height });
+      const grid = await list.evaluate((node) => ({
+        columns: getComputedStyle(node).gridTemplateColumns.split(" ").length,
+        scroll: node.scrollHeight > node.clientHeight,
+      }));
+      expect(grid).toEqual({ columns: 3, scroll: true });
+      await popup.screenshot({ path: testInfo.outputPath("invitation-" + width + ".png"), scale: "css" });
+    }
+    await invite.click();
+    await expect(invite).toHaveAccessibleDescription("Invitation envoyée");
+    await friend.getByRole("dialog", { name: "Invitation à un Hub" }).getByRole("button", { name: "Refuser" }).click();
+    await expect(invite).toHaveAccessibleDescription("Invitation refusée");
+    await expect(popup).toBeVisible();
+    await friend.close();
+    await expect(invite).toHaveCount(0);
+    await popup.getByRole("button", { name: "Fermer · Amis connectés" }).click();
+    const seats = (page: Page) => page.locator(".table-player").evaluateAll((nodes) =>
+      nodes.map((node) => [node.getAttribute("data-hand-player"), [...node.classList].find((name) => name.startsWith("position-"))]));
+    const before = await seats(guest);
+    expect(before.length).toBeGreaterThanOrEqual(2);
+    expect(new Set((await seats(host)).map(([id]) => id))).toEqual(new Set(before.map(([id]) => id)));
+    await guest.reload();
+    await expect.poll(() => seats(guest), { timeout: 15_000 }).toEqual(before);
+  } finally { await Promise.all([guest.close(), friend.close()]); }
+});

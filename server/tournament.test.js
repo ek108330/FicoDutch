@@ -447,9 +447,10 @@ test("l’ouverture publique ferme l’essai, préserve ses manches et reste pri
 async function completeTournamentRound(db, store, attempt, account, now) {
   const { rows: [saved] } = await db.query("SELECT state FROM tournament_attempts WHERE id = $1", [attempt.id]);
   const game = beginPlay({ ...saved.state.game, phase: "memorization", openingPlayerId: account.id }, now);
-  game.players[0].cards = [{ id: "clubs-K", rank: "K", suit: "clubs" }];
-  for (const player of game.players.slice(1)) {
-    player.cards = [{ id: `${player.id}-Q`, rank: "Q", suit: "hearts" }];
+  for (const player of game.players) {
+    player.cards = player.id === account.id
+      ? [{ id: "clubs-K", rank: "K", suit: "clubs" }]
+      : [{ id: player.id + "-Q", rank: "Q", suit: "hearts" }];
   }
   await db.query("UPDATE tournament_attempts SET state = $2 WHERE id = $1",
     [attempt.id, { ...saved.state, game: presentDiscard(game, [{ id: "hearts-K", rank: "K", suit: "hearts" }], now) }]);

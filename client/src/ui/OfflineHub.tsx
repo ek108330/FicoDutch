@@ -32,7 +32,7 @@ function restoreGame(table: OfflineTable) {
 
 function startGame(hub: Hub, clock: number) {
   const initial = createRound(hub.players.map(({ id, accountId, pseudo, isBot }) =>
-    ({ id, accountId, pseudo, isBot, totalScore: 0 })), hub.variants, hub.endThreshold);
+    ({ id, accountId, pseudo, isBot, totalScore: 0 })), hub.variants, hub.endThreshold, 1, Math.random, true);
   return logDeal({ ...initial, matchId: `${hub.id}:${hub.gameNumber}`, isUnranked: hub.isUnranked,
     phase: "dealing", phaseDeadline: clock + roundStartMs + dealingMs,
     ...(hub.isAnonymous && { anonymousProfiles: dealAnonymousProfiles(initial.players) }) }, clock);

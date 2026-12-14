@@ -285,7 +285,7 @@ export default function RoundScreen({
   const guideVisible = phase === "playing" && showCardGuide && !paused;
   const reportTurn = membersById.get(playerId)?.accountId === manualDiagnosticsAccountId &&
     (!practice || tournamentLabel) && !spectating && !paused ? turn.view : null;
-  const invitations = !practice && playerId === hostId && friendDirectory &&
+  const invitations = !practice && !spectating && !membersById.get(playerId)?.isBot && friendDirectory &&
     <HubInvitePanel hubId={hubId} directory={friendDirectory} members={members} connected={connected} />;
   const toolbar = <div className="table-options">
     {tournamentAbandon ? <div className="tournament-toolbar-left">{tournamentAbandon}</div> :

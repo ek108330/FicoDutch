@@ -1,3 +1,4 @@
+import { shuffleDeck } from "./deck.ts";
 import { dealCards } from "./deal.ts";
 import type { GameState, GamePlayer } from "./gameTypes";
 import type { GameVariants } from "./variants";
@@ -18,6 +19,7 @@ export function createRound(
   endThreshold: number | null,
   roundNumber = 1,
   random = Math.random,
+  randomizeSeats = false,
 ): GameState {
   if (players.length < 2 || players.length > 6) {
     throw new Error("Une manche nécessite entre 2 et 6 joueurs.");
@@ -33,7 +35,9 @@ export function createRound(
     random,
   );
 
-  const gamePlayers: GamePlayer[] = players.map((player) => ({
+  // Deal before shuffling seats so the card distribution and seating use separate draws.
+  const seats = randomizeSeats ? shuffleDeck(players, random) : players;
+  const gamePlayers: GamePlayer[] = seats.map((player) => ({
     id: player.id,
     ...(player.accountId && { accountId: player.accountId }),
     pseudo: player.pseudo,

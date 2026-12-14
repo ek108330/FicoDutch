@@ -27,7 +27,7 @@ export type LocalRun = { state: SavedGame; at: number; sequence: number };
 
 export function newTournamentRun(permit: LocalPermit): LocalRun {
   const { player, number, bots, config, seed, id } = permit;
-  const state = createGame(player, number, bots, config, 0, seededRandom(seed), (index) => `${id}:bot:${index + 1}`, seed);
+  const state = createGame(player, number, bots, config, 0, seededRandom(seed), (index) => `${id}:bot:${index + 1}`, seed, permit.version >= 2);
   return { state, at: 0, sequence: 1 };
 }
 
@@ -72,7 +72,7 @@ export function localTournamentResult(permit: LocalPermit, run: LocalRun) {
 }
 
 export function replayTournament(permit: LocalPermit, proof: LocalProof) {
-  if (!proof || permit.version !== tournamentEngineVersion || !Array.isArray(proof.actions) ||
+  if (!proof || ![1, tournamentEngineVersion].includes(permit.version) || !Array.isArray(proof.actions) ||
       proof.actions.length > maxTournamentActions || !Number.isSafeInteger(proof.elapsed) ||
       proof.elapsed < 0 || proof.elapsed > maxTournamentElapsed ||
       !["normal", "abandoned", "disconnected"].includes(proof.outcome)) throw new Error("Journal de manche invalide.");

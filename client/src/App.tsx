@@ -90,7 +90,7 @@ function readTutorialProgress(): string[] {
 
 function prepareGame(hub: Hub) {
   const initial = createRound(hub.players.map(({ id, pseudo, accountId, isBot }) => ({ id, pseudo, accountId, isBot, totalScore: 0 })),
-    hub.variants, hub.endThreshold);
+    hub.variants, hub.endThreshold, 1, Math.random, true);
   const state = { ...initial, isUnranked: hub.isUnranked,
     ...(hub.isAnonymous && { anonymousProfiles: dealAnonymousProfiles(initial.players) }) };
   return logDeal({ ...state, matchId: `${hub.id}:${hub.gameNumber}` }, performance.now());

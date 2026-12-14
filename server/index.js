@@ -608,8 +608,8 @@ async function replaceWaitingBots(hub) {
 }
 
 function publishInvitationState(invite, state, until) {
-  const hostAccountId = getHub(invite.hubId)?.players.find(({ isHost }) => isHost)?.accountId;
-  const accounts = new Set([invite.senderAccountId, hostAccountId].filter(Boolean));
+  const members = getHub(invite.hubId)?.players ?? [];
+  const accounts = new Set([invite.senderAccountId, ...members.map(({ accountId }) => accountId)].filter(Boolean));
   io.to([...accounts].map(profileRoom)).emit("hub:outgoing-invitation", {
     hubId: invite.hubId, friendId: invite.recipientId, state, ...(until && { until }),
   });
@@ -667,13 +667,13 @@ async function inviteFriends(socket, { ids, hubId } = {}) {
   const current = findPlayerHub(socket.id);
   const hub = current?.hub;
   const unavailable = { error: "Les invitations sont indisponibles pour ce Hub." };
-  if (!current?.player.isHost || hub.id !== hubId || current.player.accountId !== sender.id ||
+  if (!current || current.player.isBot || (!current.player.isHost && !hub.gameStarted) || hub.id !== hubId || current.player.accountId !== sender.id ||
       closing.has(hubId) || !hasRoomForFriend(hub)) {
     return unavailable;
   }
 
   const friends = await acceptedFriends(accountDatabase, sender.id, ids);
-  if (!socket.connected || !current.player.isHost || accountIdentity(socket)?.id !== sender.id || findPlayerHub(socket.id) !== current ||
+  if (!socket.connected || (!current.player.isHost && !hub.gameStarted) || accountIdentity(socket)?.id !== sender.id || findPlayerHub(socket.id) !== current ||
       closing.has(hub.id) || !hasRoomForFriend(hub)) return unavailable;
   const playing = getPlayingAccounts();
   const alreadyInvited = new Set([...friendInvitations.values()].filter((invite) => invite.hubId === hub.id).map(({ recipientId }) => recipientId));
@@ -885,7 +885,8 @@ io.on("connection", (socket) => {
 
   onEvent("hub:outgoing-invitations", (hubId, acknowledge) => {
     const member = findPlayerHub(socket.id);
-    if (typeof acknowledge === "function") acknowledge(member?.player.isHost && member.hub.id === hubId && member.player.accountId
+    if (typeof acknowledge === "function") acknowledge(member && !member.player.isBot && (member.player.isHost || member.hub.gameStarted) && member.hub.id === hubId &&
+      member.player.accountId && accountIdentity(socket)?.id === member.player.accountId
       ? readOutgoingInvitations(member.hub) : []);
   });
 

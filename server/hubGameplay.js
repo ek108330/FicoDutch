@@ -16,7 +16,7 @@ const activeMembers = (hub) => hub.players.filter((member) => !member.waitingFor
 
 function firstServerRound(hub, at, countdown = roundStartMs) {
   const game = createRound(activeMembers(hub).map((player) => ({ ...player, totalScore: 0 })),
-    hub.variants, hub.endThreshold, 1, random);
+    hub.variants, hub.endThreshold, 1, random, true);
   return logDeal({ ...game, matchId: `${hub.id}:${hub.gameNumber}`, isUnranked: hub.isUnranked,
     phase: "dealing", phaseDeadline: at + countdown + dealingMs,
     ...(hub.isAnonymous && { anonymousProfiles: dealAnonymousProfiles(game.players) }) }, at);

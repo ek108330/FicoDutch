@@ -1,1 +1,1 @@
-export const tournamentEngineVersion = 1;
+export const tournamentEngineVersion = 2;

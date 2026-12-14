@@ -494,7 +494,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
   async function receiveLocal(account, { token, journal, signature } = {}, receivedAt = time()) {
     if (!offlineKey || typeof token !== "string" || token.length > 4096) throw unavailable();
     const permit = readPermit(token, offlineKey);
-    if (!permit || permit.player.id !== account.id || permit.version !== tournamentEngineVersion) throw unavailable();
+    if (!permit || permit.player.id !== account.id || ![1, tournamentEngineVersion].includes(permit.version)) throw unavailable();
     const issued = await one(db, "SELECT device_key, token FROM tournament_local_permits WHERE id = $1", [permit.id]);
     if (!issued || issued.token !== token || !verifyJournal(issued.device_key, token, journal, signature)) throw unavailable();
     let proof;
