@@ -2559,7 +2559,7 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   for (const [index, name] of ["Bob", "Gabriel", "Alice", "Emma", "Céline", "Denis"].entries()) {
     await expect(names.nth(index)).toHaveAccessibleName(name);
   }
-  await expect(rn.locator("tbody td:first-child")).toHaveText(["1", "1", "3", "—", "—", "—"]);
+  await expect(rn.locator("tbody td:first-child")).toHaveText(["1", "2", "3", "—", "—", "—"]);
   await expect(rn.locator(".rn-change")).toHaveText(["+1,25", "-2,00", "+0,75", "0,00"]);
   await expect(rn.locator('.rn-change[data-direction="up"]').first()).toHaveCSS("color", "rgb(171, 227, 184)");
   await expect(rn.locator('.rn-change[data-direction="down"]')).toHaveCSS("color", "rgb(255, 179, 168)");
@@ -2597,6 +2597,51 @@ test("le bilan affiche les interactions en phrases avec leurs icônes", async ({
   for (const id of Object.keys(report.awards)) delete report.awards[id as keyof typeof report.awards];
   await page.reload();
   await expect(interactions).toHaveCount(0);
+});
+
+test("l’historique classe Botanic selon les points affichés même lorsqu’il a joué moins de manches", async ({ page, browser, baseURL }, testInfo) => {
+  await signIn(page, "LecteurScores", true);
+  const id = "00000000-0000-4000-8000-000000000001:1";
+  const endedAt = Date.UTC(2026, 11, 14, 23, 2);
+  const participants = [
+    { name: "Alice", rounds: 3, scoreSum: 25, rank: 1, total: 25 },
+    { name: "Bobby", rounds: 3, scoreSum: 28, rank: 2, total: 28 },
+    { name: "Botanic", rounds: 1, scoreSum: 13, botAlias: true as const },
+    { name: "Camille", rounds: 3, scoreSum: 40, rank: 3, total: 40 },
+    { name: "Denis", rounds: 3, scoreSum: 57, rank: 4, total: 57 },
+  ];
+  const report: SavedMatch = { id, startedAt: endedAt - 300_000, endedAt, status: "finished", partial: false, rounds: 3, awards: {},
+    players: participants.map((player) => ({ id: player.name, wins: 0, bestScore: null, dutch: 0, dutchWon: 0,
+      reactions: 0, penalties: 0, exchanges: 0, ...player })),
+  };
+  async function checkHistory(tab: Page) {
+    await tab.route("**/api/matches/recent", (route) => route.fulfill({ json: { matches: [{ id, date: endedAt, status: "finished" }] } }));
+    await tab.route(`**/api/matches/${encodeURIComponent(id)}`, (route) => route.fulfill({ json: report }));
+    await tab.goto("/mes-parties");
+    await tab.locator(".archive-list").getByRole("link").click();
+    const table = tab.getByRole("table", { name: "Classement des participants" });
+    await expect(table.getByRole("rowheader")).toHaveText(["Botanic", "Alice", "Bobby", "Camille", "Denis"]);
+    await expect(table.locator("tbody td:last-child")).toHaveText(["13", "25", "28", "40", "57"]);
+    await expect(table.locator("tbody td:first-child")).toHaveText(["1", "2", "3", "4", "5"]);
+    return table;
+  }
+  const phone = await browser.newPage({ baseURL, storageState: await page.context().storageState(), deviceScaleFactor: 3,
+    isMobile: true, hasTouch: true, viewport: { width: 360, height: 640 } });
+  try {
+    const table = await checkHistory(phone);
+    for (const [label, width, height] of [
+      ["1080x1920", 360, 640], ["1080x2340", 360, 780], ["1080x2400", 360, 800], ["paysage", 780, 360],
+    ] as const) {
+      await phone.setViewportSize({ width, height });
+      await expect(table).toBeVisible();
+      const bounds = (await table.boundingBox())!;
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+      await phone.screenshot({ path: testInfo.outputPath(`classement-${label}.png`), fullPage: true });
+    }
+  } finally { await phone.close(); }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await checkHistory(page);
+  await page.screenshot({ path: testInfo.outputPath("classement-ordinateur.png"), fullPage: true });
 });
 
 test("un ami rejoint une table pleine après la manche et le bilan garde le bot remplacé", async ({ page: host, browser, baseURL }, testInfo) => {

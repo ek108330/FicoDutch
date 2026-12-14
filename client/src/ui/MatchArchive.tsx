@@ -145,7 +145,7 @@ function MatchRanking({ match, navigate }: { match: SavedMatch; navigate: Naviga
   const participants = match.players.map((player) => {
     const movement = player.accountId ? movements.get(player.accountId) : undefined;
     if (player.accountId) movements.delete(player.accountId);
-    return { record: player, totalScore: player.rounds ? player.scoreSum / player.rounds : 0, delta: movement?.delta };
+    return { record: player, delta: movement?.delta };
   });
   const remainingMovements = [...movements.values()].sort((a, b) => b.delta - a.delta);
   if (!participants.length && !remainingMovements.length) return null;
@@ -153,29 +153,31 @@ function MatchRanking({ match, navigate }: { match: SavedMatch; navigate: Naviga
   const hasParticipants = participants.length > 0;
   const showStats = hasParticipants && (participants.some(({ record }) => record.rank === undefined) || remainingMovements.length > 0);
   const title = showStats ? "Classement des participants" : hasParticipants ? "Classement officiel" : "Variations de l’indice RN";
-  const rows = showStats
-    ? [...rankPlayers(participants.filter(({ record }) => record.rounds > 0)),
-      ...participants.filter(({ record }) => !record.rounds).map((player) => ({ player, rank: undefined }))]
-    : participants.sort((a, b) => a.record.rank! - b.record.rank!).map((player) => ({ player, rank: player.record.rank }));
+  const cumulativeTable = showStats && (match.games ?? 1) > 1;
+  const scores = participants.map((player) => ({
+    ...player, totalScore: cumulativeTable ? player.record.scoreSum : player.record.total ?? player.record.scoreSum,
+  }));
+  const rows = [...rankPlayers(scores.filter(({ record }) => record.rounds > 0 || record.rank !== undefined)),
+    ...scores.filter(({ record }) => !record.rounds && record.rank === undefined).map((player) => ({ player, rank: undefined }))];
 
   return <section className="archive-card archive-ranking" aria-labelledby="archive-ranking-title">
     <h2 id="archive-ranking-title">{title}</h2>
     {hasParticipants && !showStats && match.status === "interrupted" && <p>Dernière partie terminée</p>}
     <table aria-labelledby="archive-ranking-title">
       <thead><tr>
-        {hasParticipants && <th scope="col" title={showStats ? "Rang selon la moyenne par manche terminée" : undefined}>Rang</th>}
+        {hasParticipants && <th scope="col">Rang</th>}
         <th scope="col">Joueur</th>
         <th scope="col" className="archive-ranking-rn">RN</th>
         {hasParticipants && <th scope="col">Total</th>}
       </tr></thead>
       <tbody>
-        {rows.map(({ player: { record, delta }, rank }) => <tr key={record.id}>
+        {rows.map(({ player: { record, delta, totalScore }, rank }) => <tr key={record.id}>
           <td>{rank ?? "—"}</td><th scope="row"><span className="archive-match-avatar">
             {record.accountId && !record.botAlias && <PlayerAvatar id={record.accountId} accountId={record.accountId} name={record.name} mini />}
             <PlayerName player={record} navigate={navigate} />
           </span></th>
           {!record.botAlias && <td className="archive-ranking-rn">{delta === undefined ? "—" : <RatingChange delta={delta} />}</td>}
-          <td colSpan={record.botAlias ? 2 : undefined}>{showStats ? record.scoreSum : record.total}</td>
+          <td colSpan={record.botAlias ? 2 : undefined}>{totalScore}</td>
         </tr>)}
         {remainingMovements.map(({ accountId, name, delta }) => <tr key={`movement-${accountId}`}>
           {hasParticipants && <td>—</td>}

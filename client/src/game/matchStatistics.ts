@@ -1,4 +1,5 @@
 import type { Award, AwardId, MatchPlayer, MatchStats, MatchStatus } from "../../../shared/statistics";
+import { rankPlayers } from "./hands.ts";
 import { matchEntries, tallyDiscard, type MatchJournal } from "./matchJournal.ts";
 
 type Totals = { count: number; points: number };
@@ -177,11 +178,12 @@ export function matchStatistics(journal: MatchJournal | undefined, status: Match
         const announcer = event.announcer && lookUp(event.announcer);
         const announcedScore = event.scores.find(({ id }) => id === event.announcer);
         if (announcer && !event.dutchPenalty) announcer.player.dutchWon++;
-        for (const { id, score, base, remainingCards } of event.scores) {
+        for (const { id, score, total, base, remainingCards } of event.scores) {
           const entry = lookUp(id)!;
           const player = entry.player;
           player.rounds++;
           player.scoreSum += score;
+          if (!previousGames.length) player.total = total;
           player.bestScore = Math.min(player.bestScore ?? score, score);
           if (event.winners.includes(id)) player.wins++;
           if (event.dutchPenalty && announcedScore && id !== event.announcer &&
@@ -195,11 +197,10 @@ export function matchStatistics(journal: MatchJournal | undefined, status: Match
   }
 
   if (status === "finished") {
-    const scores = [...official].sort((a, b) => a.total - b.total);
-    for (const score of scores) {
+    for (const { player: score, rank } of rankPlayers(official.map((score) => ({ ...score, totalScore: score.total })))) {
       const entry = lookUp(score.id)!;
-      entry.player.rank = scores.findIndex((other) => other.total === score.total) + 1;
-      entry.player.total = score.total;
+      entry.player.rank = rank;
+      entry.player.total ??= score.total;
       entry.player.eligible = entry.firstRound === 1 && !score.left && !botIds.has(score.id);
     }
   }

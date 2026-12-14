@@ -18,22 +18,49 @@ test("l’import hors ligne conserve l’historique, refuse un autre compte et n
   const now = Date.now();
   const players = [{ id: randomUUID(), pseudo: account.name }, { id: randomUUID(), pseudo: "Bot local", isBot: true }];
   const scores = players.map(({ id }, index) => ({ id, base: 21 + index, score: 21 + index, left: false }));
-  const report = { rounds: 1, awards: {}, players: scores.map(({ id, score }, index) => ({
-    id, rounds: 1, wins: Number(index === 0), scoreSum: score, bestScore: score, rank: index + 1, total: score,
+  const report = { rounds: 2, awards: {}, players: scores.toReversed().map(({ id }) => ({
+    id, rounds: 2, wins: 0, scoreSum: 99, bestScore: 99, rank: 1, total: 99,
   })) };
+  const rounds = [1, 2].map((number) => ({ number, announcer: null, emptyHand: null, scores }));
   const result = { id: `${randomUUID()}:1`, ownerId: account.id, startedAt: now - 60_000, endedAt: now,
-    status: "finished", players, report, rounds: [{ number: 1, announcer: null, emptyHand: null, scores }] };
+    status: "finished", players, report, rounds };
   assert.equal(await store.importOffline({ id: randomUUID(), name: "Intrus" }, result, now), false);
-  assert.equal(await store.importOffline(account, { ...result, rounds: [{ ...result.rounds[0], scores: [scores[0]] }] }, now), false);
+  assert.equal(await store.importOffline(account, { ...result, rounds: [{ ...rounds[0], scores: [scores[0]] }, rounds[1]] }, now), false);
   assert.equal(await store.getMatch(result.id, account.id), undefined);
   assert.equal(await store.importOffline(account, result, now), true);
   assert.equal(await store.importOffline(account, result, now), true);
   const stats = await store.getProfile(account.id);
   assert.equal(stats.rating, 50);
-  assert.equal(stats.rounds, 1);
+  assert.equal(stats.rounds, 2);
   assert.equal(stats.matches, 1);
-  assert.equal((await store.getMatch(result.id, account.id)).players[1].name, "Bot local");
+  const match = await store.getMatch(result.id, account.id);
+  const standings = (players) => players.map(({ name, scoreSum, total, rank }) => [name, scoreSum, total, rank]);
+  assert.deepEqual(standings(match.players), [["Bot local", 44, 44, 2], [account.name, 42, 42, 1]]);
+  assert.deepEqual(standings((await store.getTableSummary(match)).players), standings(match.players));
+  assert.deepEqual((await store.listMatches(account.id)).matches.map(({ id }) => id), [result.id]);
   assert.deepEqual(await store.getRatingMovements([result.id]), []);
+});
+
+test("un bilan serveur conserve les totaux distincts des points marqués même sans rang officiel", async (t) => {
+  const db = await openDatabase({ local: "memory://" });
+  t.after(() => db.close());
+  const store = createMatchStore(db);
+  const host = { id: randomUUID(), pseudo: "Hôte", token: "h".repeat(43) };
+  const bot = { id: randomUUID(), pseudo: "Botanic", isBot: true };
+  const hub = { id: randomUUID(), gameNumber: 1, players: [host, bot] };
+  await store.register(hub, 1_000);
+  const id = matchId(hub);
+  assert.equal(await store.finish(id, "interrupted", { rounds: 2, players: [
+    { id: host.id, rounds: 2, scoreSum: 25, total: 25 },
+    { id: bot.id, rounds: 1, scoreSum: 5, total: 13 },
+  ] }, 2_000), true);
+  const match = await store.getMatch(id, null, host.token);
+  const summary = await store.getTableSummary(match);
+  for (const archived of [match, summary]) {
+    assert.deepEqual(archived.players.map(({ name, scoreSum, total, rank }) => [name, scoreSum, total, rank]), [
+      ["Hôte", 25, 25, undefined], ["Botanic", 5, 13, undefined],
+    ]);
+  }
 });
 
 test("les compteurs publics dédupliquent les manches et couvrent les bilans historiques, les invités et les parties en cours", async (t) => {

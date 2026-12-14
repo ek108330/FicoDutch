@@ -49,6 +49,7 @@ function cleanReport(raw, seats, status, partial) {
     if (!seat || ids.has(seat.seat_id)) return null;
     ids.add(seat.seat_id);
     const reactions = count(entry.reactions);
+    const total = integer(entry.total) ? entry.total : undefined;
     const reactionTimings = seat.account_id && Array.isArray(entry.reactionTimings)
       ? entry.reactionTimings.slice(0, reactions).flatMap((timing) =>
         integer(timing?.durationMs) && Number.isSafeInteger(timing.date) && timing.date > 0
@@ -61,8 +62,9 @@ function cleanReport(raw, seats, status, partial) {
       dutchWon: Math.min(count(entry.dutchWon), raw.rounds),
       reactions, penalties: count(entry.penalties), exchanges: count(entry.exchanges),
       ...(reactionTimings.length && { reactionTimings }),
+      ...(total !== undefined && { total }),
       ...(status === "finished" && integer(entry.rank) && entry.rank > 0 && entry.rank <= raw.players.length &&
-        integer(entry.total) && { rank: entry.rank, total: entry.total, eligible: entry.eligible === true }),
+        total !== undefined && { rank: entry.rank, eligible: entry.eligible === true }),
     });
   }
   if (status === "finished" && (!raw.rounds || !players.some(({ rank }) => rank === 1))) return null;
@@ -328,12 +330,16 @@ function createMatchStore(db, onRewards, onRankingChange) {
         new Set(report.players.map((player) => player?.id)).size !== seats.length ||
         report.players.some((player) => !totals.has(player?.id))) return false;
     const standings = [...totals.values()].map(({ scoreSum }) => scoreSum).sort((a, b) => a - b);
-    const normalized = { ...report, players: report.players.map((player) => ({
-      ...player, ...totals.get(player.id),
-      ...(status === "finished" && { total: totals.get(player.id).scoreSum,
-        rank: standings.indexOf(totals.get(player.id).scoreSum) + 1,
-        eligible: !seats.find(({ id: seatId }) => seatId === player.id).isBot }),
-    })) };
+    const normalized = { ...report, players: report.players.map((player) => {
+      const stats = totals.get(player.id);
+      return {
+        ...player, ...stats, total: stats.scoreSum,
+        ...(status === "finished" && {
+          rank: standings.indexOf(stats.scoreSum) + 1,
+          eligible: !seats.find(({ id: seatId }) => seatId === player.id).isBot,
+        }),
+      };
+    }) };
 
     try {
       const unlocked = [];
