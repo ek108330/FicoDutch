@@ -154,7 +154,7 @@ node client/scripts/measure-round-sync.mjs apres
 Le fichier `render.yaml` crée un seul service Web Node.js, sur l’offre gratuite et dans la région de Francfort. Le service compile le client, sert le jeu et la signalisation Socket.IO sous la même adresse HTTPS, puis vérifie `/healthz`.
 
 1. Publiez dans GitHub le commit qui contient `render.yaml` et le code de la préproduction.
-2. Dans le tableau de bord Render, choisissez **New > Blueprint**. Connectez GitHub, autorisez l’accès au dépôt **FicoDutch**, puis sélectionnez le dépôt et la branche publiée. Cliquez sur **Deploy Blueprint**.
+2. Dans le tableau de bord Render, choisissez **New > Blueprint**. Connectez GitHub, autorisez l’accès au dépôt **NokNokDutch**, puis sélectionnez le dépôt et la branche publiée. Cliquez sur **Deploy Blueprint**.
 3. Quand le service est **Live**, ouvrez l’adresse `https://…onrender.com` et vérifiez qu’une visite de `/healthz` affiche `{"status":"online"}`.
 
 L’origine Render est autorisée automatiquement par le serveur. Si vous utilisez un domaine personnalisé, indiquez la ou les origines exactes dans la variable `CLIENT_ORIGINS`, séparées par des virgules. Pour publier une nouvelle version, sélectionnez **Manual Deploy > Deploy latest commit** sur le service. Les Hubs sont en mémoire. Un redéploiement ferme les Hubs en cours.

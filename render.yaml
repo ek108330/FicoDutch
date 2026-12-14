@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: ficodutch-preprod
+    name: noknokdutch-preprod
     runtime: node
     region: frankfurt
     plan: free
