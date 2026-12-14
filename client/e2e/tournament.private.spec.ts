@@ -50,6 +50,18 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   expect((await page.request.post("/api/tournament/start", { headers })).status()).toBe(409);
   const memory = page.getByRole("region", { name: "Mémorisation", exact: true });
   await expect(memory).toBeVisible({ timeout: 12_000 });
+  for (const [width, height] of [[360, 640], [360, 780], [360, 800], [780, 360], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    const [left, options] = await Promise.all([
+      abandon.boundingBox(), page.getByRole("button", { name: "Options", exact: true }).boundingBox(),
+    ]);
+    expect(left!.height).toBe(options!.height);
+    expect(left!.y).toBe(options!.y);
+    if (height === 780 || width === 1280) {
+      await page.locator(".table-options").screenshot({ path: testInfo.outputPath(`abandon-alignement-${width}.png`) });
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText("Quarts · Manche 1/20")).toBeVisible();
   const pause = page.getByRole("button", { name: "Mettre la partie en pause" });
   await pause.click();

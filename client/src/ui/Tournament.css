@@ -180,9 +180,13 @@ body:has(.tournament-page) > :is(.flying-card, .discard-cover) { display: none; 
 .tournament-page .tournament-primary { background: #f3de9a; border-color: #e4cc81; color: #273224; }
 .tournament-page .tournament-danger { background: #843e39; color: #fff; }
 .table-settings.tournament-abandon {
-  min-height: 36px;
-  width: auto;
-  padding: 4px 9px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  height: var(--table-toolbar-height);
+  width: max-content;
+  padding: 0 9px;
+  white-space: nowrap;
   border: 1px solid #d69690;
   border-radius: 7px;
   background: transparent;
@@ -349,7 +353,6 @@ body:has(.tournament-page) > :is(.flying-card, .discard-cover) { display: none; 
 .tournament-rewards .reward-global { color: var(--tile-ink); }
 @media (pointer: coarse) {
   .tournament-page button { min-height: 44px; }
-  .table-settings.tournament-abandon { min-height: 44px; }
   .tournament-heading :is(.settings-trigger,.tournament-icon-button) { width: 44px; min-height: 44px; }
   .tournament-page .tournament-detail-trigger { min-height: 0; }
 }
