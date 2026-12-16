@@ -428,6 +428,7 @@ function createHub(socketId, pseudo, accountId, tracked = false, avatarStyle, ra
     }
     if (local.round) {
       hub.gameStarted = true;
+      if (local.gameUiVersion === 2) hub.gameUiVersion = 2;
       hub.memorizationEndsAt = Date.now();
       publishedVariantRounds.set(hub, local.round);
       if (local.results) hub.resultsRound = local.round;
@@ -701,6 +702,7 @@ function startHubGame(socketId, request) {
 
   hub.initialCardCounts = Object.fromEntries(hub.players.map(({ id }) => [id, cardCounts[id]]));
   hub.gameStarted = true;
+  hub.gameUiVersion = 2;
   rememberBots(hub);
   botDifficultyHistory.delete(hub);
   rememberBotDifficulty(hub, 1);
@@ -742,6 +744,7 @@ function restartHubGame(socketId, request) {
   delete hub.restartVariants;
   publishedVariantRounds.delete(hub);
   hub.gameNumber++;
+  hub.gameUiVersion = 2;
   hub.clockVersion++;
   rememberBots(hub);
   botDifficultyHistory.delete(hub);

@@ -16,7 +16,7 @@ export function TournamentScore({ result }: { result: NonNullable<TournamentAtte
     {result.positionPoints !== undefined && <div className="tournament-score-details" aria-label="Détail du calcul">
       <span title="Points de position"><span className="sr-only">Position </span>{points(result.positionPoints / point)}</span>
       {result.bonuses?.map(({ key, points: value }) => {
-        const Icon = bonusIcons[key as keyof typeof bonusIcons];
+        const Icon = key === "dutch" && result.gameUiVersion === 2 ? undefined : bonusIcons[key as keyof typeof bonusIcons];
         const label = tournamentBonusLabels[key];
         return <span key={key} title={label}>{Icon && <Icon size={14} aria-hidden="true" />}
           <span className="sr-only">{label} </span>+{value / point}</span>;
@@ -31,7 +31,8 @@ export function TournamentPosition({ attempt }: { attempt: TournamentAttempt }) 
   return tied > 1 ? <span title="Ex æquo">{first}–{first + tied - 1}</span> : <TournamentRank rank={first} />;
 }
 
-export function TournamentRoundResults({ attempt, data, onBack, onNext, canPlay, verification }: {
+export function TournamentRoundResults({ playerId, attempt, data, onBack, onNext, canPlay, verification }: {
+  playerId: string;
   attempt: TournamentAttempt;
   data: TournamentData;
   onBack: () => void;
@@ -52,7 +53,7 @@ export function TournamentRoundResults({ attempt, data, onBack, onNext, canPlay,
     <div className="tournament-body tournament-result-body">
       {tournamentNotifications && (!!result?.rewards?.length || result?.tournamentBadge) &&
         <RoundRewards badges={result.rewards ?? []} tournamentBadge={result.tournamentBadge} />}
-      {result?.hands && <div className="tournament-panel tournament-standard-result"><ResultHands result={result.hands} showHeading /></div>}
+      {result?.hands && <div className="tournament-panel tournament-standard-result"><ResultHands viewerId={result.gameUiVersion === 2 ? playerId : undefined} result={result.hands} showHeading /></div>}
       <section className="tournament-panel tournament-result">
         <div className="tournament-section-heading"><h2>{excluded ? "Score de la manche" : "Score du tournoi"}</h2>
           {excluded ? <small>{verification === "late" ? "Hors délai" : "Résultat non validé"}</small> : attempt.status === "normal" ? retained

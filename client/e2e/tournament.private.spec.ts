@@ -127,7 +127,10 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText("Quarts · Manche 1/20")).toBeVisible();
   const pause = page.getByRole("button", { name: "Mettre la partie en pause" });
+  await expect(page.locator(".leader-crown")).toHaveCount(0);
   await pause.click();
+  await page.locator(".table-pause-panel .settings-trigger").click();
+  await page.getByRole("button", { name: "Fermer les paramètres" }).click();
   await expect(page.getByRole("heading", { name: "Partie en pause" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("pause-tournoi-mobile.png") });
   await page.getByRole("button", { name: "Reprendre la partie" }).click();
@@ -369,6 +372,13 @@ test.describe("édition mobile du tournoi", () => {
     await expect(page.getByRole("region", { name: "Détail de la manche" }).getByRole("region", { name: /Main de/ })).toHaveCount(4);
     await expect(page.locator(".round-reward-banner")).toHaveCount(0);
     await expect(page.locator(".reward-toast")).toHaveCount(0);
+    await expect(result.locator(".lucide-crown")).toHaveCount(0);
+    for (const [symbol, color] of [["♥", "rgb(192, 13, 38)"], ["♦", "rgb(192, 13, 38)"], ["♠", "rgb(17, 17, 17)"]]) {
+      const face = page.locator(".result-cards .card-face").filter({ hasText: symbol }).first();
+      await expect(face.locator("b")).toHaveCSS("color", color);
+      await expect(face.locator("span")).toHaveCSS("color", color);
+    }
+    await expect(page.locator(".result-hands[data-personalized] .result-hand").first()).toContainText("Kevin");
     await expect(result).toContainText("12,00 pts");
     await expect(result).toContainText("Top 10");
     await expect(result.getByText("Perfect-0", { exact: true })).toHaveCount(1);

@@ -123,7 +123,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
         gain: old.eligible ? (next.top - old.top) / (POINT * week.config.minimum) : null,
         previousAverage: old.eligible ? old.average : null, previousRank, count: next.count,
         rank: frozen ? null : ranking.find(({ id }) => id === attempt.account_id)?.rank ?? null,
-        hands: getRoundResultView(state.game),
+        gameUiVersion: state.gameUiVersion, hands: getRoundResultView(state.game),
         announcedDutch: round.announcer === attempt.account_id,
         rewards: rewardUpdates.unlocked.filter(({ accountId }) => accountId === attempt.account_id) };
     } else if (status !== "incident") {
@@ -639,7 +639,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
         throw new TournamentError("Cette manche est réservée à l’appareil Android qui a reçu son autorisation.");
       }
       const bots = config.bots[phase][played];
-      const state = createGame(account, number, bots, config, now);
+      const state = { ...createGame(account, number, bots, config, now), gameUiVersion: 2 };
       return one(tx, `INSERT INTO tournament_attempts
         (id, tournament_id, account_id, phase, number, bots, status, started_at, changed_at, due_at, state)
         VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $7, $8, $9) RETURNING *`,

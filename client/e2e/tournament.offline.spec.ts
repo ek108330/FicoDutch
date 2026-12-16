@@ -42,6 +42,8 @@ test("Android ouvre sa première manche hors ligne, l’enregistre et transmet u
   await expect(page.getByRole("region", { name: "Mémorisation", exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Quarts · Manche 1/20")).toBeVisible();
   await page.getByRole("button", { name: "Mettre la partie en pause" }).click();
+  await page.locator(".table-pause-panel .settings-trigger").click();
+  await page.getByRole("button", { name: "Fermer les paramètres" }).click();
   await expect(page.getByRole("heading", { name: "Partie en pause" })).toBeVisible();
   await page.screenshot({ path: artifacts.outputPath("pause-tournoi-hors-ligne.png"), scale: "css" });
   await page.getByRole("button", { name: "Reprendre la partie" }).click();

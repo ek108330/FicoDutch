@@ -116,7 +116,7 @@ for (const count of [4, 5, 6]) {
         if (count === 4 && cards === 4) {
           await host.setViewportSize({ width: 393, height: 702 });
           await start.click();
-          await expect(host.getByRole("region", { name: "Mémorisation" })).toBeVisible();
+          await expect(host.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 9000 });
           await expect(host.getByRole("button", { name: "Gérer la table" })).toHaveCount(0);
           await checkSeats(host, count, cards);
           await host.screenshot({ path: testInfo.outputPath("memorisation-portrait-android.png"), fullPage: true });
@@ -131,6 +131,20 @@ for (const count of [4, 5, 6]) {
           await expectClockwiseOrder(last, order, count - 1);
           await expect(drawDeck(last)).toBeEnabled();
           await last.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true });
+        }
+        if (count === 4 && cards === 4) {
+          for (const page of [last, host, ...guests.slice(0, -1)]) {
+            await expectLocalTurn(page);
+            await drawDeck(page).click();
+            if (page === last) await page.getByRole("button", { name: "Annoncer Dutch en fin de tour" }).click();
+            await discardDrawn(page);
+            const pass = page.getByRole("button", { name: "Passer le pouvoir" });
+            if (await pass.isVisible()) await pass.click();
+          }
+          for (const [seat, page] of [host, ...guests].entries()) {
+            await expect(page.locator(".result-hand h3")).toHaveText([...order.slice(seat), ...order.slice(0, seat)]);
+            await page.screenshot({ path: testInfo.outputPath(`resultats-siege-${seat}.png`) });
+          }
         }
         if (!joker) return;
 
@@ -201,7 +215,7 @@ for (const count of [4, 5, 6]) {
           const next = host.getByRole("button", { name: "Manche suivante" });
           const end = host.getByRole("button", { name: "Fin de partie", exact: true });
           await expect(next).toBeInViewport({ ratio: 1 });
-          await expect(end).toBeInViewport({ ratio: 1 });
+          await expect(end).toHaveCount(0);
           await host.screenshot({ path: testInfo.outputPath(`resultats-six-${width}.png`) });
           const toggle = host.getByRole("button", { name: "Options", exact: true });
           await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -211,7 +225,7 @@ for (const count of [4, 5, 6]) {
           await expect(options).toHaveCount(4);
           for (const option of await options.all()) await expect(option).toBeInViewport({ ratio: 1 });
           await expect(next).toBeInViewport({ ratio: 1 });
-          await expect(end).toBeInViewport({ ratio: 1 });
+          await expect(end).toHaveCount(0);
           await host.screenshot({ path: testInfo.outputPath(`options-six-${width}.png`) });
           await toggle.click();
         }

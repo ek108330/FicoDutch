@@ -1850,6 +1850,19 @@ button.lobby-player-name {
   color: var(--tile-ink);
   text-align: center;
 }
+.table-pause-panel > .settings-trigger {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 40px;
+  height: 40px;
+}
+.table-pause-panel:has(> .settings-trigger) h1 {
+  display: grid;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 36px;
+}
 .table-pause-panel h1 { margin: 0; color: inherit; font-size: 1.08rem; }
 .pause-countdown-number { display: block; margin-top: 4px; color: var(--tile-accent); font-size: 2rem; line-height: 1; }
 .first-game-countdown {
@@ -3470,6 +3483,13 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
     font-size: min(0.82rem, 84cqi);
   }
 }
+
+.result-hands[data-personalized] .result-hand[data-disconnected] .result-cards {
+  filter: none;
+  opacity: 1;
+}
+.result-hands[data-personalized] .result-cards .card-face:not(.joker-face) { color: #111; }
+.result-hands[data-personalized] .result-cards .card-face.red-suit:not(.joker-face) { color: #c00d26; }
 
 .round-results .card-face.red-suit {
   color: #a42236;

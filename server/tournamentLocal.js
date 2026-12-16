@@ -8,7 +8,7 @@ function signPermit(week, account, number, issuedAt, secret, closesAt = week.con
   const { phase, config } = week;
   const permit = {
     id: randomUUID(), tournamentId: week.id, phase, number, issuedAt,
-    closesAt, version: tournamentEngineVersion, seed: randomBytes(16).toString("hex"),
+    closesAt, gameUiVersion: 2, version: tournamentEngineVersion, seed: randomBytes(16).toString("hex"),
     player: { id: account.id, name: account.name }, bots: config.bots[phase][number - 1],
     config: { variants: config.variants, difficulty: config.difficulty, positionMaximum: config.positionMaximum, bonuses: config.bonuses },
   };

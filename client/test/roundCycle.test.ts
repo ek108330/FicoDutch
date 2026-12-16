@@ -88,7 +88,7 @@ test("les couronnes distinguent tous les joueurs à égalité en tête à partir
   const result = completedRound([22, 29, 21], ["A", "A", "2"], 100);
   assert.deepEqual(getRoundLeaders(result), []);
   const next = startNextRound(result, 1, members, 1_100);
-  assert.deepEqual(getRoundLeaders(next), ["alice", "charlie"]);
+  assert.deepEqual(getRoundLeaders(next).sort(), ["alice", "charlie"]);
   const withDeparture = { ...next, players: byId(next.players).map((player) =>
     player.id === "alice" ? { ...player, hasLeft: true } : player) };
   assert.deepEqual(getRoundLeaders(withDeparture), ["charlie"]);

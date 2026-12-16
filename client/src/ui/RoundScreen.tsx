@@ -74,6 +74,7 @@ type RoundScreenProps = {
   onTogglePause?: () => void;
   practice?: boolean;
   remoteEngine?: boolean;
+  gameUiVersion?: 2;
   tournamentLabel?: string;
   tournamentAbandon?: ReactNode;
 };
@@ -95,7 +96,7 @@ export default function RoundScreen({
   hubId, gameNumber = 1, guideKey, guideDefault = false, hostId, playerId, deadline: firstDeadline, members, botDifficulty, botDifficultyLabel, roundOptions, onToggleRoundOption,
   roundRating, gameFinished, hostRound,
   peers, updateHostRound, onStartNextRound, nextRoundLocked, onRestart, onLeave, onInterrupt, restarting, restartDeadline, restartVariants, resultsRound, seatingFriends,
-  friendDirectory, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice, tournamentLabel, tournamentAbandon, remoteEngine,
+  friendDirectory, settings, management, playSound, playCue, vibrate, onScoresVisible, rewards, connected, clockVersion, pause, onTogglePause, practice, gameUiVersion, tournamentLabel, tournamentAbandon, remoteEngine,
 }: RoundScreenProps) {
   const { hostConnected, send, subscribe } = peers;
   const theme = usePersonalTheme();
@@ -281,6 +282,7 @@ export default function RoundScreen({
     setMemory({ roundNumber, chosen: chosen.includes(position) ? chosen : [...chosen, position], visible: [...visible, position] });
   }
 
+  const modern = gameUiVersion === 2;
   const pauseLabel = manualPause ? "Reprendre la partie" : "Mettre la partie en pause";
   const guideVisible = phase === "playing" && showCardGuide && !paused;
   const reportTurn = membersById.get(playerId)?.accountId === manualDiagnosticsAccountId &&
@@ -316,13 +318,14 @@ export default function RoundScreen({
           {manualPause ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
         </button>}
       {invitations}
-      {settings}
+      {!(modern && manualPause) && settings}
     </div>
   </div>;
 
   const pauseRemaining = manualPause?.deadline === undefined ? null : Math.max(0, manualPause.deadline - now);
   const pauseOverlay = manualPause && <div className="table-pause-overlay">
     <section className="table-pause-panel" aria-labelledby="table-pause-title">
+      {modern && settings}
       <h1 id="table-pause-title" aria-live="polite">{pauseRemaining === null ? "Partie en pause" : "Reprise de la partie"}</h1>
       {pauseRemaining !== null && <>
         <PerimeterClock remaining={pauseRemaining} duration={pauseResumeMs} label="Reprise dans" />
@@ -343,10 +346,11 @@ export default function RoundScreen({
     const hostPaused = pause?.reason === "host" || transfer;
     return (
       <main className="game-screen">
-        <div className="game-actions">{settings}</div>
+        {!(modern && hostPaused) && <div className="game-actions">{settings}</div>}
         <section className="round-results" aria-labelledby="pause-title">
           {hostPaused && pause.deadline !== undefined && <PerimeterClock remaining={pause.deadline - now}
             duration={GAME_CONFIG.network.reconnectGracePeriodSeconds * 1_000} label="Délai de reprise" radius={15} />}
+          {modern && hostPaused && settings}
           <h1 id="pause-title">{transfer ? "Transfert de la table" : hostPaused ? "Partie en pause" : "Reconnexion à la table"}</h1>
           <p role="status">{transfer ? "Le nouvel hôte reprend la partie." : hostPaused ? "En attente du retour de l’hôte." : "Ta place est conservée."}</p>
           {hostPaused && pauseChat}
@@ -404,7 +408,7 @@ export default function RoundScreen({
         <main className="game-screen table-screen">
           <GameTable localPlayerId={playerId} roundNumber={roundNumber} members={membersById} isUnranked={scene.isUnranked} tournamentLabel={tournamentLabel}
             anonymousProfiles={anonymousProfiles} cardMotion={turn.finalMotion}
-            playSound={playSound} leaderIds={scene.leaderIds}
+            playSound={playSound} leaderIds={modern && tournamentLabel ? undefined : scene.leaderIds}
             players={scene.result.players.map(({ id, pseudo, cards, handLayout }) => ({ id, pseudo, cardCount: cards.length, handLayout }))}
             waitingNotice={waitingNotice}
             controls={<section className="round-panel"><strong>Manche {roundNumber}</strong></section>} />
@@ -413,7 +417,7 @@ export default function RoundScreen({
       );
     }
     return <>
-      <RoundResults
+      <RoundResults gameUiVersion={gameUiVersion}
         key={roundNumber}
         result={scene.result}
         isUnranked={scene.isUnranked}
@@ -506,7 +510,7 @@ export default function RoundScreen({
         memorization={memorization}
         observedPositions={scene.phase === "memorization" ? scene.observedPositions : undefined}
         dealingUntil={phase === "dealing" ? deadline ?? undefined : undefined}
-        leaderIds={scene.leaderIds}
+        leaderIds={modern && tournamentLabel ? undefined : scene.leaderIds}
         activePlayerId={turnControls?.view.playerId}
         opponentClock={!spectating && turnControls && turnControls.view.playerId !== playerId &&
           !turnControls.view.finalReaction && !turnControls.view.ending && !power?.lookTarget && !power?.pendingSwap

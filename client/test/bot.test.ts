@@ -564,8 +564,9 @@ test("les bots réagissent selon la variante puis restent présents à la manche
   assert.equal(reacted.cardMotion?.move.kind, "reaction");
   const result = finishRound(reacted, 1_200);
   const next = startNextRound(result, 1, members, 1_300, () => 0);
-  assert.equal(next.players[0].isBot, true);
-  assert.equal(next.players[0].cards.length, 4);
+  const bot = next.players.find(({ id }) => id === "bot");
+  assert.equal(bot?.isBot, true);
+  assert.equal(bot.cards.length, 4);
 });
 
 function competingBots(infinitePose = false) {

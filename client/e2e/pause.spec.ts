@@ -19,9 +19,9 @@ test("l’hôte met le jeu en pause et le compte à rebours est visible de tous"
     const toolbar = host.locator(".table-options");
     const buttons = toolbar.getByRole("button");
     await expect(buttons.first()).toHaveAccessibleName("Émojis de la table");
-    await expect(buttons.nth(1)).toHaveAccessibleName("Signaler un blocage de carte");
-    await expect(buttons.nth(2)).toHaveAccessibleName("Aide des cartes action");
-    await expect(buttons.nth(3)).toHaveAccessibleName("Mettre la partie en pause");
+    await expect(toolbar.getByRole("button", { name: "Signaler un blocage de carte" })).toHaveCount(0);
+    await expect(buttons.nth(1)).toHaveAccessibleName("Aide des cartes action");
+    await expect(buttons.nth(2)).toHaveAccessibleName("Mettre la partie en pause");
     await expect(buttons.last()).toHaveAccessibleName("Paramètres du jeu");
     await expect(buttons.first()).toBeInViewport({ ratio: 1 });
     await expectScreenFits(host);
@@ -31,6 +31,23 @@ test("l’hôte met le jeu en pause et le compte à rebours est visible de tous"
     await pause(host).click();
 
     for (const page of [host, guest]) {
+      expect(await page.evaluate(async () => {
+        const socketModule = "/src/network/socket.ts";
+        const sessionModule = "/src/network/hubSession.ts";
+        const { socket } = await import(socketModule);
+        const { readHubSession } = await import(sessionModule);
+        return Promise.all([
+          socket.timeout(5000).emitWithAck("hub:interrupt", { hubId: readHubSession().hubId }),
+          socket.timeout(5000).emitWithAck("hub:finish", 1),
+        ]);
+      })).toEqual([false, false]);
+      const panel = page.locator(".table-pause-panel");
+      await panel.getByRole("button", { name: "Paramètres du jeu" }).click();
+      const settings = page.getByRole("dialog", { name: "Paramètres du jeu" });
+      await expect(settings.getByText("Terminer la partie")).toHaveCount(0);
+      await expect(settings.getByText("Gérer la table")).toHaveCount(page === host ? 1 : 0);
+      await settings.getByRole("checkbox", { name: "Vibrations en jeu" }).click();
+      await settings.getByRole("button", { name: "Fermer les paramètres" }).click();
       await expect(page.getByRole("heading", { name: "Partie en pause" })).toBeVisible();
       await expect(page.getByRole("region", { name: "Chat du Hub" })).toBeInViewport({ ratio: 1 });
       await expect(page.getByRole("log")).toContainText("Message avant la partie");

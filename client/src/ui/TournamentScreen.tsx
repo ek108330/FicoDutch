@@ -333,7 +333,7 @@ export default function TournamentScreen({ account, connected, android, savedAt,
     const isLocal = localId === round.id;
     return <>
       {notice && <p className="tournament-game-error" role="alert">{notice}</p>}
-      <RoundScreen key={round.id} hubId={round.id} gameNumber={1} hostId={authority} playerId={account.id}
+      <RoundScreen gameUiVersion={round.gameUiVersion} key={round.id} hubId={round.id} gameNumber={1} hostId={authority} playerId={account.id}
         deadline={0} members={round.members} roundRating={undefined}
         botDifficulty={data?.week.rules.difficultyEngine ?? data?.week.rules.difficulty} botDifficultyLabel={data?.week.rules.difficultyLabel}
         gameFinished={false} hostRound={null} peers={{ hostConnected: connected || isLocal, connectedPeers: [authority], relayedPeers: [], send, subscribe }}
@@ -479,7 +479,7 @@ export default function TournamentScreen({ account, connected, android, savedAt,
           openModal("withdraw");
         }}>Se désister</button>}
     </nav>}
-    {data && result && <TournamentRoundResults attempt={result} data={data} onBack={back} onNext={launch} verification={storedResult?.submitted}
+    {data && result && <TournamentRoundResults playerId={account.id} attempt={result} data={data} onBack={back} onNext={launch} verification={storedResult?.submitted}
       canPlay={canPlay && data.week.id === result.tournamentId && data.week.phase === result.phase} />}
     <dialog ref={withdrawDialog} className="hub-management tournament-withdraw-dialog" aria-labelledby={withdrawTitle}
       onClose={() => { if (!withdrawDialog.current?.open) closeModal("withdraw"); }}

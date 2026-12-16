@@ -15,7 +15,7 @@ import type { GameVariants } from "./variants.ts";
 const { dealingMs, memorizationMs, roundStartMs } = roundTiming;
 
 export type EngineConfig = { variants: GameVariants; difficulty: BotDifficulty };
-export type SavedGame = { game: GameState; clock: number; bots?: ReturnType<ReturnType<typeof createBotScheduler>["snapshot"]> };
+export type SavedGame = { gameUiVersion?: 2; game: GameState; clock: number; bots?: ReturnType<ReturnType<typeof createBotScheduler>["snapshot"]> };
 export type Command = { roundNumber: number; clockVersion: number } & (
   { type: "memorize"; position: unknown; revealed: boolean } |
   { type: "memorization-ready"; ready: unknown } |
@@ -97,5 +97,5 @@ export function roundView(row: RoundRow, now: number) {
   const manualPausedAt = row.manual_paused_at == null ? null : Number(row.manual_paused_at);
   const pausedAt = row.disconnected_at === null ? null : Number(row.disconnected_at);
   const view = projectRound(state.game, accountId, manualPausedAt ?? pausedAt ?? now, state.game.phaseDeadline ?? now, state.clock);
-  return { id: row.id, phase: row.phase, number: row.number, version: row.version, members, view, pausedAt, manualPausedAt };
+  return { gameUiVersion: state.gameUiVersion, id: row.id, phase: row.phase, number: row.number, version: row.version, members, view, pausedAt, manualPausedAt };
 }

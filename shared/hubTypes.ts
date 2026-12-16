@@ -47,6 +47,7 @@ export type Hub = {
   gameStarted: boolean;
   gameFinished: boolean;
   gameNumber: number;
+  gameUiVersion?: 2;
   resultsRound?: number;
   startingRound?: number;
   seatingFriends?: true;

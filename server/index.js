@@ -992,7 +992,7 @@ io.on("connection", (socket) => {
       const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle,
         rating, { ...identity, theme: data.theme, localHub: {
           id, hostId, gameNumber, createdAt, round, bots, results: data.results === true,
-          roundBotDifficulty: data.roundBotDifficulty, playedBotDifficulty: data.playedBotDifficulty,
+          gameUiVersion: data.gameUiVersion, roundBotDifficulty: data.roundBotDifficulty, playedBotDifficulty: data.playedBotDifficulty,
           variants: Object.fromEntries(keys.map((key) => [key, data.variants[key]])),
           endThreshold: data.endThreshold, botDifficulty: data.botDifficulty, isPrivate: data.isPrivate === true,
           isFriendsOnly: !!identity.id && data.isFriendsOnly === true, isAnonymous: data.isAnonymous === true,
@@ -1351,7 +1351,12 @@ io.on("connection", (socket) => {
   });
 
   onEvent("hub:finish", (request, acknowledge) => {
-    if (!tracksMatches(findPlayerHub(socket.id)?.hub)) {
+    const hub = findPlayerHub(socket.id)?.hub;
+    if (hub?.gameUiVersion === 2 && (hub.authoritative || !hub.resultsRound || hub.manualPause)) {
+      if (typeof acknowledge === "function") acknowledge(false);
+      return;
+    }
+    if (!tracksMatches(hub)) {
       if (finishHubGame(socket.id, request)) broadcastHubs();
       return;
     }
@@ -1467,6 +1472,10 @@ io.on("connection", (socket) => {
   onEvent("hub:interrupt", (request, acknowledge) => {
     const { hubId } = request ?? {};
     const current = findPlayerHub(socket.id);
+    if (current?.hub.gameUiVersion === 2) {
+      if (typeof acknowledge === "function") acknowledge(false);
+      return;
+    }
     if (current?.hub.authoritative) {
       const { hub } = current;
       const state = hubGameplay.get(hub)?.state;

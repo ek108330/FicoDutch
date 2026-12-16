@@ -19,6 +19,7 @@ export type AttemptStatus = "active" | "normal" | "abandoned" | "disconnected" |
 export type BadgeCategory = keyof typeof tournamentRewards;
 export type TournamentBadge = { category: BadgeCategory; threshold: number };
 export type TournamentResult = {
+  gameUiVersion?: 2;
   first?: number; tied?: number; positionPoints?: number; bonuses?: { key: string; points: number }[];
   points: number; won: boolean; average?: number | null; provisional?: boolean; retained?: boolean;
   gain?: number | null; rewards?: RewardBadge[]; announcedDutch?: boolean; rank?: number | null;
@@ -35,6 +36,7 @@ export type Standing = {
   rnGain?: TournamentRnGain; horsClassement?: boolean; qualified?: boolean;
 };
 export type TournamentRound = {
+  gameUiVersion?: 2;
   id: string; phase: Phase; number: number; version: number; members: HubPlayer[]; view: RoundView; pausedAt: number | null; manualPausedAt?: number | null;
 };
 type Week = {

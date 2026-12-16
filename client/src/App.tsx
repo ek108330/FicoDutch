@@ -125,6 +125,7 @@ function App() {
   const [serverUnavailable, setServerUnavailable] = useState(false);
   const offlineAvailable = !networkReady && (!onlineSignal || serverUnavailable);
   const [offlineTable, setOfflineTable] = useState<OfflineTable>();
+  const [legacyOffline, setLegacyOffline] = useState(false);
   const offlineEndGame = useRef<(() => void) | null>(null);
   const [offlineScene, setOfflineScene] = useState<"menu" | "game" | "score">("menu");
   const [guestResults, setGuestResults] = useState<string>();
@@ -971,7 +972,7 @@ function App() {
       const next = await new Promise<{ membership: HubMembership; at: number } | undefined>((resolve) => {
         socket.timeout(10_000).emit("hub:publish-local", {
           version: 1, id: hub.id, hostId: hub.hostId, ownerId: table.owner.accountId, gameNumber: hub.gameNumber,
-          createdAt: hub.createdAt, round: game?.roundNumber, results: game?.phase === "results", excluded,
+          gameUiVersion: hub.gameUiVersion, createdAt: hub.createdAt, round: game?.roundNumber, results: game?.phase === "results", excluded,
           roundBotDifficulty: table.roundBotDifficulty, playedBotDifficulty: table.playedBotDifficulty,
           bots: hub.players.filter(({ isBot }) => isBot).map(({ id }) => ({ id })), guestToken: token, theme,
           variants: game?.variants ?? hub.variants, endThreshold: hub.endThreshold, botDifficulty: hub.botDifficulty,
@@ -1080,7 +1081,7 @@ function App() {
     clearTable();
   }
 
-  const interrupt = currentHub?.gameStarted && networkReady && currentHub.hostId === playerId
+  const interrupt = currentHub?.gameStarted && currentHub.gameUiVersion !== 2 && networkReady && currentHub.hostId === playerId
     ? () => currentHub.tracked && !currentHub.authoritative && hostRound?.state.journal
       ? publishMatch("interrupted") : socket.emit("hub:interrupt", { hubId: currentHub.id }) : undefined;
   const anonymousProfiles = hostRound?.state.anonymousProfiles;
@@ -1125,7 +1126,7 @@ function App() {
     if (path === "/" && offlineTable) return deferScreen(<OfflineHub initial={offlineTable} online={networkReady}
       onClose={() => { setOfflineTable(undefined); setOfflineScene("menu"); }} onScene={setOfflineScene}
       playSound={playSound} playCue={playCue} vibrate={vibrate} settings={settings} navigate={navigate} publish={publishOffline}
-      endGameRef={offlineEndGame} />);
+      onLegacyGame={setLegacyOffline} endGameRef={offlineEndGame} />);
     if (path === tournamentPath) {
       if (tournamentAccount && canEnterTournament) return deferScreen(<TournamentScreen key={tournamentAccount.id}
         account={tournamentAccount} connected={networkReady} android={isAndroid}
@@ -1181,7 +1182,7 @@ function App() {
       }
 
       return deferScreen(
-        <RoundScreen
+        <RoundScreen gameUiVersion={currentHub.gameUiVersion}
           key={`${currentHub.id}:${currentHub.gameNumber}`}
           hubId={currentHub.id}
           gameNumber={currentHub.gameNumber}
@@ -1395,9 +1396,10 @@ function App() {
         effectsVolume={effectsVolume} onEffectsVolumeChange={changeEffectsVolume}
         hapticsEnabled={hapticsEnabled} onHapticsChange={changeHapticsEnabled}
         theme={theme} onThemeChange={changeTheme} management={path === tournamentPath ? undefined : management}
-        onEndGame={offlineTable ? () => offlineEndGame.current?.() : management ? interrupt : undefined}
+        onEndGame={offlineTable && legacyOffline ? () => offlineEndGame.current?.() : management ? interrupt : undefined}
         onTutorial={() => navigate(tutorialPath)}
-        onLeave={currentHub?.gameStarted && networkReady ? leaveHub : undefined}
+        onLeave={offlineTable && !legacyOffline && offlineScene !== "menu" ? () => offlineEndGame.current?.()
+          : currentHub?.gameStarted && networkReady ? leaveHub : undefined}
         onAccount={accountSession?.enabled || accountForEditor ? () => navigate("/compte") : undefined}
         onSignOut={account && !offlineTable && !currentHub?.gameStarted ? async () => {
           const leave = async () => { changeAccount(await leaveAccount()); navigate("/"); };

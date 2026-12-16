@@ -42,6 +42,7 @@ type Props = {
   waitingNotice: ReactNode;
   countdown?: number;
   playerId: string;
+  gameUiVersion?: 2;
   proposalPlayerName: (id: string) => string;
   proposeVariant?: (variant: keyof GameVariants) => void;
   toggleVariant: (key: keyof GameVariants) => void;
@@ -55,7 +56,9 @@ type Props = {
 const variantKeys = Object.keys(VARIANT_LABELS) as Array<keyof GameVariants>;
 const signedScore = new Intl.NumberFormat("fr", { signDisplay: "always" });
 
-export function ResultHands({ result, members, showHeading }: Pick<Props, "result"> & Partial<Pick<Props, "members">> & { showHeading?: boolean }) {
+export function ResultHands({ result, members, showHeading, viewerId }: Pick<Props, "result"> & Partial<Pick<Props, "members">> & { showHeading?: boolean; viewerId?: string }) {
+  const start = result.players.findIndex(({ id }) => id === viewerId);
+  const hands = start > 0 ? [...result.players.slice(start), ...result.players.slice(0, start)] : result.players;
   const winners = result.players.filter(({ id }) => result.winnerIds.includes(id));
   const winnerNames = new Intl.ListFormat("fr").format(winners.map(({ pseudo }) => pseudo));
 
@@ -63,8 +66,8 @@ export function ResultHands({ result, members, showHeading }: Pick<Props, "resul
     <section aria-label="Détail de la manche">
       {showHeading && <h2 className="result-section-title">Détail de la manche</h2>}
       <p className="sr-only">{winnerNames} {winners.length > 1 ? "remportent" : "remporte"} la manche.</p>
-      <div className="result-hands">
-        {result.players.map(({ id, pseudo, cards, roundScore, penaltyPoints }) => (
+      <div className="result-hands" data-personalized={viewerId !== undefined || undefined}>
+        {hands.map(({ id, pseudo, cards, roundScore, penaltyPoints }) => (
           <section key={id} className="result-hand" data-winner={result.winnerIds.includes(id)}
             data-disconnected={members?.get(id)?.connected === false || undefined} aria-label={`Main de ${pseudo}`}>
             <div className="result-player-heading">
@@ -156,7 +159,7 @@ function Ranking({ result, ratingDeltas, members, anonymousProfiles }: Pick<Prop
 export default function RoundResults({
   result, members, management, settings, chat, rewards, roundNumber, ratingDeltas, isUnranked, anonymousProfiles, remaining, waitingForNextRound, isHost, canEditVariants,
   options, hostHasAccount, onToggleOption, canStartNext, showStartNext, waitingNotice, countdown,
-  playerId, proposalPlayerName,
+  playerId, gameUiVersion, proposalPlayerName,
   proposeVariant, toggleVariant, startNext,
   onRestart, onInterrupt, canRestart, gameFinished,
 }: Props) {
@@ -202,7 +205,7 @@ export default function RoundResults({
           {!isFinal && waitingForNextRound && <p role="status">Tu entreras en jeu à la prochaine manche.</p>}
           {waitingNotice}
           <div className="result-details">
-            {!waitingForNextRound && <ResultHands result={result} members={members} />}
+            {!waitingForNextRound && <ResultHands viewerId={gameUiVersion === 2 ? playerId : undefined} result={result} members={members} />}
             <Ranking result={result} ratingDeltas={ratingDeltas} members={members} anonymousProfiles={anonymousProfiles} />
           </div>
           {!!result.departed?.length && <section className="result-departed" aria-label="Joueurs sortis de la table">

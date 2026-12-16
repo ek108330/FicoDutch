@@ -15,6 +15,7 @@ export type LocalPermit = {
   bots: number;
   closesAt: number;
   issuedAt: number;
+  gameUiVersion?: 2;
   version: number;
   seed: string;
   player: { id: string; name: string };
@@ -28,7 +29,7 @@ export type LocalRun = { state: SavedGame; at: number; sequence: number };
 export function newTournamentRun(permit: LocalPermit): LocalRun {
   const { player, number, bots, config, seed, id } = permit;
   const state = createGame(player, number, bots, config, 0, seededRandom(seed), (index) => `${id}:bot:${index + 1}`, seed, permit.version >= 2);
-  return { state, at: 0, sequence: 1 };
+  return { state: { ...state, gameUiVersion: permit.gameUiVersion }, at: 0, sequence: 1 };
 }
 
 export function playTournamentRun(permit: LocalPermit, initial: LocalRun, elapsed: number, command: Command | null = null) {
@@ -66,7 +67,7 @@ export function localTournamentView(permit: LocalPermit, run: LocalRun, elapsed:
 export function localTournamentResult(permit: LocalPermit, run: LocalRun) {
   const { round, result, reactions } = resultFromGame(run.state, permit.player.id, permit.config);
   return {
-    round, reactions, result: { ...result, hands: getRoundResultView(run.state.game) ?? undefined,
+    round, reactions, result: { ...result, gameUiVersion: permit.gameUiVersion, hands: getRoundResultView(run.state.game) ?? undefined,
       announcedDutch: round.announcer === permit.player.id },
   };
 }

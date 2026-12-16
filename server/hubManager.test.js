@@ -232,6 +232,7 @@ test("seul l’hôte peut publier la distribution pour les joueurs et paramètre
     ...updated,
     status: "in-progress",
     gameStarted: true,
+    gameUiVersion: 2,
     initialCardCounts: request.cardCounts,
   });
   scheduleFirstRound(getHub(result.hub.id), 1_000);

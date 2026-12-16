@@ -59,13 +59,14 @@ type Props = {
   onClose: () => void;
   onScene: (scene: "menu" | "game" | "score") => void;
   publish: (table: OfflineTable, signal: AbortSignal) => Promise<((latest: GameState | null) => void) | undefined>;
+  onLegacyGame: (legacy: boolean) => void;
   endGameRef: RefObject<(() => void) | null>;
   playSound: PlayGameSound;
   playCue: PlayAudioCue;
   vibrate: PlayHaptic;
 };
 
-export default function OfflineHub({ initial, online, settings, navigate, onClose, onScene, publish, endGameRef, playSound, playCue, vibrate }: Props) {
+export default function OfflineHub({ initial, online, settings, navigate, onClose, onScene, publish, onLegacyGame, endGameRef, playSound, playCue, vibrate }: Props) {
   const theme = usePersonalTheme();
   const [hub, setHub] = useState(initial.hub);
   const [game, setGame] = useState(() => restoreGame(initial));
@@ -173,7 +174,7 @@ export default function OfflineHub({ initial, online, settings, navigate, onClos
   function begin(nextHub: Hub) {
     const clock = performance.now();
     const state = startGame(nextHub, clock);
-    setHub(nextHub);
+    setHub({ ...nextHub, gameUiVersion: 2 });
     stateRef.current = state;
     roundBotDifficulty.current = nextHub.botDifficulty ?? DEFAULT_BOT_DIFFICULTY;
     playedBotDifficulty.current = undefined;
@@ -199,21 +200,22 @@ export default function OfflineHub({ initial, online, settings, navigate, onClos
 
   const endLocalGame = useEffectEvent(() => { void close(); });
   useEffect(() => {
+    onLegacyGame(!!gameStarted && hub.gameUiVersion !== 2);
     endGameRef.current = () => endLocalGame();
     return () => { endGameRef.current = null; };
-  }, [endGameRef]);
+  }, [endGameRef, gameStarted, hub.gameUiVersion, onLegacyGame]);
 
   const storageNotice = storageError && <p className="home-notice" role="alert">Impossible d’enregistrer la table sur cet appareil.</p>;
   if (game) {
     const inGameSettings = <>{settings}{storageNotice}</>;
-    return <RoundScreen key={hub.gameNumber} hubId={hub.id} gameNumber={hub.gameNumber} hostId={owner.id} playerId={owner.id}
+    return <RoundScreen gameUiVersion={hub.gameUiVersion} key={hub.gameNumber} hubId={hub.id} gameNumber={hub.gameNumber} hostId={owner.id} playerId={owner.id}
       deadline={game.phaseDeadline ?? 0} members={hub.players} botDifficulty={hub.botDifficulty}
       roundOptions={hub} onToggleRoundOption={(option) => {
         if (option === "botDifficulty") cycleDifficulty();
         else settingsForNext({ [option]: !hub[option] });
       }} roundRating={undefined} gameFinished={finished} hostRound={game} peers={localPeers} updateHostRound={update}
       onRestart={(threshold) => { void close({ threshold }); }} onLeave={() => { void close(); }} restarting={false}
-      onInterrupt={() => { void close(); }} onTogglePause={togglePause} resultsRound={atResults ? game.roundNumber : undefined}
+      onInterrupt={hub.gameUiVersion === 2 ? undefined : () => { void close(); }} onTogglePause={togglePause} resultsRound={atResults ? game.roundNumber : undefined}
       settings={inGameSettings} playSound={playSound} playCue={playCue} vibrate={vibrate} connected clockVersion={hub.clockVersion}
       pause={pausedAt === undefined ? null : { reason: "manual", startedAt: pausedAt }} practice
       onStartNextRound={(number) => update(hub.id, (state) => scheduleNextRound(state, number, performance.now(), !!hub.isUnranked))} />;

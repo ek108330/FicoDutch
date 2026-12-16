@@ -14,6 +14,21 @@ import { chatLayout, chooseHomeTheme, discard, discardDrawn, drawDeck, expectLoc
 
 const password = "essai";
 const ready = (page: Page) => page.getByRole("heading", { name: "Statistiques de la partie" });
+
+async function leaveAndReadReport(host: Page, guest?: Page) {
+  const leave = async (page: Page) => {
+    const settings = await openSettings(page);
+    await expect(settings.getByText("Terminer la partie")).toHaveCount(0);
+    await settings.getByRole("button", { name: "Quitter la table" }).click();
+  };
+  if (guest) {
+    await leave(guest);
+    await expect(guest.locator(".game-table, .result-screen")).toHaveCount(0);
+  }
+  await leave(host);
+  await expect(host).toHaveURL(/\/bilans\//);
+  if (guest) await guest.goto(host.url());
+}
 const game = (page: Page) => page.getByRole("button", { name: "Lancer la partie", exact: true });
 const login = (page: Page) => page.getByRole("heading", { name: "Connexion", exact: true });
 const playAsGuest = (page: Page) => page.getByRole("button", { name: "Jouer en invité", exact: true });
@@ -1139,25 +1154,20 @@ test("le mode anonyme du Hub renouvelle les pseudos, icônes et RN à chaque man
     const leave = settings.getByRole("button", { name: "Quitter la table" });
     const endGame = settings.getByRole("button", { name: "Terminer la partie" });
     await expect(settings.getByRole("button", { name: "Se déconnecter" })).toHaveCount(0);
-    const [accountBox, manageBox, leaveBox, endBox] = await Promise.all(
-      [accountButton, manage, leave, endGame].map((button) => button.boundingBox()));
+    const [accountBox, manageBox, leaveBox] = await Promise.all(
+      [accountButton, manage, leave].map((button) => button.boundingBox()));
     expect(accountBox!.y).toBeCloseTo(manageBox!.y, 0);
     expect(accountBox!.x + accountBox!.width).toBeLessThan(manageBox!.x);
     await settings.screenshot({ path: testInfo.outputPath("compte-et-gestion-cote-a-cote.png") });
     expect(manageBox!.y + manageBox!.height).toBeLessThan(leaveBox!.y);
-    expect(leaveBox!.y).toBe(endBox!.y);
-    expect(leaveBox!.x).toBeLessThan(endBox!.x);
+    await expect(endGame).toHaveCount(0);
 
     await manage.click();
     const management = host.getByRole("dialog", { name: "Gérer la table" });
     await expect(management.getByRole("button", { name: `Retirer ${nextGuestAlias}` })).toBeVisible();
     await management.getByRole("button", { name: "Retour aux paramètres" }).click();
-    await endGame.click();
-    const confirmation = host.getByRole("dialog", { name: "Terminer la partie ?" });
-    await confirmation.getByRole("button", { name: "Annuler", exact: true }).click();
-    await expect(guest.locator(".game-table")).toBeVisible();
-    await endGame.click();
-    await confirmation.getByRole("button", { name: "Confirmer la fin de la partie" }).click();
+    await settings.getByRole("button", { name: "Fermer les paramètres" }).click();
+    await leaveAndReadReport(host, guest);
     for (const page of [host, guest]) {
       await expect(page).toHaveURL(/\/bilans\//);
       await expect(ready(page)).toBeVisible();
@@ -2275,12 +2285,11 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     }
     await expect(guest.getByRole("button", { name: "Fin de partie", exact: true })).toHaveCount(0);
     await expect(host.getByRole("button", { name: "Nouvelle partie", exact: true })).toBeEnabled();
-    await expect(host.getByRole("button", { name: "Fin de partie", exact: true })).toBeVisible();
+    await expect(host.getByRole("button", { name: "Fin de partie", exact: true })).toHaveCount(0);
     await host.screenshot({ path: testInfo.outputPath("01-fin-de-partie.png"), fullPage: true });
     await host.getByRole("button", { name: "Nouvelle partie", exact: true }).click();
     await expect(guest.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 12_000 });
-    await (await openSettings(host)).getByRole("button", { name: "Terminer la partie", exact: true }).click();
-    await host.getByRole("button", { name: "Confirmer la fin de la partie" }).click();
+    await leaveAndReadReport(host, guest);
     await Promise.all([host, guest].map((tab) => expect(ready(tab)).toBeVisible()));
     for (const tab of [host, guest]) {
       const header = tab.locator(".archive-header-inline");
@@ -2369,10 +2378,7 @@ test("les manches non classées s’annoncent à chaque départ et restent hors 
   const option = (page: Page) => page.getByRole("button", { name: "Non classé", exact: true });
   const openOptions = (page: Page) => page.getByRole("button", { name: "Options", exact: true }).click();
   const next = () => host.getByRole("button", { name: "Manche suivante", exact: true }).click();
-  const end = async () => {
-    await (await openSettings(host)).getByRole("button", { name: "Terminer la partie", exact: true }).click();
-    await host.getByRole("button", { name: "Confirmer la fin de la partie" }).click();
-  };
+  const end = (other?: Page) => leaveAndReadReport(host, other);
   const playRound = async () => {
     let first: Page = host;
     await expect.poll(async () => {
@@ -2451,7 +2457,7 @@ test("les manches non classées s’annoncent à chaque départ et restent hors 
     await next();
     await expect(preview(host)).toBeVisible();
     await expect(rail(host)).toBeVisible({ timeout: 9000 });
-    await end();
+    await end(guest);
     await expect(ready(guest)).toBeVisible();
     await expect(guest.getByRole("group", { name: "Totaux" })).toContainText("1 manche");
     await expect(guest.getByRole("heading", { name: /interrompue|Classement officiel/ })).toHaveCount(0);
@@ -2493,8 +2499,7 @@ test("l’interruption d’une manche conserve une réaction et une pénalité s
     await expect(host.locator(".position-bottom .playing-card")).toHaveCount(5);
     await guest.locator(".position-bottom .playing-card").nth(3).click({ clickCount: 3 });
     await expect(discard(host)).toHaveAccessibleName("Défausse, 6 de pique");
-    await (await openSettings(host)).getByRole("button", { name: "Terminer la partie", exact: true }).click();
-    await host.getByRole("button", { name: "Confirmer la fin de la partie" }).click();
+    await leaveAndReadReport(host, guest);
     for (const page of [host, guest]) {
       await expect(ready(page)).toBeVisible();
       await expect(ready(page)).toHaveCSS("color", "rgb(255, 248, 231)");
@@ -2709,8 +2714,7 @@ test("un ami rejoint une table pleine après la manche et le bilan garde le bot 
     await expect(guest.locator(".position-bottom .player-name-text")).toHaveText("AmiSwapBot");
     await expect(guest.locator(".game-table").getByText(replacedBot, { exact: true })).toHaveCount(0);
 
-    await (await openSettings(host)).getByRole("button", { name: "Terminer la partie", exact: true }).click();
-    await host.getByRole("button", { name: "Confirmer la fin de la partie" }).click();
+    await leaveAndReadReport(host, guest);
     await expect(host).toHaveURL(/\/bilans\//);
     const report = host.getByRole("table", { name: "Classement des participants" });
     await expect(report.getByRole("columnheader")).toHaveText(["Rang", "Joueur", "RN", "Total"]);

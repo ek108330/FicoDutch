@@ -60,7 +60,7 @@ test("les tuiles ouvrent le profil invité et la commande de gestion reste rése
   }
 });
 
-test("le retrait conserve les cartes et l’interruption confirmée ferme la table", async ({
+test("le retrait conserve les cartes et seul le départ individuel reste proposé", async ({
   page: host, browser, baseURL,
 }, testInfo) => {
   test.setTimeout(75_000);
@@ -121,18 +121,9 @@ test("le retrait conserve les cartes et l’interruption confirmée ferme la tab
 
     await host.setViewportSize({ width: 844, height: 390 });
     dialog = await openSettings(host);
-    await dialog.getByRole("button", { name: "Terminer la partie", exact: true }).click();
-    await expect(host.getByRole("heading", { name: "Terminer la partie ?" })).toBeVisible();
-    await host.screenshot({ path: testInfo.outputPath("04-confirmation-interruption-paysage.png") });
-    await host.getByRole("button", { name: "Annuler", exact: true }).click();
-    await expect(guest.locator(".game-table")).toBeVisible();
-    await dialog.getByRole("button", { name: "Terminer la partie", exact: true }).click();
-    await host.getByRole("button", { name: "Confirmer la fin de la partie" }).click();
-    for (const page of [host, guest]) {
-      await expect(page.getByText("L’hôte a interrompu la partie.", { exact: true })).toBeVisible();
-    }
-    await expect(removed.getByText(`Hub de ${guestName("AliceGestion")}`, { exact: true })).toHaveCount(0);
-    await guest.screenshot({ path: testInfo.outputPath("05-partie-interrompue.png") });
+    await expect(dialog.getByText("Terminer la partie")).toHaveCount(0);
+    await expect(dialog.getByText("Quitter la table")).toBeVisible();
+    await host.screenshot({ path: testInfo.outputPath("04-parametres-paysage.png") });
   } finally {
     await Promise.all([guest.close(), removed.close()]);
   }

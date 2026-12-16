@@ -61,9 +61,10 @@ async function seedPresentation(db, config) {
   const { rows: [saved] } = await db.query("SELECT state FROM tournament_attempts WHERE id = $1", [attempt.id]);
   const game = beginPlay({ ...saved.state.game, phase: "memorization", openingPlayerId: kevin }, now);
   const card = (rank,suit) => ({ id: `${suit}-${rank}`, rank, suit });
-  game.players[0].cards = [card("K","clubs")];
+  game.players.find(({ id }) => id === kevin).cards = [card("K","clubs")];
+  const opponents = game.players.filter(({ id }) => id !== kevin);
   for (const [index,suit] of ["hearts","diamonds","spades"].entries()) {
-    game.players[index+1].cards = ["2","4","5","8"].map((rank) => card(rank,suit));
+    opponents[index].cards = ["2","4","5","8"].map((rank) => card(rank,suit));
   }
   const ready = presentDiscard(game,[card("K","hearts")],now);
   await db.query("UPDATE tournament_attempts SET state = $2, due_at = $3 WHERE id = $1",
