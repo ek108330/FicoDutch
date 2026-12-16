@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS weekly_tournaments (
   podium jsonb NOT NULL DEFAULT '[]'
 );
 ALTER TABLE weekly_tournaments ALTER COLUMN end_at DROP NOT NULL;
+ALTER TABLE weekly_tournaments ADD COLUMN IF NOT EXISTS rescues jsonb NOT NULL DEFAULT '{}';
 
 CREATE TABLE IF NOT EXISTS tournament_players (
   tournament_id text NOT NULL REFERENCES weekly_tournaments(id),
@@ -38,6 +39,7 @@ CREATE TABLE IF NOT EXISTS tournament_attempts (
   result jsonb,
   FOREIGN KEY (tournament_id, account_id) REFERENCES tournament_players(tournament_id, account_id)
 );
+ALTER TABLE tournament_players ADD COLUMN IF NOT EXISTS qualifications jsonb NOT NULL DEFAULT '{}';
 ALTER TABLE tournament_attempts ADD COLUMN IF NOT EXISTS manual_paused_at bigint;
 CREATE UNIQUE INDEX IF NOT EXISTS tournament_one_active ON tournament_attempts (account_id) WHERE status = 'active';
 CREATE UNIQUE INDEX IF NOT EXISTS tournament_one_counted ON tournament_attempts
@@ -64,6 +66,7 @@ CREATE TABLE IF NOT EXISTS tournament_local_permits (
 );
 CREATE INDEX IF NOT EXISTS tournament_local_received ON tournament_local_permits (tournament_id, phase, number, received_at)
   WHERE status = 'received';
+ALTER TABLE tournament_local_permits ADD COLUMN IF NOT EXISTS cancelled_at bigint;
 
 CREATE TABLE IF NOT EXISTS tournament_pilot_grants (
   id uuid PRIMARY KEY,

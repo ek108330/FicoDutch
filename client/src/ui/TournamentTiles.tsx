@@ -1,4 +1,3 @@
-import { tournamentNotifications } from "../../../shared/tournamentNotifications";
 import { useContext, useEffect, useState } from "react";
 import { Check, ChevronRight, LockKeyhole, Play, Trophy, X } from "lucide-react";
 import { phaseNames, type TournamentData, type TournamentSnapshot } from "../network/tournamentApi";
@@ -35,8 +34,8 @@ export function TournamentCountdown({ until, now, opening = false }: { until: nu
   return <span>{hours >= 24 ? `${Math.floor(hours / 24)} j ${hours % 24} h` : hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`}</span>;
 }
 
-export function TournamentPhases({ week, player }: Pick<TournamentData, "week" | "player">) {
-  const phase = week.globalPhase ?? week.phase;
+export function TournamentPhases({ week, player, rescue }: Pick<TournamentData, "week" | "player" | "rescue">) {
+  const phase = rescue?.phase ?? week.globalPhase ?? week.phase;
   const eliminated = player.registered && ["eliminated", "unranked"].includes(player.status);
   return <ol className="tournament-phases" aria-label="Phases du tournoi">
     {["Quarts", "Demies", "Finale"].map((name, index) => {
@@ -115,12 +114,12 @@ export function TournamentHomeTile({ snapshot, pending, asGuest, offline, onOpen
   const played = `${player.count} manche${player.count !== 1 ? "s" : ""} jouée${player.count !== 1 ? "s" : ""}`;
   const provisional = !reached;
   const average = player.average;
-  const rank = reached ? player.rank : player.provisionalRank ??
+  const rank = data.rescue ? null : reached ? player.rank : player.provisionalRank ??
     (average !== null && !personal ? 1 + data.ranking.filter((entry) =>
       !entry.withdrew && entry.average !== null && entry.average > average).length : null);
   const eligibleCount = data.eligibleCount ?? data.ranking.filter(({ count, withdrew }) => count >= minimum && !withdrew).length;
   const position = rank === null ? "" : `${rank}${rank === 1 ? "er" : "e"}`;
-  const status = personal || ["cancelled", "not-registered", "not-qualified", "rescued", "winner", "finished"].includes(player.status)
+  const status = data.rescue ? "Repêchage" : personal || ["cancelled", "not-registered", "not-qualified", "rescued", "winner", "finished"].includes(player.status)
     ? tournamentStatus[player.status] : undefined;
   const description = [status, player.count > 0 && position && `${provisional ? "Rang provisoire" : "Rang"} ${position} / ${eligibleCount}`,
     played, reached && `${minimum} manches obligatoires comptabilisées`].filter(Boolean).join(" · ");
@@ -128,8 +127,8 @@ export function TournamentHomeTile({ snapshot, pending, asGuest, offline, onOpen
     aria-description={description}>
     <Trophy size={20} aria-hidden="true" />
     <span><strong>{week.name}</strong><small>{phaseNames[player.phase]} {offline ? "· Hors ligne" : week.status === "open" && !personal &&
-      <>· <TournamentCountdown until={week.dates[week.phase + 1]} now={now} /></>}</small></span>
-    {tournamentNotifications && data.events.length ? <span className="tournament-notification-count" aria-label={`${data.events.length} notifications`}>{data.events.length}</span>
+      <>· <TournamentCountdown until={data.rescue?.deadline ?? week.dates[week.phase + 1]} now={now} /></>}</small></span>
+    {data.events.length ? <span className="tournament-notification-count" aria-label={`${data.events.length} notifications`}>{data.events.length}</span>
       : <ChevronRight size={17} aria-hidden="true" />}
     {!personal && <span className="tournament-home-phases">
       {phaseNames.map((phase, index) => <span key={phase} data-current={week.status === "open" && week.phase === index}>{phase}</span>)}

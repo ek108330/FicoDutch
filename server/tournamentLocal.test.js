@@ -117,7 +117,7 @@ test("les autorisations verrouillent les appareils et l’ordre, et les crédits
   const android = device();
   const other = device();
   const offlineKey = randomBytes(32);
-  let now = Date.parse("2026-12-15T10:00:00Z");
+  let now = Date.parse("2026-12-08T10:00:00Z");
   const config = { offlinePilot: true };
   const options = { offlineKey, time: () => now, schedule: () => config, allowedId: () => true };
   try {
@@ -166,7 +166,7 @@ test("une manche normale tardive validée crédite les statistiques classiques s
   const offlineKey = randomBytes(32);
   const account = { id: randomUUID(), name: "Kevin" };
   const android = device();
-  let now = Date.parse("2026-12-15T10:00:00Z");
+  let now = Date.parse("2026-12-08T10:00:00Z");
   try {
     await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
     await db.query("INSERT INTO accounts (id,handle,display_name,password_hash) VALUES ($1,$2,$2,'test')", [account.id, account.name]);
@@ -192,4 +192,33 @@ test("une manche normale tardive validée crédite les statistiques classiques s
     await assert.rejects(() => store.attempt(attempt.permit.id, account.id), /indisponible/);
     assert.equal((await db.query("SELECT * FROM tournament_reward_totals")).rows.length, 0);
   } finally { await db.close(); }
+});
+
+test("un journal Android obligatoire déjà autorisé qualifie pendant le repêchage sans modifier le classement", async (t) => {
+  const db = await openDatabase({ local: "memory://", url: "" });
+  t.after(() => db.close());
+  const account = { id: randomUUID(), name: "Kevin" };
+  const android = device();
+  const offlineKey = randomBytes(32);
+  let now = Date.parse("2026-12-15T10:00:00Z");
+  await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
+  await db.query("INSERT INTO accounts (id,handle,display_name,password_hash) VALUES ($1,$2,$2,'test')", [account.id, account.name]);
+  const store = createTournamentStore(db, { offlineKey, time: () => now,
+    schedule: () => ({ minimum: 1, maximum: 3, offlinePilot: true }), allowedId: () => true });
+  const week = await store.advance();
+  const { permits: [mandatory, optional] } = await store.prepareLocal(account, android.key, tournamentEngineVersion);
+  const { proof } = proofFor(mandatory.permit);
+  const deadline = week.config.boundaries[1];
+  now = deadline + 8_000;
+  const frozen = await store.advance();
+  assert.equal(frozen.rescues[0].qualified, 0);
+  assert.deepEqual((await store.prepareLocal(account, android.key, tournamentEngineVersion)).permits, [mandatory]);
+  const receipt = android.receipt(mandatory.token, proof);
+  assert.equal((await store.receiveLocal(account, receipt)).status, "official");
+  assert.equal((await store.receiveLocal(account, receipt)).status, "official");
+  assert.equal((await store.overview(account)).week.phase, 1);
+  assert.equal((await store.overview(account)).phaseOutcome.horsClassement, true);
+  assert.equal(await store.hasLocalPermit(optional.permit.id, account.id), false);
+  assert.equal((await store.receiveLocal(account, android.receipt(optional.token, proofFor(optional.permit).proof))).status, "late");
+  assert.deepEqual((await store.advance()).standings, frozen.standings);
 });

@@ -32,7 +32,7 @@ export type TournamentRnGain = { promised: number; credited: number };
 export type Standing = {
   id: string; name: string; avatarStyle?: number;
   rank: number | null; count: number; wins: number; average: number | null; eligible: boolean; withdrew: boolean;
-  rnGain?: TournamentRnGain;
+  rnGain?: TournamentRnGain; horsClassement?: boolean; qualified?: boolean;
 };
 export type TournamentRound = {
   id: string; phase: Phase; number: number; version: number; members: HubPlayer[]; view: RoundView; pausedAt: number | null; manualPausedAt?: number | null;
@@ -48,7 +48,7 @@ type Week = {
 };
 export type TournamentEvent = {
   tournamentId: string; key: string; kind: string; at?: number | string; unseen?: boolean;
-  payload: { phase?: Phase; category?: BadgeCategory; threshold?: number; place?: Placement; rnGain?: TournamentRnGain };
+  payload: { phase?: Phase; category?: BadgeCategory; threshold?: number; place?: Placement; rnGain?: TournamentRnGain; deadline?: number };
 };
 export type TournamentHistoryEntry = {
   id: string; name: string; week: number; year: number; start: number; end: number; participants: number;
@@ -63,9 +63,13 @@ export type TournamentData = {
     phase: Phase; status: TournamentStatus; canWithdraw: boolean; registered: boolean;
   };
   eligibleCount?: number;
-  ranking: Standing[]; active: string | null; next: { number: number; bots: number; execution?: "local" | "server" } | null;
+  ranking: Standing[]; rankingFrozen?: boolean;
+  active: string | null; next: { number: number; bots: number; execution?: "local" | "server" } | null;
   attempts: TournamentAttempt[]; events: TournamentEvent[]; history: TournamentHistoryEntry[];
-  phaseOutcome?: { phase: Phase; rank: number | null; average: number | null; nextPhase: Phase | null; rescued: boolean };
+  phaseOutcome?: { phase: Phase; rank: number | null; average: number | null; nextPhase: Phase | null; rescued: boolean;
+    horsClassement?: boolean; qualification?: { method: "standard" | "withdrawal" | "deadline"; at: number } };
+  rescue?: { phase: Phase; deadline: number; qualified: number; quota: number };
+  closedRankings?: { phase: Phase; rows: Standing[] }[];
   rewards: { category: BadgeCategory; thresholds: number[]; total: number; population: number[] }[];
   rewardEvents: TournamentEvent[]; tournamentWins: number; medals: Record<string, Placement>;
 };

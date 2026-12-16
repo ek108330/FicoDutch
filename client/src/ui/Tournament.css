@@ -133,6 +133,7 @@ body:has(.tournament-page) > :is(.flying-card, .discard-cover) { display: none; 
   gap: 6px;
 }
 .tournament-page .tournament-heading h1 { flex: 1; min-width: 0; white-space: nowrap; font-size: min(1.3rem, calc((100cqw - 100px) / 13)); }
+.tournament-heading:has(.tournament-notices) h1 { white-space: normal; overflow-wrap: anywhere; line-height: 1.1; }
 .tournament-heading :is(.settings-trigger, .tournament-icon-button) {
   display: grid;
   flex: none;
@@ -241,6 +242,12 @@ body:has(.tournament-page) > :is(.flying-card, .discard-cover) { display: none; 
 .tournament-complete { justify-content: center; background: #2b5747; color: #edf4ec; }
 .tournament-prepare { margin-top: 4px; justify-self: start; }
 .tournament-ranking-column { min-width: 0; }
+.tournament-rescue { display: grid; gap: .35rem; padding: .5rem; }
+.tournament-rescue :is(h2, p) { margin: 0; }
+.tournament-rescue h2 { font-size: 1rem; }
+.tournament-rescue small { line-height: 1.4; }
+.tournament-qualification-label { display: block; margin-inline-start: .25rem; }
+.tournament-past-ranking summary { display: list-item; padding: .65rem; cursor: pointer; }
 .tournament-cached-note { display: block; padding: 2px 6px 4px; }
 .tournament-table-scroll { max-height: min(41dvh, 360px); overflow: auto; min-width: 0; border-radius: 5px; scrollbar-width: thin; }
 .tournament-body > .tournament-rounds-panel { flex: 0 1 auto; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }

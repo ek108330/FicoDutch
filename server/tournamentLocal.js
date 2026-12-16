@@ -4,11 +4,11 @@ const { tournamentEngineVersion } = require("../shared/tournamentLocalProtocol.t
 const permitBatch = 3;
 const maxJournalBytes = 90_000;
 
-function signPermit(week, account, number, issuedAt, secret) {
+function signPermit(week, account, number, issuedAt, secret, closesAt = week.config.boundaries[week.phase + 1]) {
   const { phase, config } = week;
   const permit = {
     id: randomUUID(), tournamentId: week.id, phase, number, issuedAt,
-    closesAt: config.boundaries[phase + 1], version: tournamentEngineVersion, seed: randomBytes(16).toString("hex"),
+    closesAt, version: tournamentEngineVersion, seed: randomBytes(16).toString("hex"),
     player: { id: account.id, name: account.name }, bots: config.bots[phase][number - 1],
     config: { variants: config.variants, difficulty: config.difficulty, positionMaximum: config.positionMaximum, bonuses: config.bonuses },
   };

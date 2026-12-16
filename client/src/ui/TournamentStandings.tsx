@@ -35,7 +35,7 @@ export function TournamentStandings({ players, accountId, qualification, final =
           {title && <tr className="tournament-ranking-section"><th colSpan={5} scope="rowgroup">{title}</th></tr>}
           {rows.map((player) => <tr key={player.id} data-me={player.id === accountId || undefined}
             data-place={player.rank !== null && player.rank <= 3 ? player.rank : undefined}>
-            <td><span className="directory-position"><TournamentRank rank={player.rank} /></span></td>
+            <td><span className="directory-position">{player.horsClassement ? <abbr title="Hors classement">HC</abbr> : <TournamentRank rank={player.rank} />}</span></td>
             <th scope="row"><span className="tournament-player-name">
               <PlayerAvatar id={player.id} name={player.name} accountId={player.id} mini />
               <span className="tournament-pseudo" title={player.name}>{player.name}</span>
@@ -45,14 +45,15 @@ export function TournamentStandings({ players, accountId, qualification, final =
                 title={player.rnGain.credited < player.rnGain.promised ? "Gain limité par le plafond de 100 RN" : undefined}>
                 {tournamentRnLabel(player.rnGain)}
               </span>}
-            </span></th>
-            <td>{points(player.average)}{!player.eligible && player.average !== null && <sup>*</sup>}</td>
+            </span>{player.qualified !== undefined && <small className="tournament-qualification-label">
+              {player.qualified ? "Qualifié" : "Non qualifié"}</small>}</th>
+            <td>{points(player.average)}{!player.horsClassement && !player.eligible && player.average !== null && <sup>*</sup>}</td>
             <td>{player.count}</td><td>{player.wins}</td>
           </tr>)}
         </tbody>)}
       </table>
     </div>}
-    {players.some(({ eligible, average }) => !eligible && average !== null) && <small>* Moyenne provisoire</small>}
+    {players.some(({ eligible, average, horsClassement }) => !horsClassement && !eligible && average !== null) && <small>* Moyenne provisoire</small>}
   </section>;
 }
 
@@ -61,9 +62,9 @@ export function TournamentPhaseOutcome({ outcome }: { outcome: NonNullable<Tourn
   const Icon = qualified ? CircleCheck : CircleX;
   return <section className="tournament-panel tournament-phase-outcome" data-qualified={qualified} aria-label="Résultat de phase">
     <div className="tournament-transition"><span>{phaseNames[outcome.phase]} · classement définitif</span>
-      <strong><TournamentRank rank={outcome.rank} />{outcome.average !== null && ` · ${points(outcome.average)} pts`}</strong></div>
+      <strong>{outcome.horsClassement ? "HC" : <TournamentRank rank={outcome.rank} />}{outcome.average !== null && ` · ${points(outcome.average)} pts`}</strong></div>
     <div className="tournament-transition"><strong><Icon size={16} aria-hidden="true" /> {qualified
-      ? outcome.rescued ? "Repêché" : "Qualifié" : "Éliminé"}</strong>
+      ? outcome.rescued && !outcome.horsClassement ? "Repêché" : "Qualifié" : outcome.horsClassement ? "Non qualifié" : "Éliminé"}</strong>
       {outcome.nextPhase !== null && <span><ArrowRight size={14} aria-hidden="true" /> {phaseNames[outcome.nextPhase]}</span>}</div>
   </section>;
 }

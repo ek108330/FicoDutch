@@ -105,7 +105,7 @@ test("en tournoi à cinq bots, le 10 échange deux cartes adverses après repris
   const now = 1_000_000;
   const legacy = { ...defaults, difficulty: "standard" };
   const initial = createGame(account, 1, 5, legacy, now);
-  const bot = initial.game.players[1];
+  const bot = initial.game.players.find(({ isBot }) => isBot);
   const game = beginPlay({ ...initial.game, phase: "memorization", openingPlayerId: bot.id,
     players: initial.game.players.map((player) => player.id === bot.id ? { ...player, cards: [
       { id: "test-king", rank: "K", suit: "spades" }, { id: "test-ace", rank: "A", suit: "spades" },
@@ -272,8 +272,8 @@ test("une action légitime calcule le résultat et crédite une seule fois les a
     const attempt = await store.start(account);
     const { rows: [saved] } = await db.query("SELECT state FROM tournament_attempts WHERE id = $1", [attempt.id]);
     const game = beginPlay({ ...saved.state.game, phase: "memorization", openingPlayerId: account.id }, now);
-    game.players[0].cards = [{ id: "clubs-K", rank: "K", suit: "clubs" }];
-    game.players[1].cards = [{ id: "hearts-Q", rank: "Q", suit: "hearts" }];
+    game.players.find(({ id }) => id === account.id).cards = [{ id: "clubs-K", rank: "K", suit: "clubs" }];
+    game.players.find(({ isBot }) => isBot).cards = [{ id: "hearts-Q", rank: "Q", suit: "hearts" }];
     await db.query("UPDATE tournament_attempts SET state = $2 WHERE id = $1",
       [attempt.id, { ...saved.state, game: presentDiscard(game, [{ id: "hearts-K", rank: "K", suit: "hearts" }], now) }]);
     const action = { type: "turn-action", clockVersion: 1, roundNumber: 1, turnNumber: 1,
@@ -290,7 +290,7 @@ test("une action légitime calcule le résultat et crédite une seule fois les a
     assert.equal(completed.result.previousAverage, null);
     assert.equal(completed.result.provisional, true);
     assert.equal(completed.result.count, 1);
-    assert.deepEqual(completed.result.hands.players.map(({ cards, roundScore }) => [cards.length, roundScore]), [[0, 0], [1, 12]]);
+    assert.deepEqual(completed.result.hands.players.map(({ cards, roundScore }) => [cards.length, roundScore]).sort(), [[0, 0], [1, 12]]);
     assert.equal((await store.overview(account)).attempts[0].result.hands, undefined);
     await assert.rejects(() => store.attempt(attempt.id, randomUUID()), { status: 404 });
     const stats = await store.classicStats(account.id);
@@ -301,7 +301,7 @@ test("une action légitime calcule le résultat et crédite une seule fois les a
   } finally { await db.close(); }
 });
 
-test("les trois phases se ferment, le finaliste unique gagne et une semaine annulée conserve sa médaille", async () => {
+test("les trois phases se ferment, le finaliste unique gagne et la semaine suivante sans qualifié conserve sa médaille", async () => {
   const db = await openDatabase({ local: "memory://", url: "" });
   try {
     await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
@@ -336,10 +336,10 @@ test("les trois phases se ferment, le finaliste unique gagne et une semaine annu
     await store.seen(kevin, [event]);
     assert.equal((await store.overview(kevin)).events.some(({ kind }) => kind === "medal"), false);
     const second = tournamentWeek(now);
-    now = second.boundaries[1];
+    now = second.boundaries[1] + DAY;
     await store.advance(now);
     const cancelled = await store.overview(kevin);
-    assert.equal(cancelled.week.status, "cancelled");
+    assert.equal(cancelled.week.status, "finished");
     assert.equal(cancelled.medals[kevin.id], 1);
     assert.equal(cancelled.history[0].podium.length, 0);
     assert.deepEqual(cancelled.rewards.map(({ total }) => total), [0, 0, 0, 0]);
@@ -565,7 +565,7 @@ test("les quatre collections et le compteur de victoires suivent les qualificati
     let overview = await store.overview(kevin);
     assert.equal(overview.week.resultsDay, true);
     assert.equal(overview.history[0].podium.length, 0);
-    assert.deepEqual(overview.rewards.map(({ total }) => total), [2,0,0,0]);
+    assert.deepEqual(overview.rewards.map(({ total }) => total), [2,1,0,0]);
     assert.equal(overview.tournamentWins, 0);
     assert.equal(overview.rewardEvents[0].unseen, true);
     await store.seen(kevin, overview.rewardEvents);
@@ -590,7 +590,7 @@ test("les quatre collections et le compteur de victoires suivent les qualificati
       now = scheduled.boundaries[phase + 1];
       await store.advance();
       if (phase < 2) {
-        assert.equal((await store.overview(kevin)).rewards[phase + 1].total, 1);
+        assert.equal((await store.overview(kevin)).rewards[phase + 1].total, phase === 0 ? 2 : 1);
         assert.equal((await store.overview(kevin)).rewards[phase + 2].total, 0);
       }
     }
@@ -598,7 +598,7 @@ test("les quatre collections et le compteur de victoires suivent les qualificati
     assert.equal(overview.week.resultsDay, true);
     assert.equal(overview.history[0].podium[0].id, kevin.id);
     assert.equal(overview.history[0].end, scheduled.boundaries[3]);
-    assert.deepEqual(overview.rewards.map(({ total }) => total), [5,1,1,1]);
+    assert.deepEqual(overview.rewards.map(({ total }) => total), [5,2,1,1]);
     assert.equal(overview.tournamentWins, 1);
     assert.equal(overview.rewardEvents.length, 4);
     assert.equal((await db.query("SELECT count(*)::int AS total FROM tournament_events WHERE payload->>'category' = 'victories'")).rows[0].total, 0);

@@ -4,6 +4,51 @@ import { writeFileSync } from "node:fs";
 
 const cookie = (origin: string, key: string) => ({ name: "ficodutch_account", value: key.repeat(43), url: origin });
 
+test("repêchage mobile, qualification et classement HC après rechargement", async ({ browser, baseURL }, testInfo) => {
+  test.skip(process.env.TEST_TOURNAMENT_RESCUE !== "1", "Édition publique avec repêchage");
+  const layouts = [
+    { width: 360, height: 640, dpr: 3 }, { width: 360, height: 780, dpr: 3 },
+    { width: 360, height: 800, dpr: 3 }, { width: 780, height: 360, dpr: 3 },
+    { width: 1280, height: 800, dpr: 1 },
+  ];
+  for (const { width, height, dpr } of layouts) {
+    const context = await browser.newContext({ baseURL, viewport: { width, height }, deviceScaleFactor: dpr,
+      isMobile: dpr === 3, hasTouch: dpr === 3 });
+    try {
+      await context.addCookies([cookie(baseURL!, "k")]);
+      const page = await context.newPage();
+      await page.goto("/tournoi");
+      await expect(page.getByRole("heading", { name: "Quarts · Repêchage" })).toBeVisible();
+      await expect(page.getByText("1/8 qualifiés · 7 places disponibles")).toBeVisible();
+      await expect(page.getByText("Manches obligatoires jouées · 1/2")).toBeVisible();
+      await expect(page.getByRole("button", { name: /Lancer la manche suivante, n°2\/2/ })).toBeEnabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`repechage-${width}x${height}.png`), scale: "css", fullPage: true });
+      if (width === 780) {
+        await page.addStyleTag({ content: ":root { --native-safe-left: 32px; --native-safe-right: 32px; --native-safe-bottom: 16px; }" });
+        const note = page.getByText("Le classement officiel est figé.");
+        await note.scrollIntoViewIfNeeded();
+        await expect(note).toBeInViewport();
+      }
+      if (width !== 1280) continue;
+      const headers = { Origin: baseURL! };
+      const attempt = await page.request.post("/api/tournament/start", { headers });
+      expect(attempt.ok()).toBe(true);
+      const { id } = await attempt.json() as { id: string };
+      expect((await page.request.post(`/api/tournament/attempt/${id}/abandon`, { headers })).ok()).toBe(true);
+      await expect(page.getByRole("button", { name: /Lancer la manche suivante, n°1\/3/ })).toBeEnabled();
+      await page.reload();
+      await expect(page.getByRole("button", { name: /Lancer la manche suivante, n°1\/3/ })).toBeEnabled();
+      await page.getByText("Quarts · classement définitif", { exact: true }).last().click();
+      const table = page.getByRole("table", { name: "Classement définitif" });
+      const mine = table.getByRole("row").filter({ hasText: "Kevin" });
+      await expect(mine).toContainText("HC");
+      await expect(mine).toContainText("Qualifié");
+      await page.screenshot({ path: testInfo.outputPath("repechage-qualifie-hc.png"), fullPage: true });
+    } finally { await context.close(); }
+  }
+});
+
 test("Kevin rejoint la table privée, reprend la même manche et voit son forfait au classement", async ({ page, baseURL }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

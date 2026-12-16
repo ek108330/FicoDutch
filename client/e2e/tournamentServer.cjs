@@ -15,10 +15,11 @@ const isolated = process.env.TEST_TOURNAMENT_ISOLATED === "1";
 const offlinePilot = process.env.TEST_TOURNAMENT_OFFLINE === "1";
 const offlinePublic = offlinePilot && process.env.TEST_TOURNAMENT_OFFLINE_PUBLIC === "1";
 const presentation = process.env.TEST_TOURNAMENT_PRESENTATION === "1";
+const rescueMode = process.env.TEST_TOURNAMENT_RESCUE === "1";
 const calendarClock = process.env.TEST_TOURNAMENT_CALENDAR_CLOCK;
 const publicClock = process.env.TEST_TOURNAMENT_PUBLIC_CLOCK;
 const controlledClock = calendarClock ?? publicClock;
-let offset = Date.parse(offlinePublic ? "2026-12-14T09:00:00Z" : calendarClock ? "2026-12-19T22:55:00Z" : publicClock ? "2026-12-13T21:00:00Z" :
+let offset = Date.parse(rescueMode ? "2026-12-16T08:00:00Z" : offlinePublic ? "2026-12-14T09:00:00Z" : calendarClock ? "2026-12-19T22:55:00Z" : publicClock ? "2026-12-13T21:00:00Z" :
   isolated ? "2026-12-07T10:00:00Z" : "2026-12-12T19:00:00Z") - actualClock();
 Date.now = () => actualClock() + offset;
 if (controlledClock) watchFile(controlledClock, { interval: 50, persistent: false }, () => {
@@ -96,6 +97,19 @@ async function seedWeeklyFinal(db) {
     VALUES ($1,$2,'badge:rounds:25','badge',$3,$4)`, [week.id, kevin, dates[2], { category: "rounds", threshold: 25 }]);
 }
 
+async function seedRescue(db, config) {
+  const calendar = tournamentWeek(Date.now(), true);
+  const started = calendar.boundaries[0];
+  await db.query("INSERT INTO weekly_tournaments (id,start_at,end_at,config) VALUES ($1,$2,$3,$4)",
+    [calendar.id, started, calendar.boundaries[3], { ...config, ...calendar, weeklyV3: true, minimum: 2, maximum: 3 }]);
+  for (const [id, count] of [[kevin, 1], [second, 2]]) {
+    await db.query("INSERT INTO tournament_players (tournament_id,account_id) VALUES ($1,$2)", [calendar.id, id]);
+    await db.query(`INSERT INTO tournament_attempts (id,tournament_id,account_id,phase,number,bots,status,started_at,changed_at,ended_at,result)
+      SELECT gen_random_uuid(), $1, $2, 0, number, number, 'normal', $3, $3, $3, $4
+      FROM generate_series(1, $5) AS number`, [calendar.id, id, started + 100, { points: 6 * POINT, won: true }, count]);
+  }
+}
+
 async function seed() {
   const db = await openDatabase({ local, url: "" });
   try {
@@ -111,7 +125,7 @@ async function seed() {
       await db.query("UPDATE tournament_reward_epoch SET released_at = $1 WHERE version = 4", [Date.now()]);
     }
     const config = { ...require("../../server/tournamentRules").defaults, ...tournamentWeek(Date.now()), ...(offlinePilot && { offlinePilot }) };
-    if (!calendarClock && !offlinePublic) await db.query("INSERT INTO weekly_tournaments (id, start_at, end_at, config) VALUES ($1,$2,$3,$4)",
+    if (!calendarClock && !offlinePublic && !rescueMode) await db.query("INSERT INTO weekly_tournaments (id, start_at, end_at, config) VALUES ($1,$2,$3,$4)",
       [config.id, config.boundaries[0], config.boundaries[3], config]);
     const previous = { ...config, ...tournamentWeek(Date.now() - 7 * 86_400_000) };
     const podium = [{ id: kevin, name: "Kevin", rank: 1, count: 15, wins: 9, average: 9.18, eligible: true, withdrew: false },
@@ -125,6 +139,7 @@ async function seed() {
     }
     if (presentation) await seedPresentation(db, config);
     if (calendarClock) await seedWeeklyFinal(db);
+    if (rescueMode) await seedRescue(db, config);
   } finally { await db.close(); }
 }
 
@@ -137,7 +152,7 @@ seed().then(() => {
   process.env.TOURNAMENT_PREVIEW_HANDLES = presentation ? "Kevin,TestPC,Partenaire" : "Kevin,TestPC";
   process.env.TOURNAMENT_PREVIEW_EDITION = calendarClock ? "" : "essai-2026-12";
   process.env.TOURNAMENT_PREVIEW_PHASE = presentation ? "2" : "1";
-  process.env.TOURNAMENT_PUBLIC_FROM = controlledClock || offlinePublic ? "2026-12-13T23:00:00Z" : "";
+  process.env.TOURNAMENT_PUBLIC_FROM = controlledClock || offlinePublic || rescueMode ? "2026-12-13T23:00:00Z" : "";
   if (offlinePublic) process.env.TOURNAMENT_OFFLINE_PUBLIC_FROM = process.env.TOURNAMENT_PUBLIC_FROM;
   process.env.TOURNAMENT_ALLOWED_ACCOUNT_IDS = `${kevin},${second}`;
   if (offlinePilot) process.env.TOURNAMENT_OFFLINE_KEY = "local-e2e-signing-key-not-for-production";

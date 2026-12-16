@@ -42,6 +42,7 @@ const authority = "tournament-authority";
 const ignoreHostUpdate = () => {};
 const noticeLabels: Record<string, string> = {
   open: "Tournoi ouvert", qualified: "Qualification", rescued: "Repêchage", eliminated: "Élimination",
+  "rescue-open": "Repêchage ouvert", "rescue-qualified": "Qualification par repêchage",
   "phase-closed": "Phase clôturée", finished: "Tournoi terminé", cancelled: "Tournoi annulé", badge: "Médaille débloquée", medal: "Médaille obtenue",
 };
 
@@ -57,13 +58,15 @@ function Rules({ week }: { week: TournamentData["week"] }) {
       {week.weeklyV3 && <li>Dimanche · Résultats définitifs</li>}</ul>
     <p>{rules.minimum} manche{rules.minimum === 1 ? " obligatoire" : "s obligatoires"}{optional > 0 &&
       ` et ${optional} manche${optional === 1 ? " facultative" : "s facultatives"}`} par phase.
-      {" "}{rules.minimum === 1 ? "Le meilleur score compte." : `Les ${rules.minimum} meilleurs scores comptent.`} Les quarts exigent {rules.minimumPlayers} joueurs ayant atteint le minimum. Jusqu’à {rules.qualifications[0]} joueurs se qualifient en demie, puis {rules.qualifications[1]} en finale.</p>
+      {" "}{rules.minimum === 1 ? "Le meilleur score compte." : `Les ${rules.minimum} meilleurs scores comptent.`}
+      {week.manual && ` Les quarts exigent ${rules.minimumPlayers} joueurs ayant atteint le minimum.`} Jusqu’à {rules.qualifications[0]} joueurs se qualifient en demie, puis {rules.qualifications[1]} en finale.</p>
     <p><BotDifficultyBadge difficulty={rules.difficultyEngine ?? rules.difficulty}
       label={rules.difficultyLabel ?? botDifficultyLabel(rules.difficulty, true)} /> · {variants.length ? variants.join(" · ") : "Règles standard, sans variante"}. Le nombre de bots varie selon le numéro de manche et suit le même programme pour tous.</p>
     <p>Points de position = {rules.positionMaximum} × (nombre de joueurs − position) ÷ (nombre de joueurs − 1). Les positions encore à égalité partagent leurs points moyens.</p>
     <p>Bonus {rules.bonuses.map(({ key, value }) => `${tournamentBonusLabels[key]} +${value}`).join(" · ")}. Perfect-0 utilise le score des cartes avant la pénalité Dutch.</p>
     <p>Départage par moyenne, victoires retenues, manches normales, moyenne globale, phase précédente, total de victoires, scores retenus dans l’ordre décroissant, abandons et déconnexions, puis tirage serveur enregistré.</p>
-    <p>Abandon, déconnexion définitive et fermeture de phase consomment une tentative à zéro. Un incident serveur confirmé libère la tentative. Le repêchage est déclenché par un désistement dans les {rules.rescueHours} premières heures, avant la première manche du qualifié.</p>
+    <p>Un abandon, une déconnexion définitive ou une manche interrompue par la fermeture consomme une tentative à zéro. Un incident serveur confirmé libère la tentative. Un désistement avant la première manche du qualifié peut libérer une place dans les {rules.rescueHours} premières heures.</p>
+    {!week.manual && <p>Si des places restent libres après les quarts ou la demi-finale, les joueurs en retard disposent de 24 heures au maximum pour terminer leurs manches obligatoires. Les qualifications sont attribuées dans l’ordre où le minimum est atteint. Le classement officiel est figé à la clôture standard.</p>}
     {week.weeklyV3 && <p>Le désistement est possible pendant les {rules.rescueHours} premières heures de la phase. La finale peut se terminer plus tôt quand chaque finaliste encore en lice a joué toutes ses manches obligatoires et facultatives.</p>}
     {week.progressionV4 && <p>Les manches jouées comptent immédiatement pour les médailles de tournoi, y compris les abandons et les déconnexions définitives. Les qualifications, podiums et victoires comptent à leur validation officielle.</p>}
     {week.progressionV4 && <p>À la clôture du tournoi, le classement attribue 3 RN à la première place, 2 RN à la deuxième et 1 RN à la troisième, dans la limite de 100 RN par joueur.</p>}
@@ -92,7 +95,7 @@ export default function TournamentScreen({ account, connected, android, savedAt,
   const listeners = useRef(new Set<Listener>());
   const heard = useRef<string | null>(null);
   const data = useMemo(() => {
-    if (!snapshot) return undefined;
+    if (!snapshot || snapshot.rescue) return snapshot;
     const matches = savedAttempts.filter(({ signed: { permit } }) =>
       permit.tournamentId === snapshot.week.id && permit.phase === snapshot.player.phase);
     const official = new Set(snapshot.attempts.map(({ id }) => id));
@@ -117,9 +120,11 @@ export default function TournamentScreen({ account, connected, android, savedAt,
     permit.tournamentId === data?.week.id && permit.phase === data.week.phase && permit.number === data.next?.number && !result);
   const logicalNow = data ? data.now + Math.max(0, timeSample - (savedAt ?? timeSample)) : timeSample;
   const mayStartLocal = !!sessionExpiresAt && logicalNow < sessionExpiresAt &&
-    (localNext ? logicalNow < localNext.signed.permit.closesAt : !!connected);
+    (data?.rescue ? connected && logicalNow < data.rescue.deadline
+      : localNext ? logicalNow < localNext.signed.permit.closesAt : !!connected);
   const resultsDay = !!data?.week.resultsDay;
-  const view = resultsDay || (!tournamentNotifications && storedView === "notices") ? "overview" : storedView;
+  const noticesEnabled = tournamentNotifications || !!data?.events.length;
+  const view = resultsDay || (!noticesEnabled && storedView === "notices") ? "overview" : storedView;
   const resultId = view === "result" ? detail : undefined;
   const storedResult = savedAttempts.find(({ id }) => id === resultId);
   const cachedResult = !round && resultId ? storedResult?.result ?? (lastResult?.id === resultId ? lastResult : null) : null;
@@ -129,6 +134,14 @@ export default function TournamentScreen({ account, connected, android, savedAt,
       count: data.player.count, retained: data.player.retained.includes(cachedResult.number) },
   } : cachedResult;
   const audioMode = round ? "game" : result ? "score" : null;
+  const announcedQualification = useRef("");
+  const qualificationNotice = data?.phaseOutcome?.qualification;
+  const qualificationKey = qualificationNotice?.method === "deadline" ? `${data?.week.id}/${qualificationNotice.at}` : "";
+  useEffect(() => {
+    if (!qualificationKey || announcedQualification.current === qualificationKey || round) return;
+    announcedQualification.current = qualificationKey;
+    open("overview");
+  }, [qualificationKey, open, round]);
 
   useLayoutEffect(() => {
     const dialog = settingsDialog.current;
@@ -170,7 +183,7 @@ export default function TournamentScreen({ account, connected, android, savedAt,
     setRound(next);
   }, []);
 
-  const { start: startLocal, advance: advanceLocal, togglePause: toggleLocalPause, active: localActive, localId } = useLocalTournamentRound(setActive, (attempt) => {
+  const { start: startLocal, advance: advanceLocal, togglePause: toggleLocalPause, active: localActive, localId, cancelQualifiedRound } = useLocalTournamentRound(setActive, (attempt) => {
     roundRef.current = null;
     setRound(null);
     setLastResult(attempt);
@@ -194,12 +207,22 @@ export default function TournamentScreen({ account, connected, android, savedAt,
 
   const resumed = useRef<string>(null);
   useEffect(() => {
-    if (!localEnabled || roundRef.current) return;
+    if (!localEnabled) return;
     const current = savedAttempts.find(({ startedAt, proof, submitted }) => startedAt !== undefined && !proof && !submitted);
+    if (current && qualificationKey && current.signed.permit.tournamentId === data?.week.id &&
+        current.signed.permit.phase === data?.phaseOutcome?.phase) {
+      void cancelQualifiedRound(current).then(() => {
+        if (roundRef.current?.id !== current.id) return;
+        roundRef.current = null;
+        setRound(null);
+      });
+      return;
+    }
+    if (roundRef.current) return;
     if (!current || resumed.current === current.id) return;
     resumed.current = current.id;
     void startLocal(current).catch((failure) => setNotice(failure.message));
-  }, [localEnabled, startLocal, savedAttempts]);
+  }, [localEnabled, startLocal, savedAttempts, qualificationKey, data?.phaseOutcome?.phase, data?.week.id, cancelQualifiedRound]);
 
   useEffect(() => {
     let active = true;
@@ -327,7 +350,8 @@ export default function TournamentScreen({ account, connected, android, savedAt,
             if (!accepted) throw new Error("Impossible de modifier la pause.");
           });
         }} practice
-        tournamentLabel={`${round.phase === 1 ? "Demies" : phaseNames[round.phase]} · Manche ${round.number}/${data?.week.rules.maximum ?? 20}`}
+        tournamentLabel={`${round.phase === 1 ? "Demies" : phaseNames[round.phase]} · Manche ${round.number}/${data?.rescue?.phase === round.phase
+          ? data.week.rules.minimum : data?.week.rules.maximum ?? 20}`}
         settings={<button type="button" className="settings-trigger" aria-label="Options" aria-haspopup="dialog"
           onClick={() => settingsDialog.current?.showModal()}><Settings size={21} aria-hidden="true" /></button>}
         tournamentAbandon={<button className="table-settings tournament-abandon" type="button" disabled={pending}
@@ -345,6 +369,8 @@ export default function TournamentScreen({ account, connected, android, savedAt,
   const personal = data && (withdrawn || ["eliminated", "unranked", "not-qualified"].includes(data.player.status));
   const finished = data && (resultsDay || data.week.status === "finished") ? data.history.find(({ id }) => id === data.week.id) : undefined;
   const qualification = data?.week.status === "open" && data.week.phase < 2 ? data.week.rules.qualifications[data.week.phase] : undefined;
+  const rescue = data?.rescue;
+  const maximum = data && (rescue ? data.week.rules.minimum : data.week.rules.maximum);
   const canPlay = (localMode ? mayStartLocal : connected) && !pending && !withdrawn && !resultsDay && !!data?.next;
   const backLabel = view === "overview" ? "Retour à l’accueil" : detail && view === "history"
     ? "Retour à l’historique" : detail && view === "rounds" ? "Retour aux manches" : "Retour à la vue du tournoi";
@@ -353,7 +379,7 @@ export default function TournamentScreen({ account, connected, android, savedAt,
       <button type="button" className="tournament-icon-button" aria-label={backLabel}
         onClick={back}><ArrowLeft size={20} aria-hidden="true" /></button>
       <h1>{result ? `Manche ${result.number}` : data?.week.name ?? "Tournoi hebdomadaire"}</h1>
-      {tournamentNotifications && data && !resultsDay && view === "overview" && !result && <button type="button" className="tournament-icon-button tournament-notices"
+      {noticesEnabled && data && !resultsDay && view === "overview" && !result && <button type="button" className="tournament-icon-button tournament-notices"
         aria-label={`Notifications${data.events.length ? ` (${data.events.length})` : ""}`} onClick={() => open("notices")}>
         <Bell size={17} aria-hidden="true" />
         {data.events.length > 0 && <span className="tournament-notification-count" aria-hidden="true">{data.events.length}</span>}
@@ -370,13 +396,26 @@ export default function TournamentScreen({ account, connected, android, savedAt,
         {finished ? <TournamentFinal entry={finished} accountId={account.id} navigate={navigate} /> : <div className="tournament-overview-grid">
           <section className="tournament-panel tournament-overview">
             {data.phaseOutcome && <TournamentPhaseOutcome outcome={data.phaseOutcome} />}
-            <TournamentPhases week={data.week} player={data.player} />
-            <dl className="tournament-metrics">
-              <div><dt>Rang</dt><dd><TournamentRank rank={data.player.rank} /></dd></div>
-              <div><dt>{data.player.eligible ? "Moyenne" : "Moyenne provisoire"}</dt><dd>{points(data.player.average)}</dd></div>
-              <div><dt>Victoires</dt><dd>{data.player.wins}</dd></div>
-            </dl>
-            <TournamentProgress count={data.player.count} minimum={data.week.rules.minimum} maximum={data.week.rules.maximum} />
+            <TournamentPhases week={data.week} player={data.player} rescue={rescue} />
+            {rescue && <div className="tournament-rescue">
+              <div className="tournament-phase-heading">
+                <h2>{phaseNames[rescue.phase]} · Repêchage</h2>
+                <span className="tournament-deadline"><Timer size={15} aria-hidden="true" />
+                  <TournamentCountdown until={rescue.deadline} now={connected ? data.now : logicalNow} /></span>
+              </div>
+              <p>{rescue.qualified}/{rescue.quota} qualifiés · {rescue.quota - rescue.qualified} place{rescue.quota - rescue.qualified !== 1 && "s"} disponible{rescue.quota - rescue.qualified !== 1 && "s"}</p>
+              <p>Manches obligatoires jouées · {data.player.count}/{data.week.rules.minimum}</p>
+              <p>Manches obligatoires restantes · {Math.max(0, data.week.rules.minimum - data.player.count)}</p>
+              <small>Le classement officiel est figé. Les qualifications par repêchage sont hors classement.</small>
+            </div>}
+            {!rescue && <>
+              <dl className="tournament-metrics">
+                <div><dt>Rang</dt><dd><TournamentRank rank={data.player.rank} /></dd></div>
+                <div><dt>{data.player.eligible ? "Moyenne" : "Moyenne provisoire"}</dt><dd>{points(data.player.average)}</dd></div>
+                <div><dt>Victoires</dt><dd>{data.player.wins}</dd></div>
+              </dl>
+              <TournamentProgress count={data.player.count} minimum={data.week.rules.minimum} maximum={data.week.rules.maximum} />
+            </>}
             {!personal && localMode && connected && !localNext && data.next?.number === 1 &&
               <button type="button" className="tournament-prepare" disabled={pending}
                 onClick={() => void run(() => prepareLocalTournament(account.id))}>Autoriser le jeu hors ligne</button>}
@@ -385,36 +424,42 @@ export default function TournamentScreen({ account, connected, android, savedAt,
                 ? "Cette manche nécessite une connexion Internet." : "Les manches de ce tournoi sont uniquement accessibles en ligne."}</small>}
             {!data.next && data.player.count < data.week.rules.maximum && !personal && data.week.status === "open" &&
               <p>{data.active ? "Manche en cours" : tournamentStatus[data.player.status]}</p>}
-            <div className="tournament-phase-heading">
+            {!rescue && <div className="tournament-phase-heading">
               {!personal && data.next && data.player.improveAbove !== null &&
                 <small>Score à dépasser · <strong>{points(data.player.improveAbove)} pts</strong></small>}
               {data.week.status === "open" && !withdrawn ? <span className="tournament-deadline"><Timer size={15} aria-hidden="true" />
                 <TournamentCountdown until={data.week.dates[(data.week.globalPhase ?? data.week.phase) + 1]} now={connected ? data.now : logicalNow} /></span>
                 : (withdrawn || !data.phaseOutcome) && <strong>{withdrawn ? "Désisté" : tournamentStatus[data.player.status]}</strong>}
-            </div>
+            </div>}
           </section>
-          {!personal && <div className="tournament-ranking-column">
+          {(!personal || data.ranking.length > 0) && <div className="tournament-ranking-column">
             {!connected && <small className="tournament-cached-note">Classement enregistré le {new Date(data.now).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}</small>}
-            <TournamentStandings players={data.ranking} accountId={account.id} qualification={qualification} />
+            <TournamentStandings players={data.ranking} accountId={account.id}
+              qualification={data.rankingFrozen ? undefined : qualification} final={data.rankingFrozen} />
           </div>}
         </div>}
+        {data.closedRankings?.map(({ phase, rows }) => <details className="tournament-panel tournament-past-ranking" key={phase}>
+          <summary>{phaseNames[phase]} · classement définitif</summary>
+          <TournamentStandings players={rows} accountId={account.id} final />
+        </details>)}
       </>}
       {view === "rounds" && <TournamentRounds data={data} detail={detail} onToggle={toggleDetail} />}
       {view === "rules" && <Rules week={data.week} />}
       {view === "history" && <TournamentHistory data={data} accountId={account.id} navigate={navigate} detail={detail} onToggle={toggleDetail} />}
-      {tournamentNotifications && view === "notices" && <section className="tournament-panel">
+      {noticesEnabled && view === "notices" && <section className="tournament-panel">
         <h2>Notifications</h2>
         {data.events.length ? <><ul>{data.events.map((event) => <li key={`${event.tournamentId}/${event.key}`}>
           {event.payload.rnGain ? tournamentRnNotice(event.payload.rnGain) : noticeLabels[event.kind]}
-          {event.payload.phase !== undefined && ` · ${phaseNames[event.payload.phase]}`}</li>)}</ul>
+          {event.payload.phase !== undefined && ` · ${phaseNames[event.payload.phase]}`}
+          {event.kind === "rescue-open" && event.payload.deadline && <> · <TournamentCountdown until={event.payload.deadline} now={data.now} /></>}</li>)}</ul>
           <button type="button" disabled={!connected} onClick={() => mark(data.events)}>Marquer comme lues</button></>
           : <p>Aucune nouvelle notification.</p>}
       </section>}
     </div>}
     {data?.next && !personal && !finished && !resultsDay && view === "overview" &&
       <button type="button" className="tournament-next tournament-primary" disabled={!canPlay}
-        aria-label={`Lancer la manche suivante, n°${data.next.number}/${data.week.rules.maximum} · ${data.next.bots} bot${data.next.bots > 1 ? "s" : ""}`} onClick={launch}>
-        <span>Lancer la manche suivante,</span><strong>n°{data.next.number}/{data.week.rules.maximum}</strong> ·
+        aria-label={`Lancer la manche suivante, n°${data.next.number}/${maximum} · ${data.next.bots} bot${data.next.bots > 1 ? "s" : ""}`} onClick={launch}>
+        <span>Lancer la manche suivante,</span><strong>n°{data.next.number}/{maximum}</strong> ·
         <span className="tournament-bots"><Bot size={15} aria-hidden="true" />{data.next.bots}</span>
       </button>}
     {data && view === "overview" && !personal && !finished && !resultsDay && data.week.status === "open" &&

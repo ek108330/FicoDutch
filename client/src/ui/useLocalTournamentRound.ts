@@ -129,5 +129,17 @@ export function useLocalTournamentRound(onRound: (round: TournamentRound) => voi
     });
   }
 
-  return { start, advance, active, localId, togglePause };
+  const cancelQualifiedRound = useCallback((entry: SavedAttempt) => {
+    pending.current = pending.current.then(async () => {
+      const current = active.current;
+      if (current?.entry.id === entry.id) cancel();
+      const saved = (await readLocalAttempts(entry.owner)).find(({ id }) => id === entry.id);
+      if (!saved || saved.proof || saved.submitted) return;
+      await saveLocalAttempt({ ...saved, submitted: "invalid" });
+      notifyTournamentStorage();
+    }).catch(() => handlers.current.onError("Impossible de clôturer la manche sur cet appareil."));
+    return pending.current;
+  }, [cancel]);
+
+  return { start, advance, active, localId, togglePause, cancelQualifiedRound };
 }
