@@ -5,6 +5,7 @@ const server = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
+  reporter: "dot",
   testMatch: process.env.TEST_TOURNAMENT_OFFLINE === "1" ? "**/tournament.offline.spec.ts" : "**/tournament.private.spec.ts",
   workers: 1,
   outputDir: "test-results/tournois-prives",

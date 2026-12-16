@@ -1,0 +1,12 @@
+# Dépendances et sorties générées exclues des recherches générales.
+node_modules/
+/.codex-attachments/
+/server/.ficodutch-db/
+/client/dist/
+/client/dist-ssr/
+/client/test-results/
+/client/playwright-report/
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/app/build/

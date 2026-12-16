@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "build:android": "tsc -b && vite build --mode android",
     "lint": "oxlint",
-    "test:unit": "node --test test/*.test.ts ../server/*.test.js",
+    "test:unit": "node --test --test-reporter=dot test/*.test.ts ../server/*.test.js",
     "test:e2e": "playwright test",
     "test:e2e:accounts": "playwright test --config playwright.accounts.config.ts",
     "test:e2e:tournaments": "playwright test --config playwright.tournament.config.ts",
