@@ -477,11 +477,11 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
 
   function playWindow(week, player, accountId, now) {
     if (week.status !== "open" || player?.withdrew || !allowedId(accountId)) return null;
-    const phase = player?.phase ?? week.phase;
-    if (phase === week.phase && (player || phase === 0) && now >= week.config.boundaries[phase] && now < closesAt(week, phase)) {
+    const phase = player?.phase ?? 0;
+    if (phase === week.phase && now >= week.config.boundaries[phase] && now < closesAt(week, phase)) {
       return { phase, maximum: week.config.maximum, rescue: null };
     }
-    const rescue = player && openRescue(week, phase, now);
+    const rescue = openRescue(week, phase, now);
     if (!rescue || week.standings[phase].some(({ id, rank }) => id === accountId && rank !== null)) return null;
     return { phase, maximum: week.config.minimum, rescue };
   }
@@ -513,8 +513,8 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     if (latest.status === "open" && latest.phase === 0) await addEvent(db, latest, account.id, "open", "open", now);
     const player = await one(db, "SELECT * FROM tournament_players WHERE tournament_id = $1 AND account_id = $2", [week.id, account.id]);
     const currentPhase = Math.min(latest.phase, 2);
-    const phase = player?.phase ?? currentPhase;
     const window = playWindow(latest, player, account.id, now);
+    const phase = player?.phase ?? window?.phase ?? currentPhase;
     const rescue = window?.rescue;
     const rankingFrozen = !!latest.standings[phase] && rescueDeadline(latest, phase) !== null;
     const canReadLive = rankingFrozen || (latest.status === "open" && (phase === currentPhase || rescue));
@@ -575,7 +575,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
     const medals = await all(db, "SELECT account_id AS id, place FROM tournament_medals");
     const status = latest.status === "cancelled" ? "cancelled" : player?.withdrew ? "withdrawn" : eliminated ?
       summary.eligible ? "eliminated" : "unranked" : latest.status === "finished" ?
-        mine?.rank === 1 ? "winner" : "finished" : !player ? currentPhase === 0 ? "not-registered" : "not-qualified"
+        mine?.rank === 1 ? "winner" : "finished" : !player ? phase === 0 ? "not-registered" : "not-qualified"
         : summary.count >= config.maximum ? "maximum" : summary.eligible ? "eligible" : summary.count ? "registered"
           : player.rescued ? "rescued" : phase === 2 ? "finalist" : phase ? "qualified" : "registered";
     const sunday = resultsDay(latest, now);
@@ -586,7 +586,7 @@ function createTournamentStore(db, { schedule, preview, publicFrom, newCalendarF
       week: { id: latest.id, name: config.name, week: config.week, year: config.year, dates: config.boundaries, manual: !!config.manual,
         weeklyV3, resultsDay: sunday, progressionV4: !!config.progressionV4, offlinePilot: !!config.offlinePilot,
         ...(config.offlinePilot && { botSchedule: config.bots[phase], serverRounds: config.onlineRounds?.[phase] ?? [] }),
-        globalPhase: currentPhase, phase: player && latest.status === "open" ? phase : currentPhase, status: latest.status,
+        globalPhase: currentPhase, phase: latest.status === "open" ? phase : currentPhase, status: latest.status,
         rules: { version: config.ruleVersion, minimum: config.minimum, maximum: config.maximum, minimumPlayers: config.minimumPlayers,
           qualifications: config.qualifications, rescueHours: config.rescueHours, positionMaximum: config.positionMaximum,
           difficulty: config.difficulty === DEFAULT_BOT_DIFFICULTY ? "standard" : config.difficulty,

@@ -8,13 +8,13 @@ const { createTournamentStore } = require("./tournamentStore");
 const { DAY, firstNewWeek, tournamentWeek } = require("./tournamentRules");
 const { rescueCandidates } = require("./tournamentRescue");
 
-async function fixture(t, size) {
+async function fixture(t, size, { minimum = 2, maximum = 3 } = {}) {
   const db = await openDatabase({ local: "memory://", url: "" });
   t.after(() => db.close());
   await db.migrate(readFileSync(join(__dirname, "tournamentSchema.sql"), "utf8"));
   const calendar = tournamentWeek(Date.parse("2026-12-14T08:00:00Z"), true);
   let now = calendar.boundaries[0];
-  const options = { schedule: () => ({ minimum: 2, maximum: 3 }), newCalendarFrom: firstNewWeek,
+  const options = { schedule: () => ({ minimum, maximum }), newCalendarFrom: firstNewWeek,
     publicFrom: now, allowedId: () => true, time: () => now };
   const players = Array.from({ length: size }, (_, i) => ({ id: randomUUID(), name: `Joueur${i}` }));
   for (const { id, name } of players) {
@@ -26,7 +26,7 @@ async function fixture(t, size) {
   async function seed(player, phase, count, score = 0) {
     if (phase === 0) await db.query("INSERT INTO tournament_players (tournament_id,account_id) VALUES ($1,$2)", [calendar.id, player.id]);
     await db.query(`INSERT INTO tournament_attempts (id,tournament_id,account_id,phase,number,bots,status,started_at,changed_at,ended_at,result)
-      SELECT gen_random_uuid(), $1, $2, $3, number, number, 'normal', $4, $4, $4, $5 FROM generate_series(1, $6) AS number`,
+      SELECT gen_random_uuid(), $1, $2, $3, number, (number - 1) % 5 + 1, 'normal', $4, $4, $4, $5 FROM generate_series(1, $6) AS number`,
     [calendar.id, player.id, phase, now - 1, { points: score, won: score > 0 }, count]);
   }
   return { db, calendar, players, store, seed, restart, setTime: (value) => { now = value; } };
@@ -37,6 +37,41 @@ test("les places sont attribuées par date, score, première manche, puis identi
     ["b", 2, 60, 30], ["a", 2, 60, 30], ["too-late", 1, 100, 50]].flatMap(([id, first, last, score]) =>
     [first, last].map((at, i) => ({ account_id: id, ended_at: at, number: i + 1, status: "normal", result: { points: score } })));
   assert.deepEqual(rescueCandidates(rows, 2, 50, 100).map(({ id }) => id), ["older", "a", "b", "recent", "low"]);
+});
+
+test("un compte non inscrit peut prendre la dernière place après dix manches dans les quarts", async (t) => {
+  const { db, calendar, players, store, seed, setTime } = await fixture(t, 9, { minimum: 10, maximum: 11 });
+  const [start, quartersEnd] = calendar.boundaries;
+  const entrant = players[7];
+  const another = players[8];
+  setTime(start + 60_000);
+  for (const player of players.slice(0, 7)) await seed(player, 0, 10);
+  setTime(quartersEnd + 60_000);
+  const before = await store.advance();
+  const unregistered = await store.overview(entrant);
+  assert.equal(unregistered.player.registered, false);
+  assert.equal(unregistered.week.phase, 0);
+  assert.equal(unregistered.week.globalPhase, 1);
+  assert.equal(unregistered.next.number, 1);
+  assert.equal(unregistered.rescue.qualified, 7);
+  for (let number = 1; number <= 10; number++) {
+    const round = await store.start(entrant);
+    assert.equal(round.phase, 0);
+    assert.equal(round.number, number);
+    await store.updateAttempt(round.id, entrant.id, null, "abandon");
+    const afterRound = await store.overview(entrant);
+    assert.equal(afterRound.player.registered, true);
+    assert.equal(afterRound.week.phase, number === 10 ? 1 : 0);
+    assert.equal(afterRound.next.number, number === 10 ? 1 : number + 1);
+  }
+  const after = await store.advance();
+  assert.equal(after.rescues[0].reason, "quota");
+  assert.equal(after.rescues[0].qualified, 8);
+  assert.deepEqual(after.standings[0], before.standings[0]);
+  assert.equal((await store.overview(entrant)).phaseOutcome.horsClassement, true);
+  assert.equal((await store.overview(another)).next, null);
+  await assert.rejects(() => store.start(another), /verrouillée/);
+  assert.equal((await db.query("SELECT * FROM tournament_players WHERE account_id = $1", [another.id])).rowCount, 0);
 });
 
 test("les deux repêchages conservent le calendrier, le classement, le quota et les droits individuels", async (t) => {
@@ -110,7 +145,7 @@ test("les deux repêchages conservent le calendrier, le classement, le quota et 
 });
 
 test("le redémarrage reprend une phase historique pendant son délai initial puis clôt sans vainqueur", async (t) => {
-  const { db, calendar, players, store, seed, restart, setTime } = await fixture(t, 1);
+  const { db, calendar, players, store, seed, restart, setTime } = await fixture(t, 2);
   const [, deadline] = calendar.boundaries;
   await seed(players[0], 0, 1);
   setTime(deadline);
@@ -126,6 +161,8 @@ test("le redémarrage reprend une phase historique pendant son délai initial pu
   const closed = await restart().recover();
   assert.equal(closed.status, "finished");
   assert.deepEqual(closed.podium, []);
+  assert.equal((await store.overview(players[1])).next, null);
+  await assert.rejects(() => store.start(players[1]), { status: 404 });
   await store.updateAttempt(attempt.id, players[0].id, null, "abandon");
   const snapshot = await store.overview(players[0]);
   assert.equal(snapshot.ranking[0].qualified, false);

@@ -49,6 +49,24 @@ test("repêchage mobile, qualification et classement HC après rechargement", as
   }
 });
 
+test("repêchage mobile ouvert à TestPC sans inscription préalable", async ({ page, baseURL }, testInfo) => {
+  test.skip(process.env.TEST_TOURNAMENT_RESCUE !== "1", "Édition publique avec repêchage");
+  await page.context().addCookies([cookie(baseURL!, "t")]);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/tournoi");
+  await expect(page.getByRole("heading", { name: "Quarts · Repêchage" })).toBeVisible();
+  await expect(page.getByText("Manches obligatoires jouées · 0/2")).toBeVisible();
+  const start = page.getByRole("button", { name: "Lancer la manche suivante, n°1/2 · 1 bot", exact: true });
+  await expect(start).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath("repechage-testpc-non-inscrit.png"), scale: "css" });
+  await start.click();
+  await expect(page.getByRole("button", { name: "Abandonner", exact: true })).toBeVisible();
+  const snapshot = await (await page.request.get("/api/tournament")).json();
+  expect(snapshot.player.registered).toBe(true);
+  expect(snapshot.player.phase).toBe(0);
+  expect(snapshot.active).toBeTruthy();
+});
+
 test("Kevin rejoint la table privée, reprend la même manche et voit son forfait au classement", async ({ page, baseURL }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
