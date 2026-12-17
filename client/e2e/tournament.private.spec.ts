@@ -208,13 +208,13 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   await expect(tile.locator(".tournament-home-rank")).toContainText("Provisoire");
   await expect(tile.locator(".tournament-home-meter")).toHaveAttribute("aria-valuenow", "1");
   await page.getByRole("button", { name: "Médailles", exact: true }).click();
-  await expect(page.getByText("0 / 28 médailles débloquées")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tournois", exact: true })).toContainText("0 médailles débloquées");
   await page.getByRole("button", { name: /Podiums/ }).click();
   await expect(page.getByRole("group", { name: "Sept paliers" }).getByRole("button")).toHaveCount(7);
   await page.screenshot({ path: testInfo.outputPath("tournoi-badges-mobile.png") });
   await nativeBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByText("0 / 28 médailles débloquées")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tournois", exact: true })).toContainText("0 médailles débloquées");
   await nativeBack();
   await tile.click();
   await page.getByRole("button", { name: "Règlement" }).click();
@@ -531,7 +531,8 @@ test.describe("édition V3 du tournoi", () => {
     await expect(wins).toContainText("0");
     await expect(wins).not.toHaveAttribute("data-gold");
     await expect(wins.locator(".tournament-wins-cup")).toHaveCount(0);
-    await expect(collection).toContainText("4 / 28 médailles débloquées");
+    await expect(collection).toContainText("4 médailles débloquées");
+    await expect(page.getByRole("progressbar", { name: "Progression globale des médailles" })).toHaveAttribute("value", "4");
     await expect(rounds).toHaveAttribute("aria-description", /Argent · 25/);
     await expect(rounds).not.toHaveAttribute("aria-description", /Nouvelles/);
     await expect(collection.getByRole("button", { name: "Podiums" })).toHaveAttribute("aria-description", /Verrouillé/);

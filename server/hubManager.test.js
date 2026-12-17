@@ -6,6 +6,7 @@ const {
   relayLobbyMessage, removeHubGuest, removePlayer, resolveEncryptedRelay, resolvePeerRelay, restartHubGame, resumeHub, startHubGame, updateHubSettings,
   changeManualPause, finishManualResume, openRoundResults, publishRoundVariants, readHubChat, scheduleFirstRound, toggleRoundOption,
   lockNextRound, cancelNextRound, findPlayerHub, undoJoiningSeat, promoteHost, removeSeat, relayLobbyTyping, watchLobbyTyping, listHubs, getLastRoundBots,
+  canContinueAlone,
 } = require("./hubManager");
 
 test.afterEach(() => {
@@ -26,6 +27,24 @@ function openTable(t, hostSocket, guestSocket) {
   };
   return { hub, host, guest, request };
 }
+
+test("seul un départ libère la reprise avec un bot et le prochain lancement se verrouille une fois", (t) => {
+  const { hub, guest, request } = openTable(t, "solo-host", "solo-guest");
+  assert.ok(startHubGame("solo-host", request));
+  const internal = getHub(hub.id);
+  const attempt = { hubId: hub.id, gameNumber: 1, roundNumber: 1 };
+  openRoundResults("solo-host", attempt);
+  disconnectPlayer("solo-guest");
+  assert.equal(canContinueAlone(internal, findPlayerHub("solo-host").player), false);
+  assert.equal(lockNextRound("solo-host", attempt, true), null);
+  assert.ok(resumeHub("solo-guest", { hubId: hub.id, token: guest.token }));
+  removePlayer("solo-guest", true);
+  assert.equal(canContinueAlone(internal, findPlayerHub("solo-host").player), true);
+  assert.equal(lockNextRound("solo-host", attempt), null);
+  assert.ok(lockNextRound("solo-host", attempt, true));
+  assert.equal(lockNextRound("solo-host", attempt, true), null);
+  assert.equal(internal.players.length, 1);
+});
 
 function signal(hubId, recipient, type, senderVersion = 1, recipientVersion = 1) {
   return {

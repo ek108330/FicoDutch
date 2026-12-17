@@ -95,14 +95,18 @@ function toggleRoundOption(socketId, request) {
   return true;
 }
 
-function lockNextRound(socketId, request) {
+function canContinueAlone(hub, player) {
+  return hub.players.length === 1 && hub.players[0] === player && player.connected && !player.isBot;
+}
+
+function lockNextRound(socketId, request, allowSolo = false) {
   const current = findPlayerHub(socketId);
   const hub = current?.hub;
   if (!current?.player.isHost || hub.id !== request?.hubId || hub.gameNumber !== request.gameNumber ||
       !hub.gameStarted || hub.gameFinished || hub.hostPause || hub.manualPause || hub.seatingFriends || hub.restartAt ||
-      hub.resultsRound === undefined || hub.resultsRound !== request.roundNumber ||
+      hub.resultsRound === undefined || hub.resultsRound !== request.roundNumber || hub.startingRound !== undefined ||
       hub.players.some(({ waitingForBot }) => waitingForBot) ||
-      hub.players.filter(({ connected }) => connected).length < 2) return null;
+      (hub.players.filter(({ connected }) => connected).length < 2 && !(allowSolo && canContinueAlone(hub, current.player)))) return null;
   hub.startingRound = hub.resultsRound + 1;
   return { isUnranked: hub.nextOptions?.isUnranked ?? !!hub.isUnranked };
 }
@@ -138,6 +142,9 @@ function publishRoundVariants(socketId, request) {
   publishedVariantRounds.set(hub, request.roundNumber);
   delete hub.resultsRound;
   delete hub.startingRound;
+  for (const player of hub.players) {
+    if (player.zeroScoreRound === request.roundNumber) delete player.zeroScoreRound;
+  }
   applyNextOptions(hub);
   rememberBotDifficulty(hub, request.roundNumber);
   rememberRoundBots(hub, request.roundNumber);
@@ -257,10 +264,10 @@ function getHubStatus(hub) {
 function getPublicHub(hub) {
   return {
     ...hub,
-    players: hub.players.map(({ id, pseudo, accountId, avatarStyle, rating, ratingAt, initials, isHost, isBot, botIndex, canonicalName, connected, connectionVersion, waitingForBot }) => ({
+    players: hub.players.map(({ id, pseudo, accountId, avatarStyle, rating, ratingAt, initials, isHost, isBot, botIndex, canonicalName, connected, connectionVersion, waitingForBot, zeroScoreRound }) => ({
       id, pseudo, isHost, connected, connectionVersion, ...(isBot ? { isBot, botIndex, namedInHub: true, canonicalName }
         : accountId && { accountId, avatarStyle, rating, ratingAt }),
-      ...(initials && { initials }), ...(waitingForBot && { waitingForBot }),
+      ...(initials && { initials }), ...(waitingForBot && { waitingForBot }), ...(zeroScoreRound && { zeroScoreRound }),
     })),
     status: getHubStatus(hub),
   };
@@ -515,21 +522,28 @@ function addHubBot(socketId, hubId, namedProfiles = false) {
       current.hub.hostPause || current.hub.restartAt) return false;
   const { hub } = current;
   if (hub.players.length >= hub.maxPlayers) return false;
+  seatHubBot(hub, createHubBot(hub, namedProfiles));
+  return true;
+}
+
+function createHubBot(hub, namedProfiles) {
   const namesUsedInGame = botParticipants.get(hub)?.get(hub.gameNumber);
   const used = new Set([...namesUsedInGame ?? [], ...hub.players.filter(({ isBot }) => isBot).map(({ canonicalName }) => canonicalName)]);
   let number = 1;
   while (used.has(`Bot ${number}`)) number++;
   const candidates = namedProfiles ? gameBots.filter(({ name }) => !used.has(name)) : [];
   const profile = candidates[Math.floor(Math.random() * candidates.length)];
-  const bot = {
+  return {
     id: randomUUID(), pseudo: profile?.name ?? `Bot ${number}`, canonicalName: profile?.name ?? `Bot ${number}`,
     botIndex: profile?.index,
     isHost: false, isBot: true, connected: true, connectionVersion: 0,
   };
+}
+
+function seatHubBot(hub, bot) {
   hub.players.push(bot);
   resolveBotNames(hub);
-  namesUsedInGame?.add(bot.canonicalName);
-  return true;
+  botParticipants.get(hub)?.get(hub.gameNumber)?.add(bot.canonicalName);
 }
 
 function removePlayer(socketId, allowReturn = false) {
@@ -803,7 +817,7 @@ function resolveEncryptedRelay(socketId, request) {
 
 module.exports = {
   guestNameInUse, expiredGuests, withPlayerName, returningPlayer, publishRoundVariants, openRoundResults, toggleRoundOption,
-  lockNextRound, cancelNextRound,
+  lockNextRound, cancelNextRound, canContinueAlone,
   findPlayerHub, findAccountHub, getPlayingAccounts, getHub: (id) => hubs.get(id),
   getActiveMatchIds: () => [...hubs.values()].filter((hub) => hub.gameStarted).map((hub) => `${hub.id}:${hub.gameNumber}`),
   getAllHubs, privateHubMembers, getPublicHub, listHubs: () => hubs.values(),
@@ -811,7 +825,7 @@ module.exports = {
   startHubGame, scheduleFirstRound, removePlayer, removeSeat,
   disconnectPlayer, resumeHub, completeHostResume, expireHostPause, resolvePeerRelay, changeManualPause, finishManualResume,
   finishHubGame, canRestartHubGame, restartHubGame, resolveEncryptedRelay, getBotDifficultyHistory, getLastRoundBots,
-  addHubBot, removeHubGuest, interruptHub, readHubChat, relayLobbyMessage, relayLobbyTyping, watchLobbyTyping, announceHubEvent,
+  addHubBot, createHubBot, seatHubBot, removeHubGuest, interruptHub, readHubChat, relayLobbyMessage, relayLobbyTyping, watchLobbyTyping, announceHubEvent,
   announceHubInvitation, drainHubEvents,
   applyRoundRating, nextHumanHost, promoteHost,
 };

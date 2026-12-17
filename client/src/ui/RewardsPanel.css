@@ -8,6 +8,13 @@
   border-color: var(--reward-border);
 }
 
+.archive-screen.rewards-screen {
+  height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-bottom: max(clamp(14px, 4vw, 30px), env(safe-area-inset-bottom));
+}
+
 .archive-card.rewards-panel h2 { color: var(--tile-ink); }
 
 .reward-global {
@@ -20,6 +27,14 @@
 }
 
 .reward-global progress { grid-column: 1 / -1; height: 7px; }
+
+.reward-group {
+  display: grid;
+  gap: clamp(5px, 1.4vw, 11px);
+  padding: clamp(5px, 1.5vw, 12px);
+  border: 1px solid var(--reward-border);
+  border-radius: 9px;
+}
 
 .reward-global progress,
 .reward-progress progress {

@@ -21,6 +21,7 @@ import type { OwnRewards } from "../network/useRewards";
 import RewardsPanel from "./RewardsPanel";
 import { TournamentMedal } from "./TournamentTiles";
 import TournamentRewards from "./TournamentRewards";
+import { tournamentRewardProgress } from "./rewardLabels";
 
 type Navigate = (path: string) => void;
 type TournamentRewardsProps = ComponentProps<typeof TournamentRewards>;
@@ -46,7 +47,7 @@ const interactions = [
 function ArchiveFrame({ title, children, navigate, backToTable, leaveTable, rankingPath, className, compactHeader }: RouteProps & {
   title: string; children: ReactNode; className?: string; compactHeader?: boolean;
 }) {
-  const leaveButton = leaveTable && <button type="button" onClick={leaveTable}>Quitter la table</button>;
+  const leaveButton = leaveTable && <button type="button" className="leave-table-button" onClick={leaveTable}>Quitter la table</button>;
   const backLabel = rankingPath ? "Retour au classement" :
     backToTable ? "Retour à la table" : compactHeader ? "Retour à l’accueil" : "Accueil";
   return <main className={className ? `archive-screen ${className}` : "archive-screen"}>
@@ -358,8 +359,8 @@ function RivalResults({ wins, losses }: Pick<Profile["rivals"][number], "wins" |
   </div>;
 }
 
-function ProfileContent({ profile, navigate, viewerId, rewards, tournamentRewards }: {
-  profile: Profile; navigate: Navigate; viewerId?: string; rewards?: OwnRewards; tournamentRewards?: TournamentRewardsProps;
+function ProfileContent({ profile, navigate, personal, viewerId, rewards, tournamentRewards }: {
+  profile: Profile; navigate: Navigate; personal?: boolean; viewerId?: string; rewards?: OwnRewards; tournamentRewards?: TournamentRewardsProps;
 }) {
   const [ratingDays, setRatingDays] = useState<7 | 30>(7);
   const [today] = useState(Date.now);
@@ -386,8 +387,11 @@ function ProfileContent({ profile, navigate, viewerId, rewards, tournamentReward
   return <>
     <div className="profile-overview">
       <div className="profile-identity">
-        <PlayerAvatar id={profile.id} name={profile.name} accountId={profile.id} />
-        <h2>{profile.name}<TournamentMedal accountId={profile.id} /></h2>
+        {personal ? <Link path="/compte" navigate={navigate} className="account-identity-link" aria-label="Mon compte">
+          <PlayerAvatar id={profile.id} name={profile.name} accountId={profile.id} />
+        </Link> : <PlayerAvatar id={profile.id} name={profile.name} accountId={profile.id} />}
+        <h2>{personal ? <Link path="/compte" navigate={navigate} className="account-identity-link">{profile.name}</Link>
+          : profile.name}<TournamentMedal accountId={profile.id} /></h2>
       </div>
       <dl className="archive-card profile-headline" aria-label="Indicateurs du profil">
         <div><dt>Indice RN</dt><dd><RatingBadge rating={rating} ratingAt={profile.ratingAt} /><small>{ratingLevel(rating)}</small></dd></div>
@@ -454,7 +458,7 @@ export function PublicProfile({ id, personal, viewerId, rewards, tournamentRewar
 }) {
   const [loader] = useState(() => (signal: AbortSignal) => readProfile(id, signal));
   return <ArchiveFrame title={personal ? "Mes stats" : "Profil public"} compactHeader {...props}>
-    <Load loader={loader}>{(profile) => <ProfileContent profile={profile} navigate={props.navigate}
+    <Load loader={loader}>{(profile) => <ProfileContent profile={profile} navigate={props.navigate} personal={personal}
       viewerId={viewerId} rewards={rewards} tournamentRewards={tournamentRewards} />}</Load>
   </ArchiveFrame>;
 }
@@ -462,9 +466,9 @@ export function PublicProfile({ id, personal, viewerId, rewards, tournamentRewar
 export function RewardsScreen({ id, rewards, tournamentRewards, ...props }: RouteProps & {
   id: string; rewards: OwnRewards; tournamentRewards?: TournamentRewardsProps;
 }) {
-  return <ArchiveFrame title="Médailles" compactHeader {...props}>
-    <RewardsPanel id={id} own={rewards} standalone>
-      {tournamentRewards && <TournamentRewards {...tournamentRewards} />}
+  return <ArchiveFrame title="Médailles" className="rewards-screen" compactHeader {...props}>
+    <RewardsPanel id={id} own={rewards} standalone tournamentProgress={tournamentRewardProgress(tournamentRewards?.data)}>
+      <TournamentRewards {...tournamentRewards} standalone />
     </RewardsPanel>
   </ArchiveFrame>;
 }

@@ -244,9 +244,12 @@ export function useRoundTurn({
   const canReact = !spectating && !paused && announcementMs === 0 && !waitingForClock && !!view?.reaction.canAttempt &&
     (!view.finalReaction || remaining > 0) && (isHost || hostConnected);
   const startingNext = scene?.phase === "results" && !!scene.startingNextRound;
-  const showStartNext = !spectating && (managesTable || remaining <= 0 || startingNext) &&
+  const soloContinuation = !practice && !gameFinished && !startingNext && !paused && !seatingFriends &&
+    scene?.phase === "results" && resultsRound === scene.roundNumber && !scene.result.gameWinnerIds.length &&
+    members.length === 1 && members[0].id === playerId && members[0].connected && !members[0].isBot && !spectating;
+  const showStartNext = !spectating && (managesTable || remaining <= 0 || startingNext || soloContinuation) &&
     scene?.phase === "results" && !scene.result.gameWinnerIds.length;
-  const canStartNext = showStartNext && !paused && !seatingFriends && !waitingForClock && enoughPlayers && !startingNext &&
+  const canStartNext = showStartNext && !paused && !seatingFriends && !waitingForClock && (enoughPlayers || soloContinuation) && !startingNext &&
     (practice || resultsRound === scene?.roundNumber) && (isHost || hostConnected);
   const roundNumber = scene?.roundNumber ?? 0;
   const finalMotion = scene?.phase === "results" && scene.cardMotion &&
@@ -324,5 +327,5 @@ export function useRoundTurn({
   }
 
   return { scene, deadline, view, finalMotion, announcement, remaining, canPlay, canAnnounceDutch, canReact, receive, memorize, confirmMemorization, act, react,
-    canStartNext, showStartNext, startingNext, toggleVariant, proposeVariant, startNext, waitingForClock, spectating };
+    canStartNext, showStartNext, soloContinuation, startingNext, toggleVariant, proposeVariant, startNext, waitingForClock, spectating };
 }

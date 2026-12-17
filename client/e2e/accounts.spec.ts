@@ -8,17 +8,21 @@ import type { Hub, HubMembership } from "../../shared/hubTypes";
 import botThemes from "../../shared/botThemes.json" with { type: "json" };
 import anonymousNames from "../../shared/anonymousNames.json" with { type: "json" };
 import rewardDefinitions from "../../shared/rewards.json" with { type: "json" };
+import tournamentRewardDefinitions from "../../shared/tournamentRewards.json" with { type: "json" };
 import { anonymousThemeName } from "../src/game/anonymousProfiles";
 import { heardCues, heardTone, observeAudio } from "./audioFlow";
 import { chatLayout, chooseHomeTheme, discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, guestIdentity, openManagement, openSettings, showHubOptions } from "./tableFlow";
 
 const password = "essai";
+const medalTotal = Object.keys(rewardDefinitions.categories).length * rewardDefinitions.levels.length +
+  Object.values(tournamentRewardDefinitions).reduce((sum, { thresholds }) => sum + thresholds.length, 0);
 const ready = (page: Page) => page.getByRole("heading", { name: "Statistiques de la partie" });
 
 async function leaveAndReadReport(host: Page, guest?: Page) {
   const leave = async (page: Page) => {
     const settings = await openSettings(page);
     await expect(settings.getByText("Terminer la partie")).toHaveCount(0);
+    page.once("dialog", (dialog) => dialog.accept());
     await settings.getByRole("button", { name: "Quitter la table" }).click();
   };
   if (guest) {
@@ -318,7 +322,9 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     expect(insideFelt).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("table-six-en-jeu-320.png") });
     await page.setViewportSize({ width: 360, height: 640 });
-    await (await openSettings(page)).getByRole("button", { name: "Quitter la table", exact: true }).click();
+    const leaveSettings = await openSettings(page);
+    page.once("dialog", (dialog) => dialog.accept());
+    await leaveSettings.getByRole("button", { name: "Quitter la table", exact: true }).click();
     await expect(ready(page)).toBeVisible();
     await expect(page.getByRole("group", { name: "Totaux" })).toContainText("1 partie");
     await page.reload();
@@ -363,6 +369,38 @@ async function signIn(page: Page, handle: string, register = false) {
   await page.getByRole("button", { name: register ? "Créer mon compte" : "Se connecter", exact: true }).click();
   await expect(page.getByRole("button", { name: "Créer un Hub", exact: true })).toBeVisible();
 }
+
+test("les raccourcis d’identité ouvrent Mon compte et reviennent à leur page", async ({ browser, baseURL }, testInfo) => {
+  const page = await browser.newPage({ baseURL, viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  try {
+    const name = "CompteRaccourci";
+    await signIn(page, name, true);
+    const logo = await page.locator(".home-logo-art").getAttribute("src");
+    const back = page.getByRole("link", { name: "Retour", exact: true });
+    const identity = page.locator(".home-create .home-identity");
+    await identity.getByRole("link", { name: "Mon compte" }).tap();
+    await expect(page).toHaveURL("/compte");
+    await expect(page.locator(".account-custom-header .home-logo-art")).toHaveAttribute("src", logo!);
+    await expect(back).toHaveCSS("width", "44px");
+    await expect(back).toHaveCSS("height", "44px");
+    await page.screenshot({ path: testInfo.outputPath("mon-compte-360x780.png"), scale: "css" });
+    await back.tap();
+    await expect(page).toHaveURL("/");
+    await identity.getByRole("link", { name, exact: true }).tap();
+    await expect(page).toHaveURL("/compte");
+    await back.tap();
+    await page.getByRole("button", { name: "Mes stats" }).tap();
+    const personal = page.locator(".profile-identity");
+    for (const link of ["Mon compte", name]) {
+      await personal.getByRole("link", { name: link, exact: true }).tap();
+      await expect(page).toHaveURL("/compte");
+      await back.tap();
+      await expect(page).toHaveURL("/mes-stats");
+    }
+    await expect(personal.getByRole("link")).toHaveCount(2);
+    await page.screenshot({ path: testInfo.outputPath("mes-stats-360x780.png"), scale: "css" });
+  } finally { await page.close(); }
+});
 
 async function join(page: Page, name: string) {
   await page.locator(".hub-item").filter({ hasText: `Hub de ${name}` }).getByRole("button", { name: "Rejoindre", exact: true }).click();
@@ -722,12 +760,13 @@ test("une série de deux défausses du même joueur valide Duo et crédite les d
 
 test("les barres de progression des médailles restent alignées et les compteurs sur une ligne", async ({ page }, testInfo) => {
   const categories = Object.keys(rewardDefinitions.categories);
+  const chance = categories.filter((category) => ["collector", "blackKings", "first", "overTen", "counterDutch"].includes(category));
   const tierCounts: Record<string, number> = { duo: 5, discards: 6, exchanges: 7 };
   const unlockedAt = Date.UTC(2026, 11, 10, 12);
   const badges = categories.flatMap((category) =>
     Array.from({ length: tierCounts[category] ?? 1 }, (_, tier) => ({ category, tier, historical: true, unlockedAt })));
   const rewards = {
-    badges, population: { magnet: [1] }, counters: {
+    badges: [...badges, badges[0]], population: { magnet: [1] }, counters: {
       ...Object.fromEntries(categories.map((category) => [category, 1])), duo: 1200, discards: 9999, exchanges: 5000,
     },
   };
@@ -742,11 +781,16 @@ test("les barres de progression des médailles restent alignées et les compteur
   const panel = page.getByRole("region", { name: "Médailles", exact: true });
   const duo = panel.getByRole("button", { name: "Duo", exact: true });
   const penalty = panel.getByRole("button", { name: "Pénalité", exact: true });
+  await expect(page.getByRole("heading", { name: /^(Jeu|Chance|Tournois)$/ })).toHaveText(["Jeu", "Chance", "Tournois"]);
+  await expect(page.getByRole("progressbar", { name: "Progression globale des médailles" })).toHaveAttribute("max", String(medalTotal));
+  await expect(page.getByRole("progressbar", { name: "Progression globale des médailles" })).toHaveAttribute("value", String(badges.length));
+  await expect(panel.getByRole("region", { name: "Chance" })).toContainText("5 médailles débloquées");
   await expect(panel.getByRole("button")).toHaveCount(15);
   const icons = panel.locator(".reward-category .reward-card use");
   await expect(icons).toHaveCount(15);
   expect(await icons.evaluateAll((elements) => elements.map((element) => element.getAttribute("href"))))
-    .toEqual(categories.map((category) => expect.stringMatching(new RegExp(`/reward-icons(?:-[\\w-]+)?\\.svg(?:\\?no-inline)?#${category}$`))));
+    .toEqual([...categories.filter((category) => !chance.includes(category)), ...chance]
+      .map((category) => expect.stringMatching(new RegExp(`/reward-icons(?:-[\\w-]+)?\\.svg(?:\\?no-inline)?#${category}$`))));
   await expect.poll(() => icons.evaluateAll((elements) =>
     elements.filter((element) => (element as SVGUseElement).getBBox().width > 0).length)).toBe(15);
   await expect(penalty).toBeVisible();
@@ -837,10 +881,10 @@ test("les médailles débloquées en jeu se synchronisent entre appareils et pro
       .toHaveText(["Mes stats", "Médailles", "Classement", "Thèmes"]);
     await expect(rewardHome(mobile).locator(dot)).toHaveCount(0);
     await rewardHome(mobile).click();
-    await expect(panel(mobile).getByRole("progressbar", { name: "Progression globale des médailles" })).toHaveAttribute("max", "105");
-    await expect(panel(mobile)).toContainText("0 / 105 médailles débloquées");
-    for (const index of [1, 2, 3]) {
-      const tiles = panel(mobile).getByRole("group", { name: `Catégories de médailles · rangée ${index}` }).getByRole("button");
+    await expect(panel(mobile).getByRole("progressbar", { name: "Progression globale des médailles" })).toHaveAttribute("max", String(medalTotal));
+    await expect(panel(mobile)).toContainText(`0 / ${medalTotal} médailles débloquées`);
+    for (const row of await panel(mobile).locator(".reward-grid").all()) {
+      const tiles = row.getByRole("button");
       await expect(tiles).toHaveCount(5);
       await expect(tiles.getByText("Verrouillé", { exact: true })).toHaveCount(0);
       await expect(tiles.getByRole("img", { name: /joueur/ })).toHaveCount(0);
@@ -855,10 +899,11 @@ test("les médailles débloquées en jeu se synchronisent entre appareils et pro
         await expect(tile.getByRole("progressbar")).toBeVisible();
       }
     }
-    const newRewards = ["Collectionneur", "Duo", "Domination", "Invincible", "Pénalité"];
+    const chanceRewards = ["Contre-Dutch", "Rois Noirs volés", "+10", "First !", "Collectionneur"];
     const newRows = (page: Page) => panel(page).getByRole("group", { name: "Catégories de médailles · rangée 3" });
-    for (const [index, title] of newRewards.entries()) {
-      await expect(newRows(mobile).getByRole("button").nth(index)).toHaveAccessibleName(title);
+    const chance = panel(mobile).getByRole("region", { name: "Chance" });
+    for (const [index, title] of chanceRewards.entries()) {
+      await expect(chance.getByRole("button").nth(index)).toHaveAccessibleName(title);
     }
     await expectScreenFits(mobile);
     await mobile.screenshot({ path: testInfo.outputPath("recompenses-initiales-mobile.png") });
@@ -918,7 +963,7 @@ test("les médailles débloquées en jeu se synchronisent entre appareils et pro
     await expect(rewardHome(mobile).locator(dot)).toBeVisible();
     await mobile.screenshot({ path: testInfo.outputPath("accueil-recompenses-pastille.png") });
     await rewardHome(mobile).click();
-    await expect(panel(mobile)).toContainText("6 / 105 médailles débloquées");
+    await expect(panel(mobile)).toContainText(`6 / ${medalTotal} médailles débloquées`);
     await expect(category(mobile, "Victoires").getByText("Bronze", { exact: true })).toHaveCount(0);
     await mobile.screenshot({ path: testInfo.outputPath("recompenses-grille-mobile.png") });
     await expect(category(mobile, "Victoires").locator(dot)).toBeVisible();
@@ -1029,7 +1074,7 @@ test("les médailles débloquées en jeu se synchronisent entre appareils et pro
     await expect(host.getByRole("region", { name: "Distribution des cartes" })).toBeVisible();
     await expect(banner).toHaveCount(0);
     await host.goto("/recompenses");
-    await expect(panel(host)).toContainText("6 / 105 médailles débloquées");
+    await expect(panel(host)).toContainText(`6 / ${medalTotal} médailles débloquées`);
     await expect(panel(host).locator(dot)).toHaveCount(0);
   } finally {
     await Promise.all([guest.close(), mobile.close(), viewer.close()]);
@@ -1312,7 +1357,7 @@ test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnec
   await expect(avatar).toHaveAttribute("src", generated!);
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Accueil" }).click();
+  await page.getByRole("link", { name: "Retour", exact: true }).click();
   await page.getByRole("button", { name: "Classement", exact: true }).click();
   const directory = page.getByRole("table", { name: "Classement des joueurs" });
   const profileRow = directory.getByRole("row").filter({ has: page.getByRole("link", { name: "NouveauMobile", exact: true }) });
@@ -2224,7 +2269,7 @@ test("les comptes voient le même classement, et le bilan survit au Hub, au reno
     await host.reload();
     await expect(avatar).toHaveAttribute("src", generated!);
     await host.screenshot({ path: testInfo.outputPath("pixel-art-compte.png"), fullPage: true });
-    await host.getByRole("link", { name: "Accueil", exact: true }).click();
+    await host.getByRole("link", { name: "Retour", exact: true }).click();
     await expect(host.locator(".home-identity .player-avatar-mini img")).toHaveAttribute("src", generated!);
     await host.screenshot({ path: testInfo.outputPath("avatar-accueil.png") });
     await host.getByRole("button", { name: "Créer un Hub" }).click();

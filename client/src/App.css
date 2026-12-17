@@ -533,6 +533,14 @@ input {
   gap: 6px;
 }
 
+.account-identity-link { color: inherit; text-decoration: none; }
+.account-identity-link:has(.player-avatar) { display: inline-flex; flex-shrink: 0; border-radius: 6px; }
+.account-identity-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (hover: hover) {
+  .account-identity-link:hover { text-decoration: underline; }
+  .account-identity-link:has(.player-avatar):hover { outline: 2px solid currentColor; outline-offset: 2px; }
+}
+
 .hub-name .player-avatar { flex: 0 0 auto; }
 .lobby-admission {
   display: grid;
@@ -3533,12 +3541,24 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
   margin: 7px auto 0;
 }
 
-.result-actions:has(.hub-danger) {
+.result-actions:is(:has(.hub-danger), [data-leave]) {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   width: min(100%, 340px);
 }
 
 .result-actions > .threshold-setting { grid-column: 1 / -1; }
+.result-actions[data-leave] > .hub-danger { grid-column: 1 / -1; }
+.result-solo-notice {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--tile-border);
+  border-radius: 7px;
+  background: var(--tile-background);
+  color: var(--tile-ink);
+  font-size: .79rem;
+  text-align: center;
+}
 .round-results .result-actions .hub-danger { padding-inline: 4px; white-space: nowrap; }
 
 .round-results .result-actions .result-primary { margin-top: 0; }
@@ -4556,6 +4576,18 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 .home-create-row input { min-width: 0; height: 38px; border-radius: 6px; }
 .home-create-row .home-identity > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-create-row .primary-button { min-height: 38px; margin-top: 0; padding-block: 4px; border-radius: 6px; white-space: nowrap; }
+body .leave-table-button {
+  border-color: #e8a59a;
+  background: #a42b32;
+  color: #fff;
+}
+body .leave-table-button svg { color: inherit; }
+@media (hover: hover) {
+  body .leave-table-button:enabled:hover { background: #8d2229; }
+}
+body .leave-table-button:enabled:active { background: #731a20; }
+body .leave-table-button:disabled { opacity: .7; cursor: default; }
+.home-create-row .home-identity .account-identity-link:focus-visible { outline-offset: -2px; }
 .home-stats button, .home-friends, .rating-podium, .archive-card, .account-card {
   background: var(--tile-background);
   color: var(--tile-ink);

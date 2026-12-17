@@ -13,8 +13,8 @@ function readHubBoundary(hub, request, seats, starts, localUnranked) {
   const keys = Object.keys(hub.variants);
   if (!roundNumber || !Array.isArray(entries) || entries.length > 10_000 ||
       !keys.every((key) => typeof nextVariants?.[key] === "boolean")) return null;
-  const roster = new Map(seats.map(({ id, isBot, starting, departure }) =>
-    [id, { seat_id: id, isBot, starting, departure }]));
+  const roster = new Map(seats.map(({ id, isBot, starting, departure, zeroScoreRound }) =>
+    [id, { seat_id: id, isBot, starting, departure, zeroScoreRound }]));
   const historyByMode = [new Map(), new Map()];
   let players = new Map();
   let journal, last, totals, previous;
@@ -54,7 +54,8 @@ function readHubBoundary(hub, request, seats, starts, localUnranked) {
       const startingScore = Math.max(0, ...[...totals.values()].map(({ totalScore }) => totalScore));
       const scores = raw.scores.map((score) => {
         const old = totals.get(score.id);
-        const total = (old?.totalScore ?? (number === 1 ? 0 : startingScore)) + score.score;
+        const startsAtZero = number === 1 || roster.get(score.id)?.zeroScoreRound === number;
+        const total = (old?.totalScore ?? (startsAtZero ? 0 : startingScore)) + score.score;
         return { ...score, total, scoreHistory: [...(old?.scoreHistory ?? []), total] };
       });
       if (scores.some(({ total }, index) => total !== raw.scores[index].total)) return null;

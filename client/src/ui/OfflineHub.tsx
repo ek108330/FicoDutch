@@ -214,7 +214,8 @@ export default function OfflineHub({ initial, online, settings, navigate, onClos
         if (option === "botDifficulty") cycleDifficulty();
         else settingsForNext({ [option]: !hub[option] });
       }} roundRating={undefined} gameFinished={finished} hostRound={game} peers={localPeers} updateHostRound={update}
-      onRestart={(threshold) => { void close({ threshold }); }} onLeave={() => { void close(); }} restarting={false}
+      onRestart={(threshold) => { void close({ threshold }); }}
+      onLeave={() => { if (window.confirm("Quitter la table ?")) void close(); }} restarting={false}
       onInterrupt={hub.gameUiVersion === 2 ? undefined : () => { void close(); }} onTogglePause={togglePause} resultsRound={atResults ? game.roundNumber : undefined}
       settings={inGameSettings} playSound={playSound} playCue={playCue} vibrate={vibrate} connected clockVersion={hub.clockVersion}
       pause={pausedAt === undefined ? null : { reason: "manual", startedAt: pausedAt }} practice

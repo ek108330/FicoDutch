@@ -1,7 +1,7 @@
 import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { cueLevels, expectMusic, heardCues, heardTone, musicDuration, musicMix, observeAudio, observeVibration } from "./audioFlow";
-import { chatLayout, closeSettings, discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openSettings,
+import { chatLayout, closeSettings, discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openManagement, openSettings,
   openTwoPlayerHub, expectLocalTurn, expectClockFromTop, showHubOptions } from "./tableFlow";
 
 const next = (page: Page) => page.getByRole("button", { name: "Manche suivante" });
@@ -56,6 +56,64 @@ async function finishWithDutch(first: Page, last: Page) {
   await drawDeck(last).click();
   await discardDrawn(last);
 }
+
+test("le dernier joueur reprend la manche avec un seul bot après le transfert du Hub", async ({ page: host, browser, baseURL }, testInfo) => {
+  test.setTimeout(75_000);
+  const guest = await browser.newPage({ baseURL, viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  const notice = "Dernier en lice ? Un bot sera ajouté à la manche suivante.";
+  try {
+    await fixDeckOrder(host);
+    const start = await openTwoPlayerHub(host, guest, "HoteReprise", "InviteReprise");
+    await host.getByRole("slider").press("End");
+    await start.click();
+    const first = await Promise.any([host, guest].map(async (page) => {
+      await expectLocalTurn(page, 25_000);
+      return page;
+    }));
+    await finishWithDutch(first, first === host ? guest : host);
+    const quit = host.getByRole("button", { name: "Quitter", exact: true });
+    await expect(quit).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(guest.getByRole("button", { name: "Quitter", exact: true })).toHaveCount(0);
+    host.once("dialog", (dialog) => dialog.dismiss());
+    await quit.click();
+    await expect(resultTitle(host)).toHaveText("Manche 1");
+    await expect(guest.getByText(notice)).toHaveCount(0);
+
+    host.once("dialog", (dialog) => dialog.accept());
+    await quit.click();
+    await expect(guest.getByText(notice, { exact: true })).toBeVisible();
+    await expect(host.getByRole("button", { name: "Créer un Hub" })).toBeVisible();
+    const join = host.locator(".hub-item").filter({ hasText: `Hub de ${guestName("HoteReprise")}` })
+      .getByRole("button", { name: "Rejoindre", exact: true });
+    await join.click();
+    await expect(host.locator(".result-screen, .spectator-banner").first()).toBeVisible();
+    await expect(guest.getByText(notice)).toHaveCount(0);
+    const settings = await openSettings(host);
+    host.once("dialog", (dialog) => dialog.accept());
+    await settings.getByRole("button", { name: "Quitter la table" }).click();
+    await expect(guest.getByText(notice, { exact: true })).toBeVisible();
+    await expect(next(guest)).toBeEnabled();
+
+    const [quitBox, nextBox] = await Promise.all([
+      guest.getByRole("button", { name: "Quitter", exact: true }).boundingBox(), next(guest).boundingBox(),
+    ]);
+    expect(quitBox!.y).toBeCloseTo(nextBox!.y, 0);
+    expect(quitBox!.height).toBeCloseTo(nextBox!.height, 0);
+    expect(nextBox!.width / quitBox!.width).toBeCloseTo(2, 1);
+    await expect(guest.locator(".result-screen .score-ranking tbody")).not.toContainText(/Bot/i);
+    await guest.screenshot({ path: testInfo.outputPath("reprise-bot-360x780.png"), scale: "css" });
+    await guest.setViewportSize({ width: 800, height: 360 });
+    await guest.screenshot({ path: testInfo.outputPath("reprise-bot-paysage.png"), scale: "css" });
+    await guest.setViewportSize({ width: 360, height: 780 });
+    await expect(next(guest)).toBeEnabled();
+    await next(guest).evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+    await expect(guest.getByRole("progressbar", { name: "Manche suivante dans" })).toBeVisible();
+    await expect(guest.getByRole("region", { name: "Distribution des cartes" })).toBeVisible();
+    const management = await openManagement(guest);
+    await expect(management.getByRole("listitem")).toHaveCount(1);
+    await expect(management.getByText("Bot standard", { exact: true })).toBeVisible();
+  } finally { await guest.close(); }
+});
 
 for (const final of [false, true]) {
   test(`les résultats de ${final ? "partie" : "manche"} restent lisibles sans les deux titres`, async ({ page: host, browser, baseURL }, testInfo) => {

@@ -104,6 +104,7 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
       await expect(observer.getByRole("button", { name: "Manche suivante" })).toHaveCount(0);
     }
     await newcomer.screenshot({ path: testInfo.outputPath("02-classement-nouvel-invite-portrait.png") });
+    late.once("dialog", (dialog) => dialog.accept());
     await (await openSettings(late)).getByRole("button", { name: "Quitter la table" }).click();
     await expect(host.getByText(`En attente de la prochaine manche · ${guestName("ChloeEntree")}`, { exact: true })).toBeVisible();
 
@@ -122,6 +123,7 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
       .toHaveText("Pose infinie, activée");
     await latePreview.getByRole("button", { name: "Rejoindre" }).click();
     await expect(waiting(late)).toBeVisible();
+    late.once("dialog", (dialog) => dialog.accept());
     await late.locator(".spectator-banner").getByRole("button", { name: "Quitter", exact: true }).click();
     await expect(join(late)).toBeEnabled();
     await join(late).click();
@@ -179,6 +181,7 @@ test("un nouvel invité observe la table, rejoint la manche suivante et hérite 
     await expect(late.getByRole("heading", { name: "Fin de la partie" })).toBeVisible();
     await expect(late.locator(".variant-proposal-count")).toHaveCount(0);
     await expect(ranking(late).getByRole("row")).toHaveText(await ranking(newcomer).getByRole("row").allTextContents());
+    late.once("dialog", (dialog) => dialog.accept());
     await (await openSettings(late)).getByRole("button", { name: "Quitter la table" }).click();
     await expect(hub(late).getByText(/Terminée$/)).toBeVisible();
     await expect(join(late)).toBeDisabled();

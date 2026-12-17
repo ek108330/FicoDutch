@@ -58,6 +58,7 @@ test("la partie démarre avec le relais quand la liaison directe ne répond pas"
     expect(received.some((frame) => frame.includes('"ciphertext"'))).toBe(true);
     expect(received.every((frame) => !frame.includes('"drawnCard"') && !frame.includes('"round-view"') &&
       !frame.includes('"host-transfer-key"'))).toBe(true);
+    host.once("dialog", (dialog) => dialog.accept());
     await (await openSettings(host)).getByRole("button", { name: "Quitter la table", exact: true }).click();
     await expectLocalTurn(guest);
     await expect(discard(guest)).toHaveAccessibleName("Défausse, 5 de pique");

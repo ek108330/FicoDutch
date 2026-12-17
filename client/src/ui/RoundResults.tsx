@@ -39,6 +39,8 @@ type Props = {
   onToggleOption?: (option: HubOption) => void;
   canStartNext: boolean;
   showStartNext: boolean;
+  soloContinuation: boolean;
+  onLeave?: () => void;
   waitingNotice: ReactNode;
   countdown?: number;
   playerId: string;
@@ -161,7 +163,7 @@ export default function RoundResults({
   options, hostHasAccount, onToggleOption, canStartNext, showStartNext, waitingNotice, countdown,
   playerId, gameUiVersion, proposalPlayerName,
   proposeVariant, toggleVariant, startNext,
-  onRestart, onInterrupt, canRestart, gameFinished,
+  onRestart, onInterrupt, onLeave, soloContinuation, canRestart, gameFinished,
 }: Props) {
   const interruptDialog = useRef<HTMLDialogElement>(null);
   const managementDialog = useRef<HTMLDialogElement>(null);
@@ -175,6 +177,7 @@ export default function RoundResults({
   const [managementOpen, setManagementOpen] = useState(false);
   const proposals = result.variantProposals ?? [];
   const isFinal = result.gameWinnerIds.length > 0;
+  const leave = (isHost || soloContinuation) && onLeave;
   const variantsDisabled = isHost ? !canEditVariants : !proposeVariant;
   const startLabel = isFinal ? "Nouvelle partie dans" : "Manche suivante dans";
   const startSeconds = countdown === undefined ? undefined : Math.max(1, Math.ceil(countdown / 1_000));
@@ -255,10 +258,14 @@ export default function RoundResults({
                 }}>Gérer la table</button>}
               </div>}
             </div>
-            {(isHost || showStartNext) && (
-              <div className="result-actions">
+            {(isHost || showStartNext || soloContinuation) && (
+              <div className="result-actions" data-leave={!!leave || undefined}>
                 {isFinal && <EndThresholdSetting label="Seuil de fin" value={nextEndThreshold} onChange={setNextEndThreshold} />}
                 {endButton}
+                {soloContinuation && <p className="result-solo-notice" role="status">
+                  Dernier en lice ? Un bot sera ajouté à la manche suivante.
+                </p>}
+                {leave && <button type="button" className="leave-table-button" onClick={leave}>Quitter</button>}
                 <button type="button" className="result-primary" disabled={isFinal ? !canRestart : !canStartNext}
                   onClick={isFinal ? () => onRestart(nextEndThreshold) : startNext}>
                   {isFinal ? "Nouvelle partie" : "Manche suivante"}

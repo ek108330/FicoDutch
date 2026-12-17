@@ -4,13 +4,15 @@ import { Leaf, Trophy } from "lucide-react";
 import definitions from "../../../shared/tournamentRewards.json";
 import { seeTournamentEvents, type BadgeCategory, type TournamentData } from "../network/tournamentApi";
 import { RewardCategoryTile, RewardTierDialog } from "./RewardsPanel";
-import { rewardNumber } from "./rewardLabels";
+import { rewardNumber, tournamentCollections } from "./rewardLabels";
 
 const compactNames: Partial<Record<BadgeCategory, ReactNode>> = {
   rounds: <>Manche<br />de tournois</>, semifinals: <>Demi-<wbr />finale</>,
 };
 
-export default function TournamentRewards({ data, refresh }: { data: TournamentData; refresh: () => void }) {
+export default function TournamentRewards({ data, refresh, standalone }: {
+  data?: TournamentData; refresh?: () => void; standalone?: boolean;
+}) {
   const [expanded, setExpanded] = useState<BadgeCategory | undefined>(() => window.history.state?.tournamentReward);
   const [openedDot, setOpenedDot] = useState(false);
   const detailId = useId();
@@ -22,33 +24,33 @@ export default function TournamentRewards({ data, refresh }: { data: TournamentD
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);
-  const collections = data.rewards.map(({ category, thresholds, total, population }) => {
-    const categoryEvents = data.rewardEvents.filter(({ payload }) => payload.category === category);
+  const collections = tournamentCollections(data).map(({ category, thresholds, total, population, ...definition }) => {
+    const categoryEvents = data?.rewardEvents.filter(({ payload }) => payload.category === category) ?? [];
     const badges = thresholds.flatMap((threshold, tier) => {
       if (threshold > total) return [];
       const event = categoryEvents.find(({ payload }) => payload.threshold === threshold);
       return [{ tier, unlockedAt: event?.at === undefined ? undefined : Number(event.at), unseen: tournamentNotifications && event?.unseen }];
     });
-    return { ...definitions[category], category, thresholds, count: total, badges, population };
+    return { ...definition, category, thresholds, count: total, badges, population };
   });
   const selected = collections.find(({ category }) => category === expanded);
   const inspected = useCallback(() => setOpenedDot(true), []);
   const mark = useCallback(async (tiers: number[]) => {
-    const thresholds = data.rewards.find(({ category }) => category === expanded)?.thresholds ?? [];
-    if (!tournamentNotifications) return;
+    if (!data || !expanded || !tournamentNotifications) return;
+    const thresholds = definitions[expanded].thresholds;
     const targets = new Set(tiers.map((tier) => thresholds[tier]));
     const events = data.rewardEvents.filter(({ payload, unseen }) =>
       unseen && payload.category === expanded && payload.threshold !== undefined && targets.has(payload.threshold));
-    if (events.length) { await seeTournamentEvents(events); refresh(); }
+    if (events.length) { await seeTournamentEvents(events); refresh?.(); }
   }, [data, expanded, refresh]);
   const total = collections.reduce((sum, { thresholds }) => sum + thresholds.length, 0);
   const unlocked = collections.reduce((sum, { badges }) => sum + badges.length, 0);
-  const wonTournament = data.tournamentWins > 0;
-  const wins = rewardNumber.format(data.tournamentWins);
+  const wonTournament = (data?.tournamentWins ?? 0) > 0;
+  const wins = rewardNumber.format(data?.tournamentWins ?? 0);
 
   return <section className="archive-card rewards-panel tournament-reward-collection" aria-label="Tournois">
     <div className="tournament-collection-heading">
-      <h2>Tournois</h2><strong>{unlocked} / {total} médailles débloquées</strong>
+      <h2>Tournois</h2><strong>{unlocked}{!standalone && ` / ${total}`} médailles débloquées</strong>
     </div>
     <div className="reward-grid" role="group" aria-label="Catégories de médailles de tournoi">
       {collections.map((collection) => {

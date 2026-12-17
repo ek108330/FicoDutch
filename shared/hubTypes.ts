@@ -22,6 +22,7 @@ export type HubPlayer = {
   connected: boolean;
   connectionVersion: number;
   waitingForBot?: true;
+  zeroScoreRound?: number;
 };
 
 export type HubJoinRequest = Pick<HubPlayer, "id" | "pseudo" | "accountId" | "avatarStyle" | "initials">;

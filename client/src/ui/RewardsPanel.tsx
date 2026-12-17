@@ -12,9 +12,13 @@ import "./RewardsPanel.css";
 const ids = Object.keys(categories) as RewardCategory[];
 const categoryNameBreaks: Partial<Record<RewardCategory, number>> = { collector: 6, domination: 4 };
 const rowSize = 5;
-const rows = Array.from({ length: Math.ceil(ids.length / rowSize) }, (_, index) =>
-  ids.slice(index * rowSize, (index + 1) * rowSize));
-const totalBadges = ids.length * levels.length;
+const chanceIds = new Set<RewardCategory>(["collector", "blackKings", "first", "overTen", "counterDutch"]);
+const groups = [
+  { title: "Jeu", categories: ids.filter((id) => !chanceIds.has(id)) },
+  { title: "Chance", categories: ids.filter((id) => chanceIds.has(id)) },
+];
+const totalBadges = ids.reduce((count, id) => count + getThresholds(id).length, 0);
+const percentFormat = new Intl.NumberFormat("fr", { style: "percent", maximumFractionDigits: 2 });
 const compactNumber = new Intl.NumberFormat("fr", { useGrouping: false });
 const date = new Intl.DateTimeFormat("fr", { dateStyle: "medium" });
 const handPositions = [
@@ -140,14 +144,25 @@ export function RewardCategoryTile({ collection, isOpen, unread, detailId, label
   </button>;
 }
 
-function RewardsGrid({ data, mark }: { data: Rewards; mark?: OwnRewards["mark"] }) {
+function RewardsGrid({ data, mark, tournamentProgress }: {
+  data: Rewards; mark?: OwnRewards["mark"]; tournamentProgress?: { unlocked: number; total: number };
+}) {
   const [expanded, setExpanded] = useState<RewardCategory>();
   const [openedDot, setOpenedDot] = useState(false);
   const detailId = useId();
   const flagInspected = useCallback(() => setOpenedDot(true), []);
-  const unlocked = data.badges.length;
-  const percent = Math.round(unlocked * 100 / totalBadges);
-  const byCategory = useMemo(() => new Map(ids.map((id) => [id, data.badges.filter(({ category }) => category === id)])), [data.badges]);
+  const byCategory = useMemo(() => {
+    const badgesById = new Map(ids.map((id) => [id, new Map<number, Tier>()]));
+    for (const badge of data.badges) {
+      if (Number.isInteger(badge.tier) && badge.tier >= 0 && badge.tier < levels.length) {
+        badgesById.get(badge.category)?.set(badge.tier, badge);
+      }
+    }
+    return new Map([...badgesById].map(([id, badges]) => [id, [...badges.values()]]));
+  }, [data.badges]);
+  const subtotal = (group: RewardCategory[]) => group.reduce((sum, id) => sum + byCategory.get(id)!.length, 0);
+  const unlocked = subtotal(ids) + (tournamentProgress?.unlocked ?? 0);
+  const total = totalBadges + (tournamentProgress?.total ?? 0);
   const collection = (category: RewardCategory): Collection => ({
     ...categories[category], icon: category, thresholds: getThresholds(category), count: data.counters[category] ?? 0,
     badges: byCategory.get(category)!, population: data.population[category],
@@ -155,12 +170,10 @@ function RewardsGrid({ data, mark }: { data: Rewards; mark?: OwnRewards["mark"] 
   const markExpanded = useCallback((tiers: number[]) =>
     mark && expanded ? mark(tiers.map((tier) => ({ category: expanded, tier }))) : Promise.resolve(), [expanded, mark]);
 
-  return <>
-    <div className="reward-global">
-      <strong>{unlocked} / {totalBadges} médailles débloquées</strong><strong>{percent} %</strong>
-      <progress aria-label="Progression globale des médailles" value={unlocked} max={totalBadges} />
-    </div>
-    {rows.map((row, index) => (
+  function renderRows(group: RewardCategory[]) {
+    const rows = Array.from({ length: Math.ceil(group.length / rowSize) }, (_, index) =>
+      group.slice(index * rowSize, (index + 1) * rowSize));
+    return rows.map((row, index) => (
         <div className="reward-grid" key={row[0]} role="group" aria-label={`Catégories de médailles · rangée ${index + 1}`}>
           {row.map((category) => {
             const badges = byCategory.get(category)!;
@@ -173,14 +186,32 @@ function RewardsGrid({ data, mark }: { data: Rewards; mark?: OwnRewards["mark"] 
               onOpen={() => { setExpanded(category); setOpenedDot(unread); }} />;
           })}
         </div>
-    ))}
+    ));
+  }
+
+  return <>
+    <div className="reward-global">
+      <strong>{unlocked} / {total} médailles débloquées{tournamentProgress ? " — " : ""}
+        {tournamentProgress && percentFormat.format(total ? unlocked / total : 0)}</strong>
+      {!tournamentProgress && <strong>{Math.round(total ? 100 * unlocked / total : 0)} %</strong>}
+      <progress aria-label="Progression globale des médailles" value={unlocked} max={total || 1} />
+    </div>
+    {tournamentProgress ? groups.map(({ title, categories: group }) =>
+      <section key={title} className="reward-group" aria-labelledby={`${detailId}-${title}`}>
+        <div className="tournament-collection-heading">
+          <h2 id={`${detailId}-${title}`}>{title}</h2><strong>{subtotal(group)} médailles débloquées</strong>
+        </div>
+        {renderRows(group)}
+      </section>) : renderRows(ids)}
     {expanded && <RewardTierDialog key={expanded} id={detailId} collection={collection(expanded)}
       mark={mark && markExpanded} onInspect={flagInspected}
       onClose={() => { setExpanded(undefined); setOpenedDot(false); }} />}
   </>;
 }
 
-export default function RewardsPanel({ id, own, standalone, children }: { id: string; own?: OwnRewards; standalone?: boolean; children?: ReactNode }) {
+export default function RewardsPanel({ id, own, standalone, children, tournamentProgress }: {
+  id: string; own?: OwnRewards; standalone?: boolean; children?: ReactNode; tournamentProgress?: { unlocked: number; total: number };
+}) {
   const [publicData, setPublicData] = useState<Rewards>();
   const [error, setError] = useState<string>();
   const [attempt, retry] = useState(0);
@@ -204,6 +235,6 @@ export default function RewardsPanel({ id, own, standalone, children }: { id: st
     {message ? <div role="alert">
       <p>{message}</p>
       <button type="button" onClick={own ? own.refresh : () => retry((value) => value + 1)}>Réessayer</button>
-    </div> : data ? <RewardsGrid data={data} mark={own?.mark} /> : <p role="status">Chargement des médailles…</p>}
+    </div> : data ? <RewardsGrid data={data} mark={own?.mark} tournamentProgress={tournamentProgress} /> : <p role="status">Chargement des médailles…</p>}
   </section>{children}</>;
 }

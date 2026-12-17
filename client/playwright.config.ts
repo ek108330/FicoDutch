@@ -19,7 +19,8 @@ export default defineConfig({
   webServer: [
     {
       command: `${node} ../server/index.js`,
-      env: { HOST: "127.0.0.1", PORT: "15300", CLIENT_ORIGINS: clientUrl, FICODUTCH_BUILD_REVISION, FICODUTCH_SERVER_HUB_GAMEPLAY: "0" },
+      env: { HOST: "127.0.0.1", PORT: "15300", CLIENT_ORIGINS: clientUrl, FICODUTCH_BUILD_REVISION,
+        FICODUTCH_SERVER_HUB_GAMEPLAY: process.env.FICODUTCH_SERVER_HUB_GAMEPLAY ?? "0" },
       url: `${serverUrl}/healthz`,
     },
     {

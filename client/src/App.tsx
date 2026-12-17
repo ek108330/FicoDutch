@@ -34,6 +34,7 @@ import HomeActivity from "./ui/HomeActivity";
 import HomeLogo from "./ui/HomeLogo";
 import HomeThemes from "./ui/HomeThemes";
 import PlayerAvatar from "./ui/PlayerAvatar";
+import Link from "./ui/ScreenLink";
 import type { AvatarLeaveGuard } from "./ui/AvatarEditor";
 import DeferredScreen from "./ui/DeferredScreen";
 import { useGameAudio } from "./ui/useGameAudio";
@@ -535,7 +536,9 @@ function App() {
     const state = hostRoundRef.current?.state;
     if (startingRound.current || !hub || !state || state.phase !== "results" || state.roundNumber !== roundNumber ||
         state.startingNextRound || state.result?.gameWinnerIds.length || hub.resultsRound !== roundNumber) return;
-    const mayTransfer = hub.players.filter(({ isBot }) => !isBot).length >= 2;
+    const hasHumanOpponent = hub.players.some(({ id, isBot }) => id !== hub.hostId && !isBot);
+    // A returning player can make the server take over before it receives the request.
+    const mayTransfer = hasHumanOpponent || hub.players.length === 1;
     const request = { hubId: hub.id, gameNumber: hub.gameNumber, roundNumber,
       ...(mayTransfer && { boundary: {
         entries: matchEntries(state.journal).filter(({ kind }) => kind !== "look" && kind !== "match-end").map((entry) =>
@@ -549,8 +552,10 @@ function App() {
       try {
         await saveHandoff({ hubId: hub.id, gameNumber: hub.gameNumber, state: serializeGame(state), clock: performance.now() });
       } catch {
-        startingRound.current = false;
-        return;
+        if (hasHumanOpponent) {
+          startingRound.current = false;
+          return;
+        }
       }
     }
     if (!socket.connected || hubRef.current?.id !== hub.id) { startingRound.current = false; return; }
@@ -642,6 +647,11 @@ function App() {
 
         const presentIds = new Set(update.players.map(({ id }) => id));
         state = applyDepartures(state, presentIds, pausedAt.current ?? receivedAt);
+        if (pausedAt.current === null && update.hostId === sessionRef.current?.playerId &&
+            update.startingRound === state.roundNumber + 1 &&
+            update.players.some(({ zeroScoreRound }) => zeroScoreRound === update.startingRound)) {
+          state = scheduleNextRound(state, state.roundNumber, receivedAt, !!update.isUnranked);
+        }
         if (state.phase !== "results") {
           const names = new Map(update.players.filter(({ isBot }) => isBot).map(({ id, pseudo }) => [id, pseudo]));
           if (state.players.some(({ id, pseudo }) => names.has(id) && names.get(id) !== pseudo)) {
@@ -1057,7 +1067,7 @@ function App() {
   async function leaveHub() {
     const hub = hubRef.current;
     const round = hostRoundRef.current;
-    if (leaving.current) return;
+    if (leaving.current || (hub?.gameStarted && !window.confirm("Quitter la table ?"))) return;
     if (networkReady && hub?.gameStarted && !hub.gameFinished && hub.hostId === playerId) {
       leaving.current = true;
       const backup = round && peerBackupEnabled && hub.players.some(({ id, connected, isBot }) => id !== playerId && connected && !isBot)
@@ -1079,6 +1089,7 @@ function App() {
     }
     if (networkReady) socket.emit("hub:leave");
     clearTable();
+    return true;
   }
 
   const interrupt = currentHub?.gameStarted && currentHub.gameUiVersion !== 2 && networkReady && currentHub.hostId === playerId
@@ -1143,7 +1154,7 @@ function App() {
     const profile = routeId(path, "/joueurs/");
     const archiveProps = {
       navigate, backToTable: !!currentHub,
-      ...(currentHub?.gameFinished && { leaveTable: () => { leaveHub(); navigate("/"); } }),
+      ...(currentHub?.gameFinished && { leaveTable: async () => { if (await leaveHub()) navigate("/"); } }),
     };
     const previousPath = window.history.state?.previous;
     const tournamentRewards = tournamentData && { data: tournamentData, refresh: tournament.refresh };
@@ -1164,6 +1175,8 @@ function App() {
     if ((signInEntry && onlineSignal && !serverUnavailable) || path === "/compte" || path === registrationPath || needsAccount) {
       return <AccountScreen key={path} account={(path === "/compte" ? accountForEditor : account) ?? null} onChange={changeAccount} navigate={navigate}
         online={canEditOnline} avatarGuard={avatarGuard} onAvatarSync={startAvatarSync} onSignOut={leaveAccount}
+        backPath={path === "/compte" && window.history.state?.ficoDutch && typeof previousPath === "string" && previousPath.startsWith("/")
+          && !previousPath.startsWith("//") ? previousPath : "/"}
         entry={signInEntry} onGuest={signInEntry || path === "/compte" ? enterAsGuest : undefined}
         registrationPath={signInEntry || path === "/compte" || path === registrationPath ? registrationPath : undefined}
         forStats={path === "/mes-stats"} forRewards={path === "/recompenses"} startRegistration={path === registrationPath} />;
@@ -1306,9 +1319,12 @@ function App() {
                     {!accountSession ? <button type="button" onClick={() => {
                         void readAccount().then(setAccountSession, () => setSessionNotice("La connexion au compte est indisponible."));
                       }}>Vérifier la connexion</button> : homeIdentity ? <strong className="home-identity" title={homeIdentity.name}>
-                        <PlayerAvatar id={homeIdentity.id} name={homeIdentity.name} accountId={account?.id}
-                          initials={account ? undefined : guest?.initials} mini />
-                        <span>{homeIdentity.name}<TournamentMedal accountId={account?.id} /></span>
+                        {account ? <Link path="/compte" navigate={navigate} className="account-identity-link" aria-label="Mon compte">
+                          <PlayerAvatar id={account.id} name={account.name} accountId={account.id} mini />
+                        </Link> : <PlayerAvatar id={homeIdentity.id} name={homeIdentity.name} initials={guest?.initials} mini />}
+                        <span>{account ? <Link path="/compte" navigate={navigate} className="account-identity-link">
+                          {homeIdentity.name}
+                        </Link> : homeIdentity.name}<TournamentMedal accountId={account?.id} /></span>
                       </strong> : <span role="status">Identité invité en préparation…</span>}
                     <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission}>
                       <Plus size={19} aria-hidden="true" /> Créer un Hub
@@ -1398,7 +1414,9 @@ function App() {
         theme={theme} onThemeChange={changeTheme} management={path === tournamentPath ? undefined : management}
         onEndGame={offlineTable && legacyOffline ? () => offlineEndGame.current?.() : management ? interrupt : undefined}
         onTutorial={() => navigate(tutorialPath)}
-        onLeave={offlineTable && !legacyOffline && offlineScene !== "menu" ? () => offlineEndGame.current?.()
+        onLeave={offlineTable && !legacyOffline && offlineScene !== "menu" ? () => {
+          if (window.confirm("Quitter la table ?")) offlineEndGame.current?.();
+        }
           : currentHub?.gameStarted && networkReady ? leaveHub : undefined}
         onAccount={accountSession?.enabled || accountForEditor ? () => navigate("/compte") : undefined}
         onSignOut={account && !offlineTable && !currentHub?.gameStarted ? async () => {

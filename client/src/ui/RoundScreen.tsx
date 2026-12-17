@@ -440,8 +440,10 @@ export default function RoundScreen({
         hostHasAccount={!!membersById.get(hostId)?.accountId}
         onToggleOption={!paused && playerId === hostId && resultsRound === roundNumber && !restarting && !nextRoundLocked && countdown === undefined && onToggleRoundOption
           ? (option) => onToggleRoundOption(option, roundNumber) : undefined}
-        canStartNext={turn.canStartNext}
+        canStartNext={turn.canStartNext && !nextRoundLocked}
         showStartNext={turn.showStartNext}
+        soloContinuation={turn.soloContinuation && !nextRoundLocked && connectionReady}
+        onLeave={!tournamentLabel ? onLeave : undefined}
         waitingNotice={waitingNotice}
         countdown={countdown}
         playerId={playerId}
@@ -494,7 +496,7 @@ export default function RoundScreen({
         <Clock3 size={18} aria-hidden="true" />
         <h1>En attente de la prochaine manche</h1>
         {waitingEmoji(playerId, "Toi")}
-        <button type="button" onClick={onLeave}>Quitter</button>
+        <button type="button" className="leave-table-button" onClick={onLeave}>Quitter</button>
       </header>}
       <GameTable
         latency={latency}

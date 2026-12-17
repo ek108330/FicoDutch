@@ -8,7 +8,7 @@ import { logDeal } from "./matchJournal.ts";
 import { dealAnonymousProfiles } from "./anonymousProfiles.ts";
 import roundTiming from "../../../shared/roundTiming.json" with { type: "json" };
 
-type RoundMember = Pick<HubPlayer, "id" | "pseudo" | "connected" | "accountId" | "isBot">;
+type RoundMember = Pick<HubPlayer, "id" | "pseudo" | "connected" | "accountId" | "isBot" | "zeroScoreRound">;
 
 export function variantsChanged(previous: GameVariants, next: GameVariants) {
   return (Object.keys(previous) as (keyof GameVariants)[]).some((key) => previous[key] !== next[key]);
@@ -97,8 +97,9 @@ export function startNextRound(
     departedScores[id] = { totalScore, scoreHistory, displayName: alias ?? pseudo, ...(alias && { anonymous: true }) };
   }
   const arrivals = members.filter(({ id, connected }) => connected && !previousIds.has(id))
-    .map(({ id, pseudo, accountId, isBot }) => {
-      const score = departedScores[id] ?? { totalScore: startingScore, scoreHistory: [startingScore] };
+    .map(({ id, pseudo, accountId, isBot, zeroScoreRound }) => {
+      const score = zeroScoreRound === roundNumber + 1 ? { totalScore: 0, scoreHistory: [] }
+        : departedScores[id] ?? { totalScore: startingScore, scoreHistory: [startingScore] };
       delete departedScores[id];
       return { id, pseudo, accountId, isBot, ...score };
     });

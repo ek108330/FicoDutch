@@ -4,6 +4,7 @@ import type { Account } from "../../../shared/statistics";
 import accountRules from "../../../shared/accountRules.json";
 import { AccountRequestError, checkNameAvailability, profilePath, rememberedAccountHandle, rename, signIn, type AccountSession } from "../network/accountApi";
 import HomeLogo from "./HomeLogo";
+import Link from "./ScreenLink";
 import PlayerAvatar from "./PlayerAvatar";
 import AvatarEditor, { type AvatarLeaveGuard } from "./AvatarEditor";
 import AvatarModeration from "./AvatarModeration";
@@ -13,6 +14,7 @@ type Props = {
   account: Account | null;
   onChange: (session: AccountSession) => void;
   navigate: (path: string) => void;
+  backPath: string;
   forStats?: boolean;
   forRewards?: boolean;
   startRegistration?: boolean;
@@ -45,7 +47,7 @@ function RegistrationRule({ valid, children }: { valid: boolean; children: strin
   return <li data-valid={valid}><Mark size={12} aria-hidden="true" />{children}</li>;
 }
 
-export default function AccountScreen({ account, onChange, navigate, forStats, forRewards, startRegistration = false,
+export default function AccountScreen({ account, onChange, navigate, backPath, forStats, forRewards, startRegistration = false,
   entry, onGuest, registrationPath, online, avatarGuard, onAvatarSync, onSignOut }: Props) {
   const [creating, setCreating] = useState(startRegistration);
   const [busy, setBusy] = useState(false);
@@ -133,10 +135,10 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
   if (account) return <main className="archive-screen account-custom">
     <div className="account-custom-body">
       <header className="account-custom-header">
-        <a className="archive-back" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}>
-          <ArrowLeft size={17} aria-hidden="true" /> Accueil
-        </a>
-        <span className="account-wordmark">NokNok<span>Dutch</span></span>
+        <Link className="archive-back account-back" path={backPath} navigate={navigate} aria-label="Retour">
+          <ArrowLeft size={19} aria-hidden="true" />
+        </Link>
+        <HomeLogo />
       </header>
       <div className="account-custom-title"><h1>Mon compte</h1>{!online && <span>Hors ligne</span>}</div>
       <section className="account-custom-identity" aria-label="Identité du joueur">
@@ -188,9 +190,9 @@ export default function AccountScreen({ account, onChange, navigate, forStats, f
     <main className={entry ? "archive-screen access-screen" : "archive-screen"}>
       {entry && <HomeLogo />}
       <section className={signingIn ? "account-card account-sign-in" : "account-card"}>
-        {!entry && <a className="archive-back" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}>
+        {!entry && <Link className="archive-back" path={backPath} navigate={navigate}>
           <ArrowLeft size={17} aria-hidden="true" /> Accueil
-        </a>}
+        </Link>}
         <h1><UserRound aria-hidden="true" /> {creating ? "Créer un compte" : "Connexion"}</h1>
         {forStats && <p>Connecte-toi pour retrouver tes statistiques personnelles.</p>}
         {forRewards && <p>Connecte-toi pour retrouver tes médailles.</p>}

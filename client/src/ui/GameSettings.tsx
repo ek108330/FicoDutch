@@ -103,7 +103,7 @@ export default function GameSettings({ dialog, musicVolume, effectsVolume, onMus
             {onSignOut && <button className="account-danger" type="button" disabled={signingOut} onClick={() => void disconnect()}>
               <LogOut size={19} aria-hidden="true" /> Se déconnecter
             </button>}
-            {onLeave && <button type="button" onClick={() => { dialog.current?.close(); onLeave(); }}>
+            {onLeave && <button type="button" className="leave-table-button" onClick={() => { dialog.current?.close(); onLeave(); }}>
               <LogOut size={19} aria-hidden="true" /> Quitter la table
             </button>}
             {onEndGame && <button type="button" className="hub-danger" onClick={() => setPanel("end")}>

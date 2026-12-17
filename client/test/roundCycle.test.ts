@@ -7,6 +7,7 @@ import type { CardRank } from "../src/game/cards.ts";
 import { createRound } from "../src/game/createRound.ts";
 import { resumeGameClock } from "../src/game/gameClock.ts";
 import { finishRound, getRoundLeaders, getRoundResultView, rankPlayers } from "../src/game/hands.ts";
+import { logDeal, matchEntries } from "../src/game/matchJournal.ts";
 import { advanceRoundSetup, scheduleNextRound, startNextRound, toggleNextVariant, toggleVariantProposal } from "../src/game/roundCycle.ts";
 import { beginPlay, playTurn } from "../src/game/turn.ts";
 import { DEFAULT_VARIANTS } from "../src/game/variants.ts";
@@ -16,6 +17,23 @@ const ids = ["alice", "bob", "charlie"];
 const onlineMembers = (...playerIds: string[]) => playerIds.map((id) => ({ id, pseudo: id, connected: true }));
 const members = onlineMembers(...ids);
 const finishedAt = 1_000;
+
+test("un bot de reprise part de zéro dans la même partie sans altérer l’historique", () => {
+  const initial = logDeal({ ...createRound(ids.map((id) => ({ id, pseudo: id, totalScore: 0 })), DEFAULT_VARIANTS, null),
+    matchId: "reprise:1" }, 0);
+  const played = finishRound(beginPlay(initial, 0), finishedAt);
+  const state = { ...played, players: played.players.map((player) => ({ ...player, hasLeft: player.id !== "bob" })) };
+  const survivor = state.players.find(({ id }) => id === "bob")!;
+  const opponent = { id: "bot", pseudo: "Bot 1", connected: true, isBot: true as const, zeroScoreRound: 2 };
+  const next = startNextRound(state, 1, [...onlineMembers("bob"), opponent], finishedAt);
+  assert.equal(next.roundNumber, 2);
+  assert.equal(next.matchId, initial.matchId);
+  const [human, bot] = byId(next.players);
+  assert.deepEqual([human.id, human.totalScore, human.scoreHistory], ["bob", survivor.totalScore, survivor.scoreHistory]);
+  assert.deepEqual([bot.id, bot.totalScore, bot.scoreHistory], ["bot", 0, []]);
+  assert.deepEqual(Object.keys(next.departedScores!).sort(), ["alice", "charlie"]);
+  assert.deepEqual(matchEntries(next.journal).slice(0, -1), matchEntries(state.journal));
+});
 
 function completedRound(totals: number[], ranks: CardRank[], threshold: number | null) {
   const players = ids.map((id, index) => ({ id, pseudo: id, totalScore: totals[index] }));

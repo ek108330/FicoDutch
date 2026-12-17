@@ -28,9 +28,9 @@
 }
 
 .account-custom-header { border-bottom: 1px solid rgb(217 238 223 / 35%); }
-.account-custom-header .archive-back { min-height: 44px; margin: 0; align-items: center; }
-.account-wordmark { font-weight: 850; font-style: italic; letter-spacing: -.055em; }
-.account-wordmark span, .account-custom-title span { color: var(--account-accent); }
+.archive-back.account-back { width: 44px; height: 44px; padding: 0; margin: 0; justify-content: center; }
+.account-custom-header .brand-lockup { width: 5.9rem; }
+.account-custom-title span { color: var(--account-accent); }
 .account-custom-title h1 { margin: 0; font-size: 1.55rem; line-height: 1.15; }
 .account-custom-title span { font-size: .82rem; }
 
