@@ -556,6 +556,9 @@ test.describe("édition V3 du tournoi", () => {
     await page.setViewportSize({ width: 360, height: 780 });
     await rounds.click();
     const tiers = page.getByRole("dialog", { name: "Manche de tournois" });
+    await expect(tiers.locator(".reward-detail-progress-count")).toHaveText("63 / 100");
+    await expect(tiers.locator(".reward-detail-progress-percent")).toHaveText("63 %");
+    await expect(tiers.getByRole("progressbar", { name: "Progression · Manche de tournois" })).toHaveCSS("height", "16px");
     await expect(tiers.getByRole("group", { name: "Sept paliers" }).getByRole("button")).toHaveCount(7);
     await expect(tiers.getByRole("button", { name: "Légende · 2 500 · Verrouillé" })).toBeVisible();
     await expect(tiers.locator(".reward-featured .lucide-clipboard-list")).toBeVisible();

@@ -36,9 +36,24 @@ function CategoryProgress({ name, thresholds, count, compact = false }: Pick<Col
   const max = next ?? thresholds.at(-1)!;
   const format = compact ? compactNumber : number;
   const separator = compact ? "/" : " / ";
+  const value = Math.min(max, count);
+  const counter = next ? `${format.format(count)}${separator}${format.format(next)}` : `${format.format(count)} · Max`;
+  const meter = <progress aria-label={`Progression · ${name}`} value={value} max={max} />;
+
+  if (!compact) return <div className="reward-progress reward-detail-progress">
+    <div className="reward-detail-progress-caption">
+      <div>
+        <span>Progression</span>
+        <strong className="reward-detail-progress-count">{counter}</strong>
+      </div>
+      <strong className="reward-detail-progress-percent">{percentFormat.format(value / max)}</strong>
+    </div>
+    {meter}
+  </div>;
+
   return <span className="reward-progress">
-    <progress aria-label={`Progression · ${name}`} value={Math.min(max, count)} max={max} />
-    <span>{next ? `${format.format(count)}${separator}${format.format(next)}` : `${format.format(count)} · Max`}</span>
+    {meter}
+    <span>{counter}</span>
   </span>;
 }
 

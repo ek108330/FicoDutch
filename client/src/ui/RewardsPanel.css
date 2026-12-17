@@ -231,7 +231,34 @@ body:has(.reward-detail[open]) { overflow: hidden; }
 .reward-detail-info strong { color: var(--tile-ink); font-size: clamp(.82rem, 3vw, 1rem); }
 .reward-detail-info p { grid-column: 1 / -1; margin: 0; }
 .reward-detail-population { text-align: right; white-space: nowrap; }
-.reward-detail .reward-progress { width: min(100%, 505px); margin: auto; }
+.reward-detail .reward-detail-progress {
+  width: min(100%, 505px);
+  margin: auto;
+  justify-items: stretch;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid var(--reward-border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--reward-surface) 78%, #111a14);
+  color: var(--tile-ink);
+  font-size: .875rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.reward-detail-progress-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 4px 8px;
+}
+.reward-detail-progress-count { display: block; margin-top: 3px; font-size: 1.0625rem; }
+.reward-detail-progress-percent { color: var(--tile-accent); font-size: 1.5rem; white-space: nowrap; }
+.reward-detail-progress progress { height: 16px; background: #749584; }
+.reward-detail-progress progress::-webkit-progress-bar { background: #749584; }
+.reward-detail-progress progress::-webkit-progress-value { background: #f3de9a; border-radius: 100px; }
+.reward-detail-progress progress::-moz-progress-bar { background: #f3de9a; border-radius: 100px; }
 
 @media (max-height: 450px) and (orientation: landscape) {
   .reward-dialog-content { padding: 8px 14px; }

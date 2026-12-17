@@ -781,6 +781,8 @@ test("les barres de progression des médailles restent alignées et les compteur
   const panel = page.getByRole("region", { name: "Médailles", exact: true });
   const duo = panel.getByRole("button", { name: "Duo", exact: true });
   const penalty = panel.getByRole("button", { name: "Pénalité", exact: true });
+  await expect(page.getByRole("progressbar", { name: "Progression globale des médailles" })).toHaveCSS("height", "7px");
+  await expect(duo.getByRole("progressbar")).toHaveCSS("height", "4px");
   await expect(page.getByRole("heading", { name: /^(Jeu|Chance|Tournois)$/ })).toHaveText(["Jeu", "Chance", "Tournois"]);
   await expect(page.locator(".rewards-screen .archive-card").getByRole("progressbar", { name: "Progression globale des médailles" })).toHaveCount(0);
   await expect(page.locator(".rewards-screen .archive-card").getByRole("heading", { name: /^(Jeu|Chance|Tournois)$/ })).toHaveCount(3);
@@ -830,10 +832,26 @@ test("les barres de progression des médailles restent alignées et les compteur
   await page.setViewportSize({ width: 320, height: 568 });
   await duo.click();
   const details = page.getByRole("dialog", { name: "Duo", exact: true });
-  expect(await details.locator(".reward-progress > span").textContent()).toBe("1 200 / 2 000");
+  const progress = details.getByRole("progressbar", { name: "Progression · Duo" });
+  await expect(details.locator(".reward-detail-progress-count")).toHaveText("1 200 / 2 000");
+  await expect(details.locator(".reward-detail-progress-percent")).toHaveText("60 %");
+  await expect(progress).toHaveAttribute("value", "1200");
+  await expect(progress).toHaveAttribute("max", "2000");
+  await expect(progress).toHaveCSS("height", "16px");
   await expect(details).toContainText("Réussir une série d’au moins deux défausses sans pose adverse.");
-  await page.screenshot({ path: testInfo.outputPath("duo-regle-mobile.png") });
+  for (const [width, height] of [[360, 640], [360, 780], [360, 800], [780, 360]]) {
+    await page.setViewportSize({ width, height });
+    await progress.scrollIntoViewIfNeeded();
+    await expect(progress).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath(`detail-medaille-${width}x${height}.png`), scale: "css" });
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
   await details.getByRole("button", { name: "Fermer les paliers" }).click();
+  await panel.getByRole("button", { name: "Cartes échangées", exact: true }).click();
+  const completed = page.getByRole("dialog", { name: "Cartes échangées", exact: true });
+  await expect(completed.locator(".reward-detail-progress-count")).toHaveText("5 000 · Max");
+  await expect(completed.locator(".reward-detail-progress-percent")).toHaveText("100 %");
+  await completed.getByRole("button", { name: "Fermer les paliers" }).click();
   await penalty.click();
   const penaltyDetails = page.getByRole("dialog", { name: "Pénalité", exact: true });
   await expect(penaltyDetails.locator(".reward-card use")).toHaveCount(8);
