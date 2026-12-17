@@ -30,11 +30,13 @@ export function CardFaceMark({ face }: { face: CardFace }) {
   const theme = usePersonalTheme();
   const suit = face.suit ? suits[face.suit] : undefined;
   const joker = face.rank === "JOKER";
+  const blackKing = face.rank === "K" && (face.suit === "spades" || face.suit === "clubs");
   if (theme === "presidentielle") {
     const art = face.rank === "A" && face.suit === "spades" ? "ace"
       : face.rank === "Q" && face.suit === "hearts" ? "queen" : undefined;
     return (
-      <span className={`card-face election-card-face${suit?.red ? " red-suit" : ""}${joker ? " joker-face" : ""}`} aria-hidden="true">
+      <span className={`card-face election-card-face${suit?.red ? " red-suit" : ""}${joker ? " joker-face" : ""}`}
+        data-black-king={blackKing || undefined} aria-hidden="true">
         {suit && <span className="election-card-index">{face.rank}<span>{suit.symbol}</span></span>}
         <span className="election-card-value">{joker ? "Joker" : face.rank}{suit && <span>{suit.symbol}</span>}</span>
         {suit && <span className="election-card-index">{face.rank}<span>{suit.symbol}</span></span>}
@@ -43,7 +45,8 @@ export function CardFaceMark({ face }: { face: CardFace }) {
     );
   }
   return (
-    <span className={`card-face${suit?.red ? " red-suit" : ""}${joker ? " joker-face" : ""}`} aria-hidden="true">
+    <span className={`card-face${suit?.red ? " red-suit" : ""}${joker ? " joker-face" : ""}`}
+      data-black-king={blackKing || undefined} aria-hidden="true">
       <b>{joker ? "Joker" : face.rank}</b>
       {suit && <span>{suit.symbol}</span>}
     </span>

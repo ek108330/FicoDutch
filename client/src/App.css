@@ -5232,6 +5232,15 @@ body[data-personal-theme="presidentielle"] .card-back-pattern > span { display: 
     linear-gradient(150deg, #fff 0%, var(--card-paper) 100%);
 }
 
+:is(.playing-card.face-up, .pile-card.face-up, .drawn-card-front, .action-card-guide-face):has(> .card-face[data-black-king]) {
+  --black-king-foil:
+    radial-gradient(ellipse at 16% 6%, rgb(255 254 234 / 77%), transparent 58%),
+    linear-gradient(143deg, #ab731f 0%, #e8c473 16%, #f9e3a1 29%, #c79136 44%,
+      #e4b85c 51%, #fff1b7 59%, #f2d274 66%, #ca963e 79%, #ebc66d 91%, #a66d21 100%);
+  background-color: #dfb759;
+  background-image: var(--black-king-foil);
+}
+
 :where(body[data-personal-theme]) .card-face {
   position: relative;
   isolation: isolate;
@@ -5251,7 +5260,7 @@ body[data-personal-theme="presidentielle"] .card-back-pattern > span { display: 
 
 .game-table .playing-card.face-up[data-selected="true"]:not([data-power-reveal]),
 .game-table .playing-card[data-selected="true"] .power-card-turn .drawn-card-front {
-  background-image: linear-gradient(150deg, #ffe39a, var(--card-paper));
+  background-image: var(--black-king-foil, linear-gradient(150deg, #ffe39a, var(--card-paper)));
 }
 
 .election-card-face {
@@ -5264,6 +5273,8 @@ body[data-personal-theme="presidentielle"] .card-back-pattern > span { display: 
 
 .election-card-face.red-suit,
 .game-table .election-card-face.red-suit { color: #d20d2b; }
+
+.card-face[data-black-king] { color: #252b26; }
 
 .game-table .table-player:not(.position-top) .playing-card.face-up .election-card-face { transform: none; }
 
