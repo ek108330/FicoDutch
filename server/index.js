@@ -66,6 +66,7 @@ const homeRoundTotals = createReadCache({ maxEntries: 1, ttlMs: 30_000 });
 const tracksMatches = (hub) => !!matchStore && !!hub?.tracked;
 let accountDatabase;
 const closing = new Set();
+const finishing = new WeakMap();
 const recentCheckpoints = new WeakMap();
 const hostBackups = createHostBackups();
 const gameRosters = new WeakMap();
@@ -231,7 +232,7 @@ async function departHost(socket, current, request, explicit) {
     if (successor) {
       if (!promoteHost(current, successor)) return false;
       completeHostResume(successor.socketId);
-      if (tracksMatches(hub)) await matchStore.recordDeparture(id, player.id, "left");
+      if (tracksMatches(hub)) await matchStore.recordDeparture(id, player.id, "left").catch((error) => socketError(socket, error));
       socket.emit("hub:left");
       broadcastHubs();
       return true;
@@ -244,12 +245,13 @@ async function departHost(socket, current, request, explicit) {
     }
     const state = hubGameplay.get(hub)?.state;
     if (tracksMatches(hub) && state) {
-      await persistEnd(socket, { hubId: hub.id, gameNumber: hub.gameNumber,
+      return !!await persistEnd(socket, { hubId: hub.id, gameNumber: hub.gameNumber,
         rounds: completedRoundsAfter(state.journal, hub.roundRating?.number ?? 0),
         report: matchStatistics(state.journal, "interrupted") }, "interrupted", undefined, true);
     } else {
       const sockets = interruptHub(socket.id, hub.id);
-      if (sockets) io.to(sockets).emit("hub:ended", { hubId: hub.id, reason: "interrupted" });
+      if (!sockets) return false;
+      io.to(sockets).emit("hub:ended", { hubId: hub.id, reason: "interrupted" });
       broadcastHubs();
     }
     hubGameplay.drop(hub);
@@ -426,8 +428,8 @@ function onEngineChanged(hub, previous, state) {
   }
   if (state.phase !== "results" || previous.phase === "results") return;
   announceRoundResult(hub, hostSocketId, state.roundNumber);
-  void (async () => {
-    const finished = state.result.gameWinnerIds.length > 0;
+  const finished = state.result.gameWinnerIds.length > 0;
+  const saved = (async () => {
     const rounds = completedRoundsAfter(state.journal, hub.roundRating?.number ?? 0);
     if (tracksMatches(hub)) {
       if (finished) {
@@ -439,6 +441,13 @@ function onEngineChanged(hub, previous, state) {
     } else if (finished) finishHubGame(hostSocketId, hub.gameNumber);
     if (finished) broadcastHubs();
   })().catch((error) => console.error("Résultat du moteur du Hub :", error.code ?? error.name));
+  if (finished) rememberFinishing(hub, saved);
+}
+
+function rememberFinishing(hub, saved) {
+  if (!hub || finishing.has(hub)) return;
+  finishing.set(hub, saved);
+  void saved.then(() => finishing.delete(hub));
 }
 
 function rankedReport(hub, report, through = ratingRoundStarts.get(hub)?.size ?? 0) {
@@ -842,6 +851,7 @@ async function persistEnd(socket, request, status, acknowledge, generatedByServe
     }
     if (typeof acknowledge === "function") acknowledge(true);
     broadcastHubs();
+    return true;
   } finally {
     closing.delete(hub.id);
     if (status === "finished" && getHub(hub.id) === hub && hub.players.some(({ waitingForBot }) => waitingForBot)) {
@@ -1402,7 +1412,8 @@ io.on("connection", (socket) => {
       if (finishHubGame(socket.id, request)) broadcastHubs();
       return;
     }
-    void persistEnd(socket, request, "finished", acknowledge).catch((error) => socketError(socket, error, acknowledge));
+    const saved = persistEnd(socket, request, "finished", acknowledge).catch((error) => socketError(socket, error, acknowledge));
+    rememberFinishing(hub, saved);
   });
 
   onEvent("hub:rate-rounds", (request, acknowledge) => {
@@ -1596,8 +1607,16 @@ io.on("connection", (socket) => {
   });
 
   onEvent("hub:leave", async (request, acknowledge) => {
-    const current = findPlayerHub(socket.id);
-    if (current?.player.isHost && closing.has(current.hub.id) && current.hub.startingRound !== undefined) {
+    let current = findPlayerHub(socket.id);
+    if (current?.player.isHost) {
+      const saved = finishing.get(current.hub);
+      if (saved) {
+        await saved;
+        current = findPlayerHub(socket.id);
+      }
+    }
+    if (!current || (request?.hubId !== undefined && (current.hub.id !== request.hubId || current.hub.gameNumber !== request.gameNumber)) ||
+        (current.player.isHost && closing.has(current.hub.id))) {
       if (typeof acknowledge === "function") acknowledge(false);
       return;
     }
@@ -1620,6 +1639,7 @@ io.on("connection", (socket) => {
       broadcastHubs();
       console.log("Joueur sorti de son Hub :", socket.id);
     }
+    if (typeof acknowledge === "function") acknowledge(!!result);
   });
 
   onEvent("disconnect", () => {

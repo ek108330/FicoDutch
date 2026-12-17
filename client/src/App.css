@@ -656,7 +656,6 @@ input {
 }
 
 .admission-accept { background: #e7f5e9; color: #16643a; }
-.admission-reject { background: #fff0ef; color: #a12420; }
 .admission-queue button:disabled { opacity: 0.55; cursor: default; }
 .admission-queue button:focus-visible { outline-offset: 0; }
 
@@ -777,11 +776,6 @@ button.lobby-player-name {
   cursor: not-allowed;
 }
 
-.lobby-actions > .lobby-leave {
-  border-color: transparent;
-  background: #913b36;
-  color: #fff;
-}
 .lobby-actions > .lobby-leave:not(:only-child) { flex-grow: 0.55; }
 
 .lobby-chat {
@@ -1119,6 +1113,9 @@ button.lobby-player-name {
   gap: 6px;
 }
 
+.settings-links[data-home] { display: flex; flex-wrap: wrap; }
+.settings-links[data-home] > button { flex: 1 1 min(100%, 8.5rem); min-width: 0; }
+
 .settings-links button {
   display: flex;
   align-items: center;
@@ -1132,12 +1129,6 @@ button.lobby-player-name {
   flex: none;
   color: var(--tile-accent);
 }
-.settings-links .account-danger, .account-card .account-danger {
-  border-color: #db9d96;
-  background: #913b36;
-  color: #fff;
-}
-.settings-links .account-danger svg { color: inherit; }
 
 .settings-management { grid-column: 1 / -1; }
 
@@ -1964,6 +1955,10 @@ button.lobby-player-name {
   text-align: left;
 }
 
+.hub-management.game-settings[aria-labelledby="leave-table-title"] {
+  background: rgb(var(--tile-tint));
+}
+
 .hub-management::backdrop {
   background: rgb(9 22 16 / 75%);
 }
@@ -2018,11 +2013,6 @@ button.lobby-player-name {
   cursor: pointer;
 }
 
-.hub-management button.hub-danger {
-  border-color: #ffb49f;
-  background: #713627;
-  color: #fff;
-}
 
 .hub-management.home-theme-dialog {
   width: min(360px, calc(100% - 24px));
@@ -3562,7 +3552,6 @@ button.dutch-icon { cursor: pointer; touch-action: manipulation; }
 .round-results .result-actions .hub-danger { padding-inline: 4px; white-space: nowrap; }
 
 .round-results .result-actions .result-primary { margin-top: 0; }
-.round-results .result-actions .hub-danger { border-color: #e8a59a; background: #893a30; color: #fff; }
 
 .score-ranking {
   width: 100%;
@@ -4576,17 +4565,28 @@ body[data-personal-theme="standard"] .access-screen { background: radial-gradien
 .home-create-row input { min-width: 0; height: 38px; border-radius: 6px; }
 .home-create-row .home-identity > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-create-row .primary-button { min-height: 38px; margin-top: 0; padding-block: 4px; border-radius: 6px; white-space: nowrap; }
-body .leave-table-button {
-  border-color: #e8a59a;
-  background: #a42b32;
+:root button:is(.account-danger, .leave-table-button, .hub-danger, .lobby-leave,
+    .admission-reject, .friend-refuse, .tournament-danger, .tournament-abandon)[type="button"] {
+  border-color: #db9d96;
+  background: #913b36;
   color: #fff;
 }
-body .leave-table-button svg { color: inherit; }
+.settings-links :is(.account-danger, .leave-table-button, .hub-danger) svg { color: inherit; }
 @media (hover: hover) {
-  body .leave-table-button:enabled:hover { background: #8d2229; }
+  :root button:is(.account-danger, .leave-table-button, .hub-danger, .lobby-leave,
+      .admission-reject, .friend-refuse, .tournament-danger, .tournament-abandon)[type="button"]:enabled:hover {
+    background: #7d302c;
+  }
 }
-body .leave-table-button:enabled:active { background: #731a20; }
-body .leave-table-button:disabled { opacity: .7; cursor: default; }
+:root button:is(.account-danger, .leave-table-button, .hub-danger, .lobby-leave,
+    .admission-reject, .friend-refuse, .tournament-danger, .tournament-abandon)[type="button"]:enabled:active {
+  background: #682621;
+}
+:root button:is(.account-danger, .leave-table-button, .hub-danger, .lobby-leave,
+    .admission-reject, .friend-refuse, .tournament-danger, .tournament-abandon)[type="button"]:disabled {
+  opacity: .63;
+  cursor: default;
+}
 .home-create-row .home-identity .account-identity-link:focus-visible { outline-offset: -2px; }
 .home-stats button, .home-friends, .rating-podium, .archive-card, .account-card {
   background: var(--tile-background);
@@ -4773,7 +4773,6 @@ body .leave-table-button:disabled { opacity: .7; cursor: default; }
 .friend-requests ul { max-height: min(48dvh, 300px); margin-top: 9px; }
 .friend-requests .friend-request-icon { width: 36px; height: 32px; }
 .friend-requests .friend-accept { color: var(--tile-positive); }
-.friend-requests .friend-refuse { color: var(--tile-negative); }
 .profile-friend-actions { margin-block: 7px; }
 .profile-friend-actions button { display: inline-flex; align-items: center; gap: 5px; }
 .profile-friend-footer { margin-top: 14px; }

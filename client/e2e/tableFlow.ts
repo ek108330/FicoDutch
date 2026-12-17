@@ -5,6 +5,12 @@ export async function openSettings(page: Page) {
   return page.getByRole("dialog", { name: "Paramètres du jeu" });
 }
 
+export async function resolveTableDeparture(page: Page, confirm = true) {
+  const dialog = page.getByRole("dialog", { name: "Quitter la table ?", exact: true });
+  await dialog.getByRole("button", { name: confirm ? "Confirmer le départ" : "Annuler", exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
 export function closeSettings(page: Page) {
   return page.getByRole("button", { name: "Fermer les paramètres" }).click();
 }

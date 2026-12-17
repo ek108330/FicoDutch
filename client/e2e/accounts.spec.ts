@@ -11,7 +11,7 @@ import rewardDefinitions from "../../shared/rewards.json" with { type: "json" };
 import tournamentRewardDefinitions from "../../shared/tournamentRewards.json" with { type: "json" };
 import { anonymousThemeName } from "../src/game/anonymousProfiles";
 import { heardCues, heardTone, observeAudio } from "./audioFlow";
-import { chatLayout, chooseHomeTheme, discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, guestIdentity, openManagement, openSettings, showHubOptions } from "./tableFlow";
+import { resolveTableDeparture, chatLayout, chooseHomeTheme, discard, discardDrawn, drawDeck, expectLocalTurn, expectScreenFits, fixDeckOrder, guestIdentity, openManagement, openSettings, showHubOptions } from "./tableFlow";
 
 const password = "essai";
 const medalTotal = Object.keys(rewardDefinitions.categories).length * rewardDefinitions.levels.length +
@@ -22,8 +22,8 @@ async function leaveAndReadReport(host: Page, guest?: Page) {
   const leave = async (page: Page) => {
     const settings = await openSettings(page);
     await expect(settings.getByText("Terminer la partie")).toHaveCount(0);
-    page.once("dialog", (dialog) => dialog.accept());
     await settings.getByRole("button", { name: "Quitter la table" }).click();
+    await resolveTableDeparture(page);
   };
   if (guest) {
     await leave(guest);
@@ -323,8 +323,8 @@ test("un invité garde un pseudo unique et peut jouer contre un bot de test", as
     await page.screenshot({ path: testInfo.outputPath("table-six-en-jeu-320.png") });
     await page.setViewportSize({ width: 360, height: 640 });
     const leaveSettings = await openSettings(page);
-    page.once("dialog", (dialog) => dialog.accept());
     await leaveSettings.getByRole("button", { name: "Quitter la table", exact: true }).click();
+    await resolveTableDeparture(page);
     await expect(ready(page)).toBeVisible();
     await expect(page.getByRole("group", { name: "Totaux" })).toContainText("1 partie");
     await page.reload();
@@ -782,6 +782,8 @@ test("les barres de progression des médailles restent alignées et les compteur
   const duo = panel.getByRole("button", { name: "Duo", exact: true });
   const penalty = panel.getByRole("button", { name: "Pénalité", exact: true });
   await expect(page.getByRole("heading", { name: /^(Jeu|Chance|Tournois)$/ })).toHaveText(["Jeu", "Chance", "Tournois"]);
+  await expect(page.locator(".rewards-screen .archive-card").getByRole("progressbar", { name: "Progression globale des médailles" })).toHaveCount(0);
+  await expect(page.locator(".rewards-screen .archive-card").getByRole("heading", { name: /^(Jeu|Chance|Tournois)$/ })).toHaveCount(3);
   await expect(page.getByRole("progressbar", { name: "Progression globale des médailles" })).toHaveAttribute("max", String(medalTotal));
   await expect(page.getByRole("progressbar", { name: "Progression globale des médailles" })).toHaveAttribute("value", String(badges.length));
   await expect(panel.getByRole("region", { name: "Chance" })).toContainText("5 médailles débloquées");
@@ -805,7 +807,7 @@ test("les barres de progression des médailles restent alignées et les compteur
       return text.getBoundingClientRect().width <= element.getBoundingClientRect().width;
     })).toBe(true);
   }
-  for (const [width, height] of [[320, 568], [1280, 800]]) {
+  for (const [width, height] of [[320, 568], [360, 640], [360, 780], [360, 800], [1280, 800]]) {
     await page.setViewportSize({ width, height });
     const rows = await panel.locator(".reward-grid").evaluateAll((grids) => grids.map((grid) =>
       [...grid.querySelectorAll(".reward-category")].map((tile) => {
@@ -823,7 +825,7 @@ test("les barres de progression des médailles restent alignées et les compteur
       }
       expect(Math.min(...row.map(({ gapAbove }) => gapAbove))).toBeCloseTo(1, 1);
     }
-    await page.screenshot({ path: testInfo.outputPath(`recompenses-nouvelles-icones-${width}.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`recompenses-nouvelles-icones-${width}x${height}.png`), scale: "css" });
   }
   await page.setViewportSize({ width: 320, height: 568 });
   await duo.click();
@@ -1313,6 +1315,10 @@ test("le compte sur mobile valide le pseudo, remplace l’avatar et se déconnec
   await expect(settingsAccount).not.toHaveCSS("background-color", "rgb(145, 59, 54)");
   await expect(settingsSignOut).toHaveCSS("background-color", "rgb(145, 59, 54)");
   await expect(settingsSignOut).toHaveCSS("color", "rgb(255, 255, 255)");
+  const [accountBox, signOutBox] = await Promise.all([settingsAccount.boundingBox(), settingsSignOut.boundingBox()]);
+  expect(accountBox!.width).toBeCloseTo(signOutBox!.width, 0);
+  expect(accountBox!.y).toBeCloseTo(signOutBox!.y, 0);
+  await settings.screenshot({ path: testInfo.outputPath("options-accueil-mobile.png") });
   await settingsAccount.click();
   const pseudo = page.getByLabel("Pseudo", { exact: true });
   const change = page.getByRole("button", { name: "Changer", exact: true });

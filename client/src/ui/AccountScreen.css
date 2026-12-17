@@ -54,7 +54,6 @@
 .account-custom-details .archive-error, .pixel-editor-error { color: #8a2c27; }
 .account-custom-login { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
 .account-custom-details > button { justify-self: start; }
-.account-custom-details .account-danger { color: #782f32; }
 .account-custom-details label { font-size: .82rem; }
 .account-custom-details input { width: 100%; min-width: 0; height: 44px; border: 1px solid var(--account-line); border-radius: 8px; padding: 5px 8px; background: var(--account-control); color: var(--account-ink); }
 

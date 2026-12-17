@@ -1,7 +1,36 @@
 import { expect, test } from "@playwright/test";
-import { discardDrawn, drawDeck, expectLocalTurn, fixDeckOrder, guestName, openLobby, openTwoPlayerHub } from "./tableFlow";
+import { discardDrawn, drawDeck, expectLocalTurn, fixDeckOrder, guestName, openLobby, openSettings, openTwoPlayerHub,
+  resolveTableDeparture } from "./tableFlow";
 
 const mobile = { viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
+
+test("les options permettent de quitter une table hors ligne sans dialogue natif", async ({ browser, baseURL }, testInfo) => {
+  const context = await browser.newContext({ baseURL, ...mobile });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+      window.confirm = () => false;
+    });
+    await page.goto("/");
+    const create = page.getByRole("button", { name: "Créer un hub hors ligne" });
+    await create.click();
+    await page.getByRole("button", { name: "Ajouter un bot" }).click();
+    await page.getByRole("button", { name: "Lancer la partie" }).click();
+    await expect(page.getByRole("region", { name: "Mémorisation" })).toBeVisible({ timeout: 15_000 });
+    const settings = await openSettings(page);
+    const leave = settings.getByRole("button", { name: "Quitter la table", exact: true });
+    await leave.click();
+    await resolveTableDeparture(page, false);
+    await expect(settings).toBeVisible();
+    await leave.click();
+    await page.getByRole("dialog", { name: "Quitter la table ?" }).screenshot({ path: testInfo.outputPath("confirmation-options-mobile.png") });
+    await resolveTableDeparture(page);
+    await expect(create).toBeVisible();
+    await page.reload();
+    await expect(create).toBeVisible();
+  } finally { await context.close(); }
+});
 
 test("le hub ouvert hors ligne retrouve sa table et se publie à la reconnexion", async ({ browser, baseURL }, testInfo) => {
   const context = await browser.newContext({ baseURL, ...mobile });

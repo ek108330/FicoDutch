@@ -1,4 +1,4 @@
-:where(.rewards-panel, .reward-toast, .round-reward-banner) {
+:where(.rewards-panel, .rewards-overview, .reward-toast, .round-reward-banner) {
   --reward-surface: color-mix(in srgb, rgb(var(--tile-tint)) 85%, var(--card-trim, #c8984e));
   --reward-inset: color-mix(in srgb, var(--reward-surface) 92%, var(--tile-ink));
   --reward-border: color-mix(in srgb, var(--reward-surface) 58%, var(--tile-ink));

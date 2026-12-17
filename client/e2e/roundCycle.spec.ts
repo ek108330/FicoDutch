@@ -2,7 +2,7 @@ import { guestName } from "./tableFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { cueLevels, expectMusic, heardCues, heardTone, musicDuration, musicMix, observeAudio, observeVibration } from "./audioFlow";
 import { chatLayout, closeSettings, discardDrawn, drawDeck, expectScreenFits, fixDeckOrder, openLobby, openManagement, openSettings,
-  openTwoPlayerHub, expectLocalTurn, expectClockFromTop, showHubOptions } from "./tableFlow";
+  openTwoPlayerHub, expectLocalTurn, expectClockFromTop, resolveTableDeparture, showHubOptions } from "./tableFlow";
 
 const next = (page: Page) => page.getByRole("button", { name: "Manche suivante" });
 const resultTitle = (page: Page) => page.locator(".result-screen").getByRole("heading", { level: 1 });
@@ -62,6 +62,7 @@ test("le dernier joueur reprend la manche avec un seul bot après le transfert d
   const guest = await browser.newPage({ baseURL, viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
   const notice = "Dernier en lice ? Un bot sera ajouté à la manche suivante.";
   try {
+    await host.addInitScript(() => { window.confirm = () => false; });
     await fixDeckOrder(host);
     const start = await openTwoPlayerHub(host, guest, "HoteReprise", "InviteReprise");
     await host.getByRole("slider").press("End");
@@ -74,13 +75,14 @@ test("le dernier joueur reprend la manche avec un seul bot après le transfert d
     const quit = host.getByRole("button", { name: "Quitter", exact: true });
     await expect(quit).toHaveCSS("color", "rgb(255, 255, 255)");
     await expect(guest.getByRole("button", { name: "Quitter", exact: true })).toHaveCount(0);
-    host.once("dialog", (dialog) => dialog.dismiss());
     await quit.click();
+    await host.getByRole("dialog", { name: "Quitter la table ?" }).screenshot({ path: testInfo.outputPath("confirmation-depart-resultats.png") });
+    await resolveTableDeparture(host, false);
     await expect(resultTitle(host)).toHaveText("Manche 1");
     await expect(guest.getByText(notice)).toHaveCount(0);
 
-    host.once("dialog", (dialog) => dialog.accept());
     await quit.click();
+    await resolveTableDeparture(host);
     await expect(guest.getByText(notice, { exact: true })).toBeVisible();
     await expect(host.getByRole("button", { name: "Créer un Hub" })).toBeVisible();
     const join = host.locator(".hub-item").filter({ hasText: `Hub de ${guestName("HoteReprise")}` })
@@ -89,8 +91,11 @@ test("le dernier joueur reprend la manche avec un seul bot après le transfert d
     await expect(host.locator(".result-screen, .spectator-banner").first()).toBeVisible();
     await expect(guest.getByText(notice)).toHaveCount(0);
     const settings = await openSettings(host);
-    host.once("dialog", (dialog) => dialog.accept());
     await settings.getByRole("button", { name: "Quitter la table" }).click();
+    await resolveTableDeparture(host, false);
+    await expect(settings).toBeVisible();
+    await settings.getByRole("button", { name: "Quitter la table" }).click();
+    await resolveTableDeparture(host);
     await expect(guest.getByText(notice, { exact: true })).toBeVisible();
     await expect(next(guest)).toBeEnabled();
 

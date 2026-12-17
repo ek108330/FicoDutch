@@ -179,7 +179,6 @@ body:has(.tournament-page) > :is(.flying-card, .discard-cover) { display: none; 
 }
 .tournament-page button:disabled { opacity: .63; cursor: default; }
 .tournament-page .tournament-primary { background: #f3de9a; border-color: #e4cc81; color: #273224; }
-.tournament-page .tournament-danger { background: #843e39; color: #fff; }
 .table-settings.tournament-abandon {
   box-sizing: border-box;
   display: grid;
@@ -190,9 +189,6 @@ body:has(.tournament-page) > :is(.flying-card, .discard-cover) { display: none; 
   white-space: nowrap;
   border: 1px solid #d69690;
   border-radius: 7px;
-  background: transparent;
-  color: #ffd1ca;
-  text-shadow: 0 1px 3px #241511, 0 0 3px #241511;
 }
 .table-settings.tournament-abandon:focus-visible { outline: 2px solid #ffd1ca; outline-offset: 2px; }
 .tournament-table-caption { background: rgb(var(--tile-tint)); color: var(--tile-accent); }

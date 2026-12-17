@@ -27,6 +27,7 @@ import { scheduleNextRound } from "./game/roundCycle";
 import { applyDepartures } from "./game/turn";
 import type { UpdateHostRound } from "./game/useRoundTurn";
 import GameSettings from "./ui/GameSettings";
+import { InterruptConfirmation } from "./ui/HubManagement";
 import HubLobby from "./ui/HubLobby";
 import HubPreview from "./ui/HubPreview";
 import HubName from "./ui/HubName";
@@ -117,6 +118,10 @@ function App() {
   const [guest, setGuest] = useState<GuestIdentity>();
   const [guestMode, setGuestMode] = useState(() => sessionStorage.getItem(guestModeKey) === "1");
   const settingsDialog = useRef<HTMLDialogElement>(null);
+  const leaveTableDialog = useRef<HTMLDialogElement>(null);
+  const leaveTableAction = useRef<() => Promise<boolean>>(null);
+  const [leavingTable, setLeavingTable] = useState(false);
+  const [leaveTableError, setLeaveTableError] = useState("");
   const themeDialog = useRef<HTMLDialogElement>(null);
   const [pendingAdmission, setPendingAdmission] = useState<{ hubId: string; status: "waiting" | "capacity" | "next-round" } | null>(null);
   const [currentHub, setCurrentHub] = useState<CurrentHub | null>(null);
@@ -127,7 +132,7 @@ function App() {
   const offlineAvailable = !networkReady && (!onlineSignal || serverUnavailable);
   const [offlineTable, setOfflineTable] = useState<OfflineTable>();
   const [legacyOffline, setLegacyOffline] = useState(false);
-  const offlineEndGame = useRef<(() => void) | null>(null);
+  const offlineEndGame = useRef<(() => Promise<boolean>) | null>(null);
   const [offlineScene, setOfflineScene] = useState<"menu" | "game" | "score">("menu");
   const [guestResults, setGuestResults] = useState<string>();
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
@@ -380,6 +385,11 @@ function App() {
     };
     const onAndroidBack = (event: Event) => {
       event.preventDefault();
+      const departure = leaveTableDialog.current;
+      if (departure?.open) {
+        if (departure.dispatchEvent(new Event("cancel", { cancelable: true }))) departure.close();
+        return;
+      }
       if (pathRef.current === "/") return;
       if (window.history.state?.previous) window.history.back();
       else {
@@ -1064,32 +1074,60 @@ function App() {
     socket.timeout(10_000).emit("hub:restart", request, () => setRestarting(false));
   }
 
-  async function leaveHub() {
-    const hub = hubRef.current;
+  async function leaveHub(hub: Hub | null) {
+    if (!hub || hub.id !== hubRef.current?.id || hub.gameNumber !== hubRef.current.gameNumber ||
+        !readyRef.current || !socket.connected || leaving.current) return false;
     const round = hostRoundRef.current;
-    if (leaving.current || (hub?.gameStarted && !window.confirm("Quitter la table ?"))) return;
-    if (networkReady && hub?.gameStarted && !hub.gameFinished && hub.hostId === playerId) {
-      leaving.current = true;
-      const backup = round && peerBackupEnabled && hub.players.some(({ id, connected, isBot }) => id !== playerId && connected && !isBot)
+    const activeHost = hub.gameStarted && !hub.gameFinished && hub.hostId === sessionRef.current?.playerId;
+    leaving.current = true;
+    try {
+      const backup = activeHost && round && peerBackupEnabled && hub.players.some(({ id, connected, isBot }) => id !== hub.hostId && connected && !isBot)
         ? await createBackup(round, pausedAt.current ?? undefined).catch(() => undefined) : undefined;
-      if (!socket.connected || hubRef.current?.id !== hub.id) {
-        leaving.current = false;
-        return;
-      }
-      socket.timeout(8_000).emit("hub:leave", {
+      if (!socket.connected || hubRef.current?.id !== hub.id || hubRef.current.gameNumber !== hub.gameNumber) return false;
+      const accepted = await socket.timeout(8_000).emitWithAck("hub:leave", {
+        hubId: hub.id,
+        gameNumber: hub.gameNumber,
         backup,
-        ...(round?.state.journal && matchClosure(round, hub, "interrupted")),
-      }, (error: Error | null, accepted?: boolean) => {
-        leaving.current = false;
-        if (hubRef.current?.id !== hub.id) return;
-        if (accepted && !error) clearTable();
-        else window.alert("La reprise n’est pas encore prête. Réessaie dans un instant.");
+        ...(activeHost && round?.state.journal && matchClosure(round, hub, "interrupted")),
       });
-      return;
+      if (accepted && hubRef.current?.id === hub.id) clearTable();
+      return accepted === true || hubRef.current?.id !== hub.id;
+    } catch {
+      return hubRef.current?.id !== hub.id;
+    } finally {
+      leaving.current = false;
     }
-    if (networkReady) socket.emit("hub:leave");
-    clearTable();
-    return true;
+  }
+
+  function requestTableDeparture(action: () => Promise<boolean>) {
+    const dialog = leaveTableDialog.current;
+    if (!dialog || dialog.open) return;
+    leaveTableAction.current = action;
+    setLeaveTableError("");
+    dialog.showModal();
+  }
+
+  async function confirmTableDeparture() {
+    const action = leaveTableAction.current;
+    if (!action || leavingTable) return;
+    setLeavingTable(true);
+    setLeaveTableError("");
+    try {
+      if (await action()) {
+        leaveTableDialog.current?.close();
+        settingsDialog.current?.close();
+      } else {
+        setLeaveTableError("Le départ n’a pas abouti. Réessaie dans un instant.");
+      }
+    } finally {
+      setLeavingTable(false);
+    }
+  }
+
+  function requestHubDeparture() {
+    const hub = hubRef.current;
+    if (hub?.gameStarted) requestTableDeparture(() => leaveHub(hub));
+    else void leaveHub(hub);
   }
 
   const interrupt = currentHub?.gameStarted && currentHub.gameUiVersion !== 2 && networkReady && currentHub.hostId === playerId
@@ -1137,7 +1175,7 @@ function App() {
     if (path === "/" && offlineTable) return deferScreen(<OfflineHub initial={offlineTable} online={networkReady}
       onClose={() => { setOfflineTable(undefined); setOfflineScene("menu"); }} onScene={setOfflineScene}
       playSound={playSound} playCue={playCue} vibrate={vibrate} settings={settings} navigate={navigate} publish={publishOffline}
-      onLegacyGame={setLegacyOffline} endGameRef={offlineEndGame} />);
+      onLegacyGame={setLegacyOffline} endGameRef={offlineEndGame} onRequestLeave={requestTableDeparture} />);
     if (path === tournamentPath) {
       if (tournamentAccount && canEnterTournament) return deferScreen(<TournamentScreen key={tournamentAccount.id}
         account={tournamentAccount} connected={networkReady} android={isAndroid}
@@ -1154,7 +1192,11 @@ function App() {
     const profile = routeId(path, "/joueurs/");
     const archiveProps = {
       navigate, backToTable: !!currentHub,
-      ...(currentHub?.gameFinished && { leaveTable: async () => { if (await leaveHub()) navigate("/"); } }),
+      ...(currentHub?.gameFinished && { leaveTable: () => requestTableDeparture(async () => {
+        if (!await leaveHub(currentHub)) return false;
+        navigate("/");
+        return true;
+      }) }),
     };
     const previousPath = window.history.state?.previous;
     const tournamentRewards = tournamentData && { data: tournamentData, refresh: tournament.refresh };
@@ -1219,7 +1261,7 @@ function App() {
           onStartNextRound={startNextRound}
           nextRoundLocked={currentHub.startingRound !== undefined}
           onRestart={restartGame}
-          onLeave={leaveHub}
+          onLeave={requestHubDeparture}
           onInterrupt={interrupt}
           restarting={restarting}
           restartDeadline={currentHub.restartDeadline}
@@ -1267,7 +1309,7 @@ function App() {
               friendDirectory={account ? friends : undefined}
               canStart={networkReady && !awaitingPeers && currentHub.players.length >= GAME_CONFIG.players.min &&
                 hostRound?.hubId !== currentHub.id}
-              onStart={() => startGame(currentHub)} onLeave={leaveHub}
+              onStart={() => startGame(currentHub)} onLeave={requestHubDeparture}
               onAddBot={() => socket.emit("hub:add-bot", { hubId: currentHub.id })}
               onUpdate={(variants, endThreshold, access) => socket.emit("hub:update-settings", { variants, endThreshold, ...access })}
               onCycleBotDifficulty={() => socket.emit("hub:round-option", {
@@ -1412,17 +1454,24 @@ function App() {
         effectsVolume={effectsVolume} onEffectsVolumeChange={changeEffectsVolume}
         hapticsEnabled={hapticsEnabled} onHapticsChange={changeHapticsEnabled}
         theme={theme} onThemeChange={changeTheme} management={path === tournamentPath ? undefined : management}
+        home={path === "/" && !currentHub && !offlineTable}
         onEndGame={offlineTable && legacyOffline ? () => offlineEndGame.current?.() : management ? interrupt : undefined}
         onTutorial={() => navigate(tutorialPath)}
-        onLeave={offlineTable && !legacyOffline && offlineScene !== "menu" ? () => {
-          if (window.confirm("Quitter la table ?")) offlineEndGame.current?.();
-        }
-          : currentHub?.gameStarted && networkReady ? leaveHub : undefined}
+        onLeave={offlineTable && !legacyOffline && offlineScene !== "menu" ? () =>
+          requestTableDeparture(() => offlineEndGame.current?.() ?? Promise.resolve(false))
+          : currentHub?.gameStarted && networkReady ? requestHubDeparture : undefined}
         onAccount={accountSession?.enabled || accountForEditor ? () => navigate("/compte") : undefined}
         onSignOut={account && !offlineTable && !currentHub?.gameStarted ? async () => {
           const leave = async () => { changeAccount(await leaveAccount()); navigate("/"); };
           if (!avatarGuard.current?.(() => void leave().catch(() => {}))) await leave();
         } : undefined} />
+      <dialog ref={leaveTableDialog} className="hub-management game-settings" aria-labelledby="leave-table-title"
+        onCancel={(event) => { if (leavingTable) event.preventDefault(); }}
+        onClose={() => { leaveTableAction.current = null; }}>
+        <InterruptConfirmation titleId="leave-table-title" heading="Quitter la table ?" confirmLabel="Confirmer le départ"
+          description="Tu sortiras de la table en cours." pending={leavingTable} error={leaveTableError}
+          onCancel={() => leaveTableDialog.current?.close()} onConfirm={() => void confirmTableDeparture()} />
+      </dialog>
       </TournamentMedalContext.Provider>
       </AvatarOwnerContext.Provider>
     </PersonalThemeContext.Provider>

@@ -12,8 +12,20 @@
   height: 100dvh;
   overflow: auto;
   overscroll-behavior: contain;
-  padding-bottom: max(clamp(14px, 4vw, 30px), env(safe-area-inset-bottom));
+  padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
+  padding-inline: clamp(8px, 3vw, 20px);
 }
+
+.rewards-screen .archive-header { margin-bottom: 5px; }
+.rewards-overview { display: grid; gap: 5px; }
+.rewards-overview .reward-global {
+  --tile-accent: #f3de9a;
+  --reward-border: #749584;
+  gap: 3px;
+  color: #fff8e7;
+}
+.rewards-screen .archive-card.rewards-panel { gap: 4px; padding: 4px; }
+.rewards-screen > .archive-card.rewards-panel { margin-top: 5px; }
 
 .archive-card.rewards-panel h2 { color: var(--tile-ink); }
 
@@ -49,9 +61,9 @@
   appearance: none;
 }
 
-.rewards-panel progress::-webkit-progress-bar { background: var(--reward-border); }
-.rewards-panel progress::-webkit-progress-value { background: var(--tile-accent); border-radius: 100px; }
-.rewards-panel progress::-moz-progress-bar { background: var(--tile-accent); border-radius: 100px; }
+:is(.rewards-panel, .reward-global) progress::-webkit-progress-bar { background: var(--reward-border); }
+:is(.rewards-panel, .reward-global) progress::-webkit-progress-value { background: var(--tile-accent); border-radius: 100px; }
+:is(.rewards-panel, .reward-global) progress::-moz-progress-bar { background: var(--tile-accent); border-radius: 100px; }
 
 .reward-grid {
   display: grid;
@@ -81,6 +93,8 @@
   row-gap: 1px;
   cursor: pointer;
 }
+
+.rewards-screen .rewards-panel .reward-tile { padding-block: 2px; }
 
 .rewards-panel .reward-category:is(:hover, :focus-visible) {
   background: var(--reward-inset);
@@ -133,7 +147,7 @@ body:has(.reward-detail[open]) { overflow: hidden; }
 
 .reward-dialog-content { padding: clamp(10px, 2.5vw, 20px); }
 .reward-detail-heading { position: relative; padding-inline: 34px; text-align: center; }
-.archive-card .reward-detail .reward-dialog-title { margin: 0; color: inherit; font-size: clamp(1.45rem, 5vw, 2rem); line-height: 1.15; }
+.reward-detail .reward-dialog-title { margin: 0; color: inherit; font-size: clamp(1.45rem, 5vw, 2rem); line-height: 1.15; }
 .reward-detail .reward-detail-heading p { margin: 2px 0 0; color: var(--tile-muted); font-size: clamp(.72rem, 2.8vw, .87rem); line-height: 1.25; text-wrap: balance; }
 
 .reward-detail button.reward-dialog-close {

@@ -97,8 +97,8 @@ test("Kevin rejoint la table privée, reprend la même manche et voit son forfai
   const headers = { Origin: baseURL! };
   await start.click();
   const abandon = page.getByRole("button", { name: "Abandonner", exact: true });
-  await expect(abandon).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(abandon).toHaveCSS("border-top-color", "rgb(214, 150, 144)");
+  await expect(abandon).toHaveCSS("background-color", "rgb(145, 59, 54)");
+  await expect(abandon).toHaveCSS("color", "rgb(255, 255, 255)");
   await page.screenshot({ path: testInfo.outputPath("tournoi-prechargement-mobile.png"), scale: "css" });
   const api = await page.request.get("/api/tournament");
   const { active } = await api.json() as { active: string };
@@ -360,7 +360,7 @@ test.describe("édition mobile du tournoi", () => {
     await page.goto("/tournoi");
     const table = page.locator(".game-table");
     await expect(table.locator(".tournament-table-caption")).toHaveText("Demies · Manche 13/20");
-    await expect(page.getByRole("button", { name: "Abandonner", exact: true })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(page.getByRole("button", { name: "Abandonner", exact: true })).toHaveCSS("background-color", "rgb(145, 59, 54)");
     await expect(table.locator(".table-player")).toHaveCount(4);
     await page.screenshot({ path: testInfo.outputPath("03-table-bordure-portrait.png"), scale: "css" });
     await table.locator(".position-bottom button[data-reactable=true]").press("r");

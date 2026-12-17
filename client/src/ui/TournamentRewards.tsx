@@ -48,7 +48,7 @@ export default function TournamentRewards({ data, refresh, standalone }: {
   const wonTournament = (data?.tournamentWins ?? 0) > 0;
   const wins = rewardNumber.format(data?.tournamentWins ?? 0);
 
-  return <section className="archive-card rewards-panel tournament-reward-collection" aria-label="Tournois">
+  return <section className={`archive-card rewards-panel tournament-reward-collection${standalone ? " reward-group" : ""}`} aria-label="Tournois">
     <div className="tournament-collection-heading">
       <h2>Tournois</h2><strong>{unlocked}{!standalone && ` / ${total}`} médailles débloquées</strong>
     </div>

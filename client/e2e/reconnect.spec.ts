@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { guestName, guestIdentity, openSettings, discardDrawn, activeTurn, drawDeck, drawnCard, expectTableFits, fixDeckOrder, openLobby, openManagement,
-  openTwoPlayerHub, turnClock, expectLocalTurn } from "./tableFlow";
+  openTwoPlayerHub, turnClock, expectLocalTurn, resolveTableDeparture } from "./tableFlow";
 
 async function setConnection(page: Page, online: boolean) {
   if (!online) await page.evaluate(() => window.dispatchEvent(new Event("offline")));
@@ -109,8 +109,8 @@ test("le bouton quitter donne l’administration au premier humain connecté apr
     await drawDeck(last).click();
     const card = await drawnCard(last).getAttribute("aria-label");
     expect(card).toMatch(/^Carte tirée, /);
-    host.once("dialog", (dialog) => dialog.accept());
     await (await openSettings(host)).getByRole("button", { name: "Quitter la table", exact: true }).click();
+    await resolveTableDeparture(host);
     await expect(host.getByText(`${guestName("BobDepart")} a repris la table.`)).toBeVisible();
     const management = await openManagement(successor);
     await expect(management.getByRole("button", { name: `Retirer ${guestName("ChloeDepart")}` })).toBeVisible();

@@ -154,8 +154,9 @@ function RewardsGrid({ data, mark, tournamentProgress }: {
   const byCategory = useMemo(() => {
     const badgesById = new Map(ids.map((id) => [id, new Map<number, Tier>()]));
     for (const badge of data.badges) {
-      if (Number.isInteger(badge.tier) && badge.tier >= 0 && badge.tier < levels.length) {
-        badgesById.get(badge.category)?.set(badge.tier, badge);
+      const badges = badgesById.get(badge.category);
+      if (badges && Number.isInteger(badge.tier) && badge.tier >= 0 && badge.tier < getThresholds(badge.category).length) {
+        badges.set(badge.tier, badge);
       }
     }
     return new Map([...badgesById].map(([id, badges]) => [id, [...badges.values()]]));
@@ -197,7 +198,7 @@ function RewardsGrid({ data, mark, tournamentProgress }: {
       <progress aria-label="Progression globale des médailles" value={unlocked} max={total || 1} />
     </div>
     {tournamentProgress ? groups.map(({ title, categories: group }) =>
-      <section key={title} className="reward-group" aria-labelledby={`${detailId}-${title}`}>
+      <section key={title} className="archive-card rewards-panel reward-group" aria-labelledby={`${detailId}-${title}`}>
         <div className="tournament-collection-heading">
           <h2 id={`${detailId}-${title}`}>{title}</h2><strong>{subtotal(group)} médailles débloquées</strong>
         </div>
@@ -230,7 +231,7 @@ export default function RewardsPanel({ id, own, standalone, children, tournament
 
   const data = own ? own.data : publicData;
   const message = own ? own.error : error;
-  return <><section className="archive-card rewards-panel" aria-label="Médailles">
+  return <><section className={standalone ? "rewards-overview" : "archive-card rewards-panel"} aria-label="Médailles">
     {!standalone && <h2>Médailles</h2>}
     {message ? <div role="alert">
       <p>{message}</p>

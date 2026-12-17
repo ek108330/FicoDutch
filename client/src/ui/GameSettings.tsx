@@ -13,6 +13,7 @@ type Props = {
   hapticsEnabled: boolean;
   onHapticsChange: (enabled: boolean) => void;
   theme: PersonalTheme;
+  home?: boolean;
   onThemeChange: (theme: PersonalTheme) => void;
   management?: HubManagementOptions;
   onEndGame?: () => void;
@@ -33,7 +34,7 @@ function VolumeSlider({ label, value, onChange }: { label: string; value: number
 }
 
 export default function GameSettings({ dialog, musicVolume, effectsVolume, onMusicVolumeChange, onEffectsVolumeChange,
-  hapticsEnabled, onHapticsChange, theme, onThemeChange, management, onEndGame, onAccount, onTutorial, onSignOut, onLeave }: Props) {
+  hapticsEnabled, onHapticsChange, theme, home, onThemeChange, management, onEndGame, onAccount, onTutorial, onSignOut, onLeave }: Props) {
   const title = useId();
   const [panel, setPanel] = useState<"settings" | "rules" | "table" | "end">("settings");
   const showRules = panel === "rules";
@@ -85,7 +86,7 @@ export default function GameSettings({ dialog, musicVolume, effectsVolume, onMus
             </label>
             <a href={`${import.meta.env.BASE_URL}audio/credits.txt`} target="_blank" rel="noopener">Crédits audio</a>
           </div>
-          <div className="settings-links">
+          <div className="settings-links" data-home={home || undefined}>
             <button type="button" onClick={() => setPanel("rules")}>
               <BookOpen size={19} aria-hidden="true" /> Règles du jeu
             </button>
@@ -103,7 +104,7 @@ export default function GameSettings({ dialog, musicVolume, effectsVolume, onMus
             {onSignOut && <button className="account-danger" type="button" disabled={signingOut} onClick={() => void disconnect()}>
               <LogOut size={19} aria-hidden="true" /> Se déconnecter
             </button>}
-            {onLeave && <button type="button" className="leave-table-button" onClick={() => { dialog.current?.close(); onLeave(); }}>
+            {onLeave && <button type="button" className="leave-table-button" onClick={onLeave}>
               <LogOut size={19} aria-hidden="true" /> Quitter la table
             </button>}
             {onEndGame && <button type="button" className="hub-danger" onClick={() => setPanel("end")}>
