@@ -17,9 +17,11 @@ async function acceptedFriends(db, id, candidates) {
   return new Set(rows.map((friend) => friend.id));
 }
 
-function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
-  const online = (id) => (io.sockets.adapter.rooms.get(profileRoom(id))?.size ?? 0) > 0;
-  const presence = (id) => ({ id, online: online(id), playing: isPlaying(id) });
+function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying, online) {
+  const presence = (id) => {
+    const visible = online(id);
+    return { id, online: visible, playing: visible && isPlaying(id) };
+  };
   const directory = createReadCache({ maxEntries: 2048, ttlMs: 15_000 });
   const pendingPresence = new Map();
 
@@ -134,7 +136,7 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
     const update = { justConnected };
     pendingPresence.set(id, update);
     try {
-      const recipients = (await getRows(id)).filter(({ accepted, id: friendId }) => accepted && online(friendId));
+      const recipients = (await getRows(id)).filter(({ accepted, id: friendId }) => accepted && io.sockets.adapter.rooms.has(profileRoom(friendId)));
       const status = presence(id);
       if (recipients.length) io.to(recipients.map((friend) => profileRoom(friend.id))).emit("friends:presence", {
         ...status,
@@ -147,14 +149,6 @@ function mountFriends(app, io, db, readAccount, acceptsOrigin, isPlaying) {
     }
   }
 
-  io.on("connection", (socket) => {
-    const id = socket.data.session?.account.id;
-    if (!id) return;
-    if (io.sockets.adapter.rooms.get(profileRoom(id))?.size === 1) void publishPresence(id, true);
-    socket.on("disconnect", () => {
-      if (!online(id)) void publishPresence(id);
-    });
-  });
   return { get, publishPresence, invalidateProfiles: directory.clear };
 }
 

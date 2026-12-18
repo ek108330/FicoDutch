@@ -130,6 +130,8 @@ function App() {
   const [onlineSignal, setOnlineSignal] = useState(deviceOnline);
   const [serverUnavailable, setServerUnavailable] = useState(false);
   const offlineAvailable = !networkReady && (!onlineSignal || serverUnavailable);
+  const [offlineMode, setOfflineMode] = useState(false);
+  const [offlineModePending, setOfflineModePending] = useState(false);
   const [offlineTable, setOfflineTable] = useState<OfflineTable>();
   const [legacyOffline, setLegacyOffline] = useState(false);
   const offlineEndGame = useRef<(() => Promise<boolean>) | null>(null);
@@ -211,7 +213,7 @@ function App() {
   const homeEntry = path === "/" && !currentHub && !offlineTable &&
     (!signInEntry || !onlineSignal || serverUnavailable) && !waitingForAccount;
   const showAccountShortcuts = accountSession?.enabled ?? offlineAvailable;
-  const { hubs, preview: previewHub, setPreviewId: setPreviewHubId } = useHubDirectory(homeEntry && !session);
+  const { hubs, preview: previewHub, setPreviewId: setPreviewHubId } = useHubDirectory(homeEntry && !session && !offlineMode);
   const homeIdentity = account ?? guest;
   const guestPresenceToken = account ? undefined : guest?.token;
   const friends = useFriends(account?.id);
@@ -789,6 +791,8 @@ function App() {
     }
 
     function onDisconnect() {
+      setOfflineMode(false);
+      setOfflineModePending(false);
       if (hubRef.current?.gameStarted && hostRoundRef.current) pausedAt.current ??= performance.now();
       storeReady(false);
       setPendingAdmission(null);
@@ -1019,6 +1023,23 @@ function App() {
         setOfflineScene("menu");
       };
     } catch { return; }
+  }
+
+  function toggleOfflineMode() {
+    if (!homeEntry || sessionRef.current || !socket.connected || offlineModePending) return;
+    const connectionId = socket.id;
+    const enabled = !offlineMode;
+    setOfflineModePending(true);
+    socket.emit("presence:set-offline", enabled, (accepted: boolean) => {
+      if (!socket.connected || socket.id !== connectionId) return;
+      setOfflineModePending(false);
+      if (!accepted) return;
+      setOfflineMode(enabled);
+      if (enabled) {
+        setPreviewHubId(null);
+        setPendingAdmission(null);
+      }
+    });
   }
 
   async function createHub() {
@@ -1296,10 +1317,17 @@ function App() {
       <main className="home-page" data-theme={theme} data-home-entry={homeEntry || undefined} data-hub-lobby={!!currentHub || undefined}>
         {theme === "noel" && <div className="home-snow" aria-hidden="true" />}
         <header className="top-bar home-top-bar">
-          <div className="brand">
+          <div className={offlineMode ? "brand home-brand-offline" : "brand"}>
             <HomeLogo />
+            {offlineMode && <span className="home-offline-status" role="status">Mode hors ligne activé</span>}
           </div>
-          {settings}
+          {homeEntry && networkReady && !session ? <div className="home-settings-stack">
+            {settings}
+            <button type="button" className="home-offline-switch" role="switch" aria-label="Mode hors ligne"
+              aria-checked={offlineMode} disabled={offlineModePending} onClick={toggleOfflineMode}>
+              <span aria-hidden="true" />
+            </button>
+          </div> : settings}
           <span className="version">{GAME_CONFIG.version.slice(-3)}</span>
         </header>
         <div className="home-content">
@@ -1343,10 +1371,10 @@ function App() {
                   setTutorialHidden(true);
                 }}><X size={17} aria-hidden="true" /></button>
               </div>}
-              {offlineAvailable ? <section className="home-panel home-offline" aria-label="Connexion">
-                <p role="status">{onlineSignal ? "Serveur indisponible" : "Hors ligne"}</p>
+              {offlineAvailable || offlineMode ? <section className="home-panel home-offline" data-local-mode={offlineMode || undefined} aria-label="Création du hub hors ligne">
+                {offlineAvailable && <p role="status">{onlineSignal ? "Serveur indisponible" : "Hors ligne"}</p>}
                 <button className="primary-button" type="button" onClick={() =>
-                  setOfflineTable(makeOfflineTable(account ? { ...account, accountId: account.id } : offlineIdentity()))}>
+                  setOfflineTable({ ...makeOfflineTable(account ? { ...account, accountId: account.id } : offlineIdentity()), localOnly: offlineMode })}>
                   Créer un hub hors ligne
                 </button>
               </section> : <div className="home-panel home-entry">
@@ -1368,7 +1396,7 @@ function App() {
                           {homeIdentity.name}
                         </Link> : homeIdentity.name}<TournamentMedal accountId={account?.id} /></span>
                       </strong> : <span role="status">Identité invité en préparation…</span>}
-                    <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission}>
+                    <button className="primary-button" type="submit" disabled={!accountSession || !!pendingAdmission || offlineModePending}>
                       <Plus size={19} aria-hidden="true" /> Créer un Hub
                     </button>
                   </div>
@@ -1398,7 +1426,7 @@ function App() {
                           {pendingAdmission?.hubId === hub.id
                             ? <button type="button" className="join-button"
                                 onClick={() => socket.emit("hub:cancel-admission", { hubId: hub.id })}>Annuler</button>
-                            : <button type="button" className="join-button" disabled={!canJoinHub(hub)}
+                            : <button type="button" className="join-button" disabled={offlineModePending || !canJoinHub(hub)}
                                 onClick={() => joinHub(hub.id)}>Rejoindre</button>}
                         </div>
                       </div>
@@ -1448,7 +1476,7 @@ function App() {
       {rewards.toast && <RewardUnlocked badge={rewards.toast} />}
       {showTutorial && deferScreen(<TutorialScreen key={path} section={routeId(path, `${tutorialPath}/`)} navigate={navigate}
         playSound={playSound} completed={tutorialProgress} onChapterComplete={recordTutorialChapter} />)}
-      <FriendHubInvitations available={!!account && networkReady && !offlineTable && !tournamentData?.active && !(currentHub?.gameStarted && !currentHub.gameFinished)}
+      <FriendHubInvitations available={!!account && networkReady && !offlineMode && !offlineTable && !tournamentData?.active && !(currentHub?.gameStarted && !currentHub.gameFinished)}
         onJoin={() => navigate("/")} />
       <GameSettings dialog={settingsDialog} musicVolume={musicVolume} onMusicVolumeChange={changeMusicVolume}
         effectsVolume={effectsVolume} onEffectsVolumeChange={changeEffectsVolume}

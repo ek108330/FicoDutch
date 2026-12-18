@@ -705,3 +705,25 @@ test.describe("ouverture publique du tournoi", () => {
     } finally { await guestContext.close(); }
   });
 });
+
+test("le tournoi contre des bots enregistre son résultat en mode hors ligne", async ({ page, baseURL }) => {
+  await page.context().addCookies([cookie(baseURL!, "k")]);
+  await page.goto("/");
+  const toggle = page.getByRole("switch", { name: "Mode hors ligne" });
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await page.getByRole("button", { name: "Ouvrir le tournoi hebdomadaire" }).click();
+  const started = page.waitForResponse((response) => response.url().endsWith("/api/tournament/start") && response.ok());
+  await page.getByRole("button", { name: "Lancer la manche suivante, n°1/" }).click();
+  await expect(page.getByRole("region", { name: "Mémorisation", exact: true })).toBeVisible();
+  const round = await (await started).json();
+  expect(round.members.filter(({ isBot }: { isBot?: boolean }) => !isBot)).toHaveLength(1);
+  expect(round.members.length).toBeGreaterThan(1);
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Abandonner", exact: true }).click();
+  await expect(page.getByText("Abandon", { exact: true })).toBeVisible();
+  const tournament = await (await page.request.get("/api/tournament")).json();
+  expect(tournament.active).toBeFalsy();
+  expect(tournament.player.abandoned).toBe(1);
+});

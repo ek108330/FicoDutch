@@ -1418,6 +1418,12 @@ test("les invitations partent du Hub créé et respectent la disponibilité et l
       expect(response.ok()).toBe(true);
       return (await response.json()).account.id as string;
     };
+    await expect.poll(() => inviter.evaluate(async () => {
+      const moduleUrl = "/src/network/socket.ts";
+      const { socket } = await import(moduleUrl);
+      const activity = await socket.timeout(2_000).emitWithAck("home:activity", undefined);
+      return activity.onlinePlayers;
+    })).toBe(4);
     const hostId = await id(inviter);
     for (const friend of [guest, decline, busy]) {
       const request = await inviter.request.post(`${server}/api/friends/${await id(friend)}`,
@@ -1493,7 +1499,7 @@ test("les invitations partent du Hub créé et respectent la disponibilité et l
     await expect(dialog(decline)).not.toBeVisible();
     await decline.context().setOffline(false);
     await decline.evaluate(() => window.dispatchEvent(new Event("online")));
-    await expect(declineTile).toBeEnabled();
+    await expect(declineTile).toBeEnabled({ timeout: 12_000 });
     await declineTile.click();
     await expect(dialog(decline)).toContainText("HoteInvitation");
     await expect.poll(() => heardCues(inviter)).toEqual(["friend-online.mp3"]);
@@ -1653,6 +1659,10 @@ test("sept invitations restent valides en jeu et les acceptations concurrentes s
       }
     }
 
+    await expect.poll(async () => {
+      const { friends }: FriendsList = await (await host.api.get("/api/friends")).json();
+      return friends.filter(({ online }) => online).length;
+    }).toBe(guests.length);
     expect(await host.socket.timeout(5_000).emitWithAck("hub:invite-friends", { ids: [guests[0].id] }))
       .toEqual({ error: "Crée un Hub avant d’inviter tes amis." });
     let hub = await create(host.socket);
@@ -2951,4 +2961,98 @@ test("un membre non hôte invite ses amis depuis une liste ouverte et actualisé
     await guest.reload();
     await expect.poll(() => seats(guest), { timeout: 15_000 }).toEqual(before);
   } finally { await Promise.all([guest.close(), friend.close()]); }
+});
+test("le mode hors ligne masque la session et synchronise la partie contre un bot", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(90_000);
+  const player = await browser.newPage({ baseURL, viewport: { width: 360, height: 800 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  const observer = await browser.newPage({ baseURL });
+  const api = "http://127.0.0.1:15301/api";
+  const toggle = player.getByRole("switch", { name: "Mode hors ligne" });
+  const playerId = async (page: Page) => (await (await page.request.get(`${api}/session`)).json()).account.id as string;
+  try {
+    await fixDeckOrder(player);
+    await signIn(player, "JoueurDiscret", true);
+    await signIn(observer, "AmiObservateur", true);
+    const id = await playerId(player);
+    const observerId = await playerId(observer);
+    const online = async () => {
+      const friends: FriendsList = await (await observer.request.get(`${api}/friends`)).json();
+      return friends.friends.find((entry) => entry.id === id)?.online;
+    };
+    expect((await observer.request.post(`${api}/friends/${id}`, {
+      headers: { Origin: baseURL! }, data: { action: "request" },
+    })).ok()).toBe(true);
+    expect((await player.request.post(`${api}/friends/${observerId}`, {
+      headers: { Origin: baseURL! }, data: { action: "accept" },
+    })).ok()).toBe(true);
+    await expect.poll(online).toBe(true);
+
+    await player.reload();
+    await expect(toggle).not.toBeChecked();
+    expect(await online()).toBe(false);
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await expect(player.getByText("Mode hors ligne activé", { exact: true })).toBeVisible();
+    await expect(player.locator(".brand-lockup")).toHaveCSS("filter", "grayscale(1)");
+    const settings = player.getByRole("button", { name: "Paramètres du jeu" });
+    expect((await toggle.boundingBox())?.width).toBe((await settings.boundingBox())?.width);
+    await player.screenshot({ path: testInfo.outputPath("mode-hors-ligne-mobile.png") });
+    for (const [width, height] of [[360, 640], [360, 780], [780, 360], [1280, 800]]) {
+      await player.setViewportSize({ width, height });
+      await expect(toggle).toBeInViewport({ ratio: 1 });
+      await expect(player.getByText("Mode hors ligne activé", { exact: true })).toBeInViewport({ ratio: 1 });
+      expect(await player.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    await player.setViewportSize({ width: 360, height: 800 });
+
+    await observer.getByRole("button", { name: "Créer un Hub", exact: true }).click();
+    await expect(observer.getByRole("heading", { name: "Hub de AmiObservateur" })).toBeVisible();
+    const invitation = await observer.evaluate(async (id) => {
+      const moduleUrl = "/src/network/socket.ts";
+      const { socket } = await import(moduleUrl);
+      const hubId = JSON.parse(sessionStorage.getItem("ficodutch-hub-session")!).hubId;
+      return socket.timeout(2_000).emitWithAck("hub:invite-friends", { hubId, ids: [id] });
+    }, id);
+    expect(invitation).toHaveProperty("error");
+    await expect(player.getByRole("dialog", { name: "Invitation à un Hub" })).toHaveCount(0);
+    await observer.getByRole("button", { name: "Annuler", exact: true }).click();
+
+    await player.getByRole("button", { name: "Créer un hub hors ligne" }).click();
+    await expect(toggle).toHaveCount(0);
+    await expect(observer.locator(".hub-item").filter({ hasText: "JoueurDiscret" })).toHaveCount(0);
+    await player.getByRole("button", { name: "Ajouter un bot" }).click();
+    await player.getByRole("button", { name: "Lancer la partie" }).click();
+    await expectLocalTurn(player, 35_000);
+    await drawDeck(player).click();
+    await player.getByRole("button", { name: "Annoncer Dutch en fin de tour" }).click();
+    await discardDrawn(player);
+    await expect(player.locator(".round-results")).toBeVisible({ timeout: 25_000 });
+    expect(await online()).toBe(false);
+    const gameSettings = await openSettings(player);
+    await gameSettings.getByRole("button", { name: "Quitter la table", exact: true }).click();
+    await resolveTableDeparture(player);
+    await expect(toggle).toBeChecked();
+    await expect.poll(async () => {
+      const { matches } = await (await player.request.get(`${api}/matches/recent`)).json();
+      return matches.length;
+    }).toBe(1);
+    const publicProfile = await observer.request.get(`${api}/players/${id}`);
+    expect(publicProfile.ok()).toBe(true);
+    expect(await publicProfile.json()).toMatchObject({ id, rounds: 1 });
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    expect(await online()).toBe(true);
+    await player.screenshot({ path: testInfo.outputPath("mode-en-ligne-mobile.png") });
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    const reconnectAt = Date.now();
+    await player.reload();
+    await expect(toggle).not.toBeChecked();
+    expect(await online()).toBe(false);
+    await expect.poll(online).toBe(true);
+    expect(Date.now() - reconnectAt).toBeGreaterThanOrEqual(3_000);
+  } finally {
+    await player.close();
+    await observer.close();
+  }
 });

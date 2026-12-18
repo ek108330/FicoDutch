@@ -9,6 +9,7 @@ import type { matchStatistics } from "../game/matchStatistics";
 
 export type OfflineIdentity = { id: string; name: string; avatarStyle?: number; accountId?: string };
 export type OfflineTable = {
+  localOnly?: boolean;
   hub: Hub;
   owner: OfflineIdentity;
   game?: ReturnType<typeof serializeGame>;

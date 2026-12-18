@@ -96,7 +96,7 @@ export default function OfflineHub({ initial, online, settings, navigate, onClos
   }, [hub.botDifficulty, hub.isAnonymous, hub.players]);
 
   function snapshot(nextHub: Hub, next: GameState | null, clock = pausedAt ?? performance.now()): OfflineTable {
-    return { hub: nextHub, owner, ...(next && { game: serializeGame(next), savedClock: clock,
+    return { hub: nextHub, owner, localOnly: initial.localOnly, ...(next && { game: serializeGame(next), savedClock: clock,
       roundBotDifficulty: roundBotDifficulty.current, playedBotDifficulty: playedBotDifficulty.current }) };
   }
 
@@ -113,7 +113,7 @@ export default function OfflineHub({ initial, online, settings, navigate, onClos
 
   useEffect(() => {
     if (busy.current) return;
-    const table = { hub, owner, ...(game && { game: serializeGame(game), savedClock: pausedAt ?? performance.now(),
+    const table = { hub, owner, localOnly: initial.localOnly, ...(game && { game: serializeGame(game), savedClock: pausedAt ?? performance.now(),
       roundBotDifficulty: roundBotDifficulty.current, playedBotDifficulty: playedBotDifficulty.current }) };
     const result = finished ? resultFor(game) : undefined;
     void (result ? closeOfflineTable(table, result) : saveOfflineTable(table))
@@ -121,7 +121,7 @@ export default function OfflineHub({ initial, online, settings, navigate, onClos
         setStorageError(false);
         if (result) window.dispatchEvent(new Event("ficodutch:offline-results"));
       }, () => setStorageError(true));
-  }, [finished, game, hub, owner, pausedAt, resultFor]);
+  }, [finished, game, hub, initial.localOnly, owner, pausedAt, resultFor]);
 
   useEffect(() => onScene(gameStarted ? atResults ? "score" : "game" : "menu"), [atResults, gameStarted, onScene]);
 
@@ -136,11 +136,11 @@ export default function OfflineHub({ initial, online, settings, navigate, onClos
   });
   const changingRound = !!game?.startingNextRound;
   useEffect(() => {
-    if (!online || changingRound || finished) return;
+    if (!online || initial.localOnly || changingRound || finished) return;
     const controller = new AbortController();
     queueMicrotask(() => { if (!controller.signal.aborted) void publishOnline(controller.signal); });
     return () => controller.abort();
-  }, [online, changingRound, finished]);
+  }, [online, initial.localOnly, changingRound, finished]);
 
   function togglePause() {
     const now = performance.now();

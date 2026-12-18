@@ -342,10 +342,18 @@ function accountIdentity(socket) {
         ? undefined : session.account.registeredAt + ratingProtectionMs } : null;
 }
 
+function presenceSockets(id) {
+  return [...io.sockets.adapter.rooms.get(profileRoom(id)) ?? []].filter((socketId) => {
+    const peer = io.sockets.sockets.get(socketId);
+    return peer?.data.presencePublished && accountIdentity(peer)?.id === id;
+  });
+}
+
 function countOnlinePlayers() {
   const now = Date.now();
   const players = new Set();
-  for (const { data: { session, guest } } of io.sockets.sockets.values()) {
+  for (const { data: { session, guest, presencePublished } } of io.sockets.sockets.values()) {
+    if (!presencePublished) continue;
     if (session?.expiresAt > now) players.add(session.account.id);
     else if (guest?.expiresAt > now) players.add(guest.id);
   }
@@ -480,9 +488,9 @@ function readCardBlockReport(hub, request) {
 
 function invitationSockets(id) {
   const member = findAccountHub(id)?.player;
-  const connections = io.sockets.adapter.rooms.get(profileRoom(id));
-  if (member?.connected && connections?.has(member.socketId)) return [member.socketId];
-  return [...(connections ?? [])];
+  const connections = presenceSockets(id);
+  if (member?.connected && connections.includes(member.socketId)) return [member.socketId];
+  return connections;
 }
 
 function notifyRewards(id, update) {
@@ -547,7 +555,7 @@ function scheduleAutomaticAdmissions(hub) {
 }
 
 function readAdmissionApplicant(applicant, entry) {
-  if (!applicant?.connected || findPlayerHub(applicant.id)) return;
+  if (!applicant?.connected || applicant.data.offlineMode || findPlayerHub(applicant.id)) return;
   const { identity } = entry;
   const account = accountIdentity(applicant);
   if (identity.id) return account?.id === identity.id && !findAccountHub(identity.id) ? account : undefined;
@@ -611,6 +619,7 @@ async function processAutomaticAdmissions(hub) {
 }
 
 async function seatFriend(socket, hub, identity, rating, friendHostId, approved = false) {
+  if (socket.data.offlineMode) return false;
   const result = joinHub(hub.id, socket.id, identity.pseudo, identity.id, identity.avatarStyle,
     rating, approved, undefined, friendHostId, true, identity);
   if (!result) return false;
@@ -707,7 +716,7 @@ async function inviteFriends(socket, { ids, hubId } = {}) {
   const current = findPlayerHub(socket.id);
   const hub = current?.hub;
   const unavailable = { error: "Les invitations sont indisponibles pour ce Hub." };
-  if (!current || current.player.isBot || (!current.player.isHost && !hub.gameStarted) || hub.id !== hubId || current.player.accountId !== sender.id ||
+  if (socket.data.offlineMode || !current || current.player.isBot || (!current.player.isHost && !hub.gameStarted) || hub.id !== hubId || current.player.accountId !== sender.id ||
       closing.has(hubId) || !hasRoomForFriend(hub)) {
     return unavailable;
   }
@@ -746,7 +755,7 @@ async function decideFriendInvitation(socket, request) {
   const id = request?.id;
   const invite = friendInvitations.get(id);
   const unavailable = { error: "Cette invitation n’est plus disponible.", invalidated: true };
-  if (!identity || !invite || invite.recipientId !== identity.id || typeof request.accept !== "boolean") return unavailable;
+  if (!socket.data.presencePublished || !identity || !invite || invite.recipientId !== identity.id || typeof request.accept !== "boolean") return unavailable;
   if (request.accept && tournamentService?.isAllowed(identity) && await tournamentService.store.hasActive(identity.id)) {
     return { error: "Termine ta manche de tournoi avant de rejoindre le Hub." };
   }
@@ -769,7 +778,7 @@ async function decideFriendInvitation(socket, request) {
         !availableInvitationHub(invite) || acceptingInvitations.has(identity.id)) return unavailable;
     const activeMatch = tracksMatches(hub) && hub.gameStarted && !hub.gameFinished ? matchId(hub) : null;
     const foundSeat = activeMatch === checkedMatch ? alreadyPlayed : activeMatch && await matchStore.hasSeat(activeMatch, identity.id);
-    if (!socket.connected || friendInvitations.get(id) !== invite || !availableInvitationHub(invite)) return unavailable;
+    if (!socket.connected || !socket.data.presencePublished || friendInvitations.get(id) !== invite || !availableInvitationHub(invite)) return unavailable;
     const existing = findAccountHub(identity.id);
     if (foundSeat || !friends.has(identity.id) || (existing?.hub.gameStarted && !existing.hub.gameFinished) ||
         (existing?.player.connected && existing.player.socketId !== socket.id) ||
@@ -898,13 +907,42 @@ io.on("connection", (socket) => {
   });
 
   const friendId = accountIdentity(socket)?.id;
-  if (friendId && !getPlayingAccounts().has(friendId) && invitationSockets(friendId).includes(socket.id)) {
-    for (const [id, invite] of friendInvitations) {
-      if (invite.recipientId === friendId && availableInvitationHub(invite)) {
-        socket.emit("hub:friend-invitation", { id, hostName: invite.senderName });
+  function publishOnline() {
+    if (!socket.connected || socket.data.offlineMode || socket.data.presencePublished) return;
+    const wasOnline = friendId && presenceSockets(friendId).length > 0;
+    socket.data.presencePublished = true;
+    if (!friendId) return;
+    if (!wasOnline) void publishFriendPresence(friendId, true);
+    if (!getPlayingAccounts().has(friendId) && invitationSockets(friendId).includes(socket.id)) {
+      for (const [id, invite] of friendInvitations) {
+        if (invite.recipientId === friendId && availableInvitationHub(invite)) {
+          socket.emit("hub:friend-invitation", { id, hostName: invite.senderName });
+        }
       }
     }
   }
+
+  const presenceTimer = setTimeout(publishOnline, 3_000).unref();
+  onEvent("presence:set-offline", (enabled, acknowledge) => {
+    if (typeof acknowledge !== "function") return;
+    if (typeof enabled !== "boolean" || findPlayerHub(socket.id)) return acknowledge(false);
+    if (enabled === !!socket.data.offlineMode) return acknowledge(true);
+    clearTimeout(presenceTimer);
+    socket.data.offlineMode = enabled;
+    if (enabled) {
+      const wasPublished = socket.data.presencePublished;
+      socket.data.presencePublished = false;
+      const hadRequest = privateRequests.delete(socket.id);
+      if (friendId && !presenceSockets(friendId).length) {
+        if (wasPublished) void publishFriendPresence(friendId);
+        for (const [id, invite] of friendInvitations) {
+          if (invite.recipientId === friendId) closeInvitation(id);
+        }
+      }
+      if (hadRequest) broadcastHubs();
+    } else publishOnline();
+    acknowledge(true);
+  });
 
   onEvent("hub:invite-friends", (request, acknowledge) => {
     if (typeof acknowledge !== "function") return;
@@ -984,13 +1022,13 @@ io.on("connection", (socket) => {
   });
 
   onEvent("hub:create", (data) => {
-    if (!checkClientBuild(socket)) return;
+    if (socket.data.offlineMode || !checkClientBuild(socket)) return;
     void admit(socket, data, async (identity) => {
       if (tournamentService?.isAllowed(identity) && await tournamentService.store.hasActive(identity.id)) {
         return socket.emit("hub:error", "Termine ta manche de tournoi avant de créer un Hub.");
       }
       const rating = identity.id ? await matchStore?.getRating(identity.id) : undefined;
-      if (!socket.connected) return;
+      if (!socket.connected || socket.data.offlineMode) return;
       const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle,
         rating, { ...identity, theme: data?.theme });
       if (!membership) return socket.emit("hub:error", "Tu appartiens déjà à un Hub.");
@@ -1003,6 +1041,7 @@ io.on("connection", (socket) => {
 
   onEvent("hub:publish-local", (data, acknowledge) => {
     if (typeof acknowledge !== "function" || data?.version !== 1) return;
+    if (socket.data.offlineMode) return acknowledge(null, Date.now());
     const already = findPlayerHub(socket.id);
     if (already) {
       return acknowledge(already.hub.id === data.id && already.player.isHost
@@ -1029,7 +1068,7 @@ io.on("connection", (socket) => {
         return acknowledge(null, Date.now());
       }
       const rating = identity.id ? await matchStore?.getRating(identity.id) : undefined;
-      if (!socket.connected) return;
+      if (!socket.connected || socket.data.offlineMode) return;
       const membership = createHub(socket.id, identity.pseudo, identity.id, !!matchStore, identity.avatarStyle,
         rating, { ...identity, theme: data.theme, localHub: {
           id, hostId, gameNumber, createdAt, round, bots, results: data.results === true,
@@ -1071,7 +1110,7 @@ io.on("connection", (socket) => {
   });
 
   onEvent("hub:join", async (data) => {
-    if (!checkClientBuild(socket)) return;
+    if (socket.data.offlineMode || !checkClientBuild(socket)) return;
     const hubId = data?.hubId;
     if (typeof hubId !== "string" || !hubId) {
       socket.emit("hub:error", "Informations invalides.");
@@ -1098,7 +1137,7 @@ io.on("connection", (socket) => {
       const fullWithBot = hub && hub.players.length >= hub.maxPlayers && hasRoomForFriend(hub);
       const friendHostId = !returning && hub && (hub.isFriendsOnly || (fullWithBot && !hub.isPrivate))
         ? await friendHostFor(hub, identity.id) : undefined;
-      if (!socket.connected || closing.has(hubId)) return;
+      if (!socket.connected || socket.data.offlineMode || closing.has(hubId)) return;
       if (hub?.isFriendsOnly && !returning && friendHostId !== hub.hostId) {
         return socket.emit("hub:error", "Ce Hub est réservé aux amis de l’hôte.");
       }
@@ -1108,6 +1147,7 @@ io.on("connection", (socket) => {
           seatFriend(socket, hub, identity, rating, friendHostId));
         if (joined) return;
       }
+      if (socket.data.offlineMode) return;
       if (hub?.isPrivate && !returning) {
         if (!canRequestAdmission(hub) || findPlayerHub(socket.id) ||
             (identity.id && hub.players.some(({ accountId }) => accountId === identity.id)) ||
@@ -1331,6 +1371,7 @@ io.on("connection", (socket) => {
 
   onEvent("hub:resume", (request, acknowledge) => {
     if (typeof acknowledge !== "function") return;
+    if (socket.data.offlineMode) return acknowledge(null, Date.now());
     const resumed = resumeHub(socket.id, request, Date.now(), accountIdentity(socket)?.id);
     if (!resumed) {
       acknowledge(null, Date.now());
@@ -1643,6 +1684,8 @@ io.on("connection", (socket) => {
   });
 
   onEvent("disconnect", () => {
+    clearTimeout(presenceTimer);
+    if (friendId && socket.data.presencePublished && !presenceSockets(friendId).length) void publishFriendPresence(friendId);
     console.log("Déconnexion :", socket.id);
     const current = findPlayerHub(socket.id);
     const hadRequest = privateRequests.delete(socket.id);
@@ -1740,7 +1783,7 @@ async function start() {
     }).catch((error) => console.error("Rattrapage des médailles impossible :", error.message)), 90_000).unref();
     mountRewardRoutes(app, rewardsStore, readAccount, acceptsOrigin,
       (id, viewed) => notifyRewards(id, { viewed }));
-    const friends = mountFriends(app, io, db, readAccount, acceptsOrigin, (id) => playingAccounts.has(id));
+    const friends = mountFriends(app, io, db, readAccount, acceptsOrigin, (id) => playingAccounts.has(id), (id) => presenceSockets(id).length > 0);
     publishFriendPresence = friends.publishPresence;
     invalidateFriendProfiles = friends.invalidateProfiles;
     if (tournamentOptions && (tournamentOptions.ids.size || tournamentOptions.publicFrom !== undefined || tournamentOptions.offlineEdition)) tournamentService = await tournaments.mountTournaments(app, io, db, tournamentOptions, {
